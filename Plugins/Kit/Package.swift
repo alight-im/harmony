@@ -41,6 +41,7 @@ let package = Package(
     .executable(name: "HarmonyServerHSR", targets: ["HarmonyServerHSR"]),
     .executable(name: "Aven", targets: ["Aven"]),
     .executable(name: "AvenHSR", targets: ["AvenHSR"]),
+    .executable(name: "MeshScaleHSR", targets: ["MeshScaleHSR"]),
   ],
   dependencies: [
     .package(path: "../Wire"),
@@ -142,6 +143,14 @@ let package = Package(
         .product(name: "HarmonyHSR", package: "HSR"),
         .product(name: "HarmonyPluginWire", package: "Wire"),
       ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // MeshScale, the WireGuard mesh: its HSR plugin runs `meshscale` host
+    // processes, credentials through the process's environment.
+    .executableTarget(
+      name: "MeshScaleHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),

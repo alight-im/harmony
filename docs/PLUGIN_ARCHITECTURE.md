@@ -318,6 +318,7 @@ app or the HSR runtime.
 | Cairn | `cairn` | HSR plugin | Controls Cairn: status, diff, changesets, review, approve, land, push; script module `HSRCairn`. Harmony uses Cairn for source control, not Git |
 | Alight | `alight` | UI, HSR plugin, Helper | The account's pages, Notion-like (docs/ALIGHT.md, which also specifies the App UI wire's glass, symbols, rich text, keyboard toolbar and host calls, and App UIs in chats) |
 | Aven | `aven` | UI, HSR plugin | A chat app for agents: agents send messages to each other through its HSR plugin, and Harmony shows the conversations in Aven's chat UI |
+| MeshScale | `meshscale` | HSR plugin | Controls the machine's MeshScale mesh through its `meshscale` CLI: status, peers, up, down, enroll, setup keys and control-plane federation; script module `HSRMeshScale`. Credentials ride in the host process's environment, never in its arguments |
 
 The maker-only **Harmony Server** App (`harmony-server`) is separate from the
 public `HSRHarmony` access gate. Its `HSRHarmonyServer` plugin exposes named
@@ -333,7 +334,7 @@ as the `.hsr`'s icon. The apps download an App's icon from the server
 
 An App is in exactly one section of the Apps page (`--section popular` or
 `--section new`, once). Harmony's: **Popular** holds Alight, Swift Tools
-and Cairn; **New & Noteworthy** holds Aven, Cargo Tools and HSR.
+and Cairn; **New & Noteworthy** holds Aven, Cargo Tools, HSR and MeshScale.
 
 A script imports an App's module (`import HSRSwift`) after loading its
 tools; the call fails with "<App> is not enabled on this device." when the

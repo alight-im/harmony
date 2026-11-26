@@ -30,6 +30,7 @@ for path in arguments.dropFirst() {
 let roots: [(type: String, plugin: String)] = [
   ("HSR", "HSR"), ("StringReplace", "HSR"), ("StringReplaceBatch", "HSR"),
   ("HSRSwift", "HSRSwift"), ("HSRCargo", "HSRCargo"), ("HSRCairn", "HSRCairn"), ("HSRAven", "HSRAven"),
+  ("HSRMeshScale", "HSRMeshScale"),
 ]
 
 struct Tool {

@@ -5,7 +5,7 @@
 # download the enabled ones from the server.
 #
 # Usage: build-harmony-apps.sh <version> [app ...]
-#   apps: hsr alight aven swift-tools cargo-tools cairn harmony-server
+#   apps: hsr alight aven swift-tools cargo-tools cairn meshscale harmony-server
 #   harmony-server is internal and is built only when explicitly named.
 # <version> is year.month.week, with an optional patch number: 26.11.3 is
 # November 2026's third week (the 15th to the 21st), 26.11.3.1 a patch of it.
@@ -18,7 +18,7 @@ if ! [[ "$version" =~ ^[0-9]{2}\.(1[0-2]|[1-9])\.[1-5](\.[0-9]+)?$ ]]; then
   exit 1
 fi
 apps=("$@")
-[ ${#apps[@]} -eq 0 ] && apps=(hsr alight aven swift-tools cargo-tools cairn)
+[ ${#apps[@]} -eq 0 ] && apps=(hsr alight aven swift-tools cargo-tools cairn meshscale)
 
 kit="$(cd "$(dirname "$0")/.." && pwd)"
 hsr="$kit/../HSR"
@@ -78,6 +78,12 @@ for app in "${apps[@]}"; do
       package Cairn --id cairn --summary "Control Cairn source control" \
         --description "$kit/Descriptions/Cairn.md" --plugin "$scratch/CairnHSR.stripped.wasm" \
         --skill "$skills/HSRCairn.md" --module HSRCairn ;;
+    meshscale)
+      module MeshScaleHSR
+      package MeshScale --id meshscale --summary "Control the WireGuard mesh on your computers" \
+        --description "$kit/Descriptions/MeshScale.md" --plugin "$scratch/MeshScaleHSR.stripped.wasm" \
+        --skill "$skills/HSRMeshScale.md" --module HSRMeshScale \
+        --core-tools "HSRMeshScale.status,HSRMeshScale.peers,HSRMeshScale.up,HSRMeshScale.down,HSRMeshScale.enroll" ;;
     harmony-server)
       module HarmonyServerHSR
       package "Harmony Server" --id harmony-server \
@@ -87,7 +93,7 @@ for app in "${apps[@]}"; do
         --module HSRHarmonyServer \
         --core-tools "HSRHarmonyServer.status,HSRHarmonyServer.logs,HSRHarmonyServer.health,HSRHarmonyServer.build,HSRHarmonyServer.deploy,HSRHarmonyServer.restart,HSRHarmonyServer.start,HSRHarmonyServer.stop,HSRHarmonyServer.rollback,HSRHarmonyServer.environmentNames" ;;
     *)
-      echo "unknown app $app: use hsr, alight, aven, swift-tools, cargo-tools, cairn or harmony-server" >&2
+      echo "unknown app $app: use hsr, alight, aven, swift-tools, cargo-tools, cairn, meshscale or harmony-server" >&2
       exit 1 ;;
   esac
 done

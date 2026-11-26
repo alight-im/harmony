@@ -24,6 +24,7 @@ public enum HSRToolError: Error, Equatable, Sendable, CustomStringConvertible {
   case invalidName(String)
   case invalidConfiguration(String)
   case missingTitle
+  case missingArgument(String)
   case pathOutsideWork(String)
 
   public var description: String {
@@ -32,6 +33,7 @@ public enum HSRToolError: Error, Equatable, Sendable, CustomStringConvertible {
     case .invalidName(let value): "The name is invalid: \(value)."
     case .invalidConfiguration(let value): "The build configuration is invalid: \(value)."
     case .missingTitle: "A Cairn changeset title is required."
+    case .missingArgument(let name): "The call needs \(name)."
     case .pathOutsideWork(let path): "\(path) is outside the Work folder."
     }
   }
