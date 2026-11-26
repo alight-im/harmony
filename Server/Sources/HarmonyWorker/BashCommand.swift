@@ -82,7 +82,7 @@ enum BashCommand {
     return try await withTaskCancellationHandler {
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask {
-          try await captureOutput(outputPipe.fileHandleForReading.bytes, capture: capture)
+          try await captureOutput(chunks(of: outputPipe.fileHandleForReading), capture: capture)
         }
         defer { group.cancelAll() }
 
@@ -146,31 +146,38 @@ enum BashCommand {
     }
   }
 
+  /// The readable end of a pipe as data chunks, ending at EOF. Foundation's
+  /// `FileHandle` byte stream is unavailable on some platforms.
+  private static func chunks(of handle: FileHandle) -> AsyncStream<Data> {
+    AsyncStream(Data.self, bufferingPolicy: .unbounded) { continuation in
+      handle.readabilityHandler = { handle in
+        let data = handle.availableData
+        if data.isEmpty {
+          handle.readabilityHandler = nil
+          continuation.finish()
+        } else {
+          continuation.yield(data)
+        }
+      }
+    }
+  }
+
   /// Captures the combined output stream until EOF, always draining it so a
   /// chatty command cannot block on a full pipe after the capture cap.
   private static func captureOutput(
-    _ bytes: FileHandle.AsyncBytes,
+    _ chunks: AsyncStream<Data>,
     capture: Capture
   ) async throws {
     var buffer = Data()
     buffer.reserveCapacity(progressChunkBytes)
-    var readError: (any Error)?
-    do {
-      for try await byte in bytes {
-        buffer.append(byte)
-        if buffer.count >= progressChunkBytes {
-          await capture.append(buffer)
-          buffer.removeAll(keepingCapacity: true)
-        }
+    for await chunk in chunks {
+      buffer.append(chunk)
+      if buffer.count >= progressChunkBytes {
+        await capture.append(buffer)
+        buffer.removeAll(keepingCapacity: true)
       }
-    } catch let error as CancellationError {
-      throw error
-    } catch {
-      readError = error
+      if Task.isCancelled { throw CancellationError() }
     }
     if !buffer.isEmpty { await capture.append(buffer) }
-    if let readError {
-      await capture.append(Data("\n[could not read command output: \(readError.localizedDescription)]\n".utf8))
-    }
   }
 }
