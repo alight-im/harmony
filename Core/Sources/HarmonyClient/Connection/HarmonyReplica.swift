@@ -31,6 +31,10 @@ extension Replica {
       try discardHarmony(in: directory)
       replica = try await Replica.open(directory: directory, functions: functions, retention: .keepReleased)
     }
+    // The 2026-11-26 numeric-key incident left client caches in the other
+    // numeric keyspace. Drop only cached rows once; the client identity and
+    // pending mutations survive and the rows sync again.
+    try await replica.resetServerCacheOnce(named: "legacy-numeric-keys-2026-11-26")
     // Pages let go lately stay synced, so opening one again (a conversation
     // gone back to) shows it at once, already up to date.
     try await replica.keepLingering(
