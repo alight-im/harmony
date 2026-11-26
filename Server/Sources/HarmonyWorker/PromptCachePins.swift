@@ -14,10 +14,26 @@ import ModelBoard
 /// newer instructions whole. Tools added since stay hidden. Once the cache has
 /// expired, the next reply sends the current prefix, which becomes the pin.
 enum PromptCachePins {
-  /// A prefix whose tool set belongs to ordinary chat or to Work's tunnel.
+  /// A prefix whose tool set belongs to ordinary chat or Work's tunnel, with
+  /// bash mode separate because it changes both instructions and tools
+  /// (docs/BASH_MODE.md).
   enum Scope: Equatable {
     case ordinary
     case work
+    case ordinaryBash
+    case workBash
+
+    var work: Bool { self == .work || self == .workBash }
+    var bash: Bool { self == .ordinaryBash || self == .workBash }
+
+    static func make(work: Bool, bash: Bool) -> Scope {
+      switch (work, bash) {
+      case (false, false): .ordinary
+      case (true, false): .work
+      case (false, true): .ordinaryBash
+      case (true, true): .workBash
+      }
+    }
   }
 
   /// Fits `profile` to its model's pinned prefix, or pins the current one.
@@ -91,15 +107,18 @@ enum PromptCachePins {
       .joined(separator: "/")
   }
 
-  /// Keeps a Work prefix separate from ordinary prefixes in provider caches that use a key.
+  /// Keeps unlike tool prefixes separate in provider caches that use a key.
   static func cacheKey(_ key: String?, scope: Scope) -> String? {
-    guard scope == .work, let key else { return key }
-    return "\(key)#work"
+    guard let key else { return key }
+    return key + suffix(scope)
   }
 
-  /// The persisted prompt-cache identity includes the Work tool scope.
+  /// The persisted prompt-cache identity includes the tool scope.
   static func name(of model: ModelBoard.Model, scope: Scope) -> String {
-    let name = name(of: model)
-    return scope == .work ? "\(name)#work" : name
+    name(of: model) + suffix(scope)
+  }
+
+  private static func suffix(_ scope: Scope) -> String {
+    (scope.work ? "#work" : "") + (scope.bash ? "#bash" : "")
   }
 }

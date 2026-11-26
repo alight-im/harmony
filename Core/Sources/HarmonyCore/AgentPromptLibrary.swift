@@ -17,6 +17,7 @@ public struct AgentPromptLibrary: Sendable {
   /// description; the agent prompt takes it as `{{project}}`.
   public static let projectSection = "agent.project"
   public static let workSection = "agent.work"
+  public static let bashSection = "agent.bash"
   public static let loadedToolsSection = "agent.loaded-tools"
   public static let machinesSection = "agent.machines"
   public static let compactedSummarySection = "agent.compacted-summary"

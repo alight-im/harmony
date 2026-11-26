@@ -55,6 +55,9 @@ public struct NewConversation: Codable, Sendable, Equatable {
   public var title: String
   public var kind: ConversationKind
   public var folder: String?
+  /// True starts the conversation with experimental bash mode on
+  /// (docs/BASH_MODE.md); nil or false starts it off.
+  public var bashMode: Bool?
   /// Set to start the conversation as a temporary one.
   public var temporary: TemporaryChat?
   /// The Work conversation it is a sub-agent of; nil for any other
@@ -63,13 +66,14 @@ public struct NewConversation: Codable, Sendable, Equatable {
 
   public init(
     project: String? = nil, title: String, kind: ConversationKind = .chat, folder: String? = nil,
-    temporary: TemporaryChat? = nil, parent: String? = nil
+    bashMode: Bool? = nil, temporary: TemporaryChat? = nil, parent: String? = nil
   ) {
     self.parent = parent
     self.project = project
     self.title = title
     self.kind = kind
     self.folder = folder
+    self.bashMode = bashMode
     self.temporary = temporary
   }
 }

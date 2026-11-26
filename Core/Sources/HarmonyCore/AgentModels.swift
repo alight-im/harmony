@@ -41,6 +41,8 @@ public struct AgentProfile: Sendable {
   /// section (after them, so loading never breaks the cache); nil outside
   /// Work.
   public var work: AgentWorkTools?
+  /// Whether experimental bash mode is on for this reply (docs/BASH_MODE.md).
+  public var bashMode = false
   /// Whether the conversation is a sub-agent's: its replies get the
   /// `agent.subagent` prompt (docs/DATA.md, Sub-agents).
   public var isSubagent = false
@@ -246,6 +248,10 @@ public enum AgentEvent: Codable, Sendable {
 
   /// Announces a fully decoded tool invocation.
   case toolStarted(round: Int, call: AgentToolCall)
+
+  /// Adds live output while a tool runs. It is display state only; the model
+  /// receives the finished result.
+  case toolOutput(round: Int, callID: String, text: String)
 
   /// Reports a typed tool result.
   case toolFinished(round: Int, callID: String, output: KtenValue)

@@ -130,6 +130,9 @@ public actor AgentHarness {
     var tools = try toolRegistry.adding(profile.tools, promptLibrary: promptLibrary)
     if let names = profile.toolNames { tools = tools.restricted(to: names) }
     var shared = try profile.instructions ?? instructions(section: profile.promptSection, memory: profile.memory)
+    if profile.bashMode {
+      shared += "\n\n" + (try promptLibrary.render(section: AgentPromptLibrary.bashSection, values: [:]))
+    }
     // The Work functions' names belong with the cached instructions: they
     // change only with Harmony itself (PLUGIN_ARCHITECTURE.md, Tool discovery).
     if let work = profile.work {
@@ -428,7 +431,9 @@ public actor AgentHarness {
         fields: aiBoundary.fields(of: arguments, tool: tool))
       continuation.yield(.toolStarted(round: round, call: call))
       do {
-        let output = try await definition.tool.call(arguments: arguments)
+        let output = try await definition.tool.call(arguments: arguments, progress: { text in
+          continuation.yield(.toolOutput(round: round, callID: call.id, text: text))
+        })
         continuation.yield(.toolFinished(round: round, callID: call.id, output: output))
         results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(output)))
       } catch is CancellationError {

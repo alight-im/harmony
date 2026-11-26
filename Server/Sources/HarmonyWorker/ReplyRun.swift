@@ -146,6 +146,18 @@ struct ReplyRun: Sendable {
       if let web = configuration.web {
         profile.tools += web.tools(model: start.command.modelRoute?.model ?? "")
       }
+      // A stale conversation row never outlives the plan's machine access
+      // (docs/BASH_MODE.md).
+      let bashMode: Bool
+      if conversation?.bashMode == true {
+        bashMode = try await WorkerReads.read(database) { rows in
+          let account = try await rows.find(AccountRecord.Key(owner: start.command.owner))
+          let plans = try await rows.all(PlanRecord.self, where: [])
+          return AccountStanding(account: account, custom: plans).allows(.hostMachine)
+        }
+      } else {
+        bashMode = false
+      }
       let tunnel = try await TunnelTools.make(
         for: conversation, database: database, server: server,
         offersV4APatch: profile.model.identity.family == .gpt, now: configuration.now)
@@ -165,7 +177,11 @@ struct ReplyRun: Sendable {
           machines: Self.machineLines(
             devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
       }
-      let cacheScope: PromptCachePins.Scope = tunnel == nil ? .ordinary : .work
+      if bashMode {
+        profile.tools.append(BashTools.bash)
+        profile.bashMode = true
+      }
+      let cacheScope = PromptCachePins.Scope.make(work: tunnel != nil, bash: bashMode)
       profile.cacheKey = PromptCachePins.cacheKey(profile.cacheKey, scope: cacheScope)
       var pin: PromptCacheRecord?
       // A temporary conversation never changes memory; an unpersonalized one

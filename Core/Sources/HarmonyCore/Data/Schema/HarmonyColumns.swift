@@ -9,7 +9,7 @@ import KwiftDB
 enum HarmonyColumns {
   static func text(_ name: String, optional: Bool = false) -> Column { Column(name: name, type: .text, optional: optional) }
   static func number(_ name: String, optional: Bool = false) -> Column { Column(name: name, type: .number, optional: optional) }
-  static func bool(_ name: String) -> Column { Column(name: name, type: .bool) }
+  static func bool(_ name: String, optional: Bool = false) -> Column { Column(name: name, type: .bool, optional: optional) }
   static func document(_ name: String, optional: Bool = true) -> Column { Column(name: name, type: .document, optional: optional) }
   static func list(_ name: String, optional: Bool = false) -> Column { Column(name: name, type: .list, optional: optional) }
   static func stream(_ name: String) -> Column { Column(name: name, type: .stream, optional: true) }
@@ -39,7 +39,7 @@ enum HarmonyColumns {
           number("pinned", optional: true), number("archived", optional: true),
           text("runState"), bool("unread"), number("lastReply", optional: true),
           document("modelRoute"), text("thinking", optional: true), text("activeLeaf", optional: true),
-          text("folder", optional: true), number("created"), number("updated"),
+          text("folder", optional: true), bool("bashMode", optional: true), number("created"), number("updated"),
           text("failure", optional: true), document("unsent"), text("temporary", optional: true),
           list("logins", optional: true), text("generatedTitle", optional: true),
           list("loadedTools", optional: true),

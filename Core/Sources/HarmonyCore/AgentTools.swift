@@ -1,5 +1,8 @@
 import Kten
 
+/// Receives a tool's live output while it runs, for display only.
+public typealias AgentToolProgress = @Sendable (String) -> Void
+
 /// A typed implementation of one model-callable operation.
 public protocol AnyAgentTool: Sendable {
   /// The stable name shared by the Swift implementation and prompt library section.
@@ -18,11 +21,19 @@ public protocol AnyAgentTool: Sendable {
 
   /// Decodes typed input, runs the implementation, and encodes its typed output.
   func call(arguments: KtenValue) async throws -> KtenValue
+
+  /// Runs the implementation, reporting live output to `progress` when it has
+  /// any. The default implementation reports none.
+  func call(arguments: KtenValue, progress: AgentToolProgress) async throws -> KtenValue
 }
 
 extension AnyAgentTool {
   public var purposeField: String? { nil }
   public var hiddenFields: Set<String> { [] }
+
+  public func call(arguments: KtenValue, progress: AgentToolProgress) async throws -> KtenValue {
+    try await call(arguments: arguments)
+  }
 }
 
 /// A generic Codable tool whose arguments and result remain typed in Swift.
@@ -40,7 +51,7 @@ public struct AgentTool<Input: KtenSchemaProviding, Output: Codable & Sendable>:
   public let purposeField: String?
   public let hiddenFields: Set<String>
 
-  private let operation: @Sendable (Input) async throws -> Output
+  private let operation: @Sendable (Input, AgentToolProgress) async throws -> Output
 
   /// Creates a tool with typed Codable input and output models.
   public init(
@@ -52,13 +63,31 @@ public struct AgentTool<Input: KtenSchemaProviding, Output: Codable & Sendable>:
     self.name = name
     self.purposeField = purposeField
     self.hiddenFields = hiddenFields
-    self.operation = perform
+    operation = { input, _ in try await perform(input) }
+  }
+
+  /// Creates a tool whose operation can report live output while it runs.
+  public init(
+    name: String,
+    purposeField: String? = nil,
+    hiddenFields: Set<String> = [],
+    performWithProgress perform: @escaping @Sendable (Input, AgentToolProgress) async throws -> Output
+  ) {
+    self.name = name
+    self.purposeField = purposeField
+    self.hiddenFields = hiddenFields
+    operation = perform
   }
 
   /// Runs the operation after decoding its Kten value into the declared input type.
   public func call(arguments: KtenValue) async throws -> KtenValue {
+    try await call(arguments: arguments, progress: { _ in })
+  }
+
+  /// Runs the operation with its live-output receiver after decoding its input.
+  public func call(arguments: KtenValue, progress: AgentToolProgress) async throws -> KtenValue {
     let input = try KtenDecoder().decode(Input.self, from: arguments)
-    let output = try await operation(input)
+    let output = try await operation(input, progress)
     return try KtenEncoder().encodeValue(output)
   }
 }

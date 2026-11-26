@@ -143,10 +143,12 @@ public enum SendMutations {
       return existing
     }
     guard let new = send.newConversation else { throw FunctionFailure.refused("no such conversation") }
+    if new.bashMode == true { try await BashModeAccess.check(owner: owner, rows: rows) }
     var record = ConversationRecord(
       owner: owner, conversation: send.conversation, project: try await rows.project(new.project, owner: owner),
       title: new.title,
       kind: new.kind, modelRoute: send.modelRoute, thinking: send.thinking, folder: new.folder,
+      bashMode: new.bashMode == true ? true : nil,
       temporary: new.project == nil ? new.temporary : nil,
       created: send.at, updated: send.at
     )

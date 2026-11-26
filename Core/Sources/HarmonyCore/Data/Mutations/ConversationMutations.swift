@@ -41,6 +41,10 @@ enum ConversationMutations {
       record.activeLeaf = leaf
     }
     if let folder = save.folder { record.folder = folder.isEmpty ? nil : folder }
+    if let bashMode = save.bashMode {
+      if bashMode { try await BashModeAccess.check(owner: owner, rows: rows) }
+      record.bashMode = bashMode ? true : nil
+    }
     if save.keep == true { record.temporary = nil }
     record.updated = save.at
     try await rows.save(record)

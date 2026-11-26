@@ -41,6 +41,8 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   public var activeLeaf: String?
   /// The Work folder this conversation acts in.
   public var folder: String?
+  /// Whether experimental bash mode is on (docs/BASH_MODE.md); nil when off.
+  public var bashMode: Bool?
   /// Why the last reply failed, shown in the composer on every device until
   /// it is dismissed or the next message is sent; nil when it did not fail.
   public var failure: String?
@@ -98,6 +100,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
     thinking: String? = nil,
     activeLeaf: String? = nil,
     folder: String? = nil,
+    bashMode: Bool? = nil,
     failure: String? = nil,
     unsent: UnsentMessage? = nil,
     temporary: TemporaryChat? = nil,
@@ -122,6 +125,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
     self.thinking = thinking
     self.activeLeaf = activeLeaf
     self.folder = folder
+    self.bashMode = bashMode
     self.failure = failure
     self.unsent = unsent
     self.temporary = temporary

@@ -31,6 +31,9 @@ public final class ConversationModel {
   public var newFolder: String?
   /// Set to start the new conversation as a temporary one.
   public var newTemporary: TemporaryChat?
+  /// The experimental bash-mode choice for a conversation that does not exist
+  /// yet; it is applied by its first message (docs/BASH_MODE.md).
+  public var newBashMode = false
 
   /// The conversation's row; `nil` until it exists.
   public private(set) var conversation: ConversationRecord?
@@ -60,6 +63,23 @@ public final class ConversationModel {
     self.connection = connection
     self.minter = minter
     (modelChoices, modelChoiceSink) = AsyncStream.makeStream(of: ConversationSave.self, bufferingPolicy: .unbounded)
+  }
+
+  /// Whether experimental bash mode is on: the conversation's durable state,
+  /// or the pending choice before its first message creates it.
+  public var bashMode: Bool {
+    conversation.map { $0.bashMode == true } ?? newBashMode
+  }
+
+  /// Turns experimental bash mode on or off for this conversation only. An
+  /// existing conversation saves the choice; a new one keeps it until its
+  /// first message creates the row.
+  public func chooseBashMode(_ on: Bool) {
+    guard conversation != nil else {
+      newBashMode = on
+      return
+    }
+    modelChoiceSink.yield(ConversationSave(conversation: id, bashMode: on, at: minter.now()))
   }
 
   /// Answers with `route` at `thinking` from now on. A conversation that
@@ -276,7 +296,8 @@ public final class ConversationModel {
     let title = String(text.prefix(60)).trimmingCharacters(in: .whitespacesAndNewlines)
     return NewConversation(
       project: project, title: title.isEmpty ? "New conversation" : title, kind: newKind,
-      folder: newKind == .work ? newFolder : nil, temporary: project == nil ? newTemporary : nil)
+      folder: newKind == .work ? newFolder : nil, bashMode: newBashMode,
+      temporary: project == nil ? newTemporary : nil)
   }
 
   private func record(_ error: any Error) {

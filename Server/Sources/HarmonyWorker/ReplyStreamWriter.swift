@@ -18,6 +18,8 @@ struct ReplyStreamWriter: Sendable {
   private var textSequence: Int64 = 0
   private var thinkingSequence: Int64 = 0
   private var parts: [MessagePart] = []
+  /// Live output of running tools, gathered until the next flush.
+  private var pendingToolOutput: [String: String] = [:]
   /// The latest usage the provider reported for each model round. A round's
   /// usage events each repeat what the earlier ones said, so they replace
   /// one another rather than add up.
@@ -57,6 +59,8 @@ struct ReplyStreamWriter: Sendable {
         call: call.id, tool: call.name, input: ToolCallText.text(call.arguments), fields: call.fields,
         purpose: call.purpose, state: .running))
       try await ReplySteps.parts(parts, of: start, at: now(), on: server)
+    case .toolOutput(_, let id, let text):
+      pendingToolOutput[id, default: ""] += text
     case .toolFinished(_, let id, let output):
       try await settle(id) { $0.output = ToolCallText.text(output); $0.state = .completed }
     case .toolFailed(_, let id, let message):
@@ -72,8 +76,18 @@ struct ReplyStreamWriter: Sendable {
     }
   }
 
-  /// Writes whatever text and thinking are still gathered.
+  /// Writes whatever text, thinking and live tool output are still gathered.
   mutating func flush() async throws {
+    if !pendingToolOutput.isEmpty {
+      var changed = false
+      for (id, text) in pendingToolOutput {
+        guard let index = parts.firstIndex(where: { $0.call == id }) else { continue }
+        parts[index].output = (parts[index].output ?? "") + text
+        changed = true
+      }
+      pendingToolOutput.removeAll()
+      if changed { try await ReplySteps.parts(parts, of: start, at: now(), on: server) }
+    }
     if !pendingText.isEmpty {
       let text = pendingText
       pendingText = ""

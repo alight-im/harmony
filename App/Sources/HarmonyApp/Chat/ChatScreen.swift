@@ -75,6 +75,9 @@ private struct ChatContent: View {
       if model.project == nil, model.conversation == nil, app.mode == .chat, !Platform.isTouchDevice {
         ToolbarItem(placement: .principal) { NewChatKindMenu() }
       }
+      if app.account?.allows(.hostMachine) == true {
+        ToolbarItem(placement: .primaryAction) { BashModeButton(model: model) }
+      }
       if let conversation = model.conversation, conversation.temporary == nil {
         ToolbarItemGroup(placement: .primaryAction) {
           Button("New chat", systemImage: "square.and.pencil") { app.startNewConversation() }

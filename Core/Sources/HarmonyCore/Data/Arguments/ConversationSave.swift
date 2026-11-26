@@ -17,6 +17,9 @@ public struct ConversationSave: Codable, Sendable, Equatable {
   public var thinking: String?
   public var activeLeaf: String?
   public var folder: String?
+  /// True turns experimental bash mode on, false turns it off; nil leaves it
+  /// as it is (docs/BASH_MODE.md).
+  public var bashMode: Bool?
   /// True saves a temporary conversation: it joins history and its next
   /// replies read and teach memory again.
   public var keep: Bool?
@@ -33,6 +36,7 @@ public struct ConversationSave: Codable, Sendable, Equatable {
     thinking: String? = nil,
     activeLeaf: String? = nil,
     folder: String? = nil,
+    bashMode: Bool? = nil,
     keep: Bool? = nil,
     at: Int64
   ) {
@@ -46,6 +50,7 @@ public struct ConversationSave: Codable, Sendable, Equatable {
     self.thinking = thinking
     self.activeLeaf = activeLeaf
     self.folder = folder
+    self.bashMode = bashMode
     self.keep = keep
     self.at = at
   }
