@@ -105,6 +105,16 @@ public actor ReplyWorker {
         } catch {
           Self.tunnelLogger.error("tunnel call prune failed", metadata: ["error": "\(error)"])
         }
+        // Login rows nothing can decode poison every typed read of their
+        // table; the same hour's round deletes them.
+        do {
+          let unreadable = try await server.call(.modelLoginsPrune, ModelLoginsPrune(), answer: Int.self)
+          if unreadable > 0 {
+            Self.tunnelLogger.notice("deleted unreadable model logins", metadata: ["count": "\(unreadable)"])
+          }
+        } catch {
+          Self.tunnelLogger.error("model login prune failed", metadata: ["error": "\(error)"])
+        }
       }
       let expiry = configuration.leaseExpiry
       do {

@@ -14,8 +14,8 @@ public struct AppPublisher: Sendable {
   public let box: BoxConnection
   public let console: Console
 
-  public init(box: BoxConnection = .production, console: Console) {
-    self.box = box
+  public init(box: BoxConnection? = nil, console: Console) throws {
+    self.box = try box ?? .production()
     self.console = console
   }
 

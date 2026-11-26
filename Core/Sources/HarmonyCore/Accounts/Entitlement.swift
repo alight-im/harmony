@@ -26,6 +26,8 @@ public enum Entitlement: String, CaseIterable, Codable, Sendable, Identifiable {
   case developerUI = "com.harmony.ai.developer_ui_available"
   /// The server's own tools: its shell and files.
   case hostMachine = "com.harmony.ai.host_machine"
+  /// Recording model requests out as Markdown on the server (Context export).
+  case contextExport = "com.harmony.ai.context_export"
   /// Models priced at zero.
   case freeModels = "com.harmony.ai.models.free"
   /// Models up to Claude Haiku's price.
@@ -69,6 +71,7 @@ public enum Entitlement: String, CaseIterable, Codable, Sendable, Identifiable {
     case .developerTools: "Developer tools"
     case .developerUI: "Developer shortcuts"
     case .hostMachine: "Server machine"
+    case .contextExport: "Context export"
     case .freeModels: "Free models"
     case .cheapModels: "Cheap models"
     case .mediumModels: "Medium models"

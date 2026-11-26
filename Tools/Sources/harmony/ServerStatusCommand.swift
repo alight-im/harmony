@@ -8,7 +8,7 @@ struct ServerStatusCommand: AsyncParsableCommand {
   @OptionGroup var output: OutputOptions
 
   func run() async throws {
-    let lines = try await BoxConnection.production.run(.status, timeout: .seconds(30)).lines
+    let lines = try await BoxConnection.production().run(.status, timeout: .seconds(30)).lines
     let status = BoxStatus(lines: lines)
     try output.print(status) { status.summary }
     if status.state != "active" { throw ExitCode.failure }

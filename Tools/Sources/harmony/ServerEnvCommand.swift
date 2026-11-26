@@ -18,7 +18,7 @@ struct ServerEnvCommand: AsyncParsableCommand {
     @OptionGroup var output: OutputOptions
 
     func run() async throws {
-      let names = try await BoxConnection.production.run(.environmentNames, timeout: .seconds(30)).lines
+      let names = try await BoxConnection.production().run(.environmentNames, timeout: .seconds(30)).lines
       try output.print(names) { names.joined(separator: "\n") }
     }
   }
@@ -34,7 +34,7 @@ struct ServerEnvCommand: AsyncParsableCommand {
       guard let value = readLine(strippingNewline: true), !value.isEmpty else {
         throw ValidationError("Give the value on standard input, for example: pbpaste | harmony server env set \(name)")
       }
-      try await BoxConnection.production.run(
+      try await BoxConnection.production().run(
         try .setEnvironment(name), input: Data((value + "\n").utf8), timeout: .seconds(30))
       Console.standard("set \(name); run `harmony server restart` to apply")
     }
@@ -46,7 +46,7 @@ struct ServerEnvCommand: AsyncParsableCommand {
     @Argument var name: String
 
     func run() async throws {
-      try await BoxConnection.production.run(try .unsetEnvironment(name), timeout: .seconds(30))
+      try await BoxConnection.production().run(try .unsetEnvironment(name), timeout: .seconds(30))
       Console.standard("unset \(name); run `harmony server restart` to apply")
     }
   }

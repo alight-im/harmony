@@ -67,10 +67,11 @@ enum HarmonyServerMain {
     let loginRows = ModelLoginRows(server: server, database: database)
     // Requests to the mock model's host are answered here (docs/DATA.md,
     // Mock model); every other one goes to the network.
-    let gateway = GatewayFactory.make(transport: ModelLoginTransport(
+    let modelTransport = ModelLoginTransport(
       base: MockModelTransport(base: network), rows: loginRows,
       sessions: ModelLoginSessions(rows: loginRows, transport: network),
-      harmonyOpenRouterKey: configuration.harmonyOpenRouterKey))
+      harmonyOpenRouterKey: configuration.harmonyOpenRouterKey)
+    let gateway = GatewayFactory.make(transport: modelTransport)
     let prices = ModelPrices(transport: network)
     let signIns = ModelSignInWorker(
       rows: loginRows, transport: network, hostID: try OpenAIHostID.load(in: configuration.dataDirectory),
@@ -112,7 +113,8 @@ enum HarmonyServerMain {
         web: configuration.parallelKey.map { WebTools(key: $0) },
         prices: prices,
         harmonyServes: configuration.harmonyOpenRouterKey != nil,
-        resolveModel: { route in try resolver.model(for: route) }
+        resolveModel: { route in try resolver.model(for: route) },
+        exportsDirectory: configuration.exportsDirectory
       )
     )
     let host = try await SyncHost.bind(server: server, port: configuration.syncPort, certificate: certificate)
@@ -120,6 +122,7 @@ enum HarmonyServerMain {
     let router = Hummingbird.Router()
     router.get("health") { _, _ in "ok" }
     FileRoutes(signIn: signIn, store: fileStore).add(to: router)
+    ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows).add(to: router)
     let application = Application(
       router: router,
       configuration: .init(address: .hostname(configuration.httpHost, port: configuration.httpPort))

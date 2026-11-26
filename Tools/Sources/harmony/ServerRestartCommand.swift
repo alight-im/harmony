@@ -10,8 +10,8 @@ struct ServerRestartCommand: AsyncParsableCommand {
 
   func run() async throws {
     let started = BoxDeployer.journalTime(Date())
-    try await BoxConnection.production.run(.restart, timeout: .seconds(300))
-    try await BoxDeployer(workspace: try HarmonyWorkspace.locate(), console: .standard).waitHealthy(since: started)
+    try await BoxConnection.production().run(.restart, timeout: .seconds(300))
+    try await BoxDeployer(workspace: HarmonyWorkspace.locate(), console: .standard).waitHealthy(since: started)
     Console.standard("harmonyd restarted and listening")
   }
 }

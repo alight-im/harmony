@@ -188,6 +188,11 @@ struct ReplyRun: Sendable {
       }
       let cacheScope = PromptCachePins.Scope.make(work: tunnel != nil, bash: bashMode)
       profile.cacheKey = PromptCachePins.cacheKey(profile.cacheKey, scope: cacheScope)
+      // Context export (docs/DATA.md): read once here, as the reply starts.
+      profile.requestObserver = await ContextExport.attach(
+        owner: start.command.owner, conversation: start.command.conversation,
+        exports: configuration.exportsDirectory, database: database,
+        logger: configuration.logger, now: configuration.now)
       var pin: PromptCacheRecord?
       // A temporary conversation never changes memory; an unpersonalized one
       // does not see it either.

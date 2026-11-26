@@ -11,6 +11,6 @@ struct HarmonyCommand: AsyncParsableCommand {
       running on this computer for testing. Never stop or restart harmonyd in the foreground from \
       inside a harmonyd agent run.
       """,
-    subcommands: [ServerCommand.self, AppCommand.self, LocalCommand.self, BuildCommand.self, InstallCommand.self]
+    subcommands: [ServerCommand.self, AppCommand.self, LocalCommand.self, BuildCommand.self, InstallCommand.self, RecordCommand.self]
   )
 }

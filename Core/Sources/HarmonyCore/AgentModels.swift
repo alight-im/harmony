@@ -65,6 +65,11 @@ public struct AgentProfile: Sendable {
   /// `memoryUpdate`.
   public var instructionsUpdate: String?
 
+  /// Observes each model request with its round before it is sent, for a
+  /// context export session (docs/DATA.md, Context export); nil observes
+  /// nothing. It must not throw: recording never fails a reply.
+  public var requestObserver: (@Sendable (AI.Request, Int) async -> Void)?
+
   /// The only tools the model is offered, as a cached prefix lists them;
   /// nil offers every tool.
   public var toolNames: Set<String>?

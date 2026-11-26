@@ -7,7 +7,7 @@ enum HarmonyQueries {
     [
       projects, conversations, conversationPage, conversation, projectItems, messages, command, preferences, models,
       artifacts, appData, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
-      modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps,
+      modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
     ]
   }
 
@@ -44,6 +44,14 @@ enum HarmonyQueries {
     let record = try await rows.find(AccountRecord.Key(owner: owner))
     let custom = try await rows.all(PlanRecord.self, where: [])
     return try Check.answer(AccountStanding(account: record, custom: custom))
+  }
+
+  /// The caller's context export state, or nothing when never recorded
+  /// (docs/DATA.md, Context export).
+  static let recording = QueryFunction(name: HarmonyQueryName.recording.rawValue) { run, caller, _ in
+    let owner = try caller.owner
+    let row = try await HarmonyRows(run).find(RecordingRecord.Key(owner: owner))
+    return try row.map(Check.answer) ?? .null
   }
 
   static let search = QueryFunction(name: HarmonyQueryName.search.rawValue) { run, caller, arguments in

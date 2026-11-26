@@ -47,6 +47,10 @@ public struct WorkerConfiguration: Sendable {
   /// Resolves a saved model route, for the background model that summarizes
   /// a long history; nil summarizes with the reply's own model.
   public var resolveModel: (@Sendable (ModelRoute) throws -> ModelBoard.Model)?
+  /// The root context export sessions write under
+  /// (`HARMONY_EXPORTS_DIRECTORY`; docs/DATA.md, Context export); nil records
+  /// nothing.
+  public var exportsDirectory: URL?
 
   public init(
     instance: String,
@@ -64,9 +68,11 @@ public struct WorkerConfiguration: Sendable {
     web: WebTools? = nil,
     prices: ModelPrices? = nil,
     harmonyServes: Bool = false,
-    resolveModel: (@Sendable (ModelRoute) throws -> ModelBoard.Model)? = nil
+    resolveModel: (@Sendable (ModelRoute) throws -> ModelBoard.Model)? = nil,
+    exportsDirectory: URL? = nil
   ) {
     self.resolveModel = resolveModel
+    self.exportsDirectory = exportsDirectory
     self.prices = prices
     self.harmonyServes = harmonyServes
     self.instance = instance

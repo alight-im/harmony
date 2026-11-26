@@ -33,6 +33,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case account = "harmony-account"
   /// The account's Apps and the catalog's, for the Plugins pages.
   case apps = "harmony-apps"
+  /// The caller's context export state.
+  case recording = "harmony-recording"
 }
 
 /// The names of Harmony's mutations.
@@ -88,4 +90,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case appCurrent = "harmony-app-current"
   /// Removes an App from the account.
   case appRemove = "harmony-app-remove"
+  /// Starts a context export session; needs the `context_export` entitlement.
+  case recordingStart = "harmony-recording-start"
+  /// Ends the account's context export session.
+  case recordingStop = "harmony-recording-stop"
 }

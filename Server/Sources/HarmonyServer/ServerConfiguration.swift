@@ -8,6 +8,10 @@ struct ServerConfiguration: Sendable {
   /// The root of the local `FileStore` that keeps the bytes of attachments
   /// (`HARMONY_FILES_DIRECTORY`, default `files` inside the data directory).
   var filesDirectory: URL
+  /// The root context export sessions write under
+  /// (`HARMONY_EXPORTS_DIRECTORY`, default `exports` inside the data
+  /// directory).
+  var exportsDirectory: URL
   /// This instance's id in its replication group.
   var instance: String
   /// The UDP port sync (QUIC, ALPN `kiradb`) listens on.
@@ -65,6 +69,9 @@ struct ServerConfiguration: Sendable {
     return ServerConfiguration(
       dataDirectory: dataDirectory,
       filesDirectory: filesDirectory,
+      exportsDirectory: environment["HARMONY_EXPORTS_DIRECTORY"].flatMap { $0.isEmpty ? nil : $0 }
+        .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? dataDirectory.appending(path: "exports", directoryHint: .isDirectory),
       instance: instance,
       syncPort: try port("HARMONY_SYNC_PORT", default: 4433),
       serverName: try required("HARMONY_TLS_SERVER_NAME"),

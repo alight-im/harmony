@@ -21,7 +21,7 @@ struct ServerLogsCommand: AsyncParsableCommand {
     let script = BoxScript.logs(since: since, grep: grep, lines: lines)
     let result: BoxOutput
     do {
-      result = try await BoxConnection.production.run(script, timeout: .seconds(60))
+      result = try await BoxConnection.production().run(script, timeout: .seconds(60))
     } catch BoxError.failed(_, 1, let tail) where grep != nil && tail.isEmpty {
       // grep found nothing: an empty answer, not a failure.
       result = BoxOutput(status: 0, lines: [])

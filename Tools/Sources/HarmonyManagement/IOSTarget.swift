@@ -108,3 +108,54 @@ public struct IOSTarget: DeploymentTarget {
     guard status == 0 else { throw ToolError.commandFailed(command: command.display, status: status) }
   }
 }
+
+extension IOSTarget {
+  /// The user's iCloud Drive.
+  private static var iCloudDrive: URL {
+    FileManager.default.homeDirectoryForCurrentUser
+      .appending(path: "Library/Mobile Documents/com~apple~CloudDocs", directoryHint: .isDirectory)
+  }
+
+  /// `CFBundleShortVersionString` and `CFBundleVersion` of a built app.
+  private static func version(of app: URL) throws -> (version: String, build: String) {
+    let data = try Data(contentsOf: app.appending(path: "Info.plist"))
+    let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
+    guard let dictionary = plist as? [String: Any],
+      let version = dictionary["CFBundleShortVersionString"] as? String,
+      let build = dictionary["CFBundleVersion"] as? String
+    else { throw ToolError.artifactMissing("CFBundleShortVersionString/CFBundleVersion in \(app.path)/Info.plist") }
+    return (version, build)
+  }
+
+  /// Packages the built app as an **unsigned** IPA — xtool's `dev build`
+  /// output carries no signature — and copies it to iCloud Drive under the
+  /// build's own unique name, `HarmonyiOS-<version>-b<build>-unsigned.ipa`:
+  /// the build number is the build minute, so a name is never reused
+  /// (docs/CLI.md, Builds). Returns the IPA.
+  public func ipa() async throws -> URL {
+    let app = try builtApp()
+    let (version, build) = try Self.version(of: app)
+    let name = "HarmonyiOS-\(version)-b\(build)-unsigned.ipa"
+
+    let temporary = FileManager.default.temporaryDirectory
+      .appending(path: "harmony-ipa-\(UUID().uuidString)", directoryHint: .isDirectory)
+    let payload = temporary.appending(path: "Payload", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: payload, withIntermediateDirectories: true)
+    defer {
+      do { try FileManager.default.removeItemIfPresent(at: temporary) } catch {
+        console("ios: could not remove \(temporary.path): \(error)")
+      }
+    }
+    try FileManager.default.copyItem(at: app, to: payload.appending(path: app.lastPathComponent))
+
+    let destination = Self.iCloudDrive.appending(path: name)
+    let zipped = temporary.appending(path: name)
+    console("ios: packaging unsigned \(name)")
+    let zip = Command(executable: "/usr/bin/zip", arguments: ["-q", "-r", zipped.path, "Payload"], directory: temporary)
+    let status = try await ProcessRunner.run(zip)
+    guard status == 0 else { throw ToolError.commandFailed(command: zip.display, status: status) }
+    try FileManager.default.copyItem(at: zipped, to: destination)
+    console("ios: copied to iCloud Drive as \(name)")
+    return destination
+  }
+}

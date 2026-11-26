@@ -21,9 +21,13 @@ public enum ProcessRunner {
         try process.run()
         // The child holds its own copy; closing ours lets reading end at EOF.
         try pipe.fileHandleForWriting.close()
-        for try await line in pipe.fileHandleForReading.bytes.lines {
-          onLine(line)
+        var tail = ""
+        for await chunk in chunks(of: pipe.fileHandleForReading) {
+          var parts = (tail + String(decoding: chunk, as: UTF8.self)).components(separatedBy: .newlines)
+          tail = parts.removeLast()
+          for line in parts { onLine(line) }
         }
+        if !tail.isEmpty { onLine(tail) }
       }
       while process.isRunning {
         try await Task.sleep(for: .milliseconds(25))

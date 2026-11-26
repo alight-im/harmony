@@ -1,3 +1,4 @@
+import Foundation
 import KwiftDB
 
 /// Typed row access for Harmony's functions and server code.
@@ -108,20 +109,26 @@ public struct HarmonyRows: Sendable {
   /// `Record`, such as one written before a field's values changed, and
   /// returns how many it deleted. Every typed read of the table fails on such
   /// a row, so nothing else can ever remove it.
+  ///
+  /// The scan reads raw row keys rather than querying: a row with a field the
+  /// schema does not know fails the query's own validation before any row can
+  /// be decoded, which is exactly the row this exists to delete. Its primary
+  /// key comes from the row's key bytes, so a row missing even key fields is
+  /// removed all the same.
   public func removeUnreadable<Record: HarmonyRecord>(_ type: Record.Type) async throws -> Int {
     let table = try await self.table(Record.table)
+    let prefix = try KeyEncoder.encodeTuple([.text("t"), .number(table.id)])
+    var end = prefix
+    while end.last == 0xff { end.removeLast() }
+    if !end.isEmpty { end[end.count - 1] += 1 }
     var removed = 0
-    for document in try await run.tables().query(Query(table: table)) {
+    for entry in try await run.scanKeys(from: prefix, to: end) where entry.key.starts(with: prefix) {
+      guard case .document(let document) = try ValueCodec.decode(Data(entry.value)) else { continue }
       do {
         _ = try document.decode(Record.self)
       } catch is DecodingError {
-        let primaryKey = try table.schema.primaryKey.map { column in
-          guard let value = document[column] else {
-            throw FunctionFailure.table("\(table.schema.name) row without \(column)")
-          }
-          return value
-        }
-        try await run.tables().delete(table, primaryKey: primaryKey)
+        let tuple = try KeyDecoder.decodeTuple(entry.key)
+        try await run.tables().delete(table, primaryKey: Array(tuple.dropFirst(2)))
         removed += 1
       }
     }

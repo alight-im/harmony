@@ -57,6 +57,9 @@ let package = Package(
         "HarmonyManagement",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
         .product(name: "HarmonyCore", package: "core"),
+        .product(name: "HarmonyClient", package: "core"),
+        .product(name: "KwiftDB", package: "kwift-db"),
+        .product(name: "KwiftDBQUIC", package: "kwift-db"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling

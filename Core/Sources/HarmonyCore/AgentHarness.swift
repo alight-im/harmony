@@ -203,6 +203,7 @@ public actor AgentHarness {
         reasoningEffort: profile.reasoningEffort,
         caching: caching
       )
+      if let observer = profile.requestObserver { await observer(request, round) }
       let response = try await streamResponse(
         request,
         round: round,

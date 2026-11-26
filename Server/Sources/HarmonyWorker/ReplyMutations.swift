@@ -34,6 +34,7 @@ public enum ServerFunctions {
       function(.promptCachePin, MemoryWorkerMutations.pin),
       function(.deviceLogsPrinted, DeviceLogWorkerMutations.deletePrinted),
       function(.modelLoginSave, ModelLoginWorkerMutations.save),
+      function(.modelLoginsPrune, ModelLoginWorkerMutations.prune),
       function(.modelLoginUsage, ModelLoginWorkerMutations.usage),
       function(.modelLoginServed, ModelLoginWorkerMutations.served),
       function(.modelLoginRequestUpdate, ModelLoginWorkerMutations.updateRequest),

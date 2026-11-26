@@ -12,7 +12,12 @@ struct BuildCommand: AsyncParsableCommand {
   @Flag(help: "Build optimized, in the release configuration, instead of debug.")
   var release = false
 
+  @Flag(help: "After building, package the iOS app as an unsigned IPA copied to iCloud Drive under a unique name.")
+  var ipa = false
+
   func run() async throws {
-    try await HarmonyTool().deployer(configuration: release ? .release : .debug).build(targets)
+    let configuration: BuildConfiguration = release ? .release : .debug
+    try await HarmonyTool().deployer(configuration: configuration).build(targets)
+    if ipa { _ = try await HarmonyTool().iosTarget(configuration: configuration).ipa() }
   }
 }

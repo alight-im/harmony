@@ -74,6 +74,7 @@ given to both the server and the apps.
 | `tunnel_devices` | `owner, device` | A computer the account set up to run Work's tools (Tunnel): `name`, `platform`, `keyHash`, `seen`, `created` |
 | `tunnel_calls` | `owner, call` | One tool call sent to a computer (Tunnel): `device`, `conversation`, `input`, `state`, `output`, times |
 | `device_logs` | `owner, device, entry` | A debug build's log line until the server has written it to its own log: `level`, `label`, `message`, `metadata` (`key=value` pairs), `at` (Device logs). No query reads it, so it never syncs to a device |
+| `recordings` | `owner` | A context export session's state: `started` (when it began; 0 when not recording), `session`, `updated` (Context export) |
 
 ### App data
 
@@ -158,6 +159,39 @@ id a key cannot hold 400.
 - `GET /apps/<app>/<file>` answers a published App's `.hsr` or icon
   (`apps/<app>/<version>.hsr`, `.png`) to any signed-in account, the same
   way; these keys are shared, not under an owner.
+
+### Model endpoints
+
+The same HTTP port serves the providers the account's model logins reach,
+as the providers' own APIs, so an ordinary tool (Claude Code with
+`ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`, the Codex CLI, a script)
+uses the account's logins without speaking sync. The token signs in the
+same way as everywhere else — `Authorization: Bearer` or `x-api-key` — and
+the request runs as that account: the same login choice, token refresh and
+usage accounting as a reply, because the request goes through the same
+transport (`ModelLoginScope` set to the caller's account, `conversation`
+nil).
+
+- `POST /v1/messages` and `POST /v1/messages/count_tokens` forward to
+  Anthropic's Messages API. The client's headers pass through except its
+  credentials and hop-by-hop fields; the OAuth beta is added to
+  `anthropic-beta` when missing, `anthropic-version` defaults to
+  `2023-06-01`, and the body's `system` is made to open with Claude Code's
+  identity block, which Anthropic requires of OAuth tokens (a system that
+  already opens with it is left alone). The login's token signs the
+  request.
+- `POST /v1/responses` forwards to OpenAI's Responses API at
+  `https://api.openai.com/v1/responses` the same way, with `store` always
+  rewritten to `false`: subscription logins cannot store.
+- `GET /v1/models` answers the model ids the caller's logins serve (their
+  `served` lists), each entry carrying both APIs' fields (`id`, `object`,
+  `created`, `owned_by`, `type`, `display_name`).
+- The provider's raw response is streamed back: its status, its headers
+  (minus hop-by-hop fields and `content-length`) and its body bytes as they
+  arrive, SSE included. A failure before the request leaves — no login, no
+  login that serves the model, every login out of usage — answers the
+  status the failure carries (401, 404, 429) with `{"error":{"message":…}}`.
+- A body over 64 MB answers 413.
 
 An app uploads an attachment first, then sends the message with the
 attachment's `location` set to the key the upload answered. `harmony-send`
@@ -410,7 +444,7 @@ What a plan allows, by name (written in full; a short name such as
 person sends are shown to the model), `work_mode`, `machine_tunnel`,
 `cloud_vm`, `image_generation`, `multi_accounts`, `background_models`,
 `memory_backfill`, `developer_tools`, `developer_ui_available`,
-`host_machine`, and the model price classes `models.free`, `models.cheap`,
+`host_machine`, `context_export`, and the model price classes `models.free`, `models.cheap`,
 `models.medium`, `models.high`, `models.premium`. An account has its
 plan's entitlements plus `grants`, minus `revokes`; the owner has every
 one.
@@ -785,6 +819,41 @@ the line's level under the label `device.<device>` (`ios` or `mac`), with
 the owner and the app logger's label, and deletes the lines with
 `harmony-device-logs-printed`. Release builds send nothing.
 
+### Context export
+
+For seeing exactly why the model answers as it does, an account entitled
+`context_export` can record its requests: everything a reply sends to the
+provider, written out as Markdown on the server. `harmony-recording-start`
+begins a session — refused without the entitlement ("Your plan doesn't
+include context export.") — and `harmony-recording-stop` ends it, which an
+account can always do. While
+the account's `recordings` row has `started` set, every model request one of
+its replies makes — a sub-agent's included — is written as one Markdown
+file: the instructions in full, the tools with their schemas, the whole
+message history with its reasoning blocks (their signatures noted, images
+and files by type and size) and the request's parameters (model, reasoning
+effort, token limits, cache key).
+
+- `recordings`: `owner`; `started` (when the current session began, 0 when
+  not recording), `session` (the current or last session's id, nil before
+  the first), `updated`.
+
+Starting while a session is already recording keeps it; the mutation answers
+the session's id either way, so a fresh session starts with a stop and a new
+start.
+
+The files are `<exports>/<owner>/<session>/<at>-<conversation>-r<round>.md`,
+one per model request in the order written, `<at>` the request's time in
+milliseconds, so a reply's rounds and the session's conversations read in
+order. `<exports>` is `HARMONY_EXPORTS_DIRECTORY`, default `exports` inside
+`HARMONY_DATA_DIRECTORY`. They are plain files for the operator to read on
+the server: they are not in the database, they do not sync and the HTTP side
+never serves them — they hold the account's whole context, memory included.
+A write that fails is logged and the reply goes on: recording never fails a
+reply. Whether a reply records is read when it starts; stopping mid-reply
+does not cut its remaining rounds off, and starting mid-reply does not
+record them.
+
 ### Context
 
 After every model request the worker sets the conversation's
@@ -941,6 +1010,7 @@ everything so far and every later chunk.
 | `harmony-subagents` | `conversation` | The conversation's sub-agents, newest first (Sub-agents) |
 | `harmony-tunnel-job` | `job` | The caller's newest script call whose id starts with `job`, or nil (Background jobs) |
 | `harmony-account` | — | The caller's standing (Accounts): plan id and name, entitlements in effect, `grants`, `revokes`, `enforce`, `boost`, whether it is the owner, each window's limit (after `boost`), used spend, start and length (the app works out from the time whether it is still open and when it resets), and, for the owner only, `spend` and the plans it can choose (built-in and `plans`, by id and name) |
+| `harmony-recording` | — | The caller's context export state: `started`, `session` (Context export); nothing when never recorded |
 
 ## Mutations
 
@@ -983,6 +1053,8 @@ everything so far and every later chunk.
 | `harmony-tunnel-call-progress` | Sets a `running` call's `output` to its live output's last 16,000 characters (Background jobs) |
 | `harmony-tunnel-job-stop` | Moves one of the caller's `queued` or `running` calls to `cancelled`; the computer stops it (Background jobs) |
 | `harmony-device-log` | Saves a debug build's log lines (at most 500) to `device_logs` (Device logs) |
+| `harmony-recording-start` | Starts a context export session (`session`, `at`); answers the session's id. Refused without the `context_export` entitlement |
+| `harmony-recording-stop` | Ends the account's context export session (`at`) |
 
 ## Worker
 
@@ -1277,9 +1349,9 @@ and `HARMONY_FILES_DIRECTORY` (with `harmony-server env`) and restarting.
 Build the importer for the box on a Mac with the static Linux SDK:
 `cd Tools && swift build --swift-sdk aarch64-swift-linux-musl -c release --product harmony-migrate`,
 copy `.build/aarch64-swift-linux-musl/release/harmony-migrate` and the script to
-the box (`netbird ssh -login root server-main-priam-us-east-1.netbird.cloud`
-reaches it; the files can be sent through its stdin, for example
-`netbird ssh -login root server-main-priam-us-east-1.netbird.cloud 'cat > /root/harmony-migrate' < harmony-migrate`),
+the box (`ssh "$(cat ~/.harmony/box)"` reaches it over NetBird; the files can
+be sent through its stdin, for example
+`ssh "$(cat ~/.harmony/box)" 'cat > /tmp/harmony-migrate' < harmony-migrate`),
 then on the box:
 
 ```sh

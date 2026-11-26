@@ -7,7 +7,7 @@ struct ServerStopCommand: AsyncParsableCommand {
     commandName: "stop", abstract: "Stop harmonyd on the box (everyone loses Harmony until it starts).")
 
   func run() async throws {
-    try await BoxConnection.production.run(.stop, timeout: .seconds(300))
+    try await BoxConnection.production().run(.stop, timeout: .seconds(300))
     Console.standard("harmonyd stopped")
   }
 }

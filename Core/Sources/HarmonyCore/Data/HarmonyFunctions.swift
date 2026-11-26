@@ -51,6 +51,8 @@ public enum HarmonyFunctions {
         AppMutations.enable,
         AppMutations.current,
         AppMutations.remove,
+        RecordingMutations.start,
+        RecordingMutations.stop,
       ]
     )
   }

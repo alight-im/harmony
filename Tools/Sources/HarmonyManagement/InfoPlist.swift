@@ -77,7 +77,8 @@ public struct InfoPlist: Encodable, Equatable, Sendable {
       try container.encode(true, forKey: .highResolutionCapable)
     case .macCatalyst:
       try container.encode(["MacOSX"], forKey: .supportedPlatforms)
-      try container.encode([6], forKey: .deviceFamily)
+      // iPad fidelity (Scale Interface to Match iPad): no 6, which would be the Mac idiom.
+      try container.encode([2], forKey: .deviceFamily)
       try container.encode(minimumSystemVersion, forKey: .minimumOSVersion)
       try container.encode("UIApplication", forKey: .principalClass)
     }

@@ -84,6 +84,17 @@ extension PreferencesRecord: HarmonyRecord {
   public var key: Key { Key(owner: owner) }
 }
 
+extension RecordingRecord: HarmonyRecord {
+  public struct Key: HarmonyKey {
+    public typealias Record = RecordingRecord
+    public var owner: String
+    public init(owner: String) { self.owner = owner }
+    public var values: [Value] { [.text(owner)] }
+  }
+  public static var table: HarmonyTable { .recordings }
+  public var key: Key { Key(owner: owner) }
+}
+
 extension ProviderRecord: HarmonyRecord {
   public struct Key: HarmonyKey {
     public typealias Record = ProviderRecord

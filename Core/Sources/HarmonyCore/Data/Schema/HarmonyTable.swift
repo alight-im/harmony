@@ -51,6 +51,8 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case appVersions = "app_versions"
   /// Apps the server offers everyone.
   case appCatalog = "app_catalog"
+  /// Context export sessions (docs/DATA.md, Context export).
+  case recordings
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -91,6 +93,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .apps: try HarmonyColumns.apps
       case .appVersions: try HarmonyColumns.appVersions
       case .appCatalog: try HarmonyColumns.appCatalog
+      case .recordings: try HarmonyColumns.recordings
       }
     }
   }

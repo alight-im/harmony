@@ -11,6 +11,6 @@ struct ServerDeployCommand: AsyncParsableCommand {
   )
 
   func run() async throws {
-    try await BoxDeployer(workspace: try HarmonyWorkspace.locate(), console: .standard).deploy()
+    try await BoxDeployer(workspace: HarmonyWorkspace.locate(), console: .standard).deploy()
   }
 }

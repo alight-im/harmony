@@ -47,10 +47,18 @@ public struct HarmonyTool: Sendable {
           supervisor: supervisor(executable: workspace.serverExecutable(configuration)), console: console),
         MacTarget(workspace: workspace, environment: environment, configuration: configuration, console: console),
         CatalystTarget(workspace: workspace, environment: environment, configuration: configuration, console: console),
-        IOSTarget(workspace: workspace, environment: environment, configuration: configuration, console: console),
+        iosTarget(configuration: configuration, environment: environment),
       ],
       console: console
     )
+  }
+
+  /// The iOS target alone, for the IPA packaging `--ipa` asks for.
+  public func iosTarget(
+    configuration: BuildConfiguration = .debug,
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> IOSTarget {
+    IOSTarget(workspace: workspace, environment: environment, configuration: configuration, console: console)
   }
 
   /// The current status of harmonyd.

@@ -14,7 +14,7 @@ struct ServerHealthCommand: AsyncParsableCommand {
   @OptionGroup var output: OutputOptions
 
   func run() async throws {
-    let lines = try await BoxConnection.production.run(.health(since: since), timeout: .seconds(30)).lines
+    let lines = try await BoxConnection.production().run(.health(since: since), timeout: .seconds(30)).lines
     var values: [String: String] = [:]
     for line in lines {
       let parts = line.split(separator: "=", maxSplits: 1).map(String.init)

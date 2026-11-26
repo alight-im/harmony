@@ -36,6 +36,8 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case deviceLogsPrinted = "harmony-device-logs-printed"
   /// Creates or replaces a `model_logins` row (sign-in, refresh).
   case modelLoginSave = "harmony-model-login-save"
+  /// Deletes rows of `model_logins` nothing can read, hourly.
+  case modelLoginsPrune = "harmony-model-logins-prune"
   /// Sets a login's usage windows, `quotaUpdated` and `limited`.
   case modelLoginUsage = "harmony-model-login-usage"
   /// Sets the model ids a login's provider listed for it.

@@ -10,15 +10,16 @@ public struct BoxDeployer: Sendable {
   /// How long a new harmonyd has to start listening.
   public var healthWindow = Duration.seconds(90)
 
-  public init(box: BoxConnection = .production, workspace: HarmonyWorkspace, console: Console) {
-    self.box = box
+  public init(box: BoxConnection? = nil, workspace: HarmonyWorkspace, console: Console) throws {
+    self.box = try box ?? .production()
     self.workspace = workspace
     self.console = console
   }
 
-  /// The Swift SDK harmonyd is built with for the box.
-  static let linuxSDK = "aarch64-swift-linux-musl"
-  static let scratch = ".build-linux"
+  /// The Swift SDK harmonyd is built with for the box (x86_64: the box is
+  /// an x86-64 Lightsail instance).
+  static let linuxSDK = "x86_64-swift-linux-musl"
+  static let scratch = ".build-linux-x86_64"
 
   /// Builds, installs, waits for health, rolls back on failure.
   ///

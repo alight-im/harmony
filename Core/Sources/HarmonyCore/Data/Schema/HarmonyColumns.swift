@@ -114,6 +114,18 @@ enum HarmonyColumns {
     }
   }
 
+  static var recordings: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.recordings.name,
+        columns: [
+          text("owner"), number("started"), text("session", optional: true), number("updated"),
+        ],
+        primaryKey: ["owner"]
+      )
+    }
+  }
+
   static var providers: TableSchema {
     get throws {
       try TableSchema(

@@ -46,8 +46,10 @@ It holds what must outlive one command:
 - A **KwiftDB replica** of the account over QUIC (like the apps and the
   tunnel agent), so reads are local and live, and `watch`/`wait` are
   subscriptions, not polling.
-- **Box connections** over NetBird (`netbird ssh`, never raw ssh or
-  Tailscale), reused across commands, each command bounded by a timeout.
+- **Box connections** over NetBird (plain `ssh` to a peer name, never a raw
+  address or Tailscale), reused across commands, each command bounded by a
+  timeout. The box is `HARMONY_BOX` when set, else the `login@peer` line in
+  `~/.harmony/box`; the login user needs passwordless sudo.
 - **Watches and waits** an agent started (`harmony wait reply …`), so a
   command can return immediately with a wait id and an agent can collect it
   later (`harmony wait result <id>`).
@@ -93,8 +95,9 @@ built-in App.
 ### Builds (`harmony build …`, `harmony install …`)
 
 `build server|mac|ios|catalyst|all` and `install mac|ios`: today's
-`harmony-server build/deploy`, plus the iPhone IPA (`--ipa`, copied to
-iCloud Drive under a unique name). Apps build debug, the server release.
+`harmony-server build/deploy`, plus the iPhone IPA (`--ipa`): **unsigned**, copied
+to iCloud Drive under a unique name every time — never overwritten, never
+reusing a name. Apps build debug, the server release.
 
 ### Data (`harmony get …`, `harmony list …`)
 
@@ -126,6 +129,14 @@ only; secrets columns of `model_logins` are never printed).
 max 1 h) and `--detach` (returns a wait id; `harmony wait result <id>`
 collects it). Exit codes: 0 done, 1 failed (with the reason), 2 timed out,
 3 not signed in or not allowed.
+
+### Context export
+
+`harmony record start` and `harmony record stop` begin and end the account's
+context export sessions (docs/DATA.md, Context export); `start` prints the
+session's id. They connect over sync like the apps, with `--host`/`--port`/
+`--token` or `HARMONY_HOST`, `HARMONY_SYNC_PORT` and `HARMONY_ACCOUNT_TOKEN`,
+and need no daemon.
 
 ### Accounts (owner only)
 

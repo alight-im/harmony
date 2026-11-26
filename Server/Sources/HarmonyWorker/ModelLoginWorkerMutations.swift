@@ -8,6 +8,13 @@ enum ModelLoginWorkerMutations {
     try await rows.save(record)
   }
 
+  /// Deletes rows of the logins table that no longer decode as a login, so
+  /// one alien row cannot poison every typed read of the table. Answers how
+  /// many it deleted.
+  static func prune(_ rows: HarmonyRows, _: ModelLoginsPrune) async throws -> Int {
+    try await rows.removeUnreadable(ModelLoginRecord.self)
+  }
+
   /// Sets the models a login serves; a login removed meanwhile is left
   /// removed.
   static func served(_ rows: HarmonyRows, _ served: ModelLoginServed) async throws {
