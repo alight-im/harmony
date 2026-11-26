@@ -7,6 +7,10 @@ import Logging
 // turns the tunnel on (docs/DATA.md, Tunnel). launchd starts it at login and
 // keeps it running, whether the app is open or not.
 
+// Production's store still uses legacy numeric keys while its migration is
+// pending. Match it before any replica or sync state opens.
+precondition(setenv("KWIFTDB_TEMPORARY_LEGACY_NUMBER_KEYS", "1", 1) == 0, "could not enable legacy numeric keys")
+
 #if canImport(Darwin)
 // Where the agent's log goes: launchd hands a bundled agent `/dev/null` for
 // its output, and its plist cannot name a path in the person's home, so the
