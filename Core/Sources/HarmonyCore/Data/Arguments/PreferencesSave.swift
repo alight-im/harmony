@@ -8,6 +8,7 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
   public var titleFallbackModel: ModelRoute?
   public var memoryModel: ModelRoute?
   public var profile: String
+  public var personality: Personality?
   public var at: Int64
   public var loginAffinity: [ModelLoginProvider]?
 
@@ -19,6 +20,7 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     titleFallbackModel: ModelRoute? = nil,
     memoryModel: ModelRoute? = nil,
     profile: String = "",
+    personality: Personality? = nil,
     at: Int64,
     loginAffinity: [ModelLoginProvider]? = nil
   ) {
@@ -29,6 +31,7 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     self.titleFallbackModel = titleFallbackModel
     self.memoryModel = memoryModel
     self.profile = profile
+    self.personality = personality
     self.at = at
     self.loginAffinity = loginAffinity
   }

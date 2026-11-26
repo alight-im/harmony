@@ -6,6 +6,10 @@ enum PreferencesMutations {
     let owner = try caller.owner
     let save = try Check.arguments(PreferencesSave.self, from: arguments)
     guard save.profile.count <= Check.maximumText else { throw FunctionFailure.refused("profile too long") }
+    let rows = HarmonyRows(run)
+    // A save from an app built before personalities does not carry the
+    // field; it must not silently reset a choice made on a newer app.
+    let existing = try await rows.find(PreferencesRecord.Key(owner: owner))
     let record = PreferencesRecord(
       owner: owner,
       // Routes are kept in V2 spelling; one imported from V1 is rewritten
@@ -21,10 +25,11 @@ enum PreferencesMutations {
       titleFallbackModel: save.titleFallbackModel?.v2,
       memoryModel: save.memoryModel?.v2,
       profile: save.profile,
+      personality: save.personality ?? existing?.personality,
       updated: save.at,
       loginAffinity: save.loginAffinity
     )
-    try await HarmonyRows(run).save(record)
+    try await rows.save(record)
     return try Check.answer(record)
   }
 }

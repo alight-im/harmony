@@ -16,6 +16,7 @@ public enum MemoryMutations {
     let existing = try await rows.find(MemoryDocumentRecord.Key(owner: owner))
     let record = MemoryDocumentRecord(
       owner: owner, document: save.document, version: (existing?.version ?? 0) + 1,
+      voice: existing?.voice,
       manualEdited: save.at, updated: save.at, backfill: existing?.backfill
     )
     try await rows.save(record)

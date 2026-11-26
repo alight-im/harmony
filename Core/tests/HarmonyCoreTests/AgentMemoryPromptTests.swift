@@ -20,10 +20,25 @@ struct AgentMemoryPromptTests {
   @Test("the librarian's prompts keep the profile's level-two domains inside one section")
   func librarianPrompts() throws {
     let library = try AgentPromptLibrary.loadMemoryPrompts()
-    let text = try library.render(section: "memory.librarian", values: ["task": "Do the task."])
+    let text = try library.render(section: "memory.librarian", values: ["task": "Do the task.", "voice": "Voice: concise."])
     #expect(text.contains("Do the task."))
     #expect(text.contains("## Profile: preferred name"))
     #expect(text.contains("(8) Memory pages hold long, detailed notes."))
+  }
+
+
+  @Test("every personality has a reply charter and a memory voice")
+  func personalities() throws {
+    let prompts = try AgentPromptLibrary.loadBundled()
+    let memory = try AgentPromptLibrary.loadMemoryPrompts()
+    for personality in Personality.allCases {
+      let reply = try prompts.render(section: personality.promptSection, values: ["memory": "MEMORY"])
+      #expect(reply.contains("MEMORY"), "\(personality.rawValue) should end in the shared memory rules")
+      #expect(!(try memory.render(section: "memory.voice.\(personality.rawValue)", values: [:])).isEmpty)
+      #expect(!personality.title.isEmpty)
+      #expect(!personality.details.isEmpty)
+    }
+    #expect(Personality.standard == .friendly)
   }
 
   @Test("every memory tool has its description")

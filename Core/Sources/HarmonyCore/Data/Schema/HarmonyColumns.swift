@@ -107,7 +107,7 @@ enum HarmonyColumns {
         columns: [
           text("owner"), document("homeModel"), text("homeThinking", optional: true), list("favorites"),
           document("titleModel"), document("titleFallbackModel"), document("memoryModel"),
-          text("profile"), number("updated"), list("loginAffinity", optional: true),
+          text("profile"), text("personality", optional: true), number("updated"), list("loginAffinity", optional: true),
         ],
         primaryKey: ["owner"]
       )

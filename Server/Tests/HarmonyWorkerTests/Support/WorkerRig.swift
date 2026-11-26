@@ -39,7 +39,11 @@ struct WorkerRig: Sendable {
     )
     let descriptions = tools.map { "## tool.\($0.name)\nA test tool.\n" }.joined(separator: "\n")
     let prompts = try AgentPromptLibrary(
-      markdown: "## agent\n\(base)\n\n{{memory}}\n\n## agent.conversation\n{{project}}\n{{conversation_summary}}\n\n"
+      markdown: "## agent\n\(base)\n\n{{memory}}\n\n"
+        + "## agent.professional\nPROFESSIONAL \(base)\n\n{{memory}}\n\n"
+        + "## agent.friendly\nFRIENDLY \(base)\n\n{{memory}}\n\n"
+        + "## agent.enthusiastic\nENTHUSIASTIC \(base)\n\n{{memory}}\n\n"
+        + "## agent.conversation\n{{project}}\n{{conversation_summary}}\n\n"
         + descriptions + memorySections)
     return AgentHarness(
       gateway: gateway,
@@ -68,6 +72,9 @@ struct WorkerRig: Sendable {
     ## tool.read_memory_page
     Reads a page.
 
+    ## tool.update_memory_page
+    Updates a page.
+
     ## tool.search_memories
     Searches memory.
 
@@ -76,6 +83,30 @@ struct WorkerRig: Sendable {
 
     ## tool.patch_and_run_script
     Validates and applies test Work text edits, then runs a Swift script.
+
+    ## transcript.user
+    User: {{content}}
+
+    ## transcript.assistant
+    Assistant: {{content}}
+
+    ## transcript.tool
+    Tool result {{identifier}}: {{content}}
+
+    ## transcript.tool-call
+    Tool call {{name}} with arguments {{arguments}}
+
+    ## transcript.structured-output
+    Structured output: {{content}}
+
+    ## transcript.non-text-input
+    [Non-text input omitted from summary]
+
+    ## transcript.media-output
+    [Media output omitted from summary]
+
+    ## transcript.separator
+
 
     """
 

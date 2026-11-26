@@ -244,8 +244,43 @@ the current instructions and tools and the row takes them. The row's
 
 - `memories`: `memory` (id), `text` (one self-contained fact), `reason`, `source` (`manual`, `tool`, or the id of the conversation it was mined from), `durability` (`long_term`, `short_term` or `temporary`; nil when not stated), `created`.
 - `memory_pages`: `page` (a kebab-case slug the profile points at as `[[page]]`), `title`, `summary`, `content` (Markdown without the title), `created`, `updated`.
-- `memory_documents`: `document` (the profile, Markdown), `version` (counts each change), `manualEdited` (when a person last edited it by hand; nil when only the model has), `updated`, and `backfill`: `status` (`running`, `completed` or `stopped`), `processed` (conversations looked at), `added` (memories added), `error`, `updated`.
+- `memory_documents`: `document` (the profile, Markdown), `version` (counts each change), `voice` (the personality the document and pages are written in; nil before voices, Personality), `manualEdited` (when a person last edited it by hand; nil when only the model has), `updated`, and `backfill`: `status` (`running`, `completed` or `stopped`), `processed` (conversations looked at), `added` (memories added), `error`, `updated`.
 - `memory_history`: `entry` (position in the trail from 0, oldest first; the next edit takes the next number), `at`, `kind` (`profile` or `page`), `title` (the page; nil for the profile), `detail`, `changes` (what the edit changed: the facts folded in, the correction applied or the page text written; nil when unknown, as for hand edits and entries written before it existed), `reason` (why: the reasons given with the facts, or what prompted the edit; nil when unknown). V1 kept the last 200 entries.
+
+### Personality
+
+Harmony speaks in a personality the person chooses in settings:
+`professional` (cold and concise), `friendly` (the default: warm, nice to
+talk to) or `enthusiastic` (very excited, warm and fun). `preferences`
+carries it as `personality` (nil means `friendly`), so it is one per account,
+the same on every device. A personality is not a costume over one cold
+prompt: it decides the voice of everything the model ever reads, because a
+model answers in the register its context is written in.
+
+- **The instructions** are written per personality: the reply's prompt
+  section is `agent.professional`, `agent.friendly` or
+  `agent.enthusiastic`, each a full voice charter that ends in the shared
+  `{{memory}}` rules. Changing the personality changes the instructions, so
+  a warm conversation moves to the new voice through the same
+  `agent.instructions-update` mechanism as a deploy's prompt change (Memory
+  in prompts); nothing is re-sent that a transcript already holds.
+- **The memory** — the profile document and every memory page — is written
+  in the personality's voice by the librarian, at the cost of the tokens the
+  warmth takes: a model that reads warm, personal memory answers warmly and
+  with depth, where the same facts as a cold datasheet read back as a
+  datasheet. `memory_documents.voice` records which personality the document
+  and the pages are written in (nil for memory written before voices). The
+  facts are the personality's no matter the voice: rewriting changes how they
+  are written, never what they say — nothing is invented, dropped or
+  softened.
+- **Rewriting.** The librarian keeps the voice current: when the
+  personality and the memory's voice differ, it rewrites the document and
+  every page in the personality's voice before any other job for that
+  account, and stamps `voice`. So switching the personality in settings is
+  all a person does; memory written before voices existed is rewritten the
+  same way the first time the librarian looks. While a rewrite is queued or
+  running, replies go on with the memory as it is: the voice of a fact never
+  decides whether it is used.
 
 ### Projects
 
@@ -280,7 +315,7 @@ current schema: rows keep every field the schema still has. This is how
 - `artifacts`: `artifact` (id), `type` (`html`, `react`, `svg`, `mermaid`, `markdown`, `code` or `text`), `title`, `language` (of a `code` artifact; nil otherwise), `content` (text), `conversation` and `message` (where it was made; nil when a person made it), `project`, `created`, `updated`. The worker's artifact tool is not ported yet.
 - `pages`: Alight pages, the account's documents. `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (the editor's JSON array, kept as text), `order` (position among siblings, ascending), `project`, `created`, `updated`.
 - `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder is `conversations.folder`; its `kind` (`chat` or `work`) says whether it acts in one.
-- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `titleFallbackModel` and `memoryModel` serve every conversation. `loginAffinity` and `loginRetry` (Model logins).
+- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `titleFallbackModel` and `memoryModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
 - `conversation_contexts`: `prompt` (tokens, cached ones included), `output`, `route` (the model of the call), `at`.
 
 ### Accounts
@@ -977,7 +1012,7 @@ these), with typed `Codable` arguments:
 | `harmony-schema-install` | Creates Harmony's tables, or checks they match (server setup) |
 | `harmony-catalog-publish` | Makes `providers` hold exactly the server's model catalog (server setup) |
 | `harmony-memory-remember` | Adds a `memories` row unless the person keeps the same text, ignoring case; answers whether it was added (a repeated call finds its own row) |
-| `harmony-memory-document-write` | Writes the librarian's profile while `memory_documents.version` is still `base`: version + 1, `updated`, `manualEdited` and `backfill` kept, a `profile` history entry; answers whether it wrote |
+| `harmony-memory-document-write` | Writes the librarian's profile while `memory_documents.version` is still `base`: version + 1, its `voice` stamped, `updated`, `manualEdited` and `backfill` kept, a `profile` history entry; answers whether it wrote |
 | `harmony-memory-page-write` | Creates or replaces a memory page (an existing page keeps `created`) and adds a `page` history entry; a page already as given is left alone |
 | `harmony-prompt-cache-pin` | Saves a `prompt_caches` row |
 | `harmony-device-logs-printed` | Deletes the `device_logs` lines the server has written to its log |

@@ -44,6 +44,31 @@ struct LibraryDataTests {
     await harness.close()
   }
 
+
+  @Test("a preference save without a personality keeps the stored one", .timeLimit(.minutes(1)))
+  func preferenceSaveKeepsPersonality() async throws {
+    let harness = try await SyncHarness()
+    let replica = try await harness.replica("ada")
+    try await harness.server.change { run in
+      try await HarmonyRows(run).save(PreferencesRecord(owner: "ada", personality: .professional, updated: Self.at))
+    }
+
+    let save = try await replica.mutate(name: HarmonyMutationName.preferencesSave.rawValue, arguments: try ValueEncoder().encode(
+      PreferencesSave(profile: "Use precise answers.", at: Self.at + 1)))
+    let events = try await harness.sync(replica)
+
+    guard case .value? = SyncHarness.outcome(save, in: events) else {
+      Issue.record("preferences save refused")
+      return
+    }
+    let stored = try await harness.server.change { run in
+      try await HarmonyRows(run).find(PreferencesRecord.Key(owner: "ada"))
+    }
+    #expect(stored?.personality == .professional)
+    #expect(stored?.profile == "Use precise answers.")
+    await harness.close()
+  }
+
   @Test("pages and artifacts need a real project, and the project lists them", .timeLimit(.minutes(1)))
   func projectItems() async throws {
     let harness = try await SyncHarness()

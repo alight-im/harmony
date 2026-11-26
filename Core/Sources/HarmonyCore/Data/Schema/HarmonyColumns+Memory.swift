@@ -34,7 +34,8 @@ extension HarmonyColumns {
       try TableSchema(
         name: HarmonyTable.memoryDocuments.name,
         columns: [
-          text("owner"), text("document"), number("version"), number("manualEdited", optional: true),
+          text("owner"), text("document"), number("version"), text("voice", optional: true),
+          number("manualEdited", optional: true),
           number("updated", optional: true), document("backfill"),
         ],
         primaryKey: ["owner"]

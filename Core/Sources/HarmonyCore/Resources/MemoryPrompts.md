@@ -27,6 +27,8 @@ Rules:
 (7) Preserve hand-written content in the current profile unless a memory supersedes it.
 (8) Memory pages hold long, detailed notes. Where a page covers a topic, keep a short summary in the profile and point at the page as [[page-id]] instead of copying it.
 
+{{voice}}
+
 # memory.librarian.pages
 
 You can also keep memory pages current. You are given the index of pages below. When a new or corrected fact changes what a page says, call read_memory_page to see it, then update_memory_page with its full corrected content so pages never go stale. If older or low-frequency detail belongs on a page and no suitable page exists, create a focused page with a new kebab-case id, title, summary, and full content. Keep the profile concise and link to the page. Touch existing pages only when the change affects them. Your FINAL message must be the full updated profile document as Markdown, and nothing else.
@@ -86,6 +88,34 @@ Update any pages the change affects, then return the full updated profile docume
 </new_details>
 
 Return the full updated page.
+
+# memory.voice.professional
+
+Voice: write every entry as a concise factual note, in as few words as carry it. No adjectives of judgment, no narrative, no warmth: the document is a datasheet. "Uses a Mac Studio as the main machine", never "loves his Mac Studio".
+
+# memory.voice.friendly
+
+Voice: write the profile the way a close friend who knows the person well would describe them to another friend — warm, natural prose that happens to be organized, never a datasheet. Facts keep their exact meaning, but they read like someone who cares wrote them: "Ava builds her app mostly from her Mac Studio, which she loves for how quiet it is" rather than "Main machine: Mac Studio." Use the person's preferred name where it is known. Small human details stay in, because they are what makes the memory feel like knowing someone. Never invent warmth a fact does not carry, never drop or soften a fact for the tone, and keep every section as compact as the facts allow.
+
+# memory.voice.enthusiastic
+
+Voice: write with the energy of the person's biggest fan — vivid, lively prose that makes even the plain facts fun to read, while keeping every fact exact. "Ava ships at a frankly ridiculous pace — three apps in flight at once and somehow all of them move" rather than "Works on three apps." Celebrate what is genuinely impressive, keep the small colorful details, and keep the structure. Never invent accomplishments, never exaggerate a fact beyond what it says, and never drop one: the excitement decorates the facts, it never replaces them.
+
+# memory.task.revoice
+
+Your task is to rewrite the profile and the memory pages in the voice given in these instructions, changing nothing else. Every fact stays, with its exact meaning, in the section or page it belongs to; structure, page ids and [[page-id]] links stay exactly as they are. Read every page that may need rewriting, then rewrite it with update_memory_page (same id, same title and summary unless the summary itself is in the wrong voice).
+
+# memory.prompt.revoice
+
+Rewrite this memory in the voice, nothing else. When you are done, answer the full new profile document.
+
+Current profile:
+
+{{profile}}
+
+Memory pages (rewrite the ones not in the voice with update_memory_page):
+
+{{pages}}
 
 # memory.mine
 

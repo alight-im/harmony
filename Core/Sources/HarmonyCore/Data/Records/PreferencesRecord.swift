@@ -24,6 +24,9 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
   public var memoryModel: ModelRoute?
   /// What the user wrote about themselves for the assistant to know.
   public var profile: String
+  /// The voice Harmony speaks in; nil means `Personality.standard`
+  /// (docs/DATA.md, Personality).
+  public var personality: Personality?
   public var updated: Int64
   /// The providers whose conversations stay on the login they started on;
   /// nil leaves each provider's default (Model logins).
@@ -43,6 +46,7 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     titleFallbackModel: ModelRoute? = nil,
     memoryModel: ModelRoute? = nil,
     profile: String = "",
+    personality: Personality? = nil,
     updated: Int64 = 0,
     loginAffinity: [ModelLoginProvider]? = nil
   ) {
@@ -54,6 +58,7 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     self.titleFallbackModel = titleFallbackModel
     self.memoryModel = memoryModel
     self.profile = profile
+    self.personality = personality
     self.updated = updated
     self.loginAffinity = loginAffinity
   }

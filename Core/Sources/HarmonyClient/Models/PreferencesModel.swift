@@ -93,6 +93,14 @@ public final class PreferencesModel {
     await update { $0.profile = profile }
   }
 
+  /// The voice Harmony speaks in (docs/DATA.md, Personality).
+  public var personality: Personality { preferences?.personality ?? .standard }
+
+  /// Sets the personality; the server rewrites memory into its voice.
+  public func setPersonality(_ personality: Personality) async {
+    await update { $0.personality = personality }
+  }
+
   /// Keeps `provider`'s conversations on the login they started on, or lets
   /// them move to the next login when one runs out (docs/DATA.md, Model
   /// logins).
@@ -114,7 +122,7 @@ public final class PreferencesModel {
     var save = PreferencesSave(
       homeModel: current.homeModel, homeThinking: current.homeThinking, favorites: current.favorites,
       titleModel: current.titleModel, titleFallbackModel: current.titleFallbackModel,
-      memoryModel: current.memoryModel, profile: current.profile, at: minter.now(),
+      memoryModel: current.memoryModel, profile: current.profile, personality: current.personality, at: minter.now(),
       loginAffinity: current.loginAffinity
     )
     edit(&save)

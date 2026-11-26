@@ -29,6 +29,9 @@ public actor MemoryLibrarian {
   private let sink: AsyncStream<MemoryJob>.Continuation
   /// Facts waiting to be folded, by owner.
   private var waiting: [String: [WaitingFact]] = [:]
+  /// When each owner's last revoice failed, so a broken memory model does
+  /// not burn tokens every minute.
+  private var revoiceFailures: [String: Int64] = [:]
 
   /// - Parameters:
   ///   - model: The model that does the work, given the person's memory
@@ -59,6 +62,7 @@ public actor MemoryLibrarian {
   /// fails is dropped; the facts it saved stay in `memories`.
   public func run() async {
     await withDiscardingTaskGroup { group in
+      group.addTask { await self.scanVoices() }
       // Iterating an `AsyncStream` ends when the task is cancelled.
       for await job in jobs {
         if case .remember(let owner, let fact, let reason) = job {
@@ -97,6 +101,7 @@ public actor MemoryLibrarian {
     case .remember(let owner, _, _): ("remember", owner)
     case .fold(let owner): ("fold", owner)
     case .revise(let owner, _): ("revise", owner)
+    case .revoice(let owner): ("revoice", owner)
     }
     return ["job": "\(kind)", "owner": "\(owner)", "ms": "\((ContinuousClock.now - started).milliseconds)"]
   }
@@ -121,9 +126,65 @@ public actor MemoryLibrarian {
     // The job's model requests sign in with its account's logins.
     let scope: ModelLoginScope = switch job {
     case .mine(let owner, let conversation, _): ModelLoginScope(owner: owner, conversation: conversation)
-    case .remember(let owner, _, _), .fold(let owner), .revise(let owner, _): ModelLoginScope(owner: owner)
+    case .remember(let owner, _, _), .fold(let owner), .revise(let owner, _), .revoice(let owner): ModelLoginScope(owner: owner)
     }
-    try await ModelLoginScope.$current.withValue(scope) { try await performScoped(job) }
+    try await ModelLoginScope.$current.withValue(scope) {
+      if case .revoice = job {
+        // The rewrite itself.
+      } else {
+        try await performRevoiceIfNeeded(owner: scope.owner)
+      }
+      try await performScoped(job)
+    }
+  }
+
+  /// Runs the rewrite the account needs, remembering failures whichever job
+  /// found the mismatch so a broken memory model does not burn tokens.
+  private func performRevoiceIfNeeded(owner: String) async throws {
+    do {
+      try await revoiceIfNeeded(owner: owner)
+      revoiceFailures[owner] = nil
+    } catch {
+      revoiceFailures[owner] = now()
+      throw error
+    }
+  }
+
+  /// The account's personality, `Personality.standard` when unset.
+  private func personality(_ owner: String) async throws -> Personality {
+    let preferences: PreferencesRecord? = try await WorkerReads.read(database) { rows in
+      try await rows.find(PreferencesRecord.Key(owner: owner))
+    }
+    return preferences?.personality ?? .standard
+  }
+
+  /// Rewrites the owner's memory first when it is not in their personality's
+  /// voice (docs/DATA.md, Personality): the voice decides how the model
+  /// reads every fact, so it comes before whatever else was queued.
+  private func revoiceIfNeeded(owner: String) async throws {
+    let document: MemoryDocumentRecord? = try await WorkerReads.read(database) { rows in
+      try await rows.find(MemoryDocumentRecord.Key(owner: owner))
+    }
+    let current = try await personality(owner)
+    guard document?.voice != current else { return }
+    // Memory not written yet has nothing to rewrite; its first write is in
+    // the voice already.
+    guard let document, !document.document.isEmpty else { return }
+    try await revoice(owner: owner)
+  }
+
+  /// Rewrites the profile and the pages in the owner's personality, changing
+  /// no fact (docs/DATA.md, Personality).
+  private func revoice(owner: String) async throws {
+    let voice = try await personality(owner)
+    let written = try await editProfile(
+      owner: owner, task: "memory.task.revoice", prompt: "memory.prompt.revoice", values: [:],
+      changes: "Rewritten in the \(voice.rawValue) voice.",
+      reason: "The personality changed, so memory is written in its voice."
+    ) { document in
+      document.isEmpty ? nil : "Rewritten in the \(voice.rawValue) voice."
+    }
+    guard written else { throw MemoryLibrarianError.revoiceDidNotWrite }
   }
 
   private func performScoped(_ job: MemoryJob) async throws {
@@ -136,6 +197,11 @@ public actor MemoryLibrarian {
       try await fold(owner: owner)
     case .revise(let owner, let instruction):
       try await revise(owner: owner, instruction: instruction)
+    case .revoice(let owner):
+      // Queued in a scan or before other jobs: when the voice already
+      // matches — a duplicate, or the rewrite another revoice did — there
+      // is nothing to do.
+      try await performRevoiceIfNeeded(owner: owner)
     }
   }
 
@@ -152,9 +218,11 @@ public actor MemoryLibrarian {
       await filed.set(input)
       return "Filed."
     }
+    let voice = try await personality(owner)
     _ = try await harness.ask(
       model: model,
-      instructions: try prompts.render(section: "memory.mine", values: [:]),
+      instructions: try prompts.render(section: "memory.mine", values: [:]) + "\n\n"
+        + prompts.render(section: "memory.voice.\(voice.rawValue)", values: [:]),
       prompt: try prompts.render(section: "memory.prompt.mine", values: [
         "profile": memory.document.isEmpty ? "(none yet)" : memory.document,
         "pages": memory.pages.isEmpty ? "(none yet)" : memory.pages,
@@ -191,9 +259,10 @@ public actor MemoryLibrarian {
     let current = try await WorkerReads.read(database) { rows in try await rows.find(key) }
     var content = details
     if let current {
+      let voice = try await personality(owner)
       content = try await harness.ask(
         model: model,
-        instructions: try librarian("memory.task.fold-page"),
+        instructions: try librarian("memory.task.fold-page", voice: voice),
         prompt: try prompts.render(section: "memory.prompt.fold-page", values: [
           "title": current.title, "content": current.content, "details": details,
         ])
@@ -253,39 +322,52 @@ public actor MemoryLibrarian {
   ///   - changes: What the edit changes, for the history entry.
   ///   - reason: Why, for the history entry.
   ///   - detail: The history detail for a document, or nil to skip an empty one.
+  @discardableResult
   private func editProfile(
     owner: String, task: String, prompt: String, values: [String: String],
     changes: String, reason: String,
     detail: (String) -> String?
-  ) async throws {
+  ) async throws -> Bool {
     let model = try await model(owner)
+    // The voice the model is writing in is read once and stamped with the
+    // document. If the setting changes while the model works, the mismatch
+    // that remains is exactly what the scanner rewrites next.
+    let voice = try await personality(owner)
     for _ in 0..<2 {
       let memory = try await snapshot(owner)
-      guard let history = detail(memory.document) else { return }
+      guard let history = detail(memory.document) else { return false }
       var all = values
       all["profile"] = memory.document.isEmpty ? "(none yet)" : memory.document
       all["pages"] = memory.pages.isEmpty ? "(none)" : memory.pages
       let document = try await harness.ask(
         model: model,
-        instructions: try librarian(task) + "\n\n" + prompts.render(section: "memory.librarian.pages", values: [:]),
+        instructions: try librarian(task, voice: voice) + "\n\n" + prompts.render(section: "memory.librarian.pages", values: [:]),
         prompt: try prompts.render(section: prompt, values: all),
-        tools: pageTools(owner: owner)
+        tools: pageTools(owner: owner, reason: reason)
       ).trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !document.isEmpty else { return }
+      guard !document.isEmpty else { return false }
       let write = MemoryDocumentWrite(
-        owner: owner, document: document, base: memory.version, detail: history, changes: changes, reason: reason,
+        owner: owner, document: document, base: memory.version, voice: voice,
+        detail: history, changes: changes, reason: reason,
         at: now())
-      if try await server.call(.memoryDocumentWrite, write, answer: Bool.self) { return }
+      if try await server.call(.memoryDocumentWrite, write, answer: Bool.self) { return true }
     }
+    return false
   }
 
-  /// The librarian's instructions for `task`.
-  private func librarian(_ task: String) throws -> String {
-    try prompts.render(section: "memory.librarian", values: ["task": try prompts.render(section: task, values: [:])])
+  /// The librarian's instructions for `task`, in `voice` (docs/DATA.md,
+  /// Personality).
+  private func librarian(_ task: String, voice: Personality) throws -> String {
+    try prompts.render(section: "memory.librarian", values: [
+      "task": try prompts.render(section: task, values: [:]),
+      "voice": try prompts.render(section: "memory.voice.\(voice.rawValue)", values: [:]),
+    ])
   }
 
-  /// `read_memory_page` and `update_memory_page`, for the librarian.
-  private func pageTools(owner: String) -> [any AnyAgentTool] {
+  /// `read_memory_page` and `update_memory_page`, for the librarian. Page
+  /// writes carry the profile edit's reason: a rewrite in a new voice is not
+  /// day-to-day organizing.
+  private func pageTools(owner: String, reason: String) -> [any AnyAgentTool] {
     let reader = MemoryTools(owner: owner, database: database)
     let server = server
     let now = now
@@ -315,10 +397,48 @@ public actor MemoryLibrarian {
           page: page,
           detail: existing == nil ? "Created while organizing memory." : "Updated to match a memory change.",
           changes: input.content,
-          reason: "Kept day-to-day memory concise and current."))
+          reason: reason))
         return "\(existing == nil ? "Created" : "Updated") page [[\(page.page)]]."
       },
     ]
+  }
+
+  /// Every minute, queues a rewrite for every account whose memory is not
+  /// in its personality's voice (docs/DATA.md, Personality). This is what
+  /// makes switching the personality in settings — and memory written
+  /// before voices existed — rewrite on its own.
+  private func scanVoices() async {
+    while !Task.isCancelled {
+      do {
+        let (documents, preferences) = try await WorkerReads.read(database) { rows in
+          (
+            try await rows.all(MemoryDocumentRecord.self, where: []),
+            try await rows.all(PreferencesRecord.self, where: [])
+          )
+        }
+        let personalities = Dictionary(uniqueKeysWithValues: preferences.map { ($0.owner, $0.personality ?? .standard) })
+        for document in documents {
+          guard !document.document.isEmpty else { continue }
+          let personality = personalities[document.owner] ?? .standard
+          guard document.voice != personality else { continue }
+          // A rewrite that failed is tried again after an hour, not every minute.
+          if let failed = revoiceFailures[document.owner], now() - failed < 3_600_000 { continue }
+          enqueue(.revoice(owner: document.owner))
+        }
+      } catch is CancellationError {
+        return
+      } catch {
+        Self.logger.warning("voice scan failed", metadata: ["error": "\(error)"])
+      }
+      do {
+        try await Task.sleep(for: .seconds(60))
+      } catch is CancellationError {
+        return
+      } catch {
+        Self.logger.warning("voice scan sleep failed", metadata: ["error": "\(error)"])
+        return
+      }
+    }
   }
 
   /// The owner's profile, its version and the page index, as this
@@ -329,5 +449,17 @@ public actor MemoryLibrarian {
     }
     let pages = try await MemoryTools(owner: owner, database: database).pageIndex()
     return (document?.document ?? "", document?.version ?? 0, pages)
+  }
+}
+
+/// Why a personality rewrite could not become durable.
+enum MemoryLibrarianError: Error, CustomStringConvertible {
+  /// The model ended empty, or a hand edit won the version check twice.
+  case revoiceDidNotWrite
+
+  var description: String {
+    switch self {
+    case .revoiceDidNotWrite: "the personality rewrite produced no durable document"
+    }
   }
 }

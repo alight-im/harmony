@@ -24,6 +24,7 @@ enum MemoryWorkerMutations {
     guard (existing?.version ?? 0) == write.base else { return false }
     try await rows.save(MemoryDocumentRecord(
       owner: write.owner, document: write.document, version: write.base + 1,
+      voice: write.voice,
       manualEdited: existing?.manualEdited, updated: write.at, backfill: existing?.backfill
     ))
     try await MemoryMutations.appendHistory(

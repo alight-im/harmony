@@ -9,4 +9,7 @@ public enum MemoryJob: Sendable {
   case fold(owner: String)
   /// Applies one correction or removal and records it as its own history entry.
   case revise(owner: String, instruction: String)
+  /// Rewrites the profile and the memory pages in the account's personality
+  /// (docs/DATA.md, Personality).
+  case revoice(owner: String)
 }

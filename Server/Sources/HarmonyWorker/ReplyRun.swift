@@ -131,6 +131,11 @@ struct ReplyRun: Sendable {
         owner: start.command.owner, route: start.command.modelRoute ?? conversation?.modelRoute,
         harmonyServes: configuration.harmonyServes, database: database, now: configuration.now())
       var profile = try await configuration.profile(start.command, conversation)
+      // The voice everything is written in (docs/DATA.md, Personality).
+      let preferences: PreferencesRecord? = try await WorkerReads.read(database) { rows in
+        try await rows.find(PreferencesRecord.Key(owner: start.command.owner))
+      }
+      profile.promptSection = (preferences?.personality ?? .standard).promptSection
       if conversation?.kind == .work { profile.maximumToolRounds = nil }
       profile.projectDescription = try await projectDescription(of: conversation)
       // one million tokens before the history compacts; the background model

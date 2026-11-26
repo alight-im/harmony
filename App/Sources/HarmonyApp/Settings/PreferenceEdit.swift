@@ -13,6 +13,12 @@ struct PreferenceEdit: Hashable {
     case titleFallback(ModelRoute?)
     case memory(ModelRoute?)
     case profile(String)
+    case personality(Personality)
+
+    var isPersonality: Bool {
+      if case .personality = self { return true }
+      return false
+    }
   }
 
   private let serial = UUID()
@@ -31,6 +37,7 @@ struct PreferenceEdit: Hashable {
     case .titleFallback(let route): await preferences.update { $0.titleFallbackModel = route }
     case .memory(let route): await preferences.update { $0.memoryModel = route }
     case .profile(let text): await preferences.setProfile(text)
+    case .personality(let personality): await preferences.setPersonality(personality)
     }
   }
 }

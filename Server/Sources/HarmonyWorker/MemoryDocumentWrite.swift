@@ -8,6 +8,9 @@ struct MemoryDocumentWrite: Codable, Sendable {
   /// the row is still at it, so a hand edit in between is never overwritten
   /// and a repeated call changes nothing.
   var base: Int64
+  /// The personality the document was written in, stamped on the row
+  /// (docs/DATA.md, Personality).
+  var voice: Personality
   /// The `memory_history` detail.
   var detail: String
   /// The `memory_history` changes: what the write changed.
