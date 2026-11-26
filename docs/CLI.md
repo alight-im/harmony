@@ -1,0 +1,235 @@
+# Harmony CLI, daemon and HSRHarmony
+
+Status: agreed with the owner on 2026-11-15; being built.
+
+`harmony` is the one command-line tool for Harmony. It replaces
+`harmony-server`. It gives an agent (a Claude Code session, a Harmony Work
+reply, a script) everything needed to build, deploy, inspect, debug and
+drive Harmony without waiting for a person. `harmony-agentd` is its daemon:
+the part that has to stay alive and hold state. `HSRHarmony` is the HSR
+plugin that gives Work scripts the same abilities, through one defined,
+audited door out of the sandbox.
+
+## Goals
+
+- **Complete.** Anything the owner does by hand to debug Harmony (read
+  server logs, read rows, send a message and watch the reply, run a Work
+  script, check a login's usage, deploy, restart the tunnel) is one command.
+- **Autonomous.** Every command can print JSON (`--json`), every long thing
+  can be waited on (`harmony wait …`), every failure says what failed with
+  the real error and exits non-zero. No command prompts unless `--interactive`.
+- **Safe by construction.** No command takes a shell string. Destructive and
+  outward actions (deploy, restart, delete, send as the person) are named
+  operations with their own permission, never a generic "run".
+- **Cross-platform.** macOS and Linux first; nothing POSIX-only in the design
+  (Windows stays reachable): local transport is loopback TCP, not Unix
+  sockets.
+
+## Sign-in
+
+The CLI and daemon act for one Harmony account through an **account token**
+(`HARMONY_ACCOUNT_TOKENS` on the server, already supported for service
+clients), one per agent, mapped to the owner's account. `harmony login
+--token <token> --name <agent name>` stores it in the config directory
+(`~/.config/harmony/credentials`, file mode 0600; on Windows the user's
+AppData with an owner-only ACL). Each agent's token is separate so its
+writes are attributed and it can be revoked alone (`harmony tokens revoke
+<name>`, owner only).
+
+## The daemon: `harmony-agentd`
+
+One per computer and user, started by `harmony daemon start` (a launch agent
+on macOS, a user systemd unit on Linux) and by any command that needs it.
+
+It holds what must outlive one command:
+
+- A **KwiftDB replica** of the account over QUIC (like the apps and the
+  tunnel agent), so reads are local and live, and `watch`/`wait` are
+  subscriptions, not polling.
+- **Box connections** over NetBird (`netbird ssh`, never raw ssh or
+  Tailscale), reused across commands, each command bounded by a timeout.
+- **Watches and waits** an agent started (`harmony wait reply …`), so a
+  command can return immediately with a wait id and an agent can collect it
+  later (`harmony wait result <id>`).
+- **Log tails** of the box's journal and the tunnel agent's log, buffered,
+  so `harmony logs --since 5m` answers without a fresh ssh.
+- The **outside-call gate** for HSRHarmony (below).
+- An **audit log** of every write, deploy and outside call: who (token
+  name), what, arguments, result, time. `harmony audit` reads it.
+
+The CLI talks to the daemon over **loopback TCP** on a port in the config
+directory, authenticated by a random per-daemon secret in a 0600 file. The
+protocol is Kten frames: request `{id, operation, arguments}`, answers
+`{id, result | error}`, and streamed `{id, event}` for watches. A command
+that needs nothing persistent (`harmony build`) runs without the daemon.
+
+## Commands
+
+Grouped; every one takes `--json`. `<conv>` accepts an id or a title
+fragment (an ambiguous fragment fails and lists the matches).
+
+### Server and box (`harmony server …`)
+
+| Command | Does |
+| --- | --- |
+| `status` | harmonyd state on the box: active, version (build revision), uptime, memory, disk, sync port reachability, open replies |
+| `logs [--since] [--grep] [--follow]` | the box's harmonyd journal |
+| `device-logs [--device] [--since]` | the apps' and tunnel agents' log lines the server received |
+| `deploy [--release]` | build harmonyd for Linux, ship it, restart, wait until healthy, roll back to the previous binary when it is not |
+| `restart` / `stop` / `start` | harmonyd on the box, waiting for active replies unless `--now` |
+| `env list` / `env set NAME` / `env unset NAME` | `/etc/harmony/harmonyd.env`; values are read from stdin, never echoed, never logged |
+| `rollback` | the previous binary |
+| `health` | `status` plus a sign-in and a no-op query through sync, timed |
+
+### Internal maker App
+
+The private **Harmony Server** App (`harmony-server`) exposes the `harmony
+build` and `harmony server …` commands through named `HSRHarmonyServer` tools.
+It is a separate maintainer tool, not the public `HSRHarmony` access gate. The
+App is excluded from the default/public App bundle and is packaged only when a
+maker explicitly requests `harmony-server`; it must not be published as a
+built-in App.
+
+### Builds (`harmony build …`, `harmony install …`)
+
+`build server|mac|ios|catalyst|all` and `install mac|ios`: today's
+`harmony-server build/deploy`, plus the iPhone IPA (`--ipa`, copied to
+iCloud Drive under a unique name). Apps build debug, the server release.
+
+### Data (`harmony get …`, `harmony list …`)
+
+Read-only, from the replica: `conversations`, `conversation <conv>`
+(messages with parts, tool calls and failures), `messages <conv>`,
+`models`, `logins` (no tokens), `account` (plan, entitlements, windows,
+spend), `tunnel devices`, `tunnel calls [--device]`, `memory`, `search
+<words>`, `artifacts`, `pages`, `preferences`. `harmony rows <table>
+[--where col=value]` reads raw rows of the caller's own tables (owner
+only; secrets columns of `model_logins` are never printed).
+
+### Live debugging
+
+| Command | Does |
+| --- | --- |
+| `harmony send <conv|--new> "text" [--model] [--thinking] [--work <folder>]` | sends as the account and prints the reply as it streams: text, thinking, each tool call with its input and output; exits when the reply ends, non-zero when it failed |
+| `harmony follow <conv>` | streams whatever happens in a conversation |
+| `harmony stop <conv>` | stops the running reply |
+| `harmony retry <conv> [--message]` | retries a reply |
+| `harmony replay <conv> --message <id>` | re-sends the same input to a new conversation, to reproduce a failure |
+| `harmony work run --device <d> --folder <f> --script <file>` | runs a Swift script through that computer's tunnel exactly like a Work reply, prints its output |
+| `harmony tunnel status` | the local tunnel agent: running, version, last heartbeat, calls in flight, compiler cache state |
+| `harmony tunnel restart` | restarts the local tunnel agent |
+
+### Waiting and autonomy
+
+`harmony wait reply <conv>`, `wait call <id>`, `wait log --grep <pattern>
+[--on box|tunnel]`, `wait deploy`, each with `--timeout` (default 10 min,
+max 1 h) and `--detach` (returns a wait id; `harmony wait result <id>`
+collects it). Exit codes: 0 done, 1 failed (with the reason), 2 timed out,
+3 not signed in or not allowed.
+
+### Accounts (owner only)
+
+`harmony account plan <id>`, `account entitlement <name> plan|on|off`,
+`account enforce on|off`, `account usage reset`, `tokens list|create|revoke`.
+
+## HSRHarmony and calls outside the sandbox
+
+Work scripts run in WebAssembly with only their folder. HSRHarmony gives them
+the CLI's abilities without giving them a shell, through one door: the
+**outside-call gate** in `harmony-agentd`.
+
+### How a call travels
+
+1. A script calls a typed function, for example
+   `try HSRHarmony.serverLogs(since: .minutes(5), grep: "reply failed")`.
+2. The HSR host (the tunnel agent) sees the `HSRHarmony` plugin and, instead
+   of handling it in-process, forwards `{operation, arguments, call,
+   conversation, device}` to the local daemon over its loopback port,
+   authenticated with the daemon secret (the tunnel agent runs as the same
+   user, so it can read the 0600 file; a script cannot: it has no file
+   access outside its folder and no network).
+3. The gate checks the operation against the **operation catalog** and the
+   person's **grants**, runs it, writes the audit entry, and answers a
+   bounded result (at most 256 KiB; longer output is cut, its end kept, with
+   a note).
+
+### The operation catalog
+
+Every outside operation is declared once, in Swift, with: its name
+(`server.logs`), typed arguments, its **class**, and its doc comment (which
+`HSR.searchTools` serves like any other function). No operation takes a
+command string, a path outside the Work folder, or a URL.
+
+| Class | Examples | Default |
+| --- | --- | --- |
+| `read` | server status/logs, device logs, rows, conversations, account, tunnel status | allowed |
+| `debug` | send/follow/replay in a **new** conversation, work run in the same folder | allowed |
+| `write` | send into an existing conversation, retry, stop, preferences, memory edits | needs a grant |
+| `operate` | build, install, deploy, restart, rollback, tunnel restart, env set | needs a grant, and each run is shown in the app with a stop button |
+| `owner` | plan, entitlements, tokens | needs a grant; never from a temporary conversation |
+
+### Why this is the only door
+
+A script is WebAssembly with no network, no processes and only its Work
+folder; its one way out is the host import `hsr.call` (a typed request in,
+a bounded answer back). HSRSwift, HSRCargo and HSRCairn already use it; the
+tunnel agent runs them with argument arrays it builds itself. HSRHarmony uses
+the same import, but the tunnel agent does not run it: it forwards it to
+`harmony-agentd`, a separate process (decided by the owner), adding the
+conversation, Work folder and computer itself, so a script cannot claim to be
+another conversation or folder. The threat the gate is built for is a model
+steered by what it read (a file, a web page, a log): every operation is a
+power such a model has, so the checks live outside the script and the model.
+
+Harmony's own secrets stay out of reach of HSR file access whatever the Work
+folder is: `HSR.files` refuses the Harmony config and data directories
+(`~/.config/harmony`, `~/Library/Application Support/Harmony`, and the
+Windows and Linux equivalents), so a Work folder of the home directory cannot
+read the daemon secret, the account token or the tunnel's device key.
+
+### Grants
+
+The person grants classes per Work folder in Settings > Work > (folder) >
+Harmony access: `write`, `operate`, `owner`, each off by default, each with
+an optional expiry. Grants are rows in KwiftDB (`hsr_grants`: owner, folder,
+class, expires, created), so the daemon reads them from its replica and the
+person can revoke them from any device. A granted class runs without asking
+each time (the owner's decision: autonomy over per-call approval); the app
+shows every outside call of a reply in its tool calls, and the audit log
+keeps them. A refused call fails with "This Work
+folder isn't allowed to <operation> (needs <class> access; grant it in
+Settings > Work)." The model reads that and can tell the person.
+
+### Limits
+
+- One outside call at a time per script; each with a timeout (default 60 s,
+  `operate` 30 min).
+- At most 20 `write` and 5 `operate` calls per reply.
+- Cancelling the reply cancels the call; the gate kills what it started.
+- Env values, tokens and login secrets never reach a script or the audit log.
+
+## What changes elsewhere
+
+- `harmony-server` is removed; AGENTS.md's "harmony-server" section becomes
+  "harmony" with the same rules (never stop/restart harmonyd in the
+  foreground from inside a run).
+- `docs/PLUGIN_ARCHITECTURE.md` gains HSRHarmony under Built-in plugins and
+  the gate under Isolation.
+- `docs/DATA.md` gains `hsr_grants`, the account-token names in sign-in, and
+  the queries/mutations the CLI needs that the apps do not have yet (owner
+  usage reset, token management).
+- `MAP.md` and `CODE_MAP.md` list `Tools/Sources/harmony` and
+  `harmony-agentd`.
+
+## Decisions
+
+1. `debug`-class `send` into a new conversation is allowed by default. By
+   rule (stated in HSRHarmony's skill and the CLI's help, not enforced),
+   an agent sends on GPT 6 Luna (`openAI/gpt-6-luna`) unless the person
+   asked for another model.
+2. `operate` grants apply to a Work folder on any of the person's
+   computers; the call runs on the daemon of the computer the folder is on.
+3. `server.env.set` and `server.env.unset` are `operate`-class operations
+   reachable through a grant. The value travels only from the script to the
+   daemon to the box's env file; it is never printed, answered or written to
+   the audit log (the audit records the name only).

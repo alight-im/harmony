@@ -1,0 +1,199 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Harmony app</title>
+<script>
+// Runs a Harmony Wasm app for the native host. Nothing here draws: the page
+// instantiates the module with a minimal WASI, runs its main, and relays
+// bytes between the module's `harmony` imports and exports and the host.
+"use strict";
+
+const post = (message) => webkit.messageHandlers.harmony.postMessage(message);
+let instance = null;
+let memory = null;
+let helperInstance = null;
+
+class Exit extends Error {
+  constructor(code) { super(`exit ${code}`); this.code = code; }
+}
+
+const bytes = (pointer, length) => new Uint8Array(memory.buffer, pointer, length);
+
+function base64(data) {
+  let text = "";
+  for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+function unbase64(text) {
+  const raw = atob(text);
+  const data = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+  return data;
+}
+
+// WASI preview 1, as far as a Swift program that never touches files needs it.
+// Each module gets its own, reading and writing its own memory: the helper's
+// runtime asks for the clock, random bytes and prints while it answers the
+// app, and those must never land in the app's memory.
+const decoder = new TextDecoder();
+const ERRNO_SUCCESS = 0, ERRNO_BADF = 8, ERRNO_NOSYS = 52;
+const encoder = new TextEncoder();
+// `program` is the module's argv[0]. Every WASI runtime passes one, and
+// Foundation builds `Bundle.main` from it: with no arguments at all, the
+// first `Bundle.main` (font loading, on the first Text) traps.
+function makePreview1(memoryOf, program) {
+  const argument = encoder.encode(program + "\0");
+  const lines = { 1: "", 2: "" };
+  const view = () => new DataView(memoryOf().buffer);
+  const raw = (pointer, length) => new Uint8Array(memoryOf().buffer, pointer, length);
+  const wasi = {
+    args_sizes_get(count, size) { view().setUint32(count, 1, true); view().setUint32(size, argument.length, true); return ERRNO_SUCCESS; },
+    args_get(pointers, buffer) {
+      view().setUint32(pointers, buffer, true);
+      raw(buffer, argument.length).set(argument);
+      return ERRNO_SUCCESS;
+    },
+    environ_sizes_get(count, size) { view().setUint32(count, 0, true); view().setUint32(size, 0, true); return ERRNO_SUCCESS; },
+    environ_get() { return ERRNO_SUCCESS; },
+    clock_res_get(id, result) { view().setBigUint64(result, 1000n, true); return ERRNO_SUCCESS; },
+    clock_time_get(id, precision, result) {
+      const nanoseconds = id === 0 ? BigInt(Date.now()) * 1000000n : BigInt(Math.round(performance.now() * 1e6));
+      view().setBigUint64(result, nanoseconds, true);
+      return ERRNO_SUCCESS;
+    },
+    random_get(pointer, length) {
+      // getRandomValues fills at most 65536 bytes at a time.
+      const target = raw(pointer, length);
+      for (let i = 0; i < length; i += 65536) crypto.getRandomValues(target.subarray(i, Math.min(i + 65536, length)));
+      return ERRNO_SUCCESS;
+    },
+    fd_write(fd, iovs, count, written) {
+      let total = 0;
+      for (let i = 0; i < count; i++) {
+        const pointer = view().getUint32(iovs + i * 8, true);
+        const length = view().getUint32(iovs + i * 8 + 4, true);
+        if (fd === 1 || fd === 2) {
+          lines[fd] += decoder.decode(raw(pointer, length).slice());
+          let end;
+          while ((end = lines[fd].indexOf("\n")) >= 0) {
+            post({ kind: "print", text: lines[fd].slice(0, end) });
+            lines[fd] = lines[fd].slice(end + 1);
+          }
+        }
+        total += length;
+      }
+      view().setUint32(written, total, true);
+      return fd === 1 || fd === 2 ? ERRNO_SUCCESS : ERRNO_BADF;
+    },
+    fd_fdstat_get(fd, result) {
+      if (fd > 2) return ERRNO_BADF;
+      view().setUint8(result, 2); // character device
+      for (let i = 1; i < 24; i++) view().setUint8(result + i, 0);
+      return ERRNO_SUCCESS;
+    },
+    fd_prestat_get() { return ERRNO_BADF; },
+    fd_prestat_dir_name() { return ERRNO_BADF; },
+    fd_close() { return ERRNO_SUCCESS; },
+    fd_seek() { return ERRNO_BADF; },
+    fd_read() { return ERRNO_BADF; },
+    sched_yield() { return ERRNO_SUCCESS; },
+    proc_exit(code) { throw new Exit(code); },
+  };
+  return new Proxy(wasi, { get: (target, name) => target[name] ?? (() => ERRNO_NOSYS) });
+}
+const appPreview1 = makePreview1(() => instance.exports.memory, "/app.wasm");
+const helperPreview1 = makePreview1(() => helperInstance.exports.memory, "/helper.wasm");
+
+const harmony = {
+  send(pointer, length) { post({ kind: "message", data: base64(bytes(pointer, length)) }); },
+  helper_call(requestPointer, requestLength, responsePointer, responseCapacity) {
+    if (!helperInstance || requestLength > 256 * 1024 || responseCapacity > 1024 * 1024) return -1;
+    const helperMemory = helperInstance.exports.memory;
+    if (!helperMemory) return -1;
+    const request = bytes(requestPointer, requestLength).slice();
+    const allocate = helperInstance.exports.hsr_alloc;
+    const receive = helperInstance.exports.hsr_receive;
+    const release = helperInstance.exports.hsr_free;
+    if (!allocate || !receive || !release) return -1;
+    const helperRequestPointer = allocate(request.length);
+    const helperResponsePointer = allocate(responseCapacity);
+    if (helperRequestPointer <= 0 || helperResponsePointer <= 0) return -1;
+    new Uint8Array(helperMemory.buffer, helperRequestPointer, request.length).set(request);
+    const responseLength = receive(helperRequestPointer, request.length, helperResponsePointer, responseCapacity);
+    if (responseLength < 0 || responseLength > responseCapacity) {
+      release(helperRequestPointer);
+      release(helperResponsePointer);
+      return -1;
+    }
+    const response = new Uint8Array(helperMemory.buffer, helperResponsePointer, responseLength).slice();
+    release(helperRequestPointer);
+    release(helperResponsePointer);
+    bytes(responsePointer, response.length).set(response);
+    return response.length;
+  },
+};
+
+const hsr = { call() { return -1; } };
+
+// The host's way in: one Kten message as base64. Returns nothing when the app
+// took it, or what went wrong, so the host can say more than WebKit's
+// "A JavaScript exception occurred".
+function receive(text) {
+  try {
+    const data = unbase64(text);
+    const pointer = instance.exports.harmony_alloc(data.length);
+    bytes(pointer, data.length).set(data);
+    instance.exports.harmony_receive(pointer, data.length);
+    return null;
+  } catch (error) {
+    // The error itself ("RuntimeError: Unreachable code should not be
+    // executed"), not its stack: a Wasm stack is only function numbers.
+    return String(error);
+  }
+}
+
+// How many 1 ms timers fire in `ms`: the host compares the hidden page with one in the window.
+function timerRate(ms) {
+  return new Promise((resolve) => {
+    let count = 0;
+    const begin = performance.now();
+    const timer = setInterval(() => {
+      count++;
+      if (performance.now() - begin >= ms) {
+        clearInterval(timer);
+        resolve(count / ((performance.now() - begin) / 1000));
+      }
+    }, 1);
+  });
+}
+
+(async () => {
+  try {
+    const result = await WebAssembly.instantiateStreaming(fetch("app.wasm"), { wasi_snapshot_preview1: appPreview1, harmony, hsr });
+    instance = result.instance;
+    memory = instance.exports.memory;
+    const helperResponse = await fetch("helper.wasm");
+    if (helperResponse.ok) {
+      const helperResult = await WebAssembly.instantiateStreaming(helperResponse, { wasi_snapshot_preview1: helperPreview1, harmony, hsr });
+      helperInstance = helperResult.instance;
+      const appMemory = memory;
+      memory = helperInstance.exports.memory;
+      try {
+        helperInstance.exports._start();
+      } catch (error) {
+        if (!(error instanceof Exit) || error.code !== 0) throw error;
+      }
+      memory = appMemory;
+    }
+    try {
+      instance.exports._start();
+    } catch (error) {
+      // main returned and the runtime asked to exit: the app stays loaded and answers through its exports.
+      if (!(error instanceof Exit) || error.code !== 0) throw error;
+    }
+    post({ kind: "ready" });
+  } catch (error) {
+    post({ kind: "error", text: String(error && error.stack || error) });
+  }
+})();
+</script>

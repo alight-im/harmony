@@ -1,0 +1,717 @@
+import AI
+import Foundation
+import Kten
+import Logging
+import ModelBoard
+
+/// The shared Swift 6 orchestration layer used by the server and iOS app.
+///
+/// `AgentHarness` coordinates AI SDK streaming, typed tool execution, durable
+/// session snapshots, retries, and optional summary-based context compaction.
+/// Prompts are loaded from the Markdown resource passed to its initializer.
+public actor AgentHarness {
+  private let gateway: AI.Gateway
+  private let toolRegistry: AgentToolRegistry
+  private let sessionStore: any AgentSessionStore
+  private let promptLibrary: AgentPromptLibrary
+  private let retryPolicy: AgentRetryPolicy
+  private let aiBoundary = AgentAIBoundary()
+  private let logger = Logger(label: "harmony.agent")
+  private var activeSessions = Set<String>()
+
+  /// Creates a harness with explicit model routing, typed tools, prompts, and storage.
+  public init(
+    gateway: AI.Gateway,
+    tools: AgentToolRegistry,
+    sessionStore: any AgentSessionStore,
+    promptLibrary: AgentPromptLibrary,
+    retryPolicy: AgentRetryPolicy = AgentRetryPolicy()
+  ) {
+    self.gateway = gateway
+    self.toolRegistry = tools
+    self.sessionStore = sessionStore
+    self.promptLibrary = promptLibrary
+    self.retryPolicy = retryPolicy
+  }
+
+  /// Starts a user turn and returns its lifecycle as an asynchronous event stream.
+  ///
+  /// The turn starts from the transcript saved as `base`, or from the one
+  /// saved as `sessionID` when `base` is nil, or from nothing. It is saved as
+  /// `sessionID`, so branching conversations keep one transcript per reply:
+  /// an edit or a retry continues from the earlier reply it follows, and
+  /// leaves that reply's transcript untouched.
+  ///
+  /// Cancelling the task that consumes the returned stream cancels provider
+  /// activity. A second active turn using the same session identifier fails
+  /// before modifying the saved conversation.
+  public nonisolated func run(
+    sessionID: String,
+    continuing base: String? = nil,
+    userText: String,
+    attachments: [AgentAttachment] = [],
+    profile: AgentProfile
+  ) -> AsyncThrowingStream<AgentEvent, any Error> {
+    AsyncThrowingStream<AgentEvent, any Error>(AgentEvent.self, bufferingPolicy: .unbounded) {
+      continuation in
+      let task = Task {
+        do {
+          try await self.execute(
+            sessionID: sessionID,
+            base: base,
+            userText: userText,
+            attachments: attachments,
+            profile: profile,
+            continuation: continuation
+          )
+          continuation.finish()
+        } catch {
+          continuation.finish(throwing: error)
+        }
+      }
+      continuation.onTermination = { @Sendable _ in task.cancel() }
+    }
+  }
+
+  private func execute(
+    sessionID: String,
+    base: String?,
+    userText: String,
+    attachments: [AgentAttachment],
+    profile: AgentProfile,
+    continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
+  ) async throws {
+    guard !sessionID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw AgentHarnessError.corruptSession(sessionID)
+    }
+    guard activeSessions.insert(sessionID).inserted else {
+      throw AgentHarnessError.activeRun(sessionID)
+    }
+    defer { activeSessions.remove(sessionID) }
+
+    continuation.yield(.started(runID: UUID().uuidString.lowercased(), sessionID: sessionID))
+    var conversation = try await sessionStore.load(sessionID: base ?? sessionID)
+      ?? AgentConversation(sessionID: sessionID)
+    conversation.sessionID = sessionID
+    // A reply stopped while its tools ran left their calls unanswered, and
+    // every provider refuses a call without its result.
+    conversation.messages = try Self.answeringStoppedCalls(conversation.messages, boundary: aiBoundary)
+    var turn: [AI.Input] = []
+    var notes: [String] = []
+    if let update = profile.instructionsUpdate {
+      notes.append(try promptLibrary.render(section: AgentPromptLibrary.instructionsUpdateSection, values: ["instructions": update]))
+    } else if let update = profile.memoryUpdate {
+      notes.append(try promptLibrary.render(section: AgentPromptLibrary.memoryUpdateSection, values: update.promptValues))
+    }
+    for note in notes {
+      // A transcript that holds the note already keeps it where it was.
+      let noted = conversation.messages.contains { message in
+        guard case .user(let parts) = message else { return false }
+        return parts.contains { if case .text(let part) = $0 { part.text == note } else { false } }
+      }
+      if !noted { turn.append(.text(AI.TextPart(note))) }
+    }
+    if !userText.isEmpty || attachments.isEmpty { turn.append(.text(AI.TextPart(userText))) }
+    for attachment in attachments { turn.append(try attachment.input(prompts: promptLibrary)) }
+    conversation.messages.append(.user(turn))
+    conversation.lastModel = profile.model.identity
+    conversation.updatedAt = .now
+    try await sessionStore.save(conversation)
+    let recentTranscript = try renderTranscript(
+      Array(conversation.messages.suffix(min(2, conversation.messages.count))), aiBoundary: aiBoundary)
+    var estimatedContextTokens: Int?
+    if let tokens = conversation.contextTokens {
+      estimatedContextTokens = tokens + Self.estimatedTokens(in: recentTranscript)
+    } else {
+      estimatedContextTokens = Self.estimatedTokens(
+        in: try renderTranscript(conversation.messages, aiBoundary: aiBoundary))
+    }
+
+    var tools = try toolRegistry.adding(profile.tools, promptLibrary: promptLibrary)
+    if let names = profile.toolNames { tools = tools.restricted(to: names) }
+    var shared = try profile.instructions ?? instructions(section: profile.promptSection, memory: profile.memory)
+    // The Work functions' names belong with the cached instructions: they
+    // change only with Harmony itself (PLUGIN_ARCHITECTURE.md, Tool discovery).
+    if let work = profile.work {
+      shared += "\n\n" + (try promptLibrary.render(section: AgentPromptLibrary.workSection, values: [
+        "tools": work.names.map { "- `\($0)`" }.joined(separator: "\n"),
+        "plugins": work.plugins.map { "- \($0)" }.joined(separator: "\n"),
+      ]))
+    }
+    if profile.isSubagent {
+      shared += "\n\n" + (try promptLibrary.render(section: AgentPromptLibrary.subagentSection, values: [:]))
+    }
+    // Loaded functions come after the cached part, so loading one never
+    // breaks the prompt cache.
+    var loadedTools = try profile.work.flatMap { work -> String? in
+      guard !work.loaded.isEmpty else { return nil }
+      return try promptLibrary.render(section: AgentPromptLibrary.loadedToolsSection, values: [
+        "tools": work.loaded.joined(separator: "\n\n"),
+        "skills": work.skills.joined(separator: "\n\n"),
+      ])
+    }
+    // Machines come and go online, so they too follow the cached part.
+    if let machines = profile.work?.machines, !machines.isEmpty {
+      let text = try promptLibrary.render(section: AgentPromptLibrary.machinesSection, values: [
+        "machines": machines.map { "- \($0)" }.joined(separator: "\n")
+      ])
+      loadedTools = loadedTools.map { $0 + "\n\n" + text } ?? text
+    }
+    var usage: [AI.Usage] = []
+    var round = 1
+    while true {
+      if let maximumToolRounds = profile.maximumToolRounds, round > maximumToolRounds {
+        throw AgentHarnessError.toolRoundLimit(maximumToolRounds)
+      }
+      try Task.checkCancellation()
+      try await compactIfNeeded(
+        &conversation,
+        profile: profile,
+        round: round,
+        estimatedContextTokens: &estimatedContextTokens,
+        continuation: continuation
+      )
+      conversation.updatedAt = .now
+      try await sessionStore.save(conversation)
+
+      let project = try profile.projectDescription.map {
+        try promptLibrary.render(section: AgentPromptLibrary.projectSection, values: ["description": $0])
+      }
+      var systemPrompt = shared + "\n\n" + (try promptLibrary.render(
+        section: AgentPromptLibrary.conversationSection,
+        values: [
+          "conversation_summary": conversation.summary.isEmpty ? "" : try promptLibrary.render(
+            section: AgentPromptLibrary.compactedSummarySection, values: ["summary": conversation.summary]),
+          "project": project ?? "",
+        ]
+      ))
+      if let loadedTools { systemPrompt += "\n\n" + loadedTools }
+      var caching = PromptCaching.standard
+      caching.key = profile.cacheKey
+      let requestMessageCount = conversation.messages.count
+      let request = AI.Request(
+        model: profile.model,
+        messages: conversation.messages,
+        instructions: systemPrompt,
+        tools: try aiBoundary.toolDefinitions(
+          tools.definitions,
+          purpose: try promptLibrary.render(section: AgentPromptLibrary.toolCallDescriptionSection, values: [:])),
+        maxTokens: profile.maximumOutputTokens,
+        reasoningEffort: profile.reasoningEffort,
+        caching: caching
+      )
+      let response = try await streamResponse(
+        request,
+        round: round,
+        continuation: continuation
+      )
+      usage.append(response.usage)
+      conversation.contextTokens = AgentContextPolicy.contextTokens(
+        response.usage, provider: profile.model.identity.provider)
+      if let tokens = conversation.contextTokens {
+        continuation.yield(.contextUsed(
+          tokens: tokens,
+          contextLimit: profile.contextPolicy.contextLimitTokens,
+          compactionTarget: profile.contextPolicy.compactAtTokens))
+      }
+      conversation.messages.append(.assistant(response.output))
+      conversation.updatedAt = .now
+      try await sessionStore.save(conversation)
+
+      let calls = response.output.compactMap { output -> AI.ToolCall? in
+        guard case .call(let call) = output else { return nil }
+        return call
+      }
+      guard !calls.isEmpty else {
+        // Messages that arrived while it answered start one more step
+        // instead of being left for no one (docs/DATA.md, Steering).
+        if try await takeSteering(into: &conversation, profile: profile) {
+          estimatedContextTokens = try estimateContextAfterAppend(
+            conversation, from: requestMessageCount, base: conversation.contextTokens)
+          round += 1
+          continue
+        }
+        let answer = response.output.compactMap { output -> String? in
+          guard case .text(let part) = output else { return nil }
+          return part.text
+        }.joined()
+        continuation.yield(
+          .completed(
+            AgentRunResult(
+              sessionID: sessionID,
+              text: answer,
+              model: profile.model.identity,
+              rounds: round,
+              usage: usage
+            )
+          )
+        )
+        return
+      }
+
+      if let maximumToolRounds = profile.maximumToolRounds, round >= maximumToolRounds {
+        throw AgentHarnessError.toolRoundLimit(maximumToolRounds)
+      }
+      let results = try await execute(calls, tools: tools, round: round, continuation: continuation)
+      conversation.messages.append(.toolResults(results))
+      conversation.updatedAt = .now
+      try await sessionStore.save(conversation)
+      // The next step reads what was sent while the tools ran.
+      _ = try await takeSteering(into: &conversation, profile: profile)
+      estimatedContextTokens = try estimateContextAfterAppend(
+        conversation, from: requestMessageCount, base: conversation.contextTokens)
+      round += 1
+    }
+  }
+
+  /// Adds the conversation's waiting steering messages to the history as a
+  /// user message, and answers whether there were any (docs/DATA.md,
+  /// Sub-agents, Steering).
+  private func takeSteering(into conversation: inout AgentConversation, profile: AgentProfile) async throws -> Bool {
+    guard let steering = profile.steering else { return false }
+    let messages = try await steering()
+    guard !messages.isEmpty else { return false }
+    conversation.messages.append(.user(text: messages.joined(separator: "\n\n")))
+    conversation.updatedAt = .now
+    try await sessionStore.save(conversation)
+    return true
+  }
+
+  /// Starts the kept history when a compaction cut inside one turn: the
+  /// person's request and the work before it are in the summary.
+  static let continuingNote =
+    "(The conversation so far, my request included, is summarized in your instructions. Continue the work from there.)"
+
+  /// What a call left unanswered by a stopped reply answers.
+  static let stoppedCallResult = "Stopped: the person stopped the reply before this call answered."
+
+  /// `messages` with a result for every tool call no result follows: each
+  /// assistant message with calls is followed by the results of all of
+  /// them, the missing ones answered ``stoppedCallResult``.
+  static func answeringStoppedCalls(_ messages: [AI.Message], boundary: AgentAIBoundary) throws -> [AI.Message] {
+    var repaired: [AI.Message] = []
+    for (index, message) in messages.enumerated() {
+      repaired.append(message)
+      guard case .assistant(let output) = message else { continue }
+      let calls = output.compactMap { part -> AI.ToolCall? in
+        if case .call(let call) = part { call } else { nil }
+      }
+      guard !calls.isEmpty else { continue }
+      let next = index + 1 < messages.count ? messages[index + 1] : nil
+      var answered: Set<String> = []
+      if case .toolResults(let results)? = next { answered = Set(results.map(\.id)) }
+      let missing = try calls.filter { !answered.contains($0.id) }.map {
+        AI.ToolResult(id: $0.id, output: try boundary.sdkValue(.string(Self.stoppedCallResult)))
+      }
+      guard !missing.isEmpty else { continue }
+      if case .toolResults? = next {
+        // Completed below: the next message's results gain the missing ones.
+        continue
+      }
+      repaired.append(.toolResults(missing))
+    }
+    // A results message missing some calls' results gets them.
+    for index in repaired.indices.dropFirst() {
+      guard case .toolResults(let results) = repaired[index],
+        case .assistant(let output) = repaired[index - 1]
+      else { continue }
+      let answered = Set(results.map(\.id))
+      let missing = try output.compactMap { part -> AI.ToolResult? in
+        guard case .call(let call) = part, !answered.contains(call.id) else { return nil }
+        return AI.ToolResult(id: call.id, output: try boundary.sdkValue(.string(Self.stoppedCallResult)))
+      }
+      if !missing.isEmpty { repaired[index] = .toolResults(results + missing) }
+    }
+    return repaired
+  }
+
+  /// The agent section `section` rendered with `memory`: the part of the
+  /// instructions every conversation with a model shares.
+  public nonisolated func instructions(section: String, memory: AgentMemory?) throws -> String {
+    let rendered = try memory.map { memory in
+      try promptLibrary.render(section: AgentPromptLibrary.memorySection, values: memory.promptValues)
+    }
+    return try promptLibrary.render(section: section, values: ["memory": rendered ?? ""])
+  }
+
+  /// The names of the tools a run with `tools` added is offered, sorted.
+  public nonisolated func toolNames(adding tools: [any AnyAgentTool]) throws -> [String] {
+    try toolRegistry.adding(tools, promptLibrary: promptLibrary).names
+  }
+
+  /// Asks `model` one question outside any conversation, for background
+  /// work such as the memory librarian: nothing is saved and no events are
+  /// reported. Tools run as in a reply, each described by its `tool.<name>`
+  /// section, until the model answers in text.
+  ///
+  /// - Parameters:
+  ///   - required: A tool the model must call. The call runs and the answer
+  ///     ends there, with whatever text came with it.
+  /// - Returns: The model's final text.
+  /// - Throws: What the gateway or a tool throws, or
+  ///   `AgentHarnessError.toolRoundLimit` after `maximumRounds` responses.
+  public func ask(
+    model: ModelBoard.Model,
+    instructions: String,
+    prompt: String,
+    tools: [any AnyAgentTool] = [],
+    requiring required: String? = nil,
+    maximumRounds: Int = 8
+  ) async throws -> String {
+    let registry = try AgentToolRegistry(tools: tools, promptLibrary: promptLibrary)
+    let (_, ignored) = AsyncThrowingStream.makeStream(of: AgentEvent.self, throwing: (any Error).self)
+    defer { ignored.finish() }
+    var messages: [AI.Message] = [.user(text: prompt)]
+    for round in 1...max(1, maximumRounds) {
+      let request = AI.Request(
+        model: model,
+        messages: messages,
+        instructions: instructions,
+        tools: try aiBoundary.toolDefinitions(registry.definitions),
+        toolChoice: required.map { .tool(named: $0) }
+      )
+      let response = try await streamResponse(request, round: round, continuation: ignored)
+      messages.append(.assistant(response.output))
+      let text = response.output.compactMap { output -> String? in
+        guard case .text(let part) = output else { return nil }
+        return part.text
+      }.joined()
+      let calls = response.output.compactMap { output -> AI.ToolCall? in
+        guard case .call(let call) = output else { return nil }
+        return call
+      }
+      guard !calls.isEmpty else { return text }
+      let results = try await execute(calls, tools: registry, round: round, continuation: ignored)
+      if required != nil { return text }
+      messages.append(.toolResults(results))
+    }
+    throw AgentHarnessError.toolRoundLimit(maximumRounds)
+  }
+
+  private func execute(
+    _ calls: [AI.ToolCall],
+    tools: AgentToolRegistry,
+    round: Int,
+    continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
+  ) async throws -> [AI.ToolResult] {
+    var results: [AI.ToolResult] = []
+    for sdkCall in calls {
+      try Task.checkCancellation()
+      guard let definition = tools.tool(named: sdkCall.name) else {
+        let call = AgentToolCall(
+          id: sdkCall.id, name: sdkCall.name, arguments: .string(aiBoundary.display(sdkCall.input)))
+        continuation.yield(.toolStarted(round: round, call: call))
+        let message = AgentHarnessError.unknownTool(sdkCall.name).localizedDescription
+        continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
+        results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message))))
+        continue
+      }
+      let tool = definition.tool
+      // `description` stays in the arguments; the tool's own decoding skips it.
+      let arguments: KtenValue
+      do {
+        arguments = try aiBoundary.typedArguments(sdkCall.input, schema: AgentAIBoundary.described(tool))
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        let call = AgentToolCall(
+          id: sdkCall.id, name: sdkCall.name, arguments: .string(aiBoundary.display(sdkCall.input)))
+        continuation.yield(.toolStarted(round: round, call: call))
+        let message = String(describing: error)
+        continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
+        results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message))))
+        continue
+      }
+      let call = AgentToolCall(
+        id: sdkCall.id, name: sdkCall.name, arguments: arguments,
+        purpose: aiBoundary.purpose(of: arguments, tool: tool),
+        fields: aiBoundary.fields(of: arguments, tool: tool))
+      continuation.yield(.toolStarted(round: round, call: call))
+      do {
+        let output = try await definition.tool.call(arguments: arguments)
+        continuation.yield(.toolFinished(round: round, callID: call.id, output: output))
+        results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(output)))
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        let message = String(describing: error)
+        continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
+        results.append(
+          AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message)))
+        )
+      }
+    }
+    return results
+  }
+
+  private func streamResponse(
+    _ request: AI.Request,
+    round: Int,
+    continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
+  ) async throws -> AI.Response {
+    for attempt in 1...retryPolicy.maximumAttempts {
+      try Task.checkCancellation()
+      continuation.yield(.generationStarted(round: round, attempt: attempt))
+      do {
+        var completed: AI.Response?
+        for try await event in gateway.stream(request) {
+          try Task.checkCancellation()
+          switch event {
+          case .textDelta(let part):
+            continuation.yield(.textDelta(round: round, text: part.text))
+          case .reasoningDelta(let reasoning):
+            continuation.yield(.reasoningDelta(round: round, text: reasoning.text))
+          case .usage(let value):
+            continuation.yield(.usage(round: round, value: value))
+          case .completed(let response):
+            completed = response
+          case .failed(let error):
+            throw error
+          case .textStart, .textEnd, .reasoningStart, .reasoningEnd,
+            .toolCallStart, .toolCallDelta, .toolCallEnd:
+            break
+          }
+        }
+        guard let completed else { throw AgentHarnessError.missingCompletion }
+        return completed
+      } catch {
+        if Task.isCancelled { throw CancellationError() }
+        guard
+          let aiError = error as? AI.AIError,
+          attempt < retryPolicy.maximumAttempts,
+          retryPolicy.shouldRetry(aiError)
+        else {
+          throw error
+        }
+        let delay = retryPolicy.delaySeconds(after: attempt)
+        continuation.yield(
+          .retrying(
+            round: round,
+            nextAttempt: attempt + 1,
+            delaySeconds: delay,
+            message: aiError.localizedDescription
+          )
+        )
+        if delay > 0 { try await Task.sleep(for: .seconds(Int64(delay))) }
+      }
+    }
+    throw AgentHarnessError.missingCompletion
+  }
+
+  private func compactIfNeeded(
+    _ conversation: inout AgentConversation,
+    profile: AgentProfile,
+    round: Int,
+    estimatedContextTokens: inout Int?,
+    continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
+  ) async throws {
+    let policy = profile.contextPolicy
+    let isLarge = (conversation.contextTokens ?? 0) >= policy.compactAtTokens
+      || (estimatedContextTokens ?? 0) >= policy.compactAtTokens
+    guard isLarge || conversation.messages.count > policy.maximumMessages else { return }
+    let summaryModel = policy.summaryModel ?? profile.model
+
+    // The kept part starts at a user message when one is recent enough;
+    // within one long turn (a Work run's many tool rounds) it starts at an
+    // assistant message instead, after a note standing for the turn's start.
+    let desired = max(1, conversation.messages.count - policy.recentMessagesToKeep)
+    let messages = conversation.messages
+    let atUser = messages.indices.dropFirst(desired).first { Self.isUserMessage(messages[$0]) }
+    let atAssistant = messages.indices.dropFirst(desired).first {
+      if case .assistant = messages[$0] { true } else { false }
+    }
+    guard let splitIndex = atUser ?? atAssistant, splitIndex > 0 else { return }
+    let continuing = atUser == nil
+
+    let oldTranscript = try renderTranscript(
+      Array(conversation.messages[..<splitIndex]), aiBoundary: aiBoundary)
+    let boundedTranscript = String(oldTranscript.suffix(policy.maximumTranscriptCharacters))
+    let prompt = try promptLibrary.render(
+      section: AgentPromptLibrary.contextSummarySection,
+      values: [
+        "existing_memory": conversation.summary,
+        "conversation_transcript": boundedTranscript,
+      ]
+    )
+    var summary: String?
+    var summaryFailure: (model: ModelBoard.Model, error: any Error)?
+    var candidates = [summaryModel]
+    if summaryModel.identity != profile.model.identity { candidates.append(profile.model) }
+    for candidate in candidates {
+      do {
+        summary = try await generateSummary(
+          prompt, with: candidate, round: round, continuation: continuation)
+        break
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        summaryFailure = (candidate, error)
+        if candidate.identity != profile.model.identity {
+          logger.warning(
+            "context summary model failed; trying the conversation model",
+            metadata: ["session": "\(conversation.sessionID)", "model": "\(candidate.identity)", "error": "\(error)"])
+        }
+      }
+    }
+    let compactedSummary: String
+    if let summary {
+      compactedSummary = String(summary.suffix(min(80_000, policy.maximumTranscriptCharacters)))
+    } else {
+      let failure = summaryFailure.map { "\($0.model.identity): \($0.error)" } ?? "no summary model was available"
+      logger.warning(
+        "context summary failed; compacting with a bounded transcript excerpt",
+        metadata: ["session": "\(conversation.sessionID)", "error": "\(failure)"])
+      compactedSummary = Self.fallbackSummary(
+        existing: conversation.summary,
+        transcript: boundedTranscript,
+        maximumCharacters: min(80_000, policy.maximumTranscriptCharacters)
+      )
+    }
+
+    conversation.summary = compactedSummary
+    let kept = Array(conversation.messages[splitIndex...])
+    conversation.messages = continuing ? [.user(text: Self.continuingNote)] + kept : kept
+    conversation.contextTokens = nil
+    estimatedContextTokens = nil
+    conversation.updatedAt = .now
+    try await sessionStore.save(conversation)
+    continuation.yield(.contextCompacted(removedMessages: splitIndex))
+  }
+
+  /// Keeps a bounded handoff when both summary routes fail, so a provider
+  /// error cannot leave the oversized history in every subsequent request.
+  private static func fallbackSummary(
+    existing: String,
+    transcript: String,
+    maximumCharacters: Int
+  ) -> String {
+    let previousLimit = maximumCharacters / 3
+    let previous = String(existing.suffix(previousLimit))
+    let excerptLimit = max(0, maximumCharacters - previous.count - 160)
+    let excerpt = String(transcript.suffix(excerptLimit))
+    var sections: [String] = []
+    if !previous.isEmpty {
+      sections.append("Earlier summary tail (the beginning was omitted):\n\(previous)")
+    }
+    if !excerpt.isEmpty {
+      sections.append("Earlier conversation excerpt (summary generation failed; details may be missing):\n\(excerpt)")
+    }
+    let result = sections.joined(separator: "\n\n")
+    return String(result.suffix(maximumCharacters))
+  }
+
+  /// Estimates tokens for text appended after the provider's last exact usage
+  /// count. UTF-8 bytes divided by two errs high for prose and keeps large
+  /// code or tool outputs from skipping the next compaction.
+  private static func estimatedTokens(in text: String) -> Int {
+    text.utf8.count / 2
+  }
+
+  private func estimateContextAfterAppend(
+    _ conversation: AgentConversation,
+    from messageIndex: Int,
+    base: Int?
+  ) throws -> Int {
+    guard let base else {
+      return Self.estimatedTokens(in: try renderTranscript(conversation.messages, aiBoundary: aiBoundary))
+    }
+    let appended = Array(conversation.messages.dropFirst(messageIndex))
+    let transcript = try renderTranscript(appended, aiBoundary: aiBoundary)
+    return base + Self.estimatedTokens(in: transcript)
+  }
+
+  private func generateSummary(
+    _ prompt: String,
+    with model: ModelBoard.Model,
+    round: Int,
+    continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
+  ) async throws -> String {
+    let request = AI.Request(model: model, messages: [.user(text: prompt)])
+    for attempt in 1...retryPolicy.maximumAttempts {
+      try Task.checkCancellation()
+      do {
+        let response = try await gateway.generate(request)
+        let summary = response.output.compactMap { output -> String? in
+          guard case .text(let part) = output else { return nil }
+          return part.text
+        }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !summary.isEmpty else { throw AgentHarnessError.emptySummary }
+        return summary
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        if Task.isCancelled { throw CancellationError() }
+        guard
+          let aiError = error as? AI.AIError,
+          attempt < retryPolicy.maximumAttempts,
+          retryPolicy.shouldRetry(aiError)
+        else {
+          throw error
+        }
+        let delay = retryPolicy.delaySeconds(after: attempt)
+        continuation.yield(
+          .retrying(
+            round: round,
+            nextAttempt: attempt + 1,
+            delaySeconds: delay,
+            message: "Context summary with \(model.identity) failed: \(aiError.localizedDescription)"
+          )
+        )
+        if delay > 0 { try await Task.sleep(for: .seconds(Int64(delay))) }
+      }
+    }
+    throw AgentHarnessError.emptySummary
+  }
+
+  private static func isUserMessage(_ message: AI.Message) -> Bool {
+    if case .user = message { return true }
+    return false
+  }
+
+  private func renderTranscript(
+    _ messages: [AI.Message],
+    aiBoundary: AgentAIBoundary
+  ) throws -> String {
+    let entries = try messages.map { message in
+      switch message {
+      case .user(let inputs):
+        let content = try inputs.map { input -> String in
+          if case .text(let part) = input { return part.text }
+          return try promptLibrary.render(section: "transcript.non-text-input")
+        }.joined(separator: " ")
+        return try promptLibrary.render(section: "transcript.user", values: ["content": content])
+      case .assistant(let outputs):
+        let content = try outputs.compactMap { output -> String? in
+          switch output {
+          case .text(let part): part.text
+          case .call(let call):
+            try promptLibrary.render(
+              section: "transcript.tool-call",
+              values: ["name": call.name, "arguments": aiBoundary.display(call.input)]
+            )
+          case .object(let value):
+            try promptLibrary.render(
+              section: "transcript.structured-output",
+              values: ["content": aiBoundary.display(value)]
+            )
+          case .reasoning: nil
+          case .image, .audio:
+            try promptLibrary.render(section: "transcript.media-output")
+          }
+        }.joined(separator: " ")
+        return try promptLibrary.render(
+          section: "transcript.assistant",
+          values: ["content": content]
+        )
+      case .toolResults(let results):
+        return try results.map { result in
+          try promptLibrary.render(
+            section: "transcript.tool",
+            values: ["identifier": result.id, "content": aiBoundary.display(result.output)]
+          )
+        }.joined(separator: "\n")
+      }
+    }
+    return entries.joined(separator: try promptLibrary.render(section: "transcript.separator"))
+  }
+}

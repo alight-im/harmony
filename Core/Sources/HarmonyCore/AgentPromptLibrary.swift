@@ -1,0 +1,147 @@
+import Foundation
+
+/// Loads and renders the harness-owned Markdown prompt library.
+///
+/// Each prompt is one level-two Markdown section. The section name is metadata;
+/// its body contains the complete model-facing instruction. Runtime values may
+/// be inserted with `{{name}}` markers, but Swift source does not contain
+/// fallback instruction text.
+public struct AgentPromptLibrary: Sendable {
+  /// Markdown heading used for the default agent system prompt.
+  public static let defaultAgentSection = "agent"
+
+  /// What every reply tool's added `description` argument asks the model for.
+  public static let toolCallDescriptionSection = "tool-call.description"
+
+  /// Markdown heading of the paragraph that gives the model a project's
+  /// description; the agent prompt takes it as `{{project}}`.
+  public static let projectSection = "agent.project"
+  public static let workSection = "agent.work"
+  public static let loadedToolsSection = "agent.loaded-tools"
+  public static let machinesSection = "agent.machines"
+  public static let compactedSummarySection = "agent.compacted-summary"
+  public static let subagentSection = "agent.subagent"
+
+  /// Markdown heading of the memory instructions, the profile and the index of
+  /// memory pages; the agent prompt takes it as `{{memory}}`.
+  public static let memorySection = "agent.memory"
+
+  /// Markdown heading of the part of the instructions that belongs to one
+  /// conversation (its project and summary), which follows the agent
+  /// section. The agent section is the same for every conversation, so a
+  /// model's cached prefix covers it across conversations.
+  public static let conversationSection = "agent.conversation"
+
+  /// Markdown heading of instructions newer than the ones a conversation's
+  /// cached prefix holds, given with the user's turn.
+  public static let instructionsUpdateSection = "agent.instructions-update"
+
+  /// Markdown heading of a memory newer than the instructions', given with
+  /// the user's turn.
+  public static let memoryUpdateSection = "agent.memory-update"
+
+  /// Markdown heading of a text file the user's turn carries.
+  public static let attachmentTextSection = "attachment.text"
+
+  /// Markdown heading of a file the user's turn carries whose bytes the
+  /// model cannot be given.
+  public static let attachmentUnreadableSection = "attachment.unreadable"
+
+  /// Markdown heading used for conversation compaction.
+  public static let contextSummarySection = "context-summary"
+
+  private let sections: [String: String]
+
+  /// Parses a Markdown prompt document into uniquely named sections.
+  ///
+  /// - Parameters:
+  ///   - markdown: The complete Markdown source owned by the harness.
+  ///   - heading: What starts a section's heading line: `## ` by default, or
+  ///     `# ` for a document whose prompts hold level-two headings.
+  /// - Throws: `AgentHarnessError.missingPromptSection` for an empty document.
+  public init(markdown: String, heading: String = "## ") throws {
+    var parsed: [String: String] = [:]
+    var activeName: String?
+    var activeLines: [String] = []
+
+    func saveActive() throws {
+      guard let activeName else { return }
+      guard parsed[activeName] == nil else {
+        throw AgentHarnessError.missingPromptSection(activeName)
+      }
+      parsed[activeName] = activeLines.joined(separator: "\n")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    for line in markdown.components(separatedBy: .newlines) {
+      if line.hasPrefix(heading) {
+        try saveActive()
+        let name = String(line.dropFirst(heading.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { continue }
+        activeName = name
+        activeLines = []
+      } else if activeName != nil {
+        activeLines.append(line)
+      }
+    }
+    try saveActive()
+    guard !parsed.isEmpty else {
+      throw AgentHarnessError.missingPromptSection("document")
+    }
+    self.sections = parsed
+  }
+
+  /// Reads the Markdown resource shipped with the HarmonyCore Swift package.
+  public static func loadBundled() throws -> AgentPromptLibrary {
+    try loadBundled(named: "AgentPrompts")
+  }
+
+  /// Reads the memory librarian's prompts, `MemoryPrompts.md`, whose
+  /// sections start at level-one headings.
+  public static func loadMemoryPrompts() throws -> AgentPromptLibrary {
+    try loadBundled(named: "MemoryPrompts", heading: "# ")
+  }
+
+  private static func loadBundled(named name: String, heading: String = "## ") throws -> AgentPromptLibrary {
+    guard let url = Bundle.module.url(forResource: name, withExtension: "md") else {
+      throw AgentHarnessError.missingPromptResource
+    }
+    let markdown = try String(contentsOf: url, encoding: .utf8)
+    return try AgentPromptLibrary(markdown: markdown, heading: heading)
+  }
+
+  /// Returns a prompt section after replacing its runtime placeholders.
+  ///
+  /// - Parameters:
+  ///   - name: The exact Markdown heading without the `## ` prefix.
+  ///   - values: Runtime text values keyed by placeholder name.
+  /// - Returns: The rendered prompt section.
+  /// - Throws: A missing-section or unresolved-placeholder error.
+  public func render(section name: String, values: [String: String] = [:]) throws -> String {
+    guard var result = sections[name] else { throw AgentHarnessError.missingPromptSection(name) }
+    // Every marker must have a value. The check reads the section itself, so
+    // a value that contains `{{…}}`, such as code in a memory, is not a marker.
+    var rest = result[...]
+    while let marker = rest.range(of: #"\{\{[^{}]+\}\}"#, options: .regularExpression) {
+      let key = String(rest[marker].dropFirst(2).dropLast(2))
+      guard values[key] != nil else { throw AgentHarnessError.unresolvedPromptValue(String(rest[marker])) }
+      rest = rest[marker.upperBound...]
+    }
+    for key in values.keys.sorted() {
+      result = result.replacingOccurrences(of: "{{\(key)}}", with: values[key]!)
+    }
+    return result
+  }
+
+  /// Loads the Markdown section that describes one model-facing tool.
+  ///
+  /// Tool headings use the form `## tool.<registered-name>`; all descriptive
+  /// language comes from that Markdown body rather than a Swift string literal.
+  public func toolDescription(named name: String) throws -> String {
+    let section = "tool.\(name)"
+    guard let description = sections[section], !description.isEmpty else {
+      throw AgentHarnessError.missingToolDescription(name)
+    }
+    return description
+  }
+}

@@ -1,0 +1,34 @@
+/// One row of the `memory_history` table: one edit of the profile or of a
+/// memory page, for the review list.
+public struct MemoryHistoryRecord: Codable, Sendable, Equatable, Identifiable {
+  public var owner: String
+  /// Position in the trail, from 0 for the oldest; the next edit takes the next number.
+  public var entry: Int64
+  public var at: Int64
+  /// `profile` or `page`.
+  public var kind: String
+  /// The page the edit touched, or nil for the profile.
+  public var title: String?
+  public var detail: String
+  /// What the edit changed, such as the facts folded in or the correction
+  /// applied; nil when nothing more than `detail` is known.
+  public var changes: String?
+  /// Why the edit was made; nil when not known.
+  public var reason: String?
+
+  public var id: Int64 { entry }
+
+  public init(
+    owner: String, entry: Int64, at: Int64, kind: String, title: String? = nil, detail: String,
+    changes: String? = nil, reason: String? = nil
+  ) {
+    self.owner = owner
+    self.entry = entry
+    self.at = at
+    self.kind = kind
+    self.title = title
+    self.detail = detail
+    self.changes = changes
+    self.reason = reason
+  }
+}

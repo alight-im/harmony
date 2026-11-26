@@ -1,0 +1,131 @@
+/// Arguments of `harmony-page-save`: the whole page as it should be.
+public struct PageSave: Codable, Sendable, Equatable {
+  public var page: String
+  public var parent: String?
+  public var title: String
+  public var icon: String?
+  public var section: String?
+  /// The editor's JSON array, kept as text.
+  public var blocks: String
+  /// Position among siblings, ascending.
+  public var order: Double
+  /// The project the page belongs to, or nil.
+  public var project: String?
+  /// The time of the change, in milliseconds since 1970.
+  public var at: Int64
+
+  public init(
+    page: String, parent: String? = nil, title: String, icon: String? = nil,
+    section: String? = nil, blocks: String = "[]", order: Double = 0, project: String? = nil, at: Int64
+  ) {
+    self.page = page
+    self.parent = parent
+    self.title = title
+    self.icon = icon
+    self.section = section
+    self.blocks = blocks
+    self.order = order
+    self.project = project
+    self.at = at
+  }
+}
+
+/// Arguments of `harmony-page-delete`.
+public struct PageTarget: Codable, Sendable, Equatable {
+  public var page: String
+  public init(page: String) { self.page = page }
+}
+
+/// Arguments of `harmony-artifact-save`: the whole artifact as it should be.
+public struct ArtifactSave: Codable, Sendable, Equatable {
+  public var artifact: String
+  public var type: ArtifactKind
+  public var title: String
+  /// The language of a `code` artifact.
+  public var language: String?
+  public var content: String
+  /// Where it was made; nil when a person made it.
+  public var conversation: String?
+  public var message: String?
+  /// The project it belongs to, or nil.
+  public var project: String?
+  /// The time of the change, in milliseconds since 1970.
+  public var at: Int64
+
+  public init(
+    artifact: String, type: ArtifactKind, title: String, language: String? = nil, content: String,
+    conversation: String? = nil, message: String? = nil, project: String? = nil, at: Int64
+  ) {
+    self.artifact = artifact
+    self.type = type
+    self.title = title
+    self.language = language
+    self.content = content
+    self.conversation = conversation
+    self.message = message
+    self.project = project
+    self.at = at
+  }
+}
+
+/// Arguments of `harmony-artifact-delete`.
+public struct ArtifactTarget: Codable, Sendable, Equatable {
+  public var artifact: String
+  public init(artifact: String) { self.artifact = artifact }
+}
+
+/// Arguments of `harmony-work-folder-save`.
+public struct WorkFolderSave: Codable, Sendable, Equatable {
+  /// The folder id, a lowercase UUID the app made.
+  public var folder: String
+  public var path: String
+  /// The computer the folder is on, or nil for the server.
+  public var device: String?
+  public init(folder: String, path: String, device: String? = nil) {
+    self.folder = folder
+    self.path = path
+    self.device = device
+  }
+}
+
+/// Arguments of `harmony-work-folder-delete`.
+public struct WorkFolderTarget: Codable, Sendable, Equatable {
+  public var folder: String
+  public init(folder: String) { self.folder = folder }
+}
+
+/// Arguments of `harmony-memory-document-save`: a person's edit of the profile.
+public struct MemoryDocumentSave: Codable, Sendable, Equatable {
+  /// The profile, as Markdown.
+  public var document: String
+  public var at: Int64
+  public init(document: String, at: Int64) {
+    self.document = document
+    self.at = at
+  }
+}
+
+/// Arguments of `harmony-memory-delete`.
+public struct MemoryTarget: Codable, Sendable, Equatable {
+  public var memory: String
+  public init(memory: String) { self.memory = memory }
+}
+
+/// Arguments of `harmony-memory-page-save`: a person's edit of a page's content.
+public struct MemoryPageSave: Codable, Sendable, Equatable {
+  public var page: String
+  /// The page, as Markdown without its title.
+  public var content: String
+  public var at: Int64
+  public init(page: String, content: String, at: Int64) {
+    self.page = page
+    self.content = content
+    self.at = at
+  }
+}
+
+/// Arguments of `harmony-memory-page-delete`.
+public struct MemoryPageTarget: Codable, Sendable, Equatable {
+  public var page: String
+  public init(page: String) { self.page = page }
+}

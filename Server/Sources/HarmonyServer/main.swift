@@ -1,0 +1,187 @@
+import AI
+import AISubscriptions
+import Foundation
+import HarmonyAuth
+import HarmonyCore
+import HarmonyWorker
+import Hummingbird
+import KwiftDB
+import KwiftDBQUIC
+import Logging
+import ServiceLifecycle
+import UnixSignals
+
+/// Harmony's server: the database of record, sync over QUIC, and the worker
+/// that answers with models (docs/DATA.md).
+@main
+enum HarmonyServerMain {
+  static func main() async throws {
+    // `HARMONY_LOG_LEVEL=debug` also logs every sync message, not just slow ones.
+    let level = ProcessInfo.processInfo.environment["HARMONY_LOG_LEVEL"].flatMap(Logger.Level.init(rawValue:)) ?? .info
+    LoggingSystem.bootstrap { label in
+      var handler = StreamLogHandler.standardOutput(label: label)
+      handler.logLevel = level
+      return handler
+    }
+    let configuration = try ServerConfiguration.load()
+    try FileManager.default.createDirectory(at: configuration.dataDirectory, withIntermediateDirectories: true)
+
+    let database = try Database(directory: configuration.dataDirectory)
+    // Creates the file store's root now so a bad path fails at start.
+    let fileStore = try LocalFileStore(root: configuration.filesDirectory)
+    let signIn = SignIn(
+      clerk: configuration.clerk.map { ClerkSessionVerifier(issuer: $0) },
+      tokens: try configuration.accountTokens.map(AccountTokens.init),
+      database: database,
+      logger: Logger(label: "harmony.sign-in")
+    )
+    let certificate = SyncHostCertificate(
+      serverName: configuration.serverName,
+      chainPath: configuration.certificateChainPath,
+      privateKeyPath: configuration.privateKeyPath
+    )
+    // A member of a group writes its database only through the log.
+    let replication = try configuration.replication.map { settings in
+      (settings, try ReplicationCoordinator(
+        group: settings.group,
+        database: database,
+        replicationDirectory: configuration.dataDirectory.appending(path: "replication", directoryHint: .isDirectory)
+      ))
+    }
+    let server = SyncServer(database: database, functions: try ServerFunctions.make(), replication: replication?.1) { credentials in
+      try await signIn.authenticate(credentials)
+    }
+    var replicationHost: ReplicationHost?
+    if let (settings, coordinator) = replication {
+      replicationHost = try await ReplicationHost.bind(
+        coordinator: coordinator,
+        port: settings.port,
+        certificate: certificate,
+        trust: .roots(path: settings.trustPath),
+        secret: ReplicationSecret(settings.secret)
+      )
+    }
+
+    // AsyncHTTPClient streams on Linux, where URLSession cannot.
+    let network = HTTPClientTransport()
+    let loginRows = ModelLoginRows(server: server, database: database)
+    // Requests to the mock model's host are answered here (docs/DATA.md,
+    // Mock model); every other one goes to the network.
+    let gateway = GatewayFactory.make(transport: ModelLoginTransport(
+      base: MockModelTransport(base: network), rows: loginRows,
+      sessions: ModelLoginSessions(rows: loginRows, transport: network),
+      harmonyOpenRouterKey: configuration.harmonyOpenRouterKey))
+    let prices = ModelPrices(transport: network)
+    let signIns = ModelSignInWorker(
+      rows: loginRows, transport: network, hostID: try OpenAIHostID.load(in: configuration.dataDirectory),
+      openAITokens: IDTokenVerifier(issuer: OpenAISignIn.issuer, keySet: OpenAISignIn.keySetURL))
+    let providers = CatalogPublisher.providers(for: gateway, harmonyServes: configuration.harmonyOpenRouterKey != nil)
+    let prompts = try AgentPromptLibrary.loadBundled()
+    let harness = AgentHarness(
+      gateway: gateway,
+      tools: try AgentToolRegistry(tools: [], promptLibrary: prompts),
+      sessionStore: WorkerSessionStore(server: server, database: database),
+      promptLibrary: prompts
+    )
+    let resolver = ModelResolver(gateway: gateway, fallback: GatewayFactory.defaultRoute())
+    let librarian = MemoryLibrarian(
+      server: server,
+      database: database,
+      harness: harness,
+      prompts: try AgentPromptLibrary.loadMemoryPrompts(),
+      model: { chosen in try resolver.memoryModel(chosen: chosen) }
+    )
+    let instance = configuration.instance
+    let worker = ReplyWorker(
+      server: server,
+      database: database,
+      harness: harness,
+      configuration: WorkerConfiguration(
+        instance: instance,
+        // A lone server is the only member; a group shares work by who is up.
+        liveMembers: {
+          let live = await server.liveMembers.map(\.id)
+          return live.isEmpty ? [instance] : live
+        },
+        profile: { command, conversation in try resolver.profile(for: command, in: conversation) },
+        librarian: librarian,
+        titler: ConversationTitler(
+          server: server, database: database, harness: harness, prompts: prompts,
+          model: { route in try resolver.model(for: route) }),
+        files: fileStore,
+        web: configuration.parallelKey.map { WebTools(key: $0) },
+        prices: prices,
+        harmonyServes: configuration.harmonyOpenRouterKey != nil,
+        resolveModel: { route in try resolver.model(for: route) }
+      )
+    )
+    let host = try await SyncHost.bind(server: server, port: configuration.syncPort, certificate: certificate)
+
+    let router = Hummingbird.Router()
+    router.get("health") { _, _ in "ok" }
+    FileRoutes(signIn: signIn, store: fileStore).add(to: router)
+    let application = Application(
+      router: router,
+      configuration: .init(address: .hostname(configuration.httpHost, port: configuration.httpPort))
+    )
+
+    let logger = Logger(label: "harmony.server")
+    var services: [any ServiceLifecycle.Service] = [
+      application,
+      // Flushes and compactions run here, so no request waits on them.
+      ShutdownOnCancel("storage-upkeep") { try await database.maintain() },
+      ShutdownOnCancel("sync-host") { await host.run() },
+      // Tables and catalog go through the leader before any work starts;
+      // then replies and model sign-ins run side by side.
+      ShutdownOnCancel("workers") {
+        try await ServerSetup.prepare(server, providers: providers)
+        try await ServerSetup.markOwner(server, environment: ProcessInfo.processInfo.environment)
+        await ClaudeLoginImport(environment: ProcessInfo.processInfo.environment)?
+          .run(rows: loginRows, transport: network, logger: Logger(label: "harmony.model-login-import"))
+        try await withThrowingTaskGroup(of: Void.self) { group in
+          group.addTask { try await worker.run() }
+          group.addTask { await signIns.run() }
+          group.addTask { await SearchBackfiller(server: server, database: database).run() }
+          group.addTask { await ServedModelsRefresher(gateway: gateway, rows: loginRows).run() }
+          group.addTask { await prices.run() }
+          group.addTask {
+            await AppCatalogPublisher(
+              dataDirectory: configuration.dataDirectory,
+              owner: ProcessInfo.processInfo.environment["HARMONY_OWNER"], server: server
+            ).run()
+          }
+          try await group.waitForAll()
+        }
+      },
+      ShutdownOnCancel("memory-librarian") { await librarian.run() },
+      ShutdownOnCancel("device-logs") { await DeviceLogPrinter(server: server, database: database).run() },
+    ]
+    if let replicationHost {
+      services.append(ShutdownOnCancel("replication-host") { await replicationHost.run() })
+      // Applies the log and serves forwarded mutations.
+      services.append(ShutdownOnCancel("sync-server") { await server.run() })
+    }
+    let group = ServiceGroup(
+      services: services,
+      gracefulShutdownSignals: [.sigterm, .sigint],
+      logger: logger
+    )
+    try await group.run()
+  }
+}
+
+/// A service whose work ends when its task is cancelled; graceful shutdown
+/// cancels it.
+struct ShutdownOnCancel: ServiceLifecycle.Service, CustomStringConvertible {
+  let description: String
+  private let work: @Sendable () async throws -> Void
+
+  init(_ name: String, _ work: @escaping @Sendable () async throws -> Void) {
+    self.description = name
+    self.work = work
+  }
+
+  func run() async throws {
+    try await cancelWhenGracefulShutdown { try await work() }
+  }
+}

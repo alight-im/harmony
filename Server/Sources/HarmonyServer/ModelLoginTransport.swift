@@ -1,0 +1,288 @@
+import AI
+import AISubscriptions
+import Foundation
+import HarmonyCore
+import HarmonyWorker
+import Logging
+
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
+
+/// Signs Claude, OpenAI, and NVIDIA NIM requests with a login of the account the request
+/// is made for (``ModelLoginScope``), choosing the login by rotation or by
+/// the conversation's affinity, and moving to the next login when one is out
+/// of usage (docs/DATA.md, Model logins).
+///
+/// Claude requests are the ones ``ClaudeSubscriptionBackend`` sends: the
+/// OAuth beta without a token. OpenAI and NVIDIA NIM requests carry a sentinel
+/// as their API key. Every other request passes through untouched.
+struct ModelLoginTransport: HTTPTransport {
+  /// The API key the OpenAI backend is built with; replaced by a login's token.
+  static let openAIKey = "harmony-model-login"
+  /// The API key the NVIDIA NIM backend is built with; replaced by a login's key.
+  static let nvidiaNIMKey = "harmony-nvidia-nim-login"
+  /// The API key the OpenRouter backend is built with; replaced by a login's key.
+  static let openRouterKey = "harmony-openrouter-login"
+
+  private static let logger = Logger(label: "harmony.model-logins")
+
+  let base: any HTTPTransport
+  let rows: ModelLoginRows
+  let sessions: ModelLoginSessions
+  /// Harmony's own OpenRouter key, which serves OpenRouter's free models to
+  /// accounts with no OpenRouter login (docs/DATA.md, Accounts:
+  /// Harmony-served models); nil when the server has none.
+  var harmonyOpenRouterKey: String? = nil
+  var now: @Sendable () -> Date = Date.init
+
+  func open(_ request: URLRequest) async throws -> HTTPResponse {
+    guard let provider = Self.provider(of: request) else { return try await base.open(request) }
+    guard let scope = ModelLoginScope.current else {
+      throw Self.failure(401, "A model request was made for no account.")
+    }
+    let all = try await rows.logins(of: scope.owner, with: provider)
+    guard !all.isEmpty else {
+      // Harmony serves free OpenRouter models from the server itself.
+      if provider == .openRouter, let key = harmonyOpenRouterKey, let model = try Self.model(of: request),
+        HarmonyServedModels.serves(model)
+      {
+        return try await base.open(Self.signed(request, with: key))
+      }
+      throw Self.failure(401, "Link a \(provider.title) login in Settings first.")
+    }
+    let candidates: [ModelLoginRecord]
+    if let pinned = scope.login {
+      guard let login = all.first(where: { $0.login == pinned }) else {
+        throw Self.failure(404, "The \(provider.title) login \(pinned) no longer exists.")
+      }
+      candidates = [login]
+    } else {
+      // Never a login that does not serve the model the request names
+      // (docs/DATA.md, Model logins, served models).
+      let logins: [ModelLoginRecord]
+      if let model = try Self.model(of: request) {
+        logins = all.filter { ServedModels.serves($0, id: model) }
+        guard !logins.isEmpty else {
+          throw Self.failure(404, "None of your \(provider.title) logins serves \(model).")
+        }
+      } else {
+        logins = all
+      }
+      candidates = try await choose(from: logins, provider: provider, scope: scope)
+    }
+    for (index, login) in candidates.enumerated() {
+      let session = await sessions.session(for: login)
+      var response = try await send(request, provider: provider, session: session)
+      let windows = Self.windows(in: response.head, provider: provider, now: now())
+      let limited: Bool
+      (response, limited) = try await Self.checkLimit(response, provider: provider)
+      if limited {
+        await note(usage: windows, limitedOn: login, owner: scope.owner)
+        if index + 1 < candidates.count { continue }
+        return response
+      }
+      if let windows, windows != login.windows {
+        await note(usage: windows, limitedOn: nil, of: login, owner: scope.owner)
+      }
+      if (200..<300).contains(response.head.status) {
+        await recordConversation(scope, provider: provider, login: login.login)
+        if provider == .openai {
+          let watched = response.body
+          response.body = UsageLimitScanner.watching(watched) { [self] in
+            await note(usage: nil, limitedOn: login, owner: scope.owner)
+          }
+        }
+      }
+      return response
+    }
+    throw Self.failure(429, "Every \(provider.title) login is out of usage.")
+  }
+
+  // MARK: Choosing
+
+  /// The logins to try in order: the conversation's own when it keeps to
+  /// one, else every login with usage left, by `order`.
+  private func choose(
+    from logins: [ModelLoginRecord], provider: ModelLoginProvider, scope: ModelLoginScope
+  )
+    async throws -> [ModelLoginRecord]
+  {
+    let at = milliseconds()
+    let keeps =
+      try await rows.preferences(of: scope.owner)?.keepsConversations(on: provider)
+      ?? provider.keepsConversationsByDefault
+    if keeps, let conversation = scope.conversation,
+      let recorded = try await rows.conversation(conversation, of: scope.owner)?.login(
+        for: provider),
+      let login = logins.first(where: { $0.login == recorded })
+    {
+      guard !login.isOutOfUsage(at: at) else {
+        throw Self.failure(
+          429,
+          "This conversation stays on \(login.email), which is out of usage until \(Self.time(login.usageReturns(after: at)))."
+        )
+      }
+      return [login]
+    }
+    let open = logins.filter { !$0.isOutOfUsage(at: at) }
+    guard !open.isEmpty else {
+      let back = logins.compactMap { $0.usageReturns(after: at) }.min()
+      throw Self.failure(
+        429, "Every \(provider.title) login is out of usage until \(Self.time(back)).")
+    }
+    return open
+  }
+
+  // MARK: Sending
+
+  /// Sends `request` signed with the session's token, once more with a fresh
+  /// token when the provider answers 401.
+  private func send(_ request: URLRequest, provider: ModelLoginProvider, session: ModelLoginSession)
+    async throws
+    -> HTTPResponse
+  {
+    let token = try await session.accessToken()
+    let response = try await base.open(Self.signed(request, with: token))
+    guard response.head.status == 401, !provider.usesAPIKey else { return response }
+    let fresh = try await session.refresh(replacing: token)
+    return try await base.open(Self.signed(request, with: fresh.access))
+  }
+
+  /// Whether `response` says the login is out of usage, and the response to
+  /// hand on (its body read and replayed when it had to be inspected).
+  private static func checkLimit(_ response: HTTPResponse, provider: ModelLoginProvider)
+    async throws
+    -> (HTTPResponse, Bool)
+  {
+    switch provider {
+    case .claude:
+      return (response, response.head.status == 429)
+    case .openai:
+      guard !(200..<300).contains(response.head.status) else { return (response, false) }
+      var body = Data()
+      for try await chunk in response.body { body.append(chunk) }
+      let text = String(decoding: body, as: UTF8.self)
+      let limited =
+        response.head.status == 429 || OpenAISignIn.usageLimitCodes.contains(where: text.contains)
+      let replay = AsyncThrowingStream<Data, any Error> { continuation in
+        continuation.yield(body)
+        continuation.finish()
+      }
+      return (HTTPResponse(head: response.head, body: replay), limited)
+    case .nvidiaNIM, .openRouter:
+      return (response, response.head.status == 429)
+    }
+  }
+
+  // MARK: Recording
+
+  /// Saves what a response said about a login's usage: its windows, and,
+  /// when `limitedOn` is set, that it is out of usage until its fullest
+  /// window resets (or an hour when that is unknown).
+  private func note(
+    usage windows: [LoginUsageWindow]?, limitedOn login: ModelLoginRecord, owner: String
+  ) async {
+    await note(usage: windows, limitedOn: login, of: login, owner: owner)
+  }
+
+  private func note(
+    usage windows: [LoginUsageWindow]?, limitedOn limitedLogin: ModelLoginRecord?,
+    of login: ModelLoginRecord,
+    owner: String
+  ) async {
+    let at = milliseconds()
+    var limited: Int64?
+    if limitedLogin != nil {
+      let fullest = (windows ?? login.windows ?? []).max { $0.used < $1.used }
+      limited = fullest?.resets.flatMap { $0 > at ? $0 : nil } ?? at + 60 * 60 * 1000
+    }
+    do {
+      try await rows.record(
+        ModelLoginUsage(
+          owner: owner, login: login.login, windows: windows, limited: limited, at: at))
+    } catch {
+      Self.logger.error(
+        "login usage not saved", metadata: ["login": "\(login.login)", "error": "\(error)"])
+    }
+  }
+
+  private func recordConversation(
+    _ scope: ModelLoginScope, provider: ModelLoginProvider, login: String
+  ) async {
+    guard let conversation = scope.conversation else { return }
+    do {
+      guard
+        try await rows.conversation(conversation, of: scope.owner)?.login(for: provider) != login
+      else { return }
+      try await rows.record(
+        ConversationLoginRecord(
+          owner: scope.owner, conversation: conversation,
+          login: ConversationLogin(provider: provider, login: login)))
+    } catch {
+      Self.logger.error(
+        "conversation login not saved",
+        metadata: ["conversation": "\(conversation)", "error": "\(error)"])
+    }
+  }
+
+  // MARK: Helpers
+
+  /// The provider whose login signs `request`, or nil for any other request.
+  /// The model a request's JSON body names, or nil for a request without a
+  /// body, such as a model list.
+  ///
+  /// - Throws: When the body is not the JSON object a model request sends.
+  static func model(of request: URLRequest) throws -> String? {
+    guard let body = request.httpBody, !body.isEmpty else { return nil }
+    struct Named: Decodable { let model: String? }
+    do {
+      return try JSONDecoder().decode(Named.self, from: body).model
+    } catch {
+      throw failure(400, "The \(request.url?.path ?? "model") request body is not readable JSON: \(error)")
+    }
+  }
+
+  static func provider(of request: URLRequest) -> ModelLoginProvider? {
+    let authorization = request.value(forHTTPHeaderField: "Authorization")
+    if authorization == "Bearer \(openAIKey)" { return .openai }
+    if authorization == "Bearer \(nvidiaNIMKey)" { return .nvidiaNIM }
+    if authorization == "Bearer \(openRouterKey)" { return .openRouter }
+    if authorization == nil,
+      request.value(forHTTPHeaderField: "anthropic-beta")?.contains(ClaudeSubscription.beta) == true
+    {
+      return .claude
+    }
+    return nil
+  }
+
+  private static func signed(_ request: URLRequest, with token: String) -> URLRequest {
+    var signed = request
+    signed.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+    return signed
+  }
+
+  private static func windows(in head: HTTPResponseHead, provider: ModelLoginProvider, now: Date)
+    -> [LoginUsageWindow]?
+  {
+    let quota =
+      switch provider {
+      case .claude: SubscriptionQuota.claude(head)
+      case .openai: SubscriptionQuota.codex(head, now: now)
+      case .nvidiaNIM, .openRouter: nil as SubscriptionQuota?
+      }
+    return quota.map { $0.windows.map(LoginUsageWindow.init) }
+  }
+
+  private static func failure(_ status: Int, _ message: String) -> AIError {
+    AIError.service(ServiceFailure(status: status, kind: "model_login", message: message))
+  }
+
+  private static func time(_ milliseconds: Int64?) -> String {
+    guard let milliseconds else { return "later" }
+    return Date(timeIntervalSince1970: Double(milliseconds) / 1000).formatted(
+      date: .abbreviated, time: .shortened)
+  }
+
+  private func milliseconds() -> Int64 { Int64(now().timeIntervalSince1970 * 1000) }
+}

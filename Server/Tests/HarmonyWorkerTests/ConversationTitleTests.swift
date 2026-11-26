@@ -1,0 +1,113 @@
+import HarmonyCore
+@testable import HarmonyWorker
+import Testing
+
+/// A conversation is named after its first reply, unless renamed meanwhile
+/// (docs/DATA.md, Titles).
+@Suite("Conversation titles")
+struct ConversationTitleTests {
+  @Test("a second reply completes while the first reply's title request is stalled, and its newer title wins")
+  func nextReplyWhileNaming() async throws {
+    let title = Latch()
+    defer { title.open() }
+    let rig = try await WorkerRig(responses: [
+      .stream(AnthropicWire.answer("First answer")),
+      .stream([.pause(title)] + AnthropicWire.answer("Generated title")),
+      .stream(AnthropicWire.answer("Second answer")),
+      .stream(AnthropicWire.answer("Second title")),
+    ])
+    let chat = try await rig.chat("c1")
+    try await withWorkers([rig.worker("a", members: ["a"], titler: try rig.titler())]) {
+      try await chat.send(command: "k1", message: "m1", text: "First question")
+      try await Eventually.until("the title request to start") { await rig.provider.requests == 2 }
+      let replies = try await chat.replies()
+      let first = try #require(replies.first)
+      #expect(first.state == .sent)
+      try await chat.send(command: "k2", message: "m2", parent: first.message, text: "Second question")
+      try await Eventually.until("the second reply to finish before the title request") {
+        try await chat.replies().contains { $0.parent == "m2" && $0.state == .sent }
+      }
+      let key = ConversationRecord.Key(owner: Chat.owner, conversation: "c1")
+      try await Eventually.until("the second reply to title the conversation") {
+        try await rig.harness.find(key)?.title == "Second title"
+      }
+      // The stalled first title, once it answers, is refused: it replaces only
+      // the title its reply began with (see `renameWins`).
+      title.open()
+    }
+    await rig.harness.close()
+  }
+
+  @Test("the first reply names the conversation with the title model's cleaned answer")
+  func firstReplyNames() async throws {
+    let rig = try await WorkerRig(responses: [
+      .stream(AnthropicWire.answer("Lifetimes tie borrows to scopes.")),
+      .stream(AnthropicWire.answer("**Rust Lifetimes Explained.**")),
+    ])
+    let chat = try await rig.chat("c1")
+    let key = ConversationRecord.Key(owner: Chat.owner, conversation: "c1")
+
+    try await withWorkers([rig.worker("a", members: ["a"], titler: try rig.titler())]) {
+      try await chat.send(command: "k1", message: "m1", text: "How do Rust lifetimes work?")
+      try await Eventually.until("the conversation to be named") {
+        try await rig.harness.find(key)?.title == "Rust Lifetimes Explained"
+      }
+    }
+    await rig.harness.close()
+  }
+
+  @Test("a title is written only over the title the reply began with")
+  func renameWins() async throws {
+    let rig = try await WorkerRig(responses: [])
+    let chat = try await rig.chat("c1")
+    try await chat.send(command: "k1", message: "m1", text: "hi")
+    let key = ConversationRecord.Key(owner: Chat.owner, conversation: "c1")
+    let server = rig.harness.server
+
+    let renamed = ConversationTitleWrite(owner: Chat.owner, conversation: "c1", replacing: "Before", title: "Named")
+    #expect(try await server.call(.conversationTitle, renamed, answer: Bool.self) == false)
+    #expect(try await rig.harness.find(key)?.title == "Chat")
+
+    let current = ConversationTitleWrite(owner: Chat.owner, conversation: "c1", replacing: "Chat", title: "Named")
+    #expect(try await server.call(.conversationTitle, current, answer: Bool.self))
+    // Run twice, the write still answers that the title is the written one.
+    #expect(try await server.call(.conversationTitle, current, answer: Bool.self))
+    #expect(try await rig.harness.find(key)?.title == "Named")
+    #expect(try await rig.harness.find(key)?.generatedTitle == "Named")
+    await rig.harness.close()
+  }
+
+  @Test("titles follow the first and second messages, then pauses from the fifth on, never in Work after the second")
+  func schedule() {
+    #expect(ConversationTitleSchedule.timing(userMessages: 1, kind: .chat) == .now)
+    #expect(ConversationTitleSchedule.timing(userMessages: 2, kind: .chat) == .now)
+    #expect(ConversationTitleSchedule.timing(userMessages: 3, kind: .chat) == nil)
+    #expect(ConversationTitleSchedule.timing(userMessages: 4, kind: .chat) == nil)
+    #expect(ConversationTitleSchedule.timing(userMessages: 5, kind: .chat) == .afterIdle)
+    #expect(ConversationTitleSchedule.timing(userMessages: 9, kind: .chat) == .afterIdle)
+    #expect(ConversationTitleSchedule.timing(userMessages: 2, kind: .work) == .now)
+    #expect(ConversationTitleSchedule.timing(userMessages: 5, kind: .work) == nil)
+  }
+
+  @Test("a renamed conversation is never titled again")
+  func renamedStaysRenamed() {
+    var conversation = ConversationRecord(owner: "o", conversation: "c", title: "Generated", created: 0, updated: 0)
+    #expect(ConversationTitleSchedule.mayRetitle(conversation, userMessages: 2))
+    #expect(!ConversationTitleSchedule.mayRetitle(conversation, userMessages: 5))
+    conversation.generatedTitle = "Generated"
+    #expect(ConversationTitleSchedule.mayRetitle(conversation, userMessages: 5))
+    conversation.title = "Mine"
+    #expect(!ConversationTitleSchedule.mayRetitle(conversation, userMessages: 5))
+  }
+
+  @Test("answers are cleaned like V1's, and moderation verdicts are refused")
+  func cleaning() {
+    #expect(ConversationTitleText.cleaned("## **Trip Planning.**\nmore") == "Trip Planning")
+    #expect(ConversationTitleText.cleaned("'Quoted'") == "Quoted")
+    #expect(ConversationTitleText.cleaned("  ") == nil)
+    #expect(ConversationTitleText.cleaned("User Safety: safe") == nil)
+    #expect(ConversationTitleText.cleaned("unsafe") == nil)
+    let long = String(repeating: "word ", count: 30)
+    #expect(ConversationTitleText.cleaned(long)?.count == 63)
+  }
+}

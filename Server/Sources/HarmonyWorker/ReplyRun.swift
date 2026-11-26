@@ -1,0 +1,429 @@
+import Foundation
+import HSRToolList
+import HarmonyCore
+import KwiftDB
+import Logging
+import ModelBoard
+
+/// One claimed reply, run to its end.
+struct ReplyRun: Sendable {
+  let start: ReplyStart
+  let server: SyncServer
+  let database: Database
+  let harness: AgentHarness
+  let configuration: WorkerConfiguration
+
+  /// Streams the reply into the database while renewing its lease, then
+  /// settles it. When `stopped` finishes, the stream ends at once and the
+  /// reply settles as cancelled with what it had written; cancelling the
+  /// calling task does the same.
+  func run(until stopped: AsyncStream<Void>? = nil) async -> ConversationTitler.Job? {
+    await withDiscardingTaskGroup { group in
+      group.addTask { await renewLease() }
+      defer { group.cancelAll() }
+      return await answer(until: stopped)
+    }
+  }
+
+  /// Renews the lease every ``WorkerConfiguration/renewalInterval`` until cancelled.
+  private func renewLease() async {
+    while true {
+      do { try await Task.sleep(for: configuration.renewalInterval) } catch { return }
+      do { try await ReplySteps.renew(start, at: configuration.now(), on: server) } catch {
+        // A missed renewal is retried at the next interval; past the lease's
+        // expiry another instance may take the reply over.
+        configuration.logger.error("reply lease renewal failed", metadata: ["reply": "\(start.reply)", "error": "\(error)"])
+      }
+    }
+  }
+
+  /// Streams the reply until it ends or `stopped` finishes, then settles
+  /// it. Returns the conversation to name when this was its first completed
+  /// reply.
+  ///
+  /// Only the stream is cancelled by a stop. Settling runs here, outside it,
+  /// so the partial text and the cancelled state are written even though the
+  /// stream was cut off.
+  private func answer(until stopped: AsyncStream<Void>?) async -> ConversationTitler.Job? {
+    let outcome = await withTaskGroup(of: ReplyOutcome?.self) { group in
+      group.addTask { await produce() }
+      if let stopped {
+        // Finishing the signal's stream ends this loop.
+        group.addTask {
+          for await _ in stopped {}
+          return nil
+        }
+      }
+      while let next = await group.next() {
+        // The stream ended, or the stop fired and the stream is told to end.
+        group.cancelAll()
+        if let next { return next }
+      }
+      return ReplyOutcome(ending: .cancelled, writer: ReplyStreamWriter(start: start, server: server, now: configuration.now))
+    }
+    var writer = outcome.writer
+    do { try await writer.flush() } catch {
+      configuration.logger.error("reply text flush failed", metadata: ["reply": "\(start.reply)", "error": "\(error)"])
+    }
+    do { try await ReplySteps.finish(start, as: outcome.ending, at: configuration.now(), on: server) } catch {
+      // The reply stays running until its lease expires and recovery
+      // settles it.
+      configuration.logger.error("reply finish failed", metadata: ["reply": "\(start.reply)", "error": "\(error)"])
+    }
+    if let mining = outcome.mining { configuration.librarian?.enqueue(mining) }
+    guard case .completed = outcome.ending else { return nil }
+    return outcome.naming
+  }
+
+  /// Builds the prompt and streams the model's answer into the database.
+  /// Returns how the stream ended and what is left to settle; cancellation
+  /// ends it as cancelled.
+  private func produce() async -> ReplyOutcome {
+    let outcome = await produceReply()
+    await reportToParent(outcome.ending)
+    return outcome
+  }
+
+  /// A sub-agent's ended reply reaches the conversation that started it
+  /// (docs/DATA.md, Sub-agents, Reporting); any other reply reports nothing.
+  private func reportToParent(_ ending: ReplyEnding) async {
+    let key = start.conversationKey
+    let server = server
+    let configuration = configuration
+    let database = database
+    // A stopped reply still reports: the report does not run under its
+    // cancellation.
+    await Task {
+      do {
+        guard let conversation = try await WorkerReads.read(database, { rows in try await rows.find(key) }),
+          let parent = conversation.parent
+        else { return }
+        let who = "Sub-agent `\(conversation.conversation.prefix(8))` (\(conversation.title))"
+        let text: String
+        switch ending {
+        case .completed(let answer, _, _, _):
+          text = "\(who) finished:\n\(TunnelCallRecord.clipped(answer ?? ""))"
+        case .failed(let reason):
+          text = "\(who) failed: \(reason)"
+        case .cancelled:
+          text = "\(who) was stopped."
+        }
+        let id = UUID().uuidString.lowercased()
+        _ = try await server.call(.agentReport, SubagentReport(
+          owner: conversation.owner, parent: parent, text: text, command: id, message: id,
+          at: configuration.now()), answer: Bool.self)
+      } catch {
+        configuration.logger.error(
+          "reporting a sub-agent to its parent failed", metadata: ["conversation": "\(key)", "error": "\(error)"])
+      }
+    }.value
+  }
+
+  private func produceReply() async -> ReplyOutcome {
+    var writer = ReplyStreamWriter(start: start, server: server, now: configuration.now)
+    let claimed = configuration.now()
+    do {
+      let key = start.conversationKey
+      let conversation = try await WorkerReads.read(database) { rows in try await rows.find(key) }
+      // Refused before any model call when Harmony serves it and the plan is
+      // spent (docs/DATA.md, Accounts).
+      let accounting = try await ReplyAccounting.prepare(
+        owner: start.command.owner, route: start.command.modelRoute ?? conversation?.modelRoute,
+        harmonyServes: configuration.harmonyServes, database: database, now: configuration.now())
+      var profile = try await configuration.profile(start.command, conversation)
+      if conversation?.kind == .work { profile.maximumToolRounds = nil }
+      profile.projectDescription = try await projectDescription(of: conversation)
+      // one million tokens before the history compacts; the background model
+      // summarizes it.
+      profile.contextPolicy = .forModel(profile.model.identity)
+      profile.contextPolicy.summaryModel = await summaryModel(owner: start.command.owner)
+      // Sub-agents (docs/DATA.md, Sub-agents): their prompt, and the
+      // messages steering any reply between its steps.
+      profile.isSubagent = conversation?.parent != nil
+      let steeringTake = ConversationSteeringTake(owner: start.command.owner, conversation: start.command.conversation)
+      let server = server
+      profile.steering = { try await server.call(.steeringTake, steeringTake, answer: [String].self) }
+      if let web = configuration.web {
+        profile.tools += web.tools(model: start.command.modelRoute?.model ?? "")
+      }
+      let tunnel = try await TunnelTools.make(
+        for: conversation, database: database, server: server,
+        offersV4APatch: profile.model.identity.family == .gpt, now: configuration.now)
+      if let tunnel {
+        profile.tools += tunnel.tools
+        let catalog = try await WorkerReads.read(database) { rows in try await rows.all(AppCatalogRecord.self) }
+        let owner = start.command.owner
+        let (devices, folders) = try await WorkerReads.read(database) { rows in
+          (
+            try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)]),
+            try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
+          )
+        }
+        profile.work = try Self.workTools(
+          loaded: conversation?.loadedTools ?? [],
+          coreTools: Self.coreTools(catalog.map(\.details)),
+          machines: Self.machineLines(
+            devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
+      }
+      let cacheScope: PromptCachePins.Scope = tunnel == nil ? .ordinary : .work
+      profile.cacheKey = PromptCachePins.cacheKey(profile.cacheKey, scope: cacheScope)
+      var pin: PromptCacheRecord?
+      // A temporary conversation never changes memory; an unpersonalized one
+      // does not see it either.
+      if let conversation, conversation.temporary != .unpersonalized {
+        let saved = conversation.temporary == nil
+        let memory = MemoryTools(
+          owner: conversation.owner, database: database, server: saved ? server : nil,
+          librarian: saved ? configuration.librarian : nil,
+          conversation: conversation.conversation, now: configuration.now)
+        profile.tools += memory.tools
+        if saved {
+          pin = try await PromptCachePins.pin(
+            memory, into: &profile, harness: harness, on: server, database: database, at: configuration.now(),
+            scope: cacheScope)
+        } else {
+          // Off the pin: a temporary run's smaller tool set must not become
+          // the prefix every other conversation is fitted to.
+          let current = try await memory.memory()
+          profile.memory = current.isEmpty ? nil : current
+        }
+      }
+      let answer = try await stream(profile, into: &writer, claimed: claimed)
+      let charge = await accounting.charge(for: writer.rounds, prices: configuration.prices)
+      var outcome = ReplyOutcome(
+        ending: .completed(text: answer, usage: writer.usage, model: start.command.modelRoute, charge: charge),
+        writer: writer)
+      // Every request reads or writes the cache, so its lifetime starts over.
+      if let pin {
+        do { try await PromptCachePins.touch(pin, model: profile.model, on: server, at: configuration.now()) } catch {
+          // The answer is complete; only the cache pin's lifetime is not
+          // extended.
+          configuration.logger.error("prompt cache pin touch failed", metadata: ["error": "\(error)"])
+        }
+      }
+      if let conversation, let answer, !answer.isEmpty {
+        let asked: [String]
+        do { asked = try await userMessages(of: conversation) } catch {
+          configuration.logger.error(
+            "reading the branch's user messages failed; titling from this message alone",
+            metadata: ["conversation": "\(conversation.conversation)", "error": "\(error)"])
+          asked = [start.userText]
+        }
+        if ConversationTitleSchedule.mayRetitle(conversation, userMessages: asked.count),
+          let timing = ConversationTitleSchedule.timing(userMessages: asked.count, kind: conversation.kind)
+        {
+          outcome.naming = ConversationTitler.Job(
+            owner: conversation.owner, conversation: conversation.conversation, replacing: conversation.title,
+            user: asked.joined(separator: "\n\n"), answer: answer, replyModel: profile.model,
+            reply: start.reply, timing: timing)
+        }
+        if configuration.librarian != nil, conversation.temporary == nil {
+          outcome.mining = .mine(
+            owner: conversation.owner, conversation: conversation.conversation,
+            exchange: "User: \(start.userText)\n\nAssistant: \(answer)")
+        }
+      }
+      return outcome
+    } catch is CancellationError {
+      return ReplyOutcome(ending: .cancelled, writer: writer)
+    } catch {
+      if Task.isCancelled { return ReplyOutcome(ending: .cancelled, writer: writer) }
+      configuration.logger.error(
+        "reply failed",
+        metadata: ["reply": "\(start.reply)", "model": "\(start.command.modelRoute.map { "\($0.provider)/\($0.model)" } ?? "default")", "error": "\(error)"])
+      return ReplyOutcome(ending: .failed(Self.describe(error)), writer: writer)
+    }
+  }
+
+  /// The HSR base runtime's plugin name, whose functions every Work reply has.
+  static let basePlugin = "HSR"
+
+  /// The most functions the prompt names for one App.
+  static let coreToolLimit = 10
+
+  /// The core tools of each script module the published Apps name, by module.
+  static func coreTools(_ apps: [AppDetails]) -> [String: [String]] {
+    var result: [String: [String]] = [:]
+    for app in apps {
+      guard let module = app.module, let tools = app.coreTools else { continue }
+      result[module] = Array(tools.prefix(coreToolLimit))
+    }
+    return result
+  }
+
+  /// What a Work reply's prompt says about the HSR functions: each App's
+  /// core tools, each plugin's summary, the loaded functions with their
+  /// headers, descriptions and their plugins' skills (PLUGIN_ARCHITECTURE.md,
+  /// Tool discovery), and the machines `on:` reaches.
+  ///
+  /// - Parameters:
+  ///   - coreTools: Each module's core tools; a module with none listed
+  ///     shows its first ``coreToolLimit`` functions.
+  ///   - machines: The account's machines, one line each.
+  /// - Throws: When a plugin's Markdown cannot be read.
+  static func workTools(
+    loaded names: [String], coreTools: [String: [String]] = [:], machines: [String] = []
+  ) throws -> AgentWorkTools {
+    let plugins = try HSRToolList.plugins()
+    // The base runtime's functions are always loaded; plugins' only once a
+    // script loads them (PLUGIN_ARCHITECTURE.md, Tool discovery).
+    let base = HSRToolList.all.filter { $0.plugin == Self.basePlugin }
+    let loaded = base + names.compactMap(HSRToolList.tool(named:)).filter { $0.plugin != Self.basePlugin }
+    let loadedPlugins = Set(loaded.map(\.plugin))
+    // Only each module's core tools are named; `HSR.loadApp` loads the rest.
+    let byModule = Dictionary(grouping: HSRToolList.all, by: \.plugin)
+    let named = byModule.keys.sorted().flatMap { module -> [String] in
+      let all = byModule[module]?.map(\.name) ?? []
+      guard let core = coreTools[module] else { return Array(all.prefix(Self.coreToolLimit)) }
+      return core.filter { all.contains($0) }
+    }
+    return AgentWorkTools(
+      names: named,
+      plugins: plugins.map(\.summary),
+      loaded: loaded.map { "`\($0.name)`: `\($0.header)`\n\($0.description)" },
+      skills: plugins.filter { loadedPlugins.contains($0.name) }.map(\.skill),
+      machines: machines)
+  }
+
+  /// One line per machine of the owner for the Work prompt: its id, name,
+  /// platform, whether it is online, and the conversation's Work folder on
+  /// it (PLUGIN_ARCHITECTURE.md, Calls on another machine).
+  static func machineLines(
+    devices: [TunnelDeviceRecord], folders: [WorkFolderRecord], folder: String?, at now: Int64
+  ) -> [String] {
+    devices.sorted { $0.name < $1.name }.map { device in
+      let state = device.isOnline(at: now) ? "online" : "offline"
+      let here = folders.contains { $0.device == device.device && $0.path == folder }
+      let work = here ? ", Work folder `\(folder ?? "")`" : ", no Work folder of this conversation"
+      return "`\(device.machine)`: \(device.name) (\(device.platform.rawValue), \(state)\(work))"
+    }
+  }
+
+  /// The model that summarizes a long history: the background model in the
+  /// owner's settings (`memoryModel`), else the fallback model
+  /// (`titleFallbackModel`), skipping one that does not resolve; nil (the
+  /// reply's own model) when neither does.
+  private func summaryModel(owner: String) async -> ModelBoard.Model? {
+    guard let resolve = configuration.resolveModel else { return nil }
+    let key = PreferencesRecord.Key(owner: owner)
+    let preferences: PreferencesRecord?
+    do { preferences = try await WorkerReads.read(database) { rows in try await rows.find(key) } } catch {
+      configuration.logger.error(
+        "reading the background model failed; summarizing with the reply's model",
+        metadata: ["owner": "\(owner)", "error": "\(error)"])
+      return nil
+    }
+    for route in [preferences?.memoryModel, preferences?.titleFallbackModel].compactMap({ $0 }) {
+      do { return try resolve(route) } catch {
+        configuration.logger.notice(
+          "background model unavailable; trying the next", metadata: ["route": "\(route)", "error": "\(error)"])
+      }
+    }
+    return nil
+  }
+
+  /// The texts of the user messages on this reply's branch, oldest first.
+  private func userMessages(of conversation: ConversationRecord) async throws -> [String] {
+    let messages = try await WorkerReads.read(database) { rows in
+      try await rows.all(MessageRecord.self, where: [
+        .equals("owner", conversation.owner),
+        .equals("conversation", conversation.conversation),
+      ])
+    }
+    let byID = Dictionary(messages.map { ($0.message, $0) }, uniquingKeysWith: { first, _ in first })
+    var texts: [String] = []
+    var next: String? = start.reply
+    while let id = next, let message = byID[id] {
+      if message.role == .user { texts.append(message.text) }
+      next = message.parent
+    }
+    return texts.reversed()
+  }
+
+  /// The description of the project `conversation` belongs to, or nil.
+  private func projectDescription(of conversation: ConversationRecord?) async throws -> String? {
+    guard let conversation, let project = conversation.project else { return nil }
+    let key = ProjectRecord.Key(owner: conversation.owner, project: project)
+    return try await WorkerReads.read(database) { rows in try await rows.find(key) }?.description
+  }
+
+  /// Runs the harness and writes its events, flushing gathered text every
+  /// flush interval. Returns the model's final answer.
+  ///
+  /// - Throws: `CancellationError` when the run was cancelled, or what the
+  ///   harness or the database throws.
+  private func stream(
+    _ profile: AgentProfile, into writer: inout ReplyStreamWriter, claimed: Int64
+  ) async throws -> String? {
+    let attachments = await AttachmentLoader(store: configuration.files, logger: configuration.logger)
+      .load(start.attachments)
+    let events = harness.run(
+      sessionID: start.reply, continuing: start.base, userText: start.userText, attachments: attachments,
+      profile: profile)
+    let interval = configuration.flushInterval
+    var answer: String?
+    let began = configuration.now()
+    var requested: Int64?
+    var firstOutput: Int64?
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      let (inputs, feed) = AsyncThrowingStream.makeStream(of: ReplyInput.self, throwing: (any Error).self)
+      group.addTask {
+        do {
+          for try await event in events { feed.yield(.event(event)) }
+          feed.finish()
+        } catch {
+          feed.finish(throwing: error)
+        }
+      }
+      group.addTask {
+        while true {
+          do { try await Task.sleep(for: interval) } catch { return }
+          feed.yield(.flush)
+        }
+      }
+      defer { group.cancelAll() }
+      for try await input in inputs {
+        switch input {
+        case .event(let event):
+          if requested == nil, case .generationStarted = event { requested = configuration.now() }
+          if firstOutput == nil, event.isOutput {
+            let at = configuration.now()
+            firstOutput = at
+            // Where the wait before the first word goes: the queue (send to
+            // claim), the prompt (memory, cache pin), the harness (history,
+            // summary) and the model (request to first output).
+            configuration.logger.info("reply first output", metadata: [
+              "reply": "\(start.reply)",
+              "model": "\(start.command.modelRoute.map { "\($0.provider)/\($0.model)" } ?? "-")",
+              "queue_ms": "\(claimed - start.command.created)",
+              "prompt_ms": "\(began - claimed)",
+              "harness_ms": "\((requested ?? at) - began)",
+              "model_ms": "\(at - (requested ?? began))",
+              "total_ms": "\(at - start.command.created)",
+            ])
+          }
+          try await writer.record(event)
+          if case .completed(let result) = event { answer = result.text }
+        case .flush:
+          try await writer.flush()
+        }
+      }
+      // Cancelling ends the loop quietly; the reply is still not complete.
+      try Task.checkCancellation()
+      try await writer.flush()
+    }
+    return answer
+  }
+
+  static func describe(_ error: any Error) -> String {
+    (error as? any LocalizedError)?.errorDescription ?? String(describing: error)
+  }
+}
+
+
+/// What a reply's run reacts to: the harness's next event, or the time to
+/// write what has gathered.
+private enum ReplyInput: Sendable {
+  case event(AgentEvent)
+  case flush
+}

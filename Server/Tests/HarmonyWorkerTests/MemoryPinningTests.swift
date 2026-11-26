@@ -1,0 +1,162 @@
+import Foundation
+import HarmonyCore
+@testable import HarmonyWorker
+import KwiftDB
+import Testing
+
+/// While a model's prompt cache is warm, its replies keep the memory the
+/// cache was written with and get a newer memory with the turn, once
+/// (docs/DATA.md, Memory in prompts).
+@Suite("Memory in prompts")
+struct MemoryPinningTests {
+  @Test("a changed memory is added to the turn while the cache is warm, and written into the instructions once it expires")
+  func pinned() async throws {
+    let rig = try await WorkerRig(responses: [.stream(AnthropicWire.answer("Okay.", inputTokens: 3, outputTokens: 1))])
+    try await save(document: "PROFILE-A", version: 1, on: rig)
+    let chat = try await rig.chat("c1")
+
+    try await withWorkers([rig.worker("a", members: ["a"])]) {
+      var parent: String?
+      for (index, step) in ["one", "two", "three", "four"].enumerated() {
+        if index == 1 { try await save(document: "PROFILE-B", version: 2, on: rig) }
+        if index == 3 { try await expirePins(on: rig) }
+        try await chat.send(command: "k\(index)", message: "m\(index)", parent: parent, text: step)
+        try await Eventually.until("reply \(index + 1) to be sent") {
+          let replies = try await chat.replies()
+          return replies.count == index + 1 && replies.allSatisfy { $0.state == .sent }
+        }
+        parent = try await chat.replies().last?.message
+      }
+    }
+
+    let bodies = await rig.provider.bodies
+    try #require(bodies.count == 4)
+    // The first reply writes A into the instructions.
+    #expect(bodies[0].contains("MEMORY PROFILE-A"))
+    #expect(!bodies[0].contains("UPDATE"))
+    // B arrives while A's cache is warm: A stays, B comes with the turn.
+    #expect(bodies[1].contains("MEMORY PROFILE-A"))
+    #expect(occurrences("UPDATE PROFILE-B", in: bodies[1]) == 1)
+    // The next turn keeps that update where it was and adds no other.
+    #expect(bodies[2].contains("MEMORY PROFILE-A"))
+    #expect(occurrences("UPDATE PROFILE-B", in: bodies[2]) == 1)
+    // Once the cache has expired, B is written into the instructions.
+    #expect(bodies[3].contains("MEMORY PROFILE-B"))
+    #expect(!bodies[3].contains("MEMORY PROFILE-A"))
+    #expect(occurrences("UPDATE PROFILE-B", in: bodies[3]) == 1)
+    await rig.harness.close()
+  }
+
+  @Test("changed instructions come whole with the turn and new tools stay hidden while the cache is warm")
+  func instructionsPinned() async throws {
+    let rig = try await WorkerRig(responses: [.stream(AnthropicWire.answer("Okay.", inputTokens: 3, outputTokens: 1))])
+    let chat = try await rig.chat("c1")
+    // The previous deploy's prefix, still warm: its instructions and tools.
+    let before = try WorkerRig.agent(
+      provider: rig.provider, server: rig.harness.server, database: rig.harness.database, base: "BASE-ONE")
+    let previous = PromptCacheRecord(
+      owner: Chat.owner, model: PromptCachePins.name(of: WorkerRig.model),
+      instructions: try before.instructions(section: AgentPromptLibrary.defaultAgentSection, memory: nil),
+      profile: "", pages: "", tools: ["read_memory_page", "search_memories"],
+      expires: Chat.now() + 3_600_000, updated: Chat.now())
+    try await rig.harness.server.change { run in try await HarmonyRows(run).save(previous) }
+
+    // This deploy changed the instructions and added a tool.
+    let open = Latch()
+    open.open()
+    let after = try WorkerRig.agent(
+      provider: rig.provider, server: rig.harness.server, database: rig.harness.database,
+      tools: [AgentTool.echo(waitingAt: open)], base: "BASE-TWO")
+    let worker = WorkerRig.worker("a", server: rig.harness.server, database: rig.harness.database, agent: after, members: { ["a"] })
+
+    try await withWorkers([worker]) {
+      var parent: String?
+      for index in 0..<2 {
+        if index == 1 { try await expirePins(on: rig) }
+        try await chat.send(command: "k\(index)", message: "m\(index)", parent: parent, text: "turn \(index)")
+        try await Eventually.until("reply \(index + 1) to be sent") {
+          let replies = try await chat.replies()
+          return replies.count == index + 1 && replies.allSatisfy { $0.state == .sent }
+        }
+        parent = try await chat.replies().last?.message
+      }
+    }
+
+    let bodies = await rig.provider.bodies
+    try #require(bodies.count == 2)
+    // While the cache is warm, the old prefix stays and the new instructions come with the turn.
+    #expect(bodies[0].contains("BASE-ONE"))
+    #expect(occurrences("NEW INSTRUCTIONS BASE-TWO", in: bodies[0]) == 1)
+    #expect(!bodies[0].contains("\"echo\""))
+    // Once it expired, the current prefix is sent.
+    #expect(!bodies[1].contains("BASE-ONE"))
+    #expect(bodies[1].contains("\"echo\""))
+    await rig.harness.close()
+  }
+
+  @Test("Work has its tunnel tools immediately even while Chat's model cache is warm")
+  func workToolsHaveSeparatePin() async throws {
+    let rig = try await WorkerRig(responses: [
+      .stream(AnthropicWire.answer("I can use the computer.", inputTokens: 3, outputTokens: 1)),
+    ])
+    let work = try await rig.chat("work")
+    try await rig.harness.server.change { run in
+      let rows = HarmonyRows(run)
+      try await rows.save(
+        WorkFolderRecord(owner: Chat.owner, folder: "mac-work", path: "/Users/ada/Work", device: "mac"))
+      try await rows.save(PromptCacheRecord(
+        owner: Chat.owner, model: PromptCachePins.name(of: WorkerRig.model), instructions: "OLD CHAT PREFIX",
+        profile: "", pages: "", tools: ["read_memory_page", "search_memories"],
+        expires: Chat.now() + 3_600_000, updated: Chat.now()))
+    }
+
+    try await withWorkers([rig.worker("a", members: ["a"])]) {
+      try await work.send(
+        command: "work-command", message: "work-message", text: "Inspect this project",
+        kind: .work, folder: "/Users/ada/Work")
+      try await Eventually.until("Work reply to start", deadline: .seconds(3)) {
+        try await work.replies().count == 1
+      }
+      try await Eventually.until("Work reply to finish") {
+        let replies = try await work.replies()
+        return replies.count == 1 && replies[0].state != .streaming
+      }
+      let reply = try #require(await work.replies().first)
+      #expect(reply.state == .sent, "Work reply failure: \(reply.failure ?? "unknown")")
+    }
+
+    let bodies = await rig.provider.bodies
+    try #require(bodies.count == 1)
+    let request = try #require(JSONSerialization.jsonObject(with: Data(bodies[0].utf8)) as? [String: Any])
+    let tools = try #require(request["tools"] as? [[String: Any]])
+    let offered = Set(tools.compactMap { $0["name"] as? String })
+    for tool in ["run_script", "patch_and_run_script"] {
+      #expect(offered.contains(tool), "Work request should include \(tool)")
+    }
+    let pins = try await WorkerReads.read(rig.harness.database) { rows in
+      try await rows.all(PromptCacheRecord.self, where: [.equals("owner", Chat.owner)])
+    }
+    #expect(pins.contains { $0.model == PromptCachePins.name(of: WorkerRig.model) })
+    #expect(pins.contains { $0.model == PromptCachePins.name(of: WorkerRig.model, scope: .work) })
+    await rig.harness.close()
+  }
+
+  private func save(document: String, version: Int64, on rig: WorkerRig) async throws {
+    let record = MemoryDocumentRecord(owner: Chat.owner, document: document, version: version, updated: Chat.now())
+    try await rig.harness.server.change { run in try await HarmonyRows(run).save(record) }
+  }
+
+  private func expirePins(on rig: WorkerRig) async throws {
+    try await rig.harness.server.change { run in
+      let rows = HarmonyRows(run)
+      for var pin in try await rows.all(PromptCacheRecord.self, where: [.equals("owner", Chat.owner)]) {
+        pin.expires = 0
+        try await rows.save(pin)
+      }
+    }
+  }
+
+  private func occurrences(_ text: String, in body: String) -> Int {
+    body.components(separatedBy: text).count - 1
+  }
+}

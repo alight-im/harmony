@@ -1,0 +1,255 @@
+import HarmonyCore
+import Logging
+import Observation
+
+/// The conversation list the sidebar binds to: the projects, and the
+/// conversations split into pinned, recent and archived.
+///
+/// Run it from the view's task; it keeps the subscriptions until cancelled.
+///
+/// ```swift
+/// .task { await list.run() }
+/// ```
+@MainActor
+@Observable
+public final class ConversationListModel {
+  /// Loaded conversation titles (not the entire server history), newest first.
+  public private(set) var conversations: [ConversationRecord] = []
+  /// The projects, most recently updated first.
+  public private(set) var projects: [ProjectRecord] = []
+  /// Whether the server has confirmed ``conversations``; false is "not synced
+  /// yet" (or offline), not "no conversations".
+  public private(set) var isSynced = false
+  /// The last failure of a subscription or action; clear it with ``dismissFailure()``.
+  public private(set) var failure: (any Error)?
+
+  /// Whether older navigation entries can be requested.
+  public private(set) var hasMoreConversations = false
+  /// True while an older page is being requested.
+  public private(set) var isLoadingMore = false
+
+  private var pages: [String: ConversationPage] = [:]
+  private var pageOrder: [String] = []
+  private var requested = Set<String>()
+  private let pageRequests: AsyncStream<String>
+  private let pageContinuation: AsyncStream<String>.Continuation
+  private var followed: [String: ConversationRecord] = [:]
+  /// Counts rebuilds, so a rebuild that finishes after a newer one is dropped.
+  private var generation = 0
+  private let connection: HarmonyConnection
+  private let minter: Minter
+  private static let logger = Logger(label: "harmony.conversations")
+
+  public init(connection: HarmonyConnection, minter: Minter = .system) {
+    self.connection = connection
+    self.minter = minter
+    (pageRequests, pageContinuation) = AsyncStream.makeStream(of: String.self)
+  }
+
+  /// The conversations in no project, in sections: what the sidebar lists.
+  public var sections: ConversationSections {
+    ConversationSections(conversations.filter { $0.project == nil })
+  }
+
+  /// `project`'s conversations in sections.
+  public func sections(in project: String) -> ConversationSections {
+    ConversationSections(conversations.filter { $0.project == project })
+  }
+
+  /// The project named `id`, if the account has it.
+  public func project(_ id: String) -> ProjectRecord? {
+    projects.first { $0.project == id }
+  }
+
+  /// How many conversations, in a project or not, have an unread reply.
+  public var unreadCount: Int {
+    ConversationSections(conversations).unread.count
+  }
+
+  /// Subscribes to the conversations and the projects until the calling
+  /// task is cancelled.
+  public func run() async {
+    do {
+      try await withThrowingTaskGroup(of: Void.self) { group in
+        group.addTask { try await self.watchConversations() }
+        group.addTask { try await self.watchFollowedConversations() }
+        group.addTask { try await self.watchProjects() }
+        try await group.waitForAll()
+      }
+    } catch {
+      Self.logger.error("conversation list failed", metadata: ["error": "\(error)"])
+      failure = error
+    }
+  }
+
+  /// Requests the next older 50 titles. Calls while a page is loading do
+  /// nothing, so a scrolling view cannot accidentally queue the whole account.
+  public func loadMoreConversations() {
+    guard hasMoreConversations, !isLoadingMore,
+          let last = pageOrder.last, let cursor = pages[last]?.next,
+          requested.insert(cursor).inserted else { return }
+    isLoadingMore = true
+    pageContinuation.yield(cursor)
+  }
+
+  private func watchConversations() async throws {
+    // A discarding group rethrows the first page's failure, so the caller reconnects.
+    try await withThrowingDiscardingTaskGroup { group in
+      group.addTask { try await self.watchPage(after: nil) }
+      for await cursor in pageRequests {
+        group.addTask { try await self.watchPage(after: cursor) }
+      }
+      group.cancelAll()
+    }
+  }
+
+  private func watchPage(after cursor: String?) async throws {
+    let key = cursor ?? ""
+    for try await snapshot in connection.conversationPage(after: cursor) {
+      pages[key] = snapshot.value
+      Self.logger.debug("conversation page", metadata: [
+        "after": "\(cursor ?? "-")", "rows": "\(snapshot.value.conversations.count)", "synced": "\(snapshot.isSynced)",
+      ])
+      if !pageOrder.contains(key) { pageOrder.append(key) }
+      if snapshot.isSynced, cursor == nil { isSynced = true }
+      // Rows the replica already holds show at once; a page it has none of
+      // waits for the server.
+      if cursor != nil, snapshot.isSynced || !snapshot.value.conversations.isEmpty { isLoadingMore = false }
+      hasMoreConversations = pageOrder.last.flatMap { pages[$0]?.next } != nil
+      await rebuildConversations()
+    }
+  }
+
+  private func watchFollowedConversations() async throws {
+    let additions = await connection.trackedConversations()
+    await withThrowingTaskGroup(of: Void.self) { group in
+      for await id in additions {
+        group.addTask { try await self.watchFollowedConversation(id) }
+      }
+      group.cancelAll()
+    }
+  }
+
+  /// Keeps a tracked conversation's row current. Its messages are
+  /// subscribed only while its screen is open (docs/DATA.md).
+  private func watchFollowedConversation(_ id: String) async throws {
+    for try await snapshot in connection.conversation(id) {
+      if let record = snapshot.value {
+        // A row the list already shows as it is changes nothing.
+        guard followed[id] != record else { continue }
+        followed[id] = record
+      } else if snapshot.isSynced {
+        guard followed.removeValue(forKey: id) != nil else { continue }
+      } else {
+        continue
+      }
+      await rebuildConversations()
+    }
+  }
+
+  /// Merges the pages and the followed rows away from the main actor and
+  /// shows the result unless a newer rebuild started meanwhile.
+  private func rebuildConversations() async {
+    generation += 1
+    let started = generation
+    let merged = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
+    guard started == generation else { return }
+    conversations = merged
+  }
+
+  /// Every page's rows, a followed row replacing its page copy, newest first.
+  @concurrent private static func merge(
+    pages: [ConversationPage], followed: [String: ConversationRecord]
+  ) async -> [ConversationRecord] {
+    var byID: [String: ConversationRecord] = [:]
+    for page in pages {
+      for row in page.conversations { byID[row.conversation] = row }
+    }
+    for (id, record) in followed { byID[id] = record }
+    return byID.values.sorted { $0.updated > $1.updated }
+  }
+
+  private func watchProjects() async throws {
+    for try await records in connection.projects().values {
+      projects = records.sorted { $0.updated > $1.updated }
+    }
+  }
+
+  public func dismissFailure() { failure = nil }
+
+  // MARK: Actions
+
+  /// Creates a project and answers its id, or `nil` when it was refused.
+  @discardableResult
+  public func createProject(title: String, description: String? = nil) async -> String? {
+    let id = minter.id()
+    let save = ProjectSave(project: id, title: title, description: description, at: minter.now())
+    do {
+      try await connection.saveProject(save)
+      return id
+    } catch is CancellationError {
+      return nil
+    } catch {
+      failure = error
+      return nil
+    }
+  }
+
+  /// Renames `project`, changes its description, or archives or restores it.
+  public func update(_ project: ProjectRecord, _ edit: (inout ProjectSave) -> Void) async {
+    var save = ProjectSave(
+      project: project.project, title: project.title, description: project.description,
+      archived: project.archived != nil, at: minter.now())
+    edit(&save)
+    await attempt { try await connection.saveProject(save) }
+  }
+
+  /// Deletes `project`; its conversations, artifacts and pages stay, in no project.
+  public func delete(_ project: ProjectRecord) async {
+    await attempt { try await connection.deleteProject(ProjectTarget(project: project.project)) }
+  }
+
+  /// Pins or unpins `conversation`.
+  public func setPinned(_ pinned: Bool, _ conversation: ConversationRecord) async {
+    await change(conversation) { $0.pinned = pinned }
+  }
+
+  /// Archives or restores `conversation`.
+  public func setArchived(_ archived: Bool, _ conversation: ConversationRecord) async {
+    await change(conversation) { $0.archived = archived }
+  }
+
+  /// Renames `conversation`.
+  public func rename(_ conversation: ConversationRecord, to title: String) async {
+    await change(conversation) { $0.title = title }
+  }
+
+  /// Moves `conversation` into `project`, or out of any project for `nil`.
+  public func move(_ conversation: ConversationRecord, to project: String?) async {
+    await change(conversation) { $0.project = project ?? "" }
+  }
+
+  /// Deletes `conversation` and its messages.
+  public func delete(_ conversation: ConversationRecord) async {
+    await attempt {
+      try await connection.deleteConversation(ConversationTarget(conversation: conversation.conversation, at: minter.now()))
+    }
+  }
+
+  /// Clears `conversation`'s unread mark.
+  public func markRead(_ conversation: ConversationRecord) async {
+    await attempt {
+      try await connection.markConversationRead(ConversationTarget(conversation: conversation.conversation, at: minter.now()))
+    }
+  }
+
+  private func change(_ conversation: ConversationRecord, _ edit: (inout ConversationSave) -> Void) async {
+    var save = ConversationSave(conversation: conversation.conversation, at: minter.now())
+    edit(&save)
+    await attempt { try await connection.saveConversation(save) }
+  }
+
+  private func attempt(_ action: () async throws -> some Any) async {
+    do { _ = try await action() } catch is CancellationError { return } catch { failure = error }
+  }
+}

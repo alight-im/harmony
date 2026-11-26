@@ -1,0 +1,105 @@
+import HarmonyCore
+import KwiftDB
+import ModelBoard
+
+/// Keeps a model's prompt cache warm while instructions, memory or tools
+/// change (docs/DATA.md, The prompt prefix).
+///
+/// Providers cache a prompt's prefix per model, and every request that uses
+/// it starts its lifetime over. Changing anything in the prefix (the tools,
+/// the shared instructions, the memory in them) would throw away every warm
+/// cache for that model. Instead, while a model's cache is warm, its replies
+/// keep the prefix their cache was written with and get what changed with the
+/// user's turn: the newer memory alone when only the memory changed, else the
+/// newer instructions whole. Tools added since stay hidden. Once the cache has
+/// expired, the next reply sends the current prefix, which becomes the pin.
+enum PromptCachePins {
+  /// A prefix whose tool set belongs to ordinary chat or to Work's tunnel.
+  enum Scope: Equatable {
+    case ordinary
+    case work
+  }
+
+  /// Fits `profile` to its model's pinned prefix, or pins the current one.
+  /// `profile.tools` must already hold the run's tools. Records the pin with
+  /// its lifetime started now.
+  static func pin(
+    _ memory: MemoryTools, into profile: inout AgentProfile, harness: AgentHarness,
+    on server: SyncServer, database: Database, at now: Int64, scope: Scope = .ordinary
+  ) async throws -> PromptCacheRecord {
+    let current = try await memory.memory()
+    profile.memory = current.isEmpty ? nil : current
+    let instructions = try harness.instructions(section: profile.promptSection, memory: profile.memory)
+    let key = PromptCacheRecord.Key(owner: memory.owner, model: name(of: profile.model, scope: scope))
+    let pinned: PromptCacheRecord? = try await WorkerReads.read(database) { rows in try await rows.find(key) }
+    var record: PromptCacheRecord
+    if let pinned, pinned.expires > now {
+      record = pinned
+      if pinned.instructions != instructions {
+        let held = AgentMemory(profile: pinned.profile, pages: pinned.pages)
+        let rewritten = try harness.instructions(section: profile.promptSection, memory: held.isEmpty ? nil : held)
+        if rewritten == pinned.instructions {
+          profile.memoryUpdate = current
+        } else {
+          profile.instructionsUpdate = instructions
+        }
+      }
+      // The run's tools are the same for every run of this scope; when they
+      // differ from the pin's, Harmony's tools changed (a deploy added or
+      // removed one): the pin takes them, costing the cache one rewrite,
+      // instead of hiding the new tools for as long as the pin is used.
+      let current = try harness.toolNames(adding: profile.tools)
+      if Set(current) == Set(pinned.tools) {
+        profile.toolNames = Set(pinned.tools)
+      } else {
+        record.tools = current
+      }
+    } else {
+      record = PromptCacheRecord(
+        owner: key.owner, model: key.model, instructions: instructions, profile: current.profile, pages: current.pages,
+        tools: try harness.toolNames(adding: profile.tools), expires: now, updated: now)
+    }
+    profile.instructions = record.instructions
+    record.expires = now + lifetime(of: profile.model)
+    record.updated = now
+    try await server.call(.promptCachePin, record)
+    return record
+  }
+
+  /// Starts the pin's lifetime over after a reply's last request.
+  static func touch(_ record: PromptCacheRecord, model: ModelBoard.Model, on server: SyncServer, at now: Int64) async throws {
+    var record = record
+    record.expires = now + lifetime(of: model)
+    record.updated = now
+    try await server.call(.promptCachePin, record)
+  }
+
+  /// How long the provider keeps an unused prompt, in milliseconds.
+  ///
+  /// Anthropic keeps what Harmony's cache markers cover for one hour (the AI
+  /// SDK's default lifetime); OpenAI and the others keep a prefix for at
+  /// least five minutes.
+  static func lifetime(of model: ModelBoard.Model) -> Int64 {
+    model.identity.provider == .anthropic ? 3_600_000 : 300_000
+  }
+
+  /// The pin's model key: the catalog identity, which names the model
+  /// whatever service it runs on.
+  static func name(of model: ModelBoard.Model) -> String {
+    let identity = model.identity
+    return [identity.provider.rawValue, "\(identity.family)", identity.variant.map { "\($0)" } ?? "", identity.version]
+      .joined(separator: "/")
+  }
+
+  /// Keeps a Work prefix separate from ordinary prefixes in provider caches that use a key.
+  static func cacheKey(_ key: String?, scope: Scope) -> String? {
+    guard scope == .work, let key else { return key }
+    return "\(key)#work"
+  }
+
+  /// The persisted prompt-cache identity includes the Work tool scope.
+  static func name(of model: ModelBoard.Model, scope: Scope) -> String {
+    let name = name(of: model)
+    return scope == .work ? "\(name)#work" : name
+  }
+}

@@ -1,0 +1,155 @@
+import KwiftDB
+
+/// The column lists of Harmony's tables.
+///
+/// Column names and types match the `Codable` records field for field
+/// (`ValueEncoder` stores `Int64` times as numbers, enums as text, nested
+/// structs as documents, arrays as lists, and leaves out nil optionals, which
+/// is why every optional record field is an optional column).
+enum HarmonyColumns {
+  static func text(_ name: String, optional: Bool = false) -> Column { Column(name: name, type: .text, optional: optional) }
+  static func number(_ name: String, optional: Bool = false) -> Column { Column(name: name, type: .number, optional: optional) }
+  static func bool(_ name: String) -> Column { Column(name: name, type: .bool) }
+  static func document(_ name: String, optional: Bool = true) -> Column { Column(name: name, type: .document, optional: optional) }
+  static func list(_ name: String, optional: Bool = false) -> Column { Column(name: name, type: .list, optional: optional) }
+  static func stream(_ name: String) -> Column { Column(name: name, type: .stream, optional: true) }
+
+  /// The index each table that projects group has (docs/DATA.md, Projects).
+  static let byProject = IndexSchema(name: "by-project", columns: ["owner", "project"])
+
+  static var projects: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.projects.name,
+        columns: [
+          text("owner"), text("project"), text("title"), text("description", optional: true),
+          number("archived", optional: true), number("created"), number("updated"),
+        ],
+        primaryKey: ["owner", "project"]
+      )
+    }
+  }
+
+  static var conversations: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.conversations.name,
+        columns: [
+          text("owner"), text("conversation"), text("project", optional: true), text("title"), text("kind"),
+          number("pinned", optional: true), number("archived", optional: true),
+          text("runState"), bool("unread"), number("lastReply", optional: true),
+          document("modelRoute"), text("thinking", optional: true), text("activeLeaf", optional: true),
+          text("folder", optional: true), number("created"), number("updated"),
+          text("failure", optional: true), document("unsent"), text("temporary", optional: true),
+          list("logins", optional: true), text("generatedTitle", optional: true),
+          list("loadedTools", optional: true),
+          number("contextTokens", optional: true), number("contextLimit", optional: true),
+          number("compactionTarget", optional: true),
+          text("parent", optional: true), list("steering", optional: true),
+        ],
+        primaryKey: ["owner", "conversation"],
+        indexes: [byProject]
+      )
+    }
+  }
+
+  static var conversationIndex: TableSchema {
+    get throws {
+      try TableSchema(name: HarmonyTable.conversationIndex.name,
+        columns: [text("owner"), text("position"), document("conversation", optional: false)],
+        primaryKey: ["owner", "position"])
+    }
+  }
+
+  static var projectConversationIndex: TableSchema {
+    get throws {
+      try TableSchema(name: HarmonyTable.projectConversationIndex.name,
+        columns: [text("owner"), text("project"), text("position"), document("conversation", optional: false)],
+        primaryKey: ["owner", "project", "position"])
+    }
+  }
+
+  static var messages: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.messages.name,
+        columns: [
+          text("owner"), text("conversation"), text("message"), text("parent", optional: true),
+          text("role"), text("text"), text("thinking", optional: true), list("parts"), list("blocks"), list("attachments"),
+          text("state"), text("failure", optional: true), document("model"), document("usage"),
+          stream("textStream"), stream("thinkingStream"), number("created"), number("updated"),
+        ],
+        primaryKey: ["owner", "conversation", "message"]
+      )
+    }
+  }
+
+  static var commands: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.commands.name,
+        columns: [
+          text("owner"), text("command"), text("kind"), text("conversation"), text("message", optional: true),
+          document("modelRoute"), text("thinking", optional: true), text("state"), text("failure", optional: true),
+          text("instance", optional: true), number("lease", optional: true),
+          number("created"), number("updated"),
+        ],
+        primaryKey: ["owner", "command"],
+        indexes: [IndexSchema(name: "queue", columns: ["state", "created"])]
+      )
+    }
+  }
+
+  static var preferences: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.preferences.name,
+        columns: [
+          text("owner"), document("homeModel"), text("homeThinking", optional: true), list("favorites"),
+          document("titleModel"), document("titleFallbackModel"), document("memoryModel"),
+          text("profile"), number("updated"), list("loginAffinity", optional: true),
+        ],
+        primaryKey: ["owner"]
+      )
+    }
+  }
+
+  static var providers: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.providers.name,
+        columns: [
+          text("provider"), text("name"), bool("available"), list("models"),
+          Column(name: "harmonyServes", type: .bool, optional: true),
+        ],
+        primaryKey: ["provider"]
+      )
+    }
+  }
+
+  static var promptCaches: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.promptCaches.name,
+        columns: [
+          text("owner"), text("model"), text("instructions"), text("profile"), text("pages"), list("tools"),
+          number("expires"), number("updated"),
+        ],
+        primaryKey: ["owner", "model"]
+      )
+    }
+  }
+
+  static var deviceLogs: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.deviceLogs.name,
+        columns: [
+          text("owner"), text("device"), text("entry"), text("level"), text("label"), text("message"),
+          text("metadata", optional: true), number("at"),
+        ],
+        primaryKey: ["owner", "device", "entry"]
+      )
+    }
+  }
+}

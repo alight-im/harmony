@@ -1,0 +1,169 @@
+import Foundation
+import HarmonyClient
+import HarmonyCore
+import HarmonyHSR
+
+/// Synchronous adapter for HSR's WebAssembly host ABI. The replica connection
+/// stays async; a single bounded wait bridges it to WasmKit's sync import.
+struct HSRConnectionBridge: Sendable {
+  let connection: HarmonyConnection
+  let timeoutSeconds: Int64
+  let cancellation: HSRCancellationToken
+  /// The conversation the script works for: whose sub-agents `HSR.agents`
+  /// reaches; nil for a call that has none.
+  var conversation: String? = nil
+
+  func call(appID: String, operation: String, payload: Data) throws -> Data {
+    let reply = HSRBlockingReply()
+    let conversation = conversation
+    let task = Task.detached { [connection] in
+      do {
+        if operation.hasPrefix("agents.") || operation == "models.list" {
+          reply.complete(.success(try await SubagentOperations(connection: connection, conversation: conversation)
+            .perform(operation, payload: payload)))
+          return
+        }
+        reply.complete(.success(try await Self.perform(
+          appID: appID, operation: operation, payload: payload, connection: connection)))
+      } catch {
+        reply.complete(.failure(.upstream(error.localizedDescription)))
+      }
+    }
+    do { return try reply.wait(seconds: timeoutSeconds, cancellation: cancellation) }
+    catch {
+      task.cancel()
+      throw error
+    }
+  }
+
+  /// Forwards one HSR host request to another machine and waits for its HSR
+  /// answer (PLUGIN_ARCHITECTURE.md, Calls on another machine).
+  func relay(machine: String, request: Data, conversation: String?) throws -> Data {
+    let reply = HSRBlockingReply()
+    let timeout = timeoutSeconds
+    let task = Task.detached { [connection] in
+      do {
+        reply.complete(.success(try await connection.relayToMachine(
+          machine, request: request, conversation: conversation, timeout: timeout, now: TunnelAgent.now)))
+      } catch {
+        reply.complete(.failure(.upstream(error.localizedDescription)))
+      }
+    }
+    do { return try reply.wait(seconds: timeoutSeconds + 60, cancellation: cancellation) }
+    catch {
+      task.cancel()
+      throw error
+    }
+  }
+
+  private static func perform(
+    appID: String, operation: String, payload: Data, connection: HarmonyConnection
+  ) async throws -> Data {
+    switch operation {
+    case "appData.read":
+      guard !appID.isEmpty else { throw HSRConnectionBridgeError.appIDMissing }
+      let request = try JSONDecoder().decode(HSRAppDataReadRequest.self, from: payload)
+      for try await snapshot in connection.appData(app: appID) {
+        if let value = snapshot.value.first(where: { $0.dataKey == request.key }) {
+          return try JSONEncoder().encode(Optional(value.value))
+        }
+        if snapshot.isSynced { return try JSONEncoder().encode(Optional<Data>.none) }
+      }
+      throw HSRConnectionBridgeError.queryEnded
+
+    case "appData.save":
+      guard !appID.isEmpty else { throw HSRConnectionBridgeError.appIDMissing }
+      let request = try JSONDecoder().decode(HSRAppDataSaveRequest.self, from: payload)
+      try await connection.saveAppData(AppDataSave(
+        app: appID, key: request.key, value: request.value, at: request.updated))
+      return try JSONEncoder().encode(true)
+
+    case "appData.delete":
+      guard !appID.isEmpty else { throw HSRConnectionBridgeError.appIDMissing }
+      let request = try JSONDecoder().decode(HSRAppDataReadRequest.self, from: payload)
+      try await connection.deleteAppData(AppDataTarget(app: appID, key: request.key))
+      return try JSONEncoder().encode(true)
+
+    case "pages.list":
+      for try await snapshot in connection.pages() {
+        let pages = snapshot.value.map { page in
+          HSRPage(
+            id: page.page, parent: page.parent, title: page.title, icon: page.icon,
+            section: page.section, blocks: page.blocks, order: page.order,
+            project: page.project, created: page.created, updated: page.updated)
+        }
+        return try JSONEncoder().encode(pages)
+      }
+      throw HSRConnectionBridgeError.queryEnded
+
+    case "pages.save":
+      let page = try JSONDecoder().decode(HSRPage.self, from: payload)
+      try await connection.savePage(PageSave(
+        page: page.id, parent: page.parent, title: page.title, icon: page.icon,
+        section: page.section, blocks: page.blocks, order: page.order,
+        project: page.project, at: page.updated))
+      return try JSONEncoder().encode(true)
+
+    case "pages.delete":
+      let page = try JSONDecoder().decode(HSRPageID.self, from: payload)
+      try await connection.deletePage(PageTarget(page: page.id))
+      return try JSONEncoder().encode(true)
+
+    default:
+      throw HSRConnectionBridgeError.unsupportedOperation(operation)
+    }
+  }
+}
+
+private final class HSRBlockingReply: @unchecked Sendable {
+  private let semaphore = DispatchSemaphore(value: 0)
+  private let lock = NSLock()
+  private var result: Result<Data, HSRConnectionBridgeError>?
+
+  func complete(_ result: Result<Data, HSRConnectionBridgeError>) {
+    lock.lock()
+    self.result = result
+    lock.unlock()
+    semaphore.signal()
+  }
+
+  func wait(seconds: Int64, cancellation: HSRCancellationToken) throws -> Data {
+    let bounded = min(seconds, 30)
+    let deadline = ContinuousClock().now + .seconds(bounded)
+    var completed = false
+    while ContinuousClock().now < deadline {
+      if cancellation.isCancelled { throw HSRConnectionBridgeError.cancelled }
+      if semaphore.wait(timeout: .now() + .milliseconds(100)) == .success {
+        completed = true
+        break
+      }
+    }
+    if cancellation.isCancelled { throw HSRConnectionBridgeError.cancelled }
+    guard completed else { throw HSRConnectionBridgeError.timedOut(bounded) }
+    lock.lock()
+    let result = self.result
+    lock.unlock()
+    guard let result else { throw HSRConnectionBridgeError.queryEnded }
+    return try result.get()
+  }
+}
+
+private enum HSRConnectionBridgeError: Error, Sendable, LocalizedError {
+  case appIDMissing
+  case queryEnded
+  case timedOut(Int64)
+  case cancelled
+  case unsupportedOperation(String)
+  case upstream(String)
+
+  var errorDescription: String? {
+    switch self {
+    case .appIDMissing: "This operation requires an App plugin context."
+    case .queryEnded: "The KwiftDB query ended before returning a value."
+    case .timedOut(let seconds): "The KwiftDB operation exceeded its \(seconds)-second time limit."
+    case .cancelled: "The HSR operation was cancelled."
+    case .unsupportedOperation(let operation): "The HSR KwiftDB operation is not supported: \(operation)."
+    case .upstream(let message): message
+    }
+  }
+}

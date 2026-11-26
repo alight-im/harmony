@@ -1,0 +1,168 @@
+import KwiftDB
+
+/// The tables of Harmony's database (docs/DATA.md).
+///
+/// Each case knows its schema. The server creates every table at start with
+/// `HarmonySchema.install`; replicas learn the tables through sync.
+public enum HarmonyTable: String, CaseIterable, Sendable {
+  case projects
+  case conversations
+  case conversationIndex = "conversation_index"
+  case projectConversationIndex = "project_conversation_index"
+  case messages
+  case commands
+  case preferences
+  case providers
+  case files
+  case artifacts
+  case appData = "app_data"
+  case pages
+  case conversationContexts = "conversation_contexts"
+  case workFolders = "work_folders"
+  case memories
+  case memoryPages = "memory_pages"
+  case memoryDocuments = "memory_documents"
+  case memoryHistory = "memory_history"
+  case accounts
+  case plans
+  case defaultModels = "default_models"
+  /// The subscription logins each account linked; their query leaves out
+  /// the tokens.
+  case modelLogins = "model_logins"
+  /// Sign-ins in progress; their query leaves out the secrets.
+  case modelLoginRequests = "model_login_requests"
+  /// Server-only: the memory each model's prompt cache was written with; no
+  /// query reads it.
+  case promptCaches = "prompt_caches"
+  /// Debug builds' log lines until the server has logged them; no query reads it.
+  case deviceLogs = "device_logs"
+  /// The computers each account set up to run Work's tools; their query
+  /// leaves out the key hash.
+  case tunnelDevices = "tunnel_devices"
+  /// Tool calls sent to those computers.
+  case tunnelCalls = "tunnel_calls"
+  /// The message search index: one row per term of each message.
+  case searchTerms = "search_terms"
+  /// Server-only: how far indexing the messages from before the index got.
+  case searchBackfill = "search_backfill"
+  /// The account's Apps, which every device keeps installed while enabled.
+  case apps
+  /// Uploaded versions of each App, the five newest.
+  case appVersions = "app_versions"
+  /// Apps the server offers everyone.
+  case appCatalog = "app_catalog"
+
+  /// The table's name in the catalog.
+  public var name: String { rawValue }
+
+  /// The table's columns, primary key and indexes.
+  public var schema: TableSchema {
+    get throws {
+      switch self {
+      case .projects: try HarmonyColumns.projects
+      case .conversations: try HarmonyColumns.conversations
+      case .conversationIndex: try HarmonyColumns.conversationIndex
+      case .projectConversationIndex: try HarmonyColumns.projectConversationIndex
+      case .messages: try HarmonyColumns.messages
+      case .commands: try HarmonyColumns.commands
+      case .preferences: try HarmonyColumns.preferences
+      case .providers: try HarmonyColumns.providers
+      case .files: try HarmonyColumns.files
+      case .artifacts: try HarmonyColumns.artifacts
+      case .appData: try HarmonyColumns.appData
+      case .pages: try HarmonyColumns.pages
+      case .conversationContexts: try HarmonyColumns.conversationContexts
+      case .workFolders: try HarmonyColumns.workFolders
+      case .memories: try HarmonyColumns.memories
+      case .memoryPages: try HarmonyColumns.memoryPages
+      case .memoryDocuments: try HarmonyColumns.memoryDocuments
+      case .memoryHistory: try HarmonyColumns.memoryHistory
+      case .accounts: try HarmonyColumns.accounts
+      case .plans: try HarmonyColumns.plans
+      case .defaultModels: try HarmonyColumns.defaultModels
+      case .modelLogins: try HarmonyColumns.modelLogins
+      case .modelLoginRequests: try HarmonyColumns.modelLoginRequests
+      case .promptCaches: try HarmonyColumns.promptCaches
+      case .deviceLogs: try HarmonyColumns.deviceLogs
+      case .tunnelDevices: try HarmonyColumns.tunnelDevices
+      case .tunnelCalls: try HarmonyColumns.tunnelCalls
+      case .searchTerms: try HarmonyColumns.searchTerms
+      case .searchBackfill: try HarmonyColumns.searchBackfill
+      case .apps: try HarmonyColumns.apps
+      case .appVersions: try HarmonyColumns.appVersions
+      case .appCatalog: try HarmonyColumns.appCatalog
+      }
+    }
+  }
+}
+
+/// Creates Harmony's tables and upgrades compatible message schemas.
+public enum HarmonySchema {
+  /// Creates every table the catalog does not have yet, after upgrading a
+  /// database that still has workspaces (`ProjectsUpgrade`).
+  ///
+  /// Existing message tables may acquire optional columns and the `blocks`
+  /// list (initialized empty for legacy messages) without discarding rows.
+  public static func install(into catalog: TableCatalog) async throws {
+    try await ProjectsUpgrade.run(on: catalog)
+    // The box's own logins and their usage, from before every account
+    // linked its own (Model logins).
+    for obsolete in ["provider_logins", "subscription_quotas"] {
+      if let table = try await catalog.table(named: obsolete) { try await catalog.drop(table) }
+    }
+    let needsIndexBackfill = try await catalog.table(named: HarmonyTable.conversationIndex.name) == nil
+    let needsProjectBackfill = try await catalog.table(named: HarmonyTable.projectConversationIndex.name) == nil
+    for table in HarmonyTable.allCases {
+      let schema = try table.schema
+      if let existing = try await catalog.table(named: table.name) {
+        if existing.schema != schema {
+          guard isSupportedChange(of: table, from: existing.schema, to: schema) else {
+            throw KwiftDBError.invalidSchema("table \(table.name) exists with another schema: existing=\(existing.schema), expected=\(schema)")
+          }
+          let rows = try await catalog.query(Query(table: existing))
+          try await catalog.drop(existing)
+          let replacement = try await catalog.create(schema)
+          // A removed field leaves every row.
+          let kept = Set(schema.columns.map(\.name))
+          for row in rows {
+            var fields = row.fields.filter { kept.contains($0.name) }
+            if table == .messages, row["blocks"] == nil { fields.append(DocumentField("blocks", .list([]))) }
+            try await catalog.insert(Document(fields), into: replacement)
+          }
+        }
+      } else {
+        _ = try await catalog.create(schema)
+      }
+    }
+    // Once per upgrade: populate the ordered index using server-side rows.
+    // Subsequent writes maintain entries transactionally through HarmonyRows.
+    if needsIndexBackfill || needsProjectBackfill,
+       let conversations = try await catalog.table(named: HarmonyTable.conversations.name),
+       let index = try await catalog.table(named: HarmonyTable.conversationIndex.name),
+       let projectIndex = try await catalog.table(named: HarmonyTable.projectConversationIndex.name) {
+      for row in try await catalog.query(Query(table: conversations)) {
+        let record = try ValueDecoder().decode(ConversationRecord.self, from: .document(row))
+        guard record.temporary == nil else { continue }
+        if needsIndexBackfill {
+          try await catalog.replace(Document(encoding: ConversationIndexRecord(record)), in: index)
+        }
+        if needsProjectBackfill, let entry = ProjectConversationIndexRecord(record) {
+          try await catalog.replace(Document(encoding: entry), in: projectIndex)
+        }
+      }
+    }
+  }
+
+  /// Only permits adding or removing optional fields, or adding the known
+  /// legacy `blocks` field of `messages`, with unchanged keys and indexes.
+  /// Fields both schemas have must be identical, including optionality.
+  private static func isSupportedChange(of table: HarmonyTable, from old: TableSchema, to new: TableSchema) -> Bool {
+    guard old.name == new.name, old.primaryKey == new.primaryKey, old.indexes == new.indexes else { return false }
+    let expected = Dictionary(uniqueKeysWithValues: new.columns.map { ($0.name, $0) })
+    let originalNames = Set(old.columns.map(\.name))
+    return old.columns.allSatisfy { column in expected[column.name].map { $0 == column } ?? column.optional }
+      && new.columns.allSatisfy {
+        originalNames.contains($0.name) || $0.optional || (table == .messages && $0.name == "blocks" && $0.type == .list)
+      }
+  }
+}

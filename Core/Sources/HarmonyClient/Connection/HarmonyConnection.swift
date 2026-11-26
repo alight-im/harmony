@@ -1,0 +1,269 @@
+import Foundation
+import HarmonyCore
+import KwiftDB
+import Logging
+
+/// The app's one connection to its Harmony server: a ``Replica`` kept in sync
+/// by a ``SyncTransport``, with typed live queries and mutations on top.
+///
+/// ``run()`` keeps a session up until its task is cancelled. When a session
+/// ends it asks `credentials` for a fresh token and dials again after a capped
+/// exponential backoff with jitter. Mount it once, for example in the app's
+/// `.task`:
+///
+/// ```swift
+/// .task { await connection.run() }
+/// ```
+///
+/// Queries and mutations can be used before, between and after sessions: the
+/// replica applies mutations locally at once and keeps them until the server
+/// has answered, and a subscription is sent again by every session. Live
+/// queries and mutation answers are delivered only while `run()` is running.
+public actor HarmonyConnection {
+  /// Gives the sign-in token for one session; throws when there is none.
+  public typealias Credentials = @Sendable () async throws -> String
+
+  let replica: Replica
+  let tracking: ConversationTracking
+  private let transport: any SyncTransport
+  private let credentials: Credentials
+  private let clock: any Clock<Duration>
+  private let backoff: BackoffPolicy
+  private let jitter: @Sendable () -> Double
+
+  private var state = ConnectionState.idle
+  private var stateObservers: [UUID: AsyncStream<ConnectionState>.Continuation] = [:]
+  var watchers: [Number: AsyncStream<QueryUpdate>.Continuation] = [:]
+  private static let logger = Logger(label: "harmony.connection")
+  var waiters: [Number: AsyncStream<SyncMutationOutcome>.Continuation] = [:]
+  /// Answers that arrived for a mutation still being registered.
+  var strayOutcomes: [Number: SyncMutationOutcome] = [:]
+  var registrations = 0
+
+  private var isRunning = false
+  private var sessionWelcomed = false
+  private var sessionReason: String?
+
+  /// Why the replica's storage is unreadable, once a read or write found it
+  /// corrupt. ``run()`` returns then; the replica must be discarded
+  /// (``Replica/discardHarmony(in:)``) and opened again.
+  public private(set) var storageCorruption: String?
+
+  let housekeeping: AsyncStream<Housekeeping>.Continuation
+  private let housekeepingInbox: AsyncStream<Housekeeping>
+
+  /// A live query's raw result and whether the server has confirmed it.
+  struct QueryUpdate: Sendable {
+    var value: Value
+    var isSynced: Bool
+  }
+
+  /// Chores that ended streams hand back to the connection, which runs them
+  /// inside ``run()``.
+  enum Housekeeping: Sendable {
+    case endWatch(Number)
+    case endWait(Number)
+    case endStateObserver(UUID)
+  }
+
+  /// Which part of ``run()`` ended.
+  private enum RunPart: Sendable {
+    case housekeeping, upkeep, sessions, corruption
+  }
+
+  /// Ends the running ``run()`` once storage is found corrupt.
+  private var corruptionSignal: AsyncStream<Void>.Continuation?
+
+  /// Creates a connection.
+  ///
+  /// - Parameters:
+  ///   - replica: The local replica, opened with ``HarmonyFunctions/make()``.
+  ///   - transport: Carries the replica to the server.
+  ///   - credentials: Called before every session for a fresh token; the app
+  ///     passes its Clerk session token getter.
+  ///   - backoff: The wait between sessions.
+  ///   - clock: Sleeps between sessions; tests pass a fast or manual clock.
+  ///   - jitter: A value in 0...1 for each wait; random by default.
+  public init(
+    replica: Replica,
+    tracking: ConversationTracking,
+    transport: any SyncTransport,
+    credentials: @escaping Credentials,
+    backoff: BackoffPolicy = BackoffPolicy(),
+    clock: any Clock<Duration> = ContinuousClock(),
+    jitter: @escaping @Sendable () -> Double = { Double.random(in: 0...1) }
+  ) {
+    self.replica = replica
+    self.tracking = tracking
+    self.transport = transport
+    self.credentials = credentials
+    self.backoff = backoff
+    self.clock = clock
+    self.jitter = jitter
+    (housekeepingInbox, housekeeping) = AsyncStream.makeStream(of: Housekeeping.self, bufferingPolicy: .unbounded)
+  }
+
+  /// Closes the replica once ``run()`` has returned, so the account's
+  /// replica can be opened again. The connection cannot be used afterwards.
+  ///
+  /// - Throws: When the replica's storage cannot be closed cleanly.
+  public func close() async throws {
+    try await replica.close()
+  }
+
+  /// Keeps a session up until the calling task is cancelled.
+  ///
+  /// Call it once at a time; a second call while one is running returns at once.
+  public func run() async {
+    guard !isRunning else { return }
+    isRunning = true
+    defer { isRunning = false }
+    guard storageCorruption == nil else { return }
+    let (corruption, signal) = AsyncStream.makeStream(of: Void.self)
+    corruptionSignal = signal
+    defer { corruptionSignal = nil }
+    await withTaskGroup(of: RunPart.self) { group in
+      group.addTask { await self.housekeep(); return .housekeeping }
+      group.addTask { await self.keepSessionUp(); return .sessions }
+      // The replica's flushes and compactions, beside its operations.
+      group.addTask {
+        do { try await self.replica.maintain() } catch { await self.note(error) }
+        return .upkeep
+      }
+      group.addTask {
+        for await _ in corruption { return .corruption }
+        return .housekeeping
+      }
+      // Sessions run until cancelled; corrupt storage ends them early.
+      for await part in group where part == .sessions || part == .corruption { break }
+      group.cancelAll()
+    }
+    setState(.idle)
+  }
+
+  /// Follows a chat across view closures and app restarts.
+  public func trackConversation(_ id: String) async throws { try await tracking.track(id) }
+
+  /// The ids this device follows, initially replaying persisted ids.
+  public func trackedConversations() async -> AsyncStream<String> { await tracking.additions() }
+
+  /// The connection's state now.
+  public var currentState: ConnectionState { state }
+
+  /// The connection's state now and after every change, newest first when the
+  /// reader is slow.
+  public func states() -> AsyncStream<ConnectionState> {
+    let (stream, continuation) = AsyncStream.makeStream(of: ConnectionState.self, bufferingPolicy: .bufferingNewest(1))
+    let id = UUID()
+    stateObservers[id] = continuation
+    continuation.yield(state)
+    let housekeeping = housekeeping
+    continuation.onTermination = { _ in housekeeping.yield(.endStateObserver(id)) }
+    return stream
+  }
+
+  // MARK: Sessions
+
+  private func keepSessionUp() async {
+    var failures = 0
+    while !Task.isCancelled {
+      setState(.connecting(attempt: failures + 1))
+      sessionWelcomed = false
+      sessionReason = nil
+      var reason: String?
+      do {
+        let token = try await credentials()
+        await transport.run(credentials: .text(token)) { [self] event in await handle(event) }
+        failures = sessionWelcomed ? 1 : failures + 1
+        reason = sessionReason
+      } catch {
+        failures += 1
+        reason = "no credentials: \(error)"
+      }
+      if Task.isCancelled { break }
+      let delay = backoff.delay(afterAttempt: failures, jitter: jitter())
+      setState(.waiting(attempt: failures, delay: delay, reason: reason))
+      do { try await clock.sleep(for: delay) } catch { break }
+    }
+  }
+
+  private func handle(_ event: SessionEvent) async {
+    switch event {
+    case .opened:
+      break
+    case .closed(let reason):
+      sessionReason = sessionReason ?? reason
+      // The replica is no longer synced; tell every live query.
+      for query in watchers.keys { await publish(query) }
+    case .replica(.welcomed):
+      sessionWelcomed = true
+      setState(.connected)
+    case .replica(.refused(let reason)):
+      sessionReason = reason
+    case .replica(.changed(let query, _)), .replica(.ready(let query)):
+      await publish(query)
+    case .replica(.renumbered(let old, let new)):
+      if let waiter = waiters.removeValue(forKey: old) { waiters[new] = waiter }
+    case .replica(.done(let number, let outcome)):
+      if let waiter = waiters.removeValue(forKey: number) {
+        waiter.yield(outcome)
+        waiter.finish()
+      } else if registrations > 0 {
+        strayOutcomes[number] = outcome
+      }
+    }
+  }
+
+  private func housekeep() async {
+    for await chore in housekeepingInbox {
+      switch chore {
+      case .endWatch(let query):
+        guard watchers.removeValue(forKey: query) != nil else { continue }
+        do { try await replica.unsubscribe(query) } catch {
+          // Housekeeping has no caller to throw to: the query stays
+          // subscribed, and the log says why.
+          note(error)
+          Self.logger.error("could not end a live query", metadata: ["query": "\(query)", "error": "\(error)"])
+        }
+        await transport.flush()
+      case .endWait(let number):
+        waiters.removeValue(forKey: number)
+      case .endStateObserver(let id):
+        stateObservers.removeValue(forKey: id)
+      }
+    }
+  }
+
+  private func setState(_ new: ConnectionState) {
+    guard new != state else { return }
+    state = new
+    for observer in stateObservers.values { observer.yield(new) }
+  }
+
+  /// Notes `error` from the replica; corrupt storage ends ``run()``.
+  func note(_ error: any Error) {
+    guard storageCorruption == nil, case KwiftDBError.corruptStorage(let reason) = error else { return }
+    storageCorruption = reason
+    corruptionSignal?.yield()
+  }
+
+  /// Ends one registration; with none left, results nobody claimed are dropped.
+  func endRegistration() {
+    registrations -= 1
+    if registrations == 0 { strayOutcomes.removeAll() }
+  }
+
+  /// Sends what the replica queued and delivers the events its local calls
+  /// produced (a new subscription's first value, a mutation's local effect),
+  /// whether or not a session is open.
+  func flush() async {
+    await transport.flush()
+    for event in await replica.takeEvents() { await handle(.replica(event)) }
+  }
+
+  /// Gives `query`'s watcher the replica's current value and readiness.
+  func publish(_ query: Number) async {
+    guard let watcher = watchers[query], let value = await replica.value(of: query) else { return }
+    watcher.yield(QueryUpdate(value: value, isSynced: await replica.isReady(query)))
+  }
+}

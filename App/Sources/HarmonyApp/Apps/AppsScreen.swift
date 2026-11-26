@@ -1,0 +1,81 @@
+import SwiftUI
+
+/// The Apps page: Apps or skills, picked from the title menu, with the
+/// search field at the bottom. Plugin pages push onto its own stack, so the
+/// system back button and swipe-back work.
+struct AppsScreen: View {
+  @Environment(AppModel.self) private var app
+  @Environment(\.openSidebar) private var openSidebar
+  /// Set when shown as a modal: a close button replaces the sidebar's.
+  var close: (() -> Void)?
+  @State private var kind = AppsKind.apps
+  @State private var query = ""
+  @State private var path: [AppsDestination] = []
+
+  var body: some View {
+    NavigationStack(path: $path) {
+      ScrollView {
+        Group {
+          switch kind {
+          case .apps: PluginsHome(query: query, open: open)
+          case .skills: SkillsHome(query: query, open: open)
+          }
+        }
+        .padding(.horizontal, AppsStyle.margin)
+        .padding(.top, 12)
+        .padding(.bottom, 24)
+      }
+      .scrollIndicators(.hidden)
+      .background(AppsStyle.page.ignoresSafeArea())
+      .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
+      .toolbar { toolbar }
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .navigationDestination(for: AppsDestination.self) { destination in
+        AppsDestinationView(destination: destination, open: open)
+      }
+    }
+    .onChange(of: kind) { query = "" }
+  }
+
+  private func open(_ destination: AppsDestination) {
+    path.append(destination)
+  }
+
+  @ToolbarContentBuilder
+  private var toolbar: some ToolbarContent {
+    if let close {
+      ToolbarItem(placement: .cancellationAction) {
+        Button(action: close) { Image(systemName: "xmark") }
+          .accessibilityLabel("Close")
+      }
+    } else if Platform.isTouchDevice {
+      ToolbarItem(placement: .navigation) {
+        Button { openSidebar() } label: { SidebarGlyph() }
+          .accessibilityLabel("Open sidebar")
+      }
+    }
+    ToolbarItem(placement: .principal) {
+      Menu {
+        Picker("Show", selection: $kind) {
+          ForEach(AppsKind.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+      } label: {
+        HStack(spacing: 8) {
+          Text(kind.title)
+            .font(.system(size: 17, weight: .semibold))
+          Image(systemName: "chevron.down")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+        }
+        .foregroundStyle(.primary)
+        .contentShape(Rectangle())
+      }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(kind.title), switch page")
+    }
+  }
+}

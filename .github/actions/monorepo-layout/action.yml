@@ -1,0 +1,35 @@
+name: Monorepo layout
+description: >
+  Checks out the Swift packages Harmony depends on by path where the
+  monorepo keeps them, beside this repository checked out at
+  apps/harmony-swift, so every `../../../swift-packages/…` path resolves.
+
+inputs:
+  token:
+    description: A token that can read tessera-os/ai-subscriptions, which is private
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: tessera-os/kwift-db
+        path: swift-packages/kwift-db
+    - uses: actions/checkout@v4
+      with:
+        repository: tessera-os/kten
+        path: swift-packages/kten
+    - uses: actions/checkout@v4
+      with:
+        repository: tessera-os/model-board
+        path: swift-packages/model-board
+    - uses: actions/checkout@v4
+      with:
+        repository: tessera-os/ai-sdk
+        path: swift-packages/ai-sdk
+    - uses: actions/checkout@v4
+      with:
+        repository: tessera-os/ai-subscriptions
+        path: swift-packages/ai-subscriptions
+        token: ${{ inputs.token }}

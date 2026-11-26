@@ -1,0 +1,91 @@
+/// The names of Harmony's queries and mutations (docs/DATA.md).
+public enum HarmonyQueryName: String, CaseIterable, Sendable {
+  case projects = "harmony-projects"
+  case conversations = "harmony-conversations"
+  case conversationPage = "harmony-conversation-page"
+  case conversation = "harmony-conversation"
+  case projectItems = "harmony-project-items"
+  case messages = "harmony-messages"
+  case command = "harmony-command"
+  case preferences = "harmony-preferences"
+  case models = "harmony-models"
+  case artifacts = "harmony-artifacts"
+  case appData = "harmony-app-data"
+  case pages = "harmony-pages"
+  case files = "harmony-files"
+  case workFolders = "harmony-work-folders"
+  case memories = "harmony-memories"
+  case memoryPages = "harmony-memory-pages"
+  case memoryDocument = "harmony-memory-document"
+  case memoryHistory = "harmony-memory-history"
+  case modelLogins = "harmony-model-logins"
+  case modelLoginRequest = "harmony-model-login-request"
+  case tunnelDevices = "harmony-tunnel-devices"
+  /// A computer's calls that are not done, oldest first.
+  case tunnelCalls = "harmony-tunnel-calls"
+  case tunnelCall = "harmony-tunnel-call"
+  case tunnelJobs = "harmony-tunnel-jobs"
+  case subagents = "harmony-subagents"
+  case tunnelJob = "harmony-tunnel-job"
+  /// The messages with every word searched for, newest first.
+  case search = "harmony-search"
+  /// The caller's plan, entitlements and windows.
+  case account = "harmony-account"
+  /// The account's Apps and the catalog's, for the Plugins pages.
+  case apps = "harmony-apps"
+}
+
+/// The names of Harmony's mutations.
+public enum HarmonyMutationName: String, CaseIterable, Sendable {
+  case projectSave = "harmony-project-save"
+  case projectDelete = "harmony-project-delete"
+  case conversationSave = "harmony-conversation-save"
+  case conversationDelete = "harmony-conversation-delete"
+  case conversationRead = "harmony-conversation-read"
+  case conversationDismissFailure = "harmony-conversation-dismiss-failure"
+  case send = "harmony-send"
+  case stop = "harmony-stop"
+  case steer = "harmony-steer"
+  case preferencesSave = "harmony-preferences-save"
+  case artifactSave = "harmony-artifact-save"
+  case artifactDelete = "harmony-artifact-delete"
+  case appDataSave = "harmony-app-data-save"
+  case appDataDelete = "harmony-app-data-delete"
+  case pageSave = "harmony-page-save"
+  case pageDelete = "harmony-page-delete"
+  case workFolderSave = "harmony-work-folder-save"
+  case workFolderDelete = "harmony-work-folder-delete"
+  case memoryDocumentSave = "harmony-memory-document-save"
+  case memoryDelete = "harmony-memory-delete"
+  case memoryPageSave = "harmony-memory-page-save"
+  case memoryPageDelete = "harmony-memory-page-delete"
+  /// A debug build's log lines, for the server's log.
+  case deviceLog = "harmony-device-log"
+  case modelLoginStart = "harmony-model-login-start"
+  case modelLoginKey = "harmony-model-login-key"
+  case modelLoginFinish = "harmony-model-login-finish"
+  case modelLoginDelete = "harmony-model-login-delete"
+  case modelLoginOrder = "harmony-model-login-order"
+  case tunnelDeviceSave = "harmony-tunnel-device-save"
+  case tunnelDeviceDelete = "harmony-tunnel-device-delete"
+  case tunnelSeen = "harmony-tunnel-seen"
+  case tunnelCallClaim = "harmony-tunnel-call-claim"
+  case tunnelCallFinish = "harmony-tunnel-call-finish"
+  case tunnelCallProgress = "harmony-tunnel-call-progress"
+  case tunnelJobStop = "harmony-tunnel-job-stop"
+  case tunnelRelay = "harmony-tunnel-relay"
+  /// Owner only: forces an entitlement on or off, or back to the plan.
+  case accountEntitlement = "harmony-account-entitlement"
+  /// Owner only: whether the owner's limits apply.
+  case accountEnforce = "harmony-account-enforce"
+  /// Owner only: the plan the owner is on.
+  case accountPlan = "harmony-account-plan"
+  /// Adds a catalog App to the account, enabled.
+  case appAdd = "harmony-app-add"
+  /// Enables or disables one of the account's Apps.
+  case appEnable = "harmony-app-enable"
+  /// Makes a kept version of an App current.
+  case appCurrent = "harmony-app-current"
+  /// Removes an App from the account.
+  case appRemove = "harmony-app-remove"
+}

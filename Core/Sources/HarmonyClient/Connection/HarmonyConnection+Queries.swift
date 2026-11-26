@@ -1,0 +1,170 @@
+import HarmonyCore
+import KwiftDB
+
+extension HarmonyConnection {
+  /// The caller's projects.
+  public nonisolated func projects() -> LiveQuery<[ProjectRecord]> {
+    LiveQuery(connection: self, name: .projects, arguments: NoArguments())
+  }
+
+  /// The caller's conversations, most recently updated first.
+  public nonisolated func conversations() -> LiveQuery<[ConversationRecord]> {
+    LiveQuery(connection: self, name: .conversations, arguments: NoArguments())
+  }
+
+  /// An ordered 50-chat navigation page, starting after an optional cursor.
+  public nonisolated func conversationPage(after cursor: String? = nil) -> LiveQuery<ConversationPage> {
+    LiveQuery(connection: self, name: .conversationPage, arguments: ConversationPageQuery(after: cursor))
+  }
+
+  /// One conversation, without subscribing to the entire account.
+  public nonisolated func conversation(_ id: String) -> LiveQuery<ConversationRecord?> {
+    LiveQuery(connection: self, name: .conversation, arguments: ConversationQuery(conversation: id))
+  }
+
+  /// The conversations, artifacts and pages that belong to `project`.
+  public nonisolated func items(of project: String) -> LiveQuery<ProjectItems> {
+    LiveQuery(connection: self, name: .projectItems, arguments: ProjectItemsQuery(project: project))
+  }
+
+  /// Every message of `conversation`, a streaming reply's text so far included.
+  public nonisolated func messages(in conversation: String) -> LiveQuery<[MessageRecord]> {
+    LiveQuery(connection: self, name: .messages, arguments: MessagesQuery(conversation: conversation))
+  }
+
+  /// One command and its state; `nil` until the server has it.
+  public nonisolated func command(_ command: String) -> LiveQuery<CommandRecord?> {
+    LiveQuery(connection: self, name: .command, arguments: CommandQuery(command: command))
+  }
+
+  /// The caller's preferences, or the defaults.
+  public nonisolated func preferences() -> LiveQuery<PreferencesRecord> {
+    LiveQuery(connection: self, name: .preferences, arguments: NoArguments())
+  }
+
+  /// The provider catalog the server publishes.
+  public nonisolated func models() -> LiveQuery<[ProviderRecord]> {
+    LiveQuery(connection: self, name: .models, arguments: NoArguments())
+  }
+
+  /// The caller's artifacts, most recently updated first.
+  public nonisolated func artifacts() -> LiveQuery<[ArtifactRecord]> {
+    LiveQuery(connection: self, name: .artifacts, arguments: NoArguments())
+  }
+
+  /// One app's durable values, sorted by key.
+  public nonisolated func appData(app: String) -> LiveQuery<[AppDataRecord]> {
+    LiveQuery(connection: self, name: .appData, arguments: AppDataQuery(app: app))
+  }
+
+  /// The caller's pages, in their `order`.
+  public nonisolated func pages() -> LiveQuery<[PageRecord]> {
+    LiveQuery(connection: self, name: .pages, arguments: NoArguments())
+  }
+
+  /// Every file the caller stored, newest first.
+  public nonisolated func files() -> LiveQuery<[FileRecord]> {
+    LiveQuery(connection: self, name: .files, arguments: NoArguments())
+  }
+
+  /// The folders Work conversations can act in.
+  public nonisolated func workFolders() -> LiveQuery<[WorkFolderRecord]> {
+    LiveQuery(connection: self, name: .workFolders, arguments: NoArguments())
+  }
+
+  /// The facts kept about the caller, newest first.
+  public nonisolated func memories() -> LiveQuery<[MemoryRecord]> {
+    LiveQuery(connection: self, name: .memories, arguments: NoArguments())
+  }
+
+  /// The caller's memory pages.
+  public nonisolated func memoryPages() -> LiveQuery<[MemoryPageRecord]> {
+    LiveQuery(connection: self, name: .memoryPages, arguments: NoArguments())
+  }
+
+  /// The memory profile document and the backfill state; `nil` while there is none.
+  public nonisolated func memoryDocument() -> LiveQuery<MemoryDocumentRecord?> {
+    LiveQuery(connection: self, name: .memoryDocument, arguments: NoArguments())
+  }
+
+  /// The trail of edits to the profile and the pages, newest first.
+  public nonisolated func memoryHistory() -> LiveQuery<[MemoryHistoryRecord]> {
+    LiveQuery(connection: self, name: .memoryHistory, arguments: NoArguments())
+  }
+
+  /// The caller's linked model logins in rotation order, with their usage
+  /// windows and no tokens.
+  public nonisolated func modelLogins() -> LiveQuery<[ModelLogin]> {
+    LiveQuery(connection: self, name: .modelLogins, arguments: NoArguments())
+  }
+
+  /// The caller's tunnel computers, oldest first, without their key hashes.
+  public nonisolated func tunnelDevices() -> LiveQuery<[TunnelDevice]> {
+    LiveQuery(connection: self, name: .tunnelDevices, arguments: NoArguments())
+  }
+
+  /// A computer's calls that are not done, oldest first.
+  public nonisolated func tunnelCalls(_ device: String) -> LiveQuery<[TunnelCallRecord]> {
+    LiveQuery(connection: self, name: .tunnelCalls, arguments: TunnelDeviceTarget(device: device))
+  }
+
+  /// A conversation's script calls, newest first (docs/DATA.md, Background jobs).
+  public nonisolated func tunnelJobs(_ conversation: String) -> LiveQuery<[TunnelCallRecord]> {
+    LiveQuery(connection: self, name: .tunnelJobs, arguments: TunnelJobsTarget(conversation: conversation))
+  }
+
+  /// The sub-agents a conversation started, newest first (docs/DATA.md, Sub-agents).
+  public nonisolated func subagents(_ conversation: String) -> LiveQuery<[ConversationRecord]> {
+    LiveQuery(connection: self, name: .subagents, arguments: SubagentsTarget(conversation: conversation))
+  }
+
+  /// The newest script call a job name (the start of its id) names.
+  public nonisolated func tunnelJob(_ job: String) -> LiveQuery<TunnelCallRecord?> {
+    LiveQuery(connection: self, name: .tunnelJob, arguments: TunnelJobTarget(job: job))
+  }
+
+  /// One call by id, whatever its state; nil while the replica has none.
+  public nonisolated func tunnelCall(_ call: String) -> LiveQuery<TunnelCallRecord?> {
+    LiveQuery(connection: self, name: .tunnelCall, arguments: TunnelCallTarget(call: call))
+  }
+
+  /// A sign-in in progress; `nil` until the replica has it.
+  public nonisolated func modelLoginRequest(_ request: String) -> LiveQuery<ModelLoginRequest?> {
+    LiveQuery(connection: self, name: .modelLoginRequest, arguments: ModelLoginRequestTarget(request: request))
+  }
+
+  /// The messages with every word of `text`, newest first (docs/DATA.md, Search).
+  public nonisolated func search(_ text: String) -> LiveQuery<MessageSearchResults> {
+    LiveQuery(connection: self, name: .search, arguments: MessageSearchQuery(text: text))
+  }
+
+  /// Subscribes `name` and returns the stream of its raw results, the local
+  /// value first, even while offline.
+  ///
+  /// The subscription ends when the stream does (its reader stops or is
+  /// cancelled).
+  func watch(_ name: HarmonyQueryName, arguments: any Encodable & Sendable) async throws -> AsyncStream<QueryUpdate> {
+    let encoded = try ValueEncoder().encode(arguments)
+    let query: Number
+    do { query = try await replica.subscribe(name: name.rawValue, arguments: encoded) } catch {
+      note(error)
+      throw error
+    }
+    let (stream, continuation) = AsyncStream.makeStream(of: QueryUpdate.self, bufferingPolicy: .bufferingNewest(1))
+    watchers[query] = continuation
+    let housekeeping = housekeeping
+    continuation.onTermination = { _ in housekeeping.yield(.endWatch(query)) }
+    // The local value and readiness as they are now; later changes arrive as events.
+    await publish(query)
+    await flush()
+    return stream
+  }
+}
+
+/// The arguments of a query that takes none.
+struct NoArguments: Encodable, Sendable {
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encodeNil()
+  }
+}

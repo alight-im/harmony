@@ -1,0 +1,129 @@
+// swift-tools-version: 6.4
+import PackageDescription
+
+/// Harmony's release version, the same in every Harmony package. CI
+/// releases it when it names the current release week (RELEASES.md).
+let version: String = "26.10.4"
+
+/// Swift 6.4 language settings every target uses: approachable concurrency,
+/// explicit `any`, and imports that must name what they use.
+let languageSettings: [SwiftSetting] = [
+  .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+  .enableUpcomingFeature("InferIsolatedConformances"),
+  .enableUpcomingFeature("ExistentialAny"),
+  .enableUpcomingFeature("MemberImportVisibility"),
+]
+
+/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Every target of every Harmony package uses it.
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+
+let package = Package(
+  name: "HarmonyServer",
+  // KwiftDB's QUIC transport (SwiftNIO QUIC) needs macOS 27.
+  platforms: [.macOS("27.0")],
+  products: [
+    .executable(name: "harmonyd", targets: ["HarmonyServer"]),
+    .library(name: "HarmonyWorker", targets: ["HarmonyWorker"]),
+  ],
+  dependencies: [
+    .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.0.0"),
+    .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
+    .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0" ..< "6.0.0"),
+    .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.13.0"),
+    .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.24.0"),
+    .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
+    .package(path: "../Core"),
+    .package(path: "../../../swift-packages/kwift-db"),
+    .package(path: "../../../swift-packages/ai-sdk/ai-core"),
+    .package(path: "../../../swift-packages/ai-sdk/openai"),
+    .package(path: "../../../swift-packages/ai-sdk/anthropic"),
+    .package(path: "../../../swift-packages/ai-subscriptions"),
+    .package(path: "../../../swift-packages/kten"),
+    .package(path: "../../../swift-packages/ai-sdk/openrouter"),
+    .package(path: "../../../swift-packages/model-board"),
+    .package(path: "../Plugins/HSR"),
+    .package(path: "../Tools/ErrorHandling"),
+  ],
+  targets: [
+    // Verifies Clerk session tokens, on swift-crypto so it runs everywhere.
+    .target(
+      name: "HarmonyAuth",
+      dependencies: [
+        .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "CryptoExtras", package: "swift-crypto"),
+      ],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+    // Answers queued commands: the part of the server that runs models.
+    .target(
+      name: "HarmonyWorker",
+      dependencies: [
+        .product(name: "HarmonyCore", package: "core"),
+        .product(name: "KwiftDB", package: "kwift-db"),
+        .product(name: "AI", package: "ai-core"),
+        .product(name: "ModelBoard", package: "model-board"),
+        .product(name: "Kten", package: "kten"),
+        .product(name: "Logging", package: "swift-log"),
+        // The HSR functions a Work reply's prompt names (PLUGIN_ARCHITECTURE.md, Tool discovery).
+        .product(name: "HSRToolList", package: "hsr"),
+      ],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "HarmonyServer",
+      dependencies: [
+        "HarmonyWorker",
+        "HarmonyAuth",
+        .product(name: "Hummingbird", package: "hummingbird"),
+        .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
+        .product(name: "UnixSignals", package: "swift-service-lifecycle"),
+        .product(name: "Logging", package: "swift-log"),
+        .product(name: "HarmonyCore", package: "core"),
+        .product(name: "KwiftDB", package: "kwift-db"),
+        .product(name: "KwiftDBQUIC", package: "kwift-db"),
+        .product(name: "AIOpenAI", package: "openai"),
+        .product(name: "AIAnthropic", package: "anthropic"),
+        .product(name: "AISubscriptions", package: "ai-subscriptions"),
+        .product(name: "AsyncHTTPClient", package: "async-http-client"),
+        .product(name: "NIOCore", package: "swift-nio"),
+        .product(name: "NIOHTTP1", package: "swift-nio"),
+        .product(name: "NIOFoundationCompat", package: "swift-nio"),
+        .product(name: "AIOpenRouter", package: "openrouter"),
+        .product(name: "ModelBoard", package: "model-board"),
+      ],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+    .testTarget(
+      name: "HarmonyWorkerTests",
+      dependencies: [
+        "HarmonyWorker",
+        .product(name: "HarmonyCore", package: "core"),
+        .product(name: "KwiftDB", package: "kwift-db"),
+        .product(name: "AI", package: "ai-core"),
+        .product(name: "ModelBoard", package: "model-board"),
+        .product(name: "AIAnthropic", package: "anthropic"),
+        .product(name: "Kten", package: "kten"),
+        .product(name: "KwiftDBQUIC", package: "kwift-db"),
+      ],
+      // Loopback certificates for the replicated-group tests.
+      resources: [.copy("Fixtures")],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+    .testTarget(
+      name: "HarmonyAuthTests",
+      dependencies: [
+        "HarmonyAuth",
+        .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "CryptoExtras", package: "swift-crypto"),
+      ],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+  ],
+  swiftLanguageModes: [.v6]
+)

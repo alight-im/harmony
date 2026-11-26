@@ -1,0 +1,503 @@
+# Harmony plugin architecture
+
+Status: the Work script tools are deployed to the Harmony cloud server. The HSR
+host and WASI plugin builds succeed; end-to-end tunnel and shared-data
+verification remain in progress.
+
+This document records the Apps and Work runtime design. The implementation
+specifies wire formats, schemas and failure behavior as each part is built.
+
+## Goals
+
+- Let an assistant work through a small number of high-level tools. The model
+  should write short Swift scripts against typed APIs; it should not assemble
+  long shell commands or repeat file plumbing.
+- Run scripts in a WebAssembly sandbox hosted by the selected Work computer.
+- Ship plugin implementations as prebuilt, versioned binaries. Loading a
+  plugin must not compile that plugin's sources. Compile each requested Swift
+  script without optimizations (`-Onone`) and reuse the installed plugin
+  binaries.
+- Keep durable app data in KwiftDB. In-memory helper state is temporary.
+- Start helpers and HSR plugin modules only while an operation needs them;
+  stop them when it ends. A visible app UI can stay loaded, with its helper
+  loaded for as long as the UI is active.
+- Keep Harmony's existing SwiftUI app plugin and its native UI host. The
+  script runtime and the UI renderer are separate uses of the plugin system.
+
+## App package
+
+An App is a manifest plus any combination of these components:
+
+| Component | Job | Lifetime |
+| --- | --- | --- |
+| UI app | The app's SwiftUI interface, rendered by Harmony | Loaded while the app is open |
+| Helper | Reusable operations and domain logic used by the UI and its HSR plugin | Loaded while the UI is open or while an operation is using it; otherwise stopped |
+| HSR plugin | Exposes the app's typed capabilities to Work scripts | Loaded only for a script that uses it |
+
+Components are optional. A UI app can call its Helper. An HSR plugin from the
+same App calls that same Helper API rather than reimplementing the operation.
+The visible UI keeps its Helper loaded in the UI runtime. An HSR operation
+loads the same prebuilt Helper module in its short-lived runtime and releases
+it when the operation ends. No Helper is an always-on service.
+
+For example, a Notion-like App can provide a UI, a page-management Helper and
+an HSR plugin. The UI and a Work script then use the same page operations,
+read and update pages through KwiftDB, and store the App's own durable data.
+
+### The `.hsr` file
+
+An App is sent and installed as one file, `<AppName>.hsr` (for example
+`Alight.hsr`): a Kten document (no JSON, no folder) holding
+
+- `id` (the App id, such as `alight`: letters, digits, `-`, `_`, `.`),
+  `name`, `version`, `abiVersion` (1);
+- `summary`: one line saying what it does ("Read and manage pages"),
+  `description`: a paragraph or more (Markdown), `developer`: who made it,
+  and `icon`: a square PNG, 256 px or more, at most 512 KiB;
+- `ui`, optional: the UI's WebAssembly modules, `phone` and `desktop`, each
+  optional; a host runs the one for its kind and falls back to the other;
+- `plugin`, optional: the HSR plugin's WebAssembly module;
+- `helper`, optional: the Helper's WebAssembly module;
+- `skill`, optional: the plugin's skill text (Markdown) given to a Work reply
+  once one of its functions is loaded.
+
+At least one of `ui`, `plugin` and `helper` is present. The plugin and Helper
+are each at most 64 MiB (the HSR runtime's limit), each UI module at most
+128 MiB (the web view runs it), the file at most the sum of its parts plus
+64 KiB. The App build writes the file with `hsr-package`.
+
+### Every device has every App
+
+The server holds the Apps and is their source of truth; a device never has
+an App the server did not give it, and always has every one it did, so no
+device is in a state another cannot reproduce.
+
+- An App reaches Harmony by uploading its `.hsr` to the server
+  (`harmony-app-upload`): the server checks it as above, keeps it in the
+  account's file store as a new row of `app_versions` (`version`, `file`,
+  `size`, `sha256`, `uploaded`), makes it the App's current version, and
+  deletes the oldest versions (rows and files) past the five newest. A
+  version is `year.month.week`, with an optional fourth patch number
+  (26.11.3: November 2026's third week; 26.11.3.1: a patch of it). The same
+  version uploaded again with other bytes is
+  a patch: it replaces that version's file and `sha256`, becomes current,
+  and devices install it like a new version; App files are therefore
+  served `no-cache`.
+- Each account's Apps are rows of `apps` (docs/DATA.md): `name`,
+  `enabled`, `current` (its current version), `builtIn`, `updated`. The
+  person enables or disables an App (`harmony-app-enable`) and can make an
+  older kept version current again (`harmony-app-current`). Harmony's
+  built-in Apps (Alight) are uploaded into every account by the server at
+  start, at the version it carries, enabled the first time.
+- Every device of the account (the apps, each tunnel agent) follows its
+  `apps` rows and keeps `~/.harmony/plugins/` (on iOS, the app container's
+  `plugins` folder) equal to its **enabled** Apps at their current version:
+  it downloads each `.hsr` it lacks or has at another `sha256`, checks the
+  hash before installing it, and deletes any `.hsr` there that is not an
+  enabled App's current version.
+- Until a device holds an App at the row's `sha256`, calls to that App on
+  it fail with "<App> is still being installed on this device." rather than
+  running an older copy.
+
+### The Apps page
+
+Everything a person sees is an **App**; "plugin" names only an App's HSR
+plugin (its HSR tile and page). The Apps page (sidebar > Apps, titled
+"Apps", search field "Search Apps") shows, top to bottom:
+
+- **Installed**: a row of the account's Apps' icons (enabled ones), the
+  first five and a `+N` tile for the rest; the section title opens the full
+  list, where each App can be enabled, disabled, updated to another kept
+  version or removed.
+- **Popular** and **New & Noteworthy**: lists from the server's catalog,
+  each row the App's icon, name and summary, with `+` to add an App the
+  account does not have or `…` (enable/disable, versions, remove) for one it
+  has; each section title opens the whole section.
+- A search field at the bottom, over the page, filtering every section by
+  name and summary.
+
+An App's page (from any row or icon), top to bottom:
+
+- Its icon (large), name, "By <developer>", and its description cut to three
+  lines with **More**; a settings button at the top right (versions,
+  disable, remove).
+- **Components**: one tile per component it has, side by side: **UI** and
+  **HSR** (a Helper is part of both and gets no tile). The UI tile opens the
+  App's UI. The HSR tile opens its plugin's page: **Permissions** (the
+  classes its functions may use, as for HSRHarmony) and a **Functions**
+  link to the list of its functions, each opening its header and
+  description.
+- **Accounts**, only once the App is enabled and only for an App that
+  connects accounts: each connected account and "Connect another account".
+- **Information**: Capabilities (Read, or Read and Write, from its functions),
+  Developer, Version.
+- At the bottom, **Enable and try** for an App that is not enabled, and only
+  **Try** (opens its UI, or a new Work chat with its functions loaded when it
+  has no UI) for one that is.
+
+The operator publishes an App with `harmony app publish <App>.hsr
+[--built-in] [--section popular|new]` (one section at most). The CLI reads the `.hsr` on the
+operator's computer, never on the server: it puts the file and its icon in
+the server's file store (`apps/<app>/<version>.hsr`, `.png`) and writes
+`<data>/apps/<app>.app`, a small Kten description (id, version, size,
+SHA-256, the details the Apps pages show, sections, built-in). harmonyd
+reads only those descriptions, at start and every minute, publishes them as
+`app_catalog` (`harmony-app-catalog-publish`) and gives every account
+(every `accounts` row and `HARMONY_OWNER`) each built-in App at its
+published version: enabled the first time, made current after, the five
+newest versions kept. Devices download from `GET /apps/<app>/<file>`.
+
+The catalog is `app_catalog` (docs/DATA.md), published by the server for
+everyone like `providers`: Apps the operator offers, each with its current
+`.hsr` in the shared part of the file store and the sections it is shown in
+(`popular`, `new`). Adding one from the catalog copies that version into the
+account's `apps` and `app_versions`, enabled.
+
+Installed Apps are the `.hsr` files in `~/.harmony/plugins/` (kept equal to
+the account's `apps` rows as above). Nothing else is searched. A file whose `id` is not the one it was
+asked for, whose `abiVersion` is not 1, or whose modules are missing or too
+large is refused with that reason. Modules are never compiled while Work is
+running.
+
+## HSR and Work
+
+A computer-backed Work conversation offers three model-facing tools:
+
+- `run_script`: compile and run a Swift script in the local HSR runtime.
+- `patch_and_run_script`: validate a batch of source replacements, apply the
+  batch, then run the supplied Swift script.
+- `apply_patch_v4a`: for GPT-family models, validate and apply a V4A
+  Add/Delete/Update/Move patch directly inside the selected Work folder.
+
+There are no separate shell, `Process`, `read_file` or `write_file` tools.
+Scripts cannot start arbitrary processes or use a shell. They use HSR's typed
+capabilities for files, packages, app data and version control. File APIs can
+read, write, create and delete files inside the selected Work folder.
+The direct V4A patch uses the same Work-folder boundary and audited tunnel call
+as the script tools.
+
+The HSR App is always available to an HSR script. Enabled Apps add their own
+HSR plugins; Swift Tools (`HSRSwift`), Cargo (`HSRCargo`) and Cairn
+(`HSRCairn`) provide the typed toolchain and repository operations described
+below, by running host processes (Harmony's Apps, Host processes). The runtime loads
+the required prebuilt plugin binaries on demand, runs the script, returns a
+bounded result, and tears down the script session.
+
+The built-in `HSR.files.search` and `HSR.files.find` operations run on the
+host, so recursive traversal and text matching do not consume WebAssembly fuel.
+They remain scoped to the selected Work folder and return paths relative to it.
+Search globs are relative to the requested search path; a glob without `/`
+matches a basename at any depth. Search totals count matching lines (not occurrences), or files in
+`filesOnly` mode, even when `maxResults` truncates the returned matches. Each
+`filesOnly` entry describes that file's first matching line.
+Literal matching is the default, with smart case when `caseSensitive` is nil;
+regular expressions are evaluated one line at a time. Results include clipped
+context lines and report truncation explicitly.
+
+Scripts should use small, high-level calls. For example, `StringReplace`
+handles one validated replacement. `StringReplaceBatch` validates every
+target and replacement before changing any file; if validation fails, it
+changes none. `patch_and_run_script` uses the same all-before-write rule.
+
+The script SDK is `HarmonyHSR` and includes these typed APIs:
+
+```swift
+struct Empty: Codable {}
+
+let files = HSR.files
+let result = try HSRSwift.build(package: "Sources/Widget", triple: "arm64-apple-macosx27.0", configuration: .debug)
+let cargo = try HSRCargo.test(package: "Tools/Indexer", profile: .release)
+let changes = try HSRCairn.push(title: "Fix page order", paths: ["Sources/Pages.swift"])
+let pages: [HSRPage] = try HSR.app("alight").call("pages.list", request: Empty(), as: [HSRPage].self)
+```
+
+`HSRSwift` supports resolve, build, run, test, clean, describe and dependency
+listing. `HSRCargo` supports build, run, test and clean. `HSRCairn` offers
+typed status, diff, changeset, review, approve, land and push operations.
+These App plugins construct fixed argument arrays for the installed tools
+and run them through the host's `process.run`; scripts have no `Process` or
+shell API and cannot supply command strings.
+
+An App HSR plugin can call `HSR.app(id).callHelper(...)` to reach its own
+Helper. The UI's `HarmonyHelper.call(...)` uses the same Helper module through
+the WebAssembly host. Alight is the reference package: its UI and its HSR
+plugin both use `AlightHelper` for page sorting, child lookup, creation and
+subtree deletion. The HSR plugin reads and mutates the same pages through
+KwiftDB; `HSR.appData` provides its private durable key/value namespace.
+
+The host ABI is version 1. A script imports `hsr.call` with a JSON request and
+bounded response buffer. An App HSR plugin and Helper export `hsr_alloc`,
+`hsr_free` and `hsr_receive`; the host creates a fresh Wasm instance for the
+operation and releases it afterwards. The UI loads its Helper when its WebKit
+runtime starts and drops it when that runtime closes. HarmonyHSR uses WasmKit
+with a 256 MiB memory limit, instruction fuel, a bounded output buffer and
+only the selected `/work` folder preopened to scripts.
+
+### Tool discovery
+
+Status: proposed; the open questions below are the owner's to answer before
+it is built.
+
+An HSR tool is a public script API function. Each one carries its
+description as a Swift annotation on the function. At build time a macro
+reads the annotated function's header (its full signature) and its
+description and adds both to the **tool list**: the runtime list of every
+tool available.
+
+Two lists exist at run time:
+
+- the **tool list**: every tool available, with its header and description;
+- the **loaded tools**: the tools a script session has loaded.
+
+Harmony loads all its own tools into the tool list. `loadTool` loads tools;
+a script can load several at once, since it is Swift.
+
+What the model is given up front stays cheap: the name of every function
+available, without description or header, and for each plugin a very small
+description of which tools to load to use it.
+
+Tool search is a Swift API that scripts call, not a model tool: it gives a
+tool's description and header so the model can then call it.
+
+Loading any one tool of a plugin also brings in that plugin's skill: a more
+complete guide to the plugin, which must stay small.
+
+What `loadTool` and tool search bring in reaches the model as an appended
+system block: added after the cached prompt, so the prompt cache is never
+broken. Loaded tools stay loaded for the whole conversation. Every function
+of the base runtime (the `HSR` plugin: `HSR.…`, `StringReplace`,
+`StringReplaceBatch`, tool discovery) is always loaded, from the first model
+request on; only other plugins' functions need `HSR.loadTools`.
+
+Calling a tool that was not loaded is not refused; the Work system prompt
+tells the model not to do it.
+
+Harmony's own tools need no import, and neither does Foundation: every
+script imports both implicitly.
+
+The modules a script links against (HSR, its plugins' modules, the ICU
+stub) are prebuilt for each build of the tunnel and never rebuilt for a
+script: `harmony install mac` runs the installed `harmony-tunnel
+--prepare-scripts`, and the tunnel prepares them again at start when they
+are not ready for its build (an install that skipped the step). Editing
+their sources changes nothing until the next build is installed; a script
+only ever compiles itself. To use an HSR plugin's tools, a script
+imports the plugin, after the tools are loaded.
+
+The Work system prompt carries, for each enabled App with functions, its
+small description and its **core tools**: the few functions an agent
+reaches for to do most of what the App is for, written as a script calls
+them (`HSR.files.read`, `HSRSwift.build`, `HSRCairn.push`). An App names
+its core tools in its `.hsr` (`coreTools`, at most 10; `hsr-package
+--core-tools a,b,c`); an App that names none shows its first 10.
+The base runtime's functions are always loaded, and its core tools are
+listed like any App's. An App's other functions are not named in the
+prompt: `HSR.loadApp("cairn")` loads every function of the App, as
+`HSR.loadTools` does for the ones it names, and answers their names, so an
+agent that needs more than the core tools (an App with many functions, such
+as one that controls the Mac) loads the App first.
+
+`HSR.loadTools([...])` names the tools to load. The tunnel call's answer
+carries the names a script loaded; the server keeps them on the conversation
+(`conversations.loadedTools`, docs/DATA.md) and, from the next model request
+on, appends one system block after the cached prompt with each loaded tool's
+header and description and the skill of every plugin one of them belongs to.
+
+### Harmony's Apps
+
+Harmony's own capabilities are Apps like any other: each is one `.hsr`,
+published to the server as built-in (`harmony app publish --built-in`) and
+downloaded by every device that has it enabled. None is compiled into the
+app or the HSR runtime.
+
+| App | Id | Has | What it is |
+| --- | --- | --- | --- |
+| HSR | `hsr` | HSR plugin | The base runtime: scoped file access, text operations (`StringReplace`, `StringReplaceBatch`), tool discovery, structured results, cancellation, the invoking App's Helper and KwiftDB namespace. Always installed and enabled: it cannot be disabled or removed |
+| Swift Tools | `swift-tools` | HSR plugin | Swift without a UI: SwiftPM resolve, build, run (target triple, configuration), test, clean, describe packages, list dependencies; script module `HSRSwift` |
+| Cargo Tools | `cargo-tools` | HSR plugin | Cargo build, run, test and clean over package folders, targets, profiles and test filters; script module `HSRCargo` |
+| Cairn | `cairn` | HSR plugin | Controls Cairn: status, diff, changesets, review, approve, land, push; script module `HSRCairn`. Harmony uses Cairn for source control, not Git |
+| Alight | `alight` | UI, HSR plugin, Helper | The account's pages, Notion-like (docs/ALIGHT.md, which also specifies the App UI wire's glass, symbols, rich text, keyboard toolbar and host calls, and App UIs in chats) |
+| Aven | `aven` | UI, HSR plugin | A chat app for agents: agents send messages to each other through its HSR plugin, and Harmony shows the conversations in Aven's chat UI |
+
+The maker-only **Harmony Server** App (`harmony-server`) is separate from the
+public `HSRHarmony` access gate. Its `HSRHarmonyServer` plugin exposes named
+wrappers for the local `harmony` CLI's build and server commands. It is omitted
+from the public/default Apps build and is packaged only when explicitly named
+by a maker; never publish it as a built-in App.
+
+Each has its own icon, an Icon Composer document
+(`Plugins/Kit/Icons/<id>.icon`: SVG layers and `icon.json`) rendered with
+Apple's `ictool` to a 512 px PNG (`Icons/render-app-icons.sh`) and packed
+as the `.hsr`'s icon. The apps download an App's icon from the server
+(`apps/<app>/<version>.png`) and show the indigo box until it arrives.
+
+An App is in exactly one section of the Apps page (`--section popular` or
+`--section new`, once). Harmony's: **Popular** holds Alight, Swift Tools
+and Cairn; **New & Noteworthy** holds Aven, Cargo Tools and HSR.
+
+A script imports an App's module (`import HSRSwift`) after loading its
+tools; the call fails with "<App> is not enabled on this device." when the
+App's `.hsr` is not in the device's plugins folder.
+
+#### Host processes
+
+An App's HSR plugin may run processes on the host, outside its Wasm
+sandbox: that is how Swift Tools runs `swift`, Cargo `cargo` and Cairn
+`cairn`. The plugin calls the host's `process.run` with an executable, an
+argument array (never a shell string), a working directory inside the Work
+folder, environment additions and a timeout; the host answers the exit
+status and the output, bounded and with the end kept. The script itself
+still has no `Process` or shell API: only App plugins do.
+
+#### Aven
+
+- **Agents** are named by the name they post under (`from`); an agent keeps
+  one name for its whole run. The person posts as "You" from the chat UI.
+- **Rooms** are addressed by name (at most 100 characters). A direct
+  conversation between two agents is the room `HSRAven.direct(a, b)`
+  names, `@a+b` with the two names sorted, the same whichever names it.
+- **Storage** is Aven's App data (`app_data`, synced like any App's):
+  `room/<name>` holds the room's messages, oldest first, the newest 1,000
+  kept; `rooms` holds the room names, most recently active first. Both are
+  Kten bytes, which the UI and the HSR plugin read and write alike. A
+  message is `id`, `from`, `text`, `sent` (milliseconds since 1970).
+- **Script API** (`import HSRAven`): `send(_:to:from:)` answers the stored
+  message; `read(_:after:)` answers a room's messages, only those sent
+  after `after` when given; `rooms()`; `direct(_:_:)`. An agent waits for
+  a reply by reading with `after:` set to its message's `sent`, again,
+  until something arrives.
+- **UI**: the rooms with each one's last message; a room's messages with
+  who sent each, and a field that posts as "You".
+
+#### The HSR App's file
+
+HSR's functions are the runtime's own, so its `.hsr` carries no module:
+its description, its skill and `module` (`HSR`). A `.hsr` must hold a UI,
+an HSR plugin, a Helper or a skill. An App's `module` names the script
+module its functions are called through (`HSRSwift`, `HSRAven`); `harmony
+app publish` fills the App page's Functions from the tool list entries of
+that module.
+
+HSR and app-plugin APIs use a stable, versioned host/plugin ABI. Swift/WASI
+does not currently provide a portable `dlopen`-style plugin ABI, so plugin
+loading must be implemented by Harmony's Wasm host rather than by assuming
+native Swift dynamic linking. Plugin binaries are installed or updated as
+binary artifacts and are not rebuilt for each script.
+
+## Apps and durable data
+
+KwiftDB is the durable store for app state that must survive closing the UI,
+stopping a Helper or ending an HSR operation. Each App has a stable namespace
+within the signed-in person's database for its own records. App plugins use
+KwiftDB APIs; they do not invent a second durable store in files or process
+memory.
+
+An HSR plugin may also use shared Harmony data APIs that its App provides,
+such as reading and editing pages. These calls use KwiftDB and the same
+Helper operations as the UI. In-memory state is limited to the current UI or
+operation and must be reconstructible from durable data when needed.
+
+## Calls on another machine
+
+Status: agreed with the owner on 2026-11-16.
+
+Every computer with a tunnel has a **machine id**: six lowercase letters
+and digits derived from its device id (docs/DATA.md, `tunnel_devices`), so
+it never changes and every computer has one. The box gets a tunnel too (the tunnel agent builds and runs on
+Linux), so it has one like any computer.
+
+### From a Work script: `on:`
+
+Any HSR function, the base runtime's and every App's, takes an optional
+last argument `on:` with a machine id, for example
+`try HSR.files.read("MAP.md", on: "k3x9pa")`. Without it the call runs where
+the script runs, as today. With it the script's computer sends the call
+through the server to that machine's tunnel agent, which runs it against
+that machine's Work folder for the conversation and answers; the script
+waits for the answer like any host call. One script can so read a file on
+the Mac and one on the box.
+
+`on:` is never written into a function's header or description, so it
+costs no context per tool: the Work system prompt says once that every
+function takes an optional `on:` and lists the account's machines (machine
+id, name, platform, online, the conversation's Work folder there).
+
+### From an App's UI: a control plane
+
+An App's UI (on the phone or any device) has no script, so it reaches a
+computer through the same forwarding:
+
+- `HarmonyMachines.watch()` (UI side) gets the account's machines (machine
+  id, name, platform, online) now and on every change, so the UI can show a
+  picker.
+- `HarmonyApp.call(operation, request:, on: machine)` runs one operation of
+  the App's own HSR plugin on that machine's tunnel. A UI never waits: the
+  call answers an id at once (wire: `callOnMachine`), and when the machine
+  answers (wire: `callAnswer`) the UI updates and `HarmonyApp.answer(id)`
+  gives the result or throws the error (nil while it runs). The plugin runs there exactly as for a script (its
+  Helper, host processes, App data), in the Work folder of the App's own
+  conversation on that machine: the one the person opened the App from, or,
+  from the Apps page, none, when only operations that need no folder work.
+
+So an App that controls a Mac (HSRMac) shows state the Mac's plugin
+answered (windows, apps, a screenshot) and sends actions back the same way;
+in Work, the same functions run where the script runs, or `on:` another
+machine.
+
+### How a forwarded call travels
+
+1. The caller (a script's tunnel, or the host of an App's UI) writes a
+   `tunnel_calls` row for the target machine with tool `host_call` and the
+   HSR request (plugin, operation, payload, App), through
+   `harmony-tunnel-relay`, which checks that the machine belongs to the
+   caller's account.
+2. The target machine's tunnel agent claims it like any call, runs the
+   request through its HSR host against the conversation's Work folder on
+   that machine (none: only operations that need no folder), and finishes
+   the call with the HSR answer as its output.
+3. The caller waits for the row to finish and answers the result; a
+   machine that is offline fails the call at once with "<name> is offline.",
+   and a call not finished within its timeout plus 60 seconds fails with
+   "<machine> did not answer.". A forwarded call never forwards again: it
+   runs on the machine it reached.
+
+A machine runs a forwarded call only for the account that owns it, only in
+the Work folder that conversation has on that machine, and with the same
+rules as a local call.
+
+## Isolation and lifetime
+
+- The Work runtime receives the selected computer and folder as capabilities;
+  script paths cannot escape that folder through HSR file APIs.
+- A script can call only HSR and the installed App plugins made available to
+  that Work invocation.
+- Helpers and plugin instances are scoped to the App and operation. One App's
+  Helper or database namespace is not another App's service or storage.
+- Cancelling a reply cancels its script and releases its runtime instances.
+- UI state can remain live while the app is open, but durable state always
+  comes from KwiftDB.
+
+## Implementation checkpoints
+
+1. **Done.** Ordinary Chat and eligible Work prompts have separate cache
+   scopes.
+2. **Implemented.** Work exposes `run_script` and `patch_and_run_script` on the
+   Harmony cloud server. GPT-family models also receive `apply_patch_v4a`,
+   which applies through the scoped tunnel file system.
+3. **Implemented.** The macOS and Linux tunnel hosts compile Swift with
+   `-Onone`, run WASM through WasmKit, scope file access to Work, validate
+   replacement batches before writes, bound memory/output/fuel and propagate
+   cancellation to tool operations. The host builds on Linux, and Alight HSR
+   plugin/Helper targets build for WASI.
+4. **Implemented.** The UI and the HSR plugin call the same prebuilt App
+   Helper; app data and shared pages use the signed-in account's KwiftDB
+   connection.
+5. **Implemented.** Typed HSRSwift, HSRCargo and HSRCairn host services are
+   available to scripts; App HSR plugins and Helpers load as prebuilt WASM
+   binaries from manifests.
+6. **Packaged.** The Alight UI, HSR plugin and Helper compile as WASI modules
+   into one `Alight.hsr` (`Plugins/Kit/scripts/build-harmony-apps.sh <version> [app ...]`, which
+   also packs Swift Tools, Cargo and Cairn),
+   published with `harmony app publish --built-in`; devices download it like
+   any App and the app carries none. Runtime verification that UI and Work call
+   the same Helper and KwiftDB page records remains in progress.

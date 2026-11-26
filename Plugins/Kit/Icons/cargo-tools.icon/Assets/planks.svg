@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Planks at a third and two thirds between two opposite edges of each
+       face, inset 8% (lid) and 6% (sides) at the ends, so they run parallel
+       to the face's other edges and the side planks meet at the front
+       corner at the same height. -->
+  <g stroke="#B98B6A" stroke-opacity="0.6" stroke-width="14" stroke-linecap="round" fill="none">
+    <line x1="336" y1="415.5" x2="588" y2="271.1"/>
+    <line x1="436" y1="472.9" x2="688" y2="328.5"/>
+    <line x1="230" y1="475.6" x2="494" y2="627.0"/>
+    <line x1="230" y1="569.0" x2="494" y2="720.4"/>
+    <line x1="530" y1="627.0" x2="794" y2="475.6"/>
+    <line x1="530" y1="720.4" x2="794" y2="569.0"/>
+  </g>
+</svg>

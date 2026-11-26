@@ -1,0 +1,368 @@
+import AI
+import Foundation
+import Kten
+import ModelBoard
+
+/// A named agent persona backed by an AI SDK model and a Markdown prompt section.
+public struct AgentProfile: Sendable {
+  /// The canonical model declaration used by the AI SDK router.
+  public var model: ModelBoard.Model
+
+  /// The heading name of the system prompt in `AgentPrompts.md`.
+  public var promptSection: String
+
+  /// The output-token limit for each model response, when the provider supports it.
+  public var maximumOutputTokens: Int?
+
+  /// How hard the model reasons, as the person chose for the conversation;
+  /// nil leaves the model's default.
+  public var reasoningEffort: ReasoningEffort?
+
+  /// The key that sends requests sharing a prompt prefix to the same
+  /// provider cache (OpenAI's `prompt_cache_key`); nil sends none.
+  public var cacheKey: String?
+
+  /// The maximum number of model responses allowed in one user turn; nil is unlimited.
+  public var maximumToolRounds: Int?
+
+  /// The history policy used before each model request.
+  public var contextPolicy: AgentContextPolicy
+
+  /// The description of the project the conversation belongs to, given to the
+  /// model through the `agent.project` prompt section; nil outside a project.
+  public var projectDescription: String?
+
+  /// What Harmony remembers about the person, given to the model through the
+  /// `agent.memory` prompt section; nil leaves memory out.
+  public var memory: AgentMemory?
+
+  /// The HSR functions of a Work reply, given through the `agent.work`
+  /// section (with the cached instructions) and the `agent.loaded-tools`
+  /// section (after them, so loading never breaks the cache); nil outside
+  /// Work.
+  public var work: AgentWorkTools?
+  /// Whether the conversation is a sub-agent's: its replies get the
+  /// `agent.subagent` prompt (docs/DATA.md, Sub-agents).
+  public var isSubagent = false
+  /// Takes the messages sent to the conversation while its reply works,
+  /// clearing them; nil when nothing can be (docs/DATA.md, Steering).
+  public var steering: (@Sendable () async throws -> [String])?
+
+  /// A newer memory than `memory`, given with the user's turn through the
+  /// `agent.memory-update` section instead of in the instructions, so a
+  /// cached prompt prefix stays valid. A transcript that already holds the
+  /// same update does not get it again.
+  public var memoryUpdate: AgentMemory?
+
+  /// The agent section as a model's cached prompt prefix holds it, used in
+  /// place of rendering it now; nil renders it with `memory`.
+  public var instructions: String?
+
+  /// Newer instructions than `instructions`, given whole with the user's
+  /// turn through the `agent.instructions-update` section, like
+  /// `memoryUpdate`.
+  public var instructionsUpdate: String?
+
+  /// The only tools the model is offered, as a cached prefix lists them;
+  /// nil offers every tool.
+  public var toolNames: Set<String>?
+
+  /// Tools for this run only, such as the memory tools bound to one person,
+  /// added to the harness's own. Each needs its `tool.<name>` prompt section.
+  public var tools: [any AnyAgentTool] = []
+
+  /// Creates an agent persona without embedding prompt text in Swift code.
+  public init(
+    model: ModelBoard.Model,
+    promptSection: String = AgentPromptLibrary.defaultAgentSection,
+    maximumOutputTokens: Int? = nil,
+    maximumToolRounds: Int? = 24,
+    contextPolicy: AgentContextPolicy? = nil,
+    projectDescription: String? = nil
+  ) {
+    self.model = model
+    self.promptSection = promptSection
+    self.maximumOutputTokens = maximumOutputTokens
+    self.maximumToolRounds = maximumToolRounds.map { max(1, $0) }
+    self.contextPolicy = contextPolicy ?? AgentContextPolicy.forModel(model.identity)
+    self.projectDescription = projectDescription
+  }
+}
+
+/// Controls how the harness summarizes a long conversation history.
+public struct AgentContextPolicy: Sendable {
+  /// The model's context window, in tokens. This is a capacity, not the
+  /// history compaction threshold.
+  public var contextLimitTokens: Int
+
+  /// The history compaction target, in tokens. At or above this size,
+  /// older messages become a summary before the next model request.
+  public var compactAtTokens: Int
+
+  /// The message count above which the harness compacts whatever the
+  /// token count, for providers that report none.
+  public var maximumMessages: Int
+
+  /// The number of newest messages retained verbatim after summarization.
+  public var recentMessagesToKeep: Int
+
+  /// The model that summarizes older messages; the reply's own model when nil.
+  public var summaryModel: ModelBoard.Model?
+
+  /// The maximum transcript size passed into the summarization prompt.
+  public var maximumTranscriptCharacters: Int
+
+  /// Creates a bounded history policy.
+  public init(
+    contextLimitTokens: Int = Self.defaultContextLimitTokens,
+    compactAtTokens: Int = Self.defaultCompactAtTokens,
+    maximumMessages: Int = 2_000,
+    recentMessagesToKeep: Int = 16,
+    summaryModel: ModelBoard.Model? = nil,
+    maximumTranscriptCharacters: Int = 600_000
+  ) {
+    self.contextLimitTokens = max(1_000, contextLimitTokens)
+    self.compactAtTokens = max(1_000, compactAtTokens)
+    self.maximumMessages = max(2, maximumMessages)
+    self.recentMessagesToKeep = max(2, min(recentMessagesToKeep, self.maximumMessages - 1))
+    self.summaryModel = summaryModel
+    self.maximumTranscriptCharacters = max(2_000, maximumTranscriptCharacters)
+  }
+
+  /// Context capacity shown for current models, whose windows are around one
+  /// million tokens.
+  public static let defaultContextLimitTokens = 1_000_000
+
+  /// The general compaction target. Models that need an earlier target use
+  /// forModel(_:) to select it.
+  public static let defaultCompactAtTokens = 350_000
+
+  /// The model-specific context capacity and compaction target.
+  public static func forModel(_ model: ModelBoard.ModelIdentity) -> AgentContextPolicy {
+    let isLunaWithEarlierCompaction = model.provider == .openAI
+      && model.family == .gpt
+      && model.variant == .luna
+      && (model.version == "5.6" || model.version == "6")
+    return AgentContextPolicy(
+      contextLimitTokens: defaultContextLimitTokens,
+      compactAtTokens: isLunaWithEarlierCompaction ? 256_000 : defaultCompactAtTokens)
+  }
+
+  /// The compaction target used to display older conversations before their
+  /// next context update arrives.
+  public static func compactAtTokens(for route: ModelRoute?) -> Int {
+    guard let model = route?.model.lowercased(),
+          model.hasSuffix("gpt-5.6-luna") || model.hasSuffix("gpt-6-luna")
+    else { return defaultCompactAtTokens }
+    return 256_000
+  }
+
+  /// The tokens a request's context held, from its `usage`: Anthropic counts
+  /// cached input apart from `inputTokens`, the other providers within it.
+  public static func contextTokens(_ usage: AI.Usage, provider: ModelBoard.Provider) -> Int? {
+    guard let input = usage.inputTokens else { return nil }
+    guard provider == .anthropic else { return input }
+    return input + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+  }
+}
+
+/// The durable message history and summary for one named agent session.
+public struct AgentConversation: Codable, Sendable, Equatable {
+  /// The stable conversation identifier supplied by the application.
+  public var sessionID: String
+
+  /// The canonical message history used by the AI SDK.
+  public var messages: [AI.Message]
+
+  /// A summary of older messages removed from the live history window.
+  public var summary: String
+
+  /// The time at which this conversation was first stored.
+  public var createdAt: Date
+
+  /// The time at which this conversation last changed.
+  public var updatedAt: Date
+
+  /// The model identity most recently selected for this session.
+  public var lastModel: ModelBoard.ModelIdentity?
+
+  /// How many tokens the last model request's context held, as its
+  /// provider counted them; nil before the first and after a compaction.
+  public var contextTokens: Int?
+
+  /// Creates an empty conversation for a future user turn.
+  public init(sessionID: String, now: Date = .now) {
+    self.sessionID = sessionID
+    self.messages = []
+    self.summary = ""
+    self.createdAt = now
+    self.updatedAt = now
+    self.lastModel = nil
+  }
+}
+
+/// A complete typed tool call after conversion from the AI SDK boundary.
+public struct AgentToolCall: Codable, Sendable, Equatable {
+  /// The identifier used to pair the call with its model-facing result.
+  public var id: String
+
+  /// The registered tool selected by the model.
+  public var name: String
+
+  /// Arguments decoded into Kten's typed value representation.
+  public var arguments: KtenValue
+
+  /// What the model said the call does, in a few words, for the person.
+  public var purpose: String?
+
+  /// The arguments as the person reads them, in the schema's order.
+  public var fields: [ToolCallField]
+
+  /// Creates a typed call record.
+  public init(
+    id: String, name: String, arguments: KtenValue, purpose: String? = nil, fields: [ToolCallField] = []
+  ) {
+    self.id = id
+    self.name = name
+    self.arguments = arguments
+    self.purpose = purpose
+    self.fields = fields
+  }
+}
+
+/// A lifecycle update emitted while an agent turn is running.
+public enum AgentEvent: Codable, Sendable {
+  /// Begins a durable conversation turn.
+  case started(runID: String, sessionID: String)
+
+  /// Begins a model response round and retry attempt.
+  case generationStarted(round: Int, attempt: Int)
+
+  /// Adds generated text to the current response.
+  case textDelta(round: Int, text: String)
+
+  /// Adds private reasoning text to the current response.
+  case reasoningDelta(round: Int, text: String)
+
+  /// Announces a fully decoded tool invocation.
+  case toolStarted(round: Int, call: AgentToolCall)
+
+  /// Reports a typed tool result.
+  case toolFinished(round: Int, callID: String, output: KtenValue)
+
+  /// Reports a failed tool operation that is returned to the model as an error value.
+  case toolFailed(round: Int, callID: String, message: String)
+
+  /// Reports provider usage for one completed model response.
+  case usage(round: Int, value: AI.Usage)
+
+  /// Reports a retry after a transient provider or transport failure.
+  case retrying(round: Int, nextAttempt: Int, delaySeconds: Int, message: String)
+
+  /// Reports successful history compaction.
+  case contextCompacted(removedMessages: Int)
+  /// How full the context is: the last request's tokens, the model's context
+  /// capacity, and the separate history compaction target.
+  case contextUsed(tokens: Int, contextLimit: Int, compactionTarget: Int)
+
+  /// Completes a turn with its final assistant response.
+  case completed(AgentRunResult)
+}
+
+/// The final answer and usage figures for one user turn.
+public struct AgentRunResult: Codable, Sendable {
+  /// The conversation that received the user turn.
+  public var sessionID: String
+
+  /// User-facing text from the final assistant response.
+  public var text: String
+
+  /// The canonical model identity selected for the run.
+  public var model: ModelBoard.ModelIdentity
+
+  /// The number of model responses completed during the turn.
+  public var rounds: Int
+
+  /// Provider usage values, one for each completed model response.
+  public var usage: [AI.Usage]
+
+  /// Creates a successful run result.
+  public init(
+    sessionID: String,
+    text: String,
+    model: ModelBoard.ModelIdentity,
+    rounds: Int,
+    usage: [AI.Usage]
+  ) {
+    self.sessionID = sessionID
+    self.text = text
+    self.model = model
+    self.rounds = rounds
+    self.usage = usage
+  }
+}
+
+/// A typed harness, persistence, prompt, or provider orchestration failure.
+public enum AgentHarnessError: Error, Sendable, Equatable, LocalizedError {
+  /// A conversation with this identifier already has a running turn.
+  case activeRun(String)
+
+  /// A tool's registered name is empty.
+  case invalidToolName
+
+  /// The registry contains more than one tool with the same name.
+  case duplicateTool(String)
+
+  /// A model requested a tool without a registered implementation.
+  case unknownTool(String)
+
+  /// A saved record is missing the expected Kten payload.
+  case corruptSession(String)
+  /// A stored transcript that does not decode, with the decoder's error.
+  case unreadableSession(String, String)
+
+  /// History exceeded its bound and no summary model was configured.
+  case contextLimitExceeded(Int)
+
+  /// The summary model returned no text; old history was retained.
+  case emptySummary
+
+  /// The run exhausted its configured number of model responses.
+  case toolRoundLimit(Int)
+
+  /// A provider stream ended without a completed response.
+  case missingCompletion
+
+  /// The requested prompt section does not exist in the Markdown library.
+  case missingPromptSection(String)
+
+  /// A Markdown prompt still contains an unresolved interpolation marker.
+  case unresolvedPromptValue(String)
+
+  /// The bundled Markdown prompt resource could not be loaded.
+  case missingPromptResource
+
+  /// A tool has no matching description section in the prompt library.
+  case missingToolDescription(String)
+
+  /// The error text suitable for logs and a typed server response.
+  public var errorDescription: String? {
+    switch self {
+    case .activeRun(let id): "A turn is already running for session \(id)."
+    case .invalidToolName: "Tool names must not be empty."
+    case .duplicateTool(let name): "The tool name \(name) is registered more than once."
+    case .unknownTool(let name): "The model requested an unknown tool named \(name)."
+    case .corruptSession(let id): "Stored conversation \(id) has an invalid Kten snapshot."
+    case .unreadableSession(let id, let reason): "Stored conversation \(id) does not decode: \(reason)"
+    case .contextLimitExceeded(let count):
+      "Conversation history has \(count) messages and requires a summary model."
+    case .emptySummary: "The summary model returned no text; conversation history was preserved."
+    case .toolRoundLimit(let count): "The turn reached its limit of \(count) model rounds."
+    case .missingCompletion: "The model stream ended without a completed response."
+    case .missingPromptSection(let name): "The Markdown prompt section \(name) does not exist."
+    case .unresolvedPromptValue(let name): "The Markdown prompt still contains \(name)."
+    case .missingPromptResource: "The harness-owned Markdown prompt resource is unavailable."
+    case .missingToolDescription(let name): "The Markdown prompt library has no description for \(name)."
+    }
+  }
+}

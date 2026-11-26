@@ -1,0 +1,166 @@
+import Foundation
+import KwiftDB
+
+/// `harmony-send` and `harmony-stop`: the mutations that ask the worker for
+/// something. They only record the request; the model runs on the server.
+public enum SendMutations {
+  static let send = MutationFunction(name: HarmonyMutationName.send.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let send = try Check.arguments(SendMessage.self, from: arguments)
+    return .text(try await record(send, owner: owner, rows: HarmonyRows(run)))
+  }
+
+  /// Records `send` for `owner`: its message (or the retried one), the reply
+  /// command, and the conversation queued for it. Answers the message the
+  /// reply answers. The worker sends with it too, for a sub-agent's report
+  /// (docs/DATA.md, Sub-agents).
+  public static func record(_ send: SendMessage, owner: String, rows: HarmonyRows) async throws -> String {
+    try Check.id(send.command, "command")
+    try Check.id(send.conversation, "conversation")
+    guard send.text.count <= Check.maximumText else { throw FunctionFailure.refused("message too long") }
+
+    var conversation = try await conversation(send, owner: owner, rows: rows)
+    guard conversation.runState == .idle else { throw FunctionFailure.refused("a reply is already running") }
+    guard try await rows.find(CommandRecord.Key(owner: owner, command: send.command)) == nil else {
+      throw FunctionFailure.refused("request already exists")
+    }
+
+    let answered: String
+    if let retry = send.retry {
+      guard let target = try await rows.find(MessageRecord.Key(owner: owner, conversation: send.conversation, message: retry)),
+            target.role == .user else {
+        throw FunctionFailure.refused("no such message to retry")
+      }
+      answered = target.message
+    } else {
+      guard let message = send.message else { throw FunctionFailure.refused("missing message id") }
+      try Check.id(message, "message")
+      guard !send.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !send.attachments.isEmpty else {
+        throw FunctionFailure.refused("message must not be empty")
+      }
+      if let parent = send.parent {
+        guard try await rows.find(MessageRecord.Key(owner: owner, conversation: send.conversation, message: parent)) != nil else {
+          throw FunctionFailure.refused("no such parent message")
+        }
+      }
+      guard try await rows.find(MessageRecord.Key(owner: owner, conversation: send.conversation, message: message)) == nil else {
+        throw FunctionFailure.refused("message already exists")
+      }
+      try await rows.save(
+        MessageRecord(
+          owner: owner, conversation: send.conversation, message: message, parent: send.parent,
+          role: .user, text: send.text, attachments: send.attachments, state: .sent,
+          created: send.at, updated: send.at
+        ))
+      try await saveFiles(
+        send.attachments, owner: owner, conversation: send.conversation, message: message, at: send.at, rows: rows)
+      answered = message
+    }
+
+    if let route = send.modelRoute { conversation.modelRoute = route }
+    if let thinking = send.thinking { conversation.thinking = thinking.isEmpty ? nil : thinking }
+    try await rows.save(
+      CommandRecord(
+        owner: owner, command: send.command, kind: .reply, conversation: send.conversation,
+        message: answered, modelRoute: conversation.modelRoute, thinking: conversation.thinking,
+        created: send.at, updated: send.at
+      ))
+    conversation.runState = .queued
+    conversation.failure = nil
+    conversation.unsent = nil
+    conversation.activeLeaf = answered
+    conversation.updated = send.at
+    try await rows.save(conversation)
+    return answered
+  }
+
+  /// Adds a message to a working conversation's `steering`, which its reply
+  /// reads at its next step (docs/DATA.md, Sub-agents, Steering). Answers
+  /// false for an idle conversation: that one is sent a message instead.
+  static let steer = MutationFunction(name: HarmonyMutationName.steer.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let steer = try Check.arguments(SteerMessage.self, from: arguments)
+    guard !steer.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw FunctionFailure.refused("message must not be empty")
+    }
+    guard steer.text.count <= Check.maximumText else { throw FunctionFailure.refused("message too long") }
+    let rows = HarmonyRows(run)
+    guard var conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: steer.conversation)) else {
+      throw FunctionFailure.refused("no such conversation")
+    }
+    guard conversation.runState != .idle else { return .bool(false) }
+    conversation.steering = (conversation.steering ?? []) + [steer.text]
+    conversation.updated = steer.at
+    try await rows.save(conversation)
+    return .bool(true)
+  }
+
+  static let stop = MutationFunction(name: HarmonyMutationName.stop.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let stop = try Check.arguments(StopReply.self, from: arguments)
+    try Check.id(stop.command, "command")
+    let rows = HarmonyRows(run)
+    guard let conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: stop.conversation)) else {
+      throw FunctionFailure.refused("no such conversation")
+    }
+    guard conversation.runState != .idle else { return .bool(false) }
+    guard try await rows.find(CommandRecord.Key(owner: owner, command: stop.command)) == nil else {
+      throw FunctionFailure.refused("request already exists")
+    }
+    try await rows.save(
+      CommandRecord(owner: owner, command: stop.command, kind: .stop, conversation: stop.conversation, created: stop.at, updated: stop.at))
+    return .bool(true)
+  }
+
+  /// Lists each attachment whose bytes are stored in the Library (`files`),
+  /// once: an edit that carries an attachment again keeps its first row. A
+  /// location must be the caller's own key for that attachment.
+  private static func saveFiles(
+    _ attachments: [AttachmentRecord], owner: String, conversation: String, message: String, at: Int64,
+    rows: HarmonyRows
+  ) async throws {
+    for attachment in attachments {
+      guard let location = attachment.location else { continue }
+      let key: FileKey
+      do { key = try FileKey.file(owner: owner, file: attachment.attachment) } catch {
+        throw FunctionFailure.refused("invalid attachment id \(attachment.attachment): \(error)")
+      }
+      guard key.text == location else {
+        throw FunctionFailure.refused("attachment location is not the caller's")
+      }
+      guard try await rows.find(FileRecord.Key(owner: owner, file: attachment.attachment)) == nil else { continue }
+      try await rows.save(
+        FileRecord(
+          owner: owner, file: attachment.attachment, filename: attachment.filename, mimeType: attachment.mimeType,
+          size: Int64(attachment.size), location: location, created: at, conversation: conversation, message: message
+        ))
+    }
+  }
+
+  /// The conversation `send` goes to, made from `newConversation` when it is new.
+  private static func conversation(_ send: SendMessage, owner: String, rows: HarmonyRows) async throws -> ConversationRecord {
+    if let existing = try await rows.find(ConversationRecord.Key(owner: owner, conversation: send.conversation)) {
+      return existing
+    }
+    guard let new = send.newConversation else { throw FunctionFailure.refused("no such conversation") }
+    var record = ConversationRecord(
+      owner: owner, conversation: send.conversation, project: try await rows.project(new.project, owner: owner),
+      title: new.title,
+      kind: new.kind, modelRoute: send.modelRoute, thinking: send.thinking, folder: new.folder,
+      temporary: new.project == nil ? new.temporary : nil,
+      created: send.at, updated: send.at
+    )
+    if let parent = new.parent {
+      // A sub-agent belongs to one of the caller's Work conversations and
+      // works in its folder (docs/DATA.md, Sub-agents).
+      guard let main = try await rows.find(ConversationRecord.Key(owner: owner, conversation: parent)),
+        main.kind == .work
+      else { throw FunctionFailure.refused("a sub-agent's parent must be one of your Work conversations") }
+      record.parent = parent
+      record.kind = .work
+      record.folder = main.folder
+      record.temporary = nil
+    }
+    return record
+  }
+}

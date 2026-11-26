@@ -1,0 +1,96 @@
+import Foundation
+import HarmonyCore
+
+/// An App as the Plugins pages show it (PLUGIN_ARCHITECTURE.md, The Plugins
+/// page), made from its synced ``AppListing``.
+struct Plugin: Identifiable, Hashable, Sendable {
+  let id: String
+  /// The App's name, such as "Alight".
+  var name: String
+  /// One line under the name in lists.
+  var tagline: String
+  /// Who made it, shown as "By …" and in the information table.
+  var developer: String
+  /// The long description on its page, cut to three lines until "More".
+  var summary: String
+  var icon: PluginIcon
+  /// Whether the account has it.
+  var isInstalled: Bool
+  /// Whether it is enabled: every device keeps it and Work can use it.
+  var isEnabled: Bool
+  /// Whether Harmony ships it: it can be disabled, not removed.
+  var isBuiltIn: Bool
+  /// Which lists of the Plugins page it appears in.
+  var shelves: Set<PluginShelf>
+  /// Example requests shown as cards on its page, each starting a chat.
+  var prompts: [String]
+  /// Its components: a UI, an HSR plugin.
+  var hasUI: Bool
+  var hasPlugin: Bool
+  /// Its HSR plugin's functions.
+  var functions: [AppDetails.Function]
+  /// The skills it brings.
+  var skills: [PluginSkill]
+  /// The accounts connected to it.
+  var accounts: [PluginAccount]
+  /// The version shown, and the account's kept versions, newest first.
+  var version: String
+  /// The SHA-256 of the current version's `.hsr`, checked before installing it.
+  var sha256: String
+  var versions: [String]
+  /// "Read", or "Read and Write".
+  var capabilities: String
+
+  /// Whether it is the HSR App, which cannot be disabled or removed.
+  var isAlwaysEnabled: Bool { id == "hsr" }
+
+  /// What the assistant may do with it, from its functions.
+  var permission: String { capabilities == "Read" ? "Allow read" : "Allow all" }
+
+  /// The information table at the bottom of its page.
+  var information: [PluginFact] {
+    [
+      PluginFact(label: "Capabilities", value: capabilities),
+      PluginFact(label: "Developer", value: developer),
+      PluginFact(label: "Version", value: version),
+    ]
+  }
+
+  /// - Parameter icon: The App's icon, once downloaded; the indigo box until then.
+  init(_ listing: AppListing, icon picture: Data? = nil) {
+    id = listing.app
+    name = listing.details.name
+    tagline = listing.details.summary
+    developer = listing.details.developer
+    summary = listing.details.description
+    icon = picture.map(PluginIcon.picture) ?? .app
+    isInstalled = listing.installed
+    isEnabled = listing.enabled
+    isBuiltIn = listing.builtIn
+    shelves = Set(listing.sections.map { $0 == .popular ? .popular : .newAndNoteworthy })
+    prompts = []
+    hasUI = listing.details.hasUI
+    hasPlugin = listing.details.hasPlugin
+    functions = listing.details.functions
+    skills = []
+    accounts = []
+    version = listing.version
+    sha256 = listing.sha256
+    versions = listing.versions
+    capabilities = listing.details.capabilities
+  }
+}
+
+/// A list on the Plugins page that an App can appear in.
+enum PluginShelf: Hashable, Sendable {
+  case popular
+  case newAndNoteworthy
+
+  /// The list's title.
+  var title: String {
+    switch self {
+    case .popular: "Popular"
+    case .newAndNoteworthy: "New & Noteworthy"
+    }
+  }
+}

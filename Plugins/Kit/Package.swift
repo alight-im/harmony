@@ -1,0 +1,159 @@
+// swift-tools-version: 6.4
+import PackageDescription
+
+/// Harmony's release version, the same in every Harmony package. CI
+/// releases it when it names the current release week (RELEASES.md).
+let version: String = "26.10.4"
+
+/// What a Harmony app (plugin) is written with: KwiftUI views, resolved by Kios
+/// and sent to the Harmony host as `HarmonyPluginWire` trees and patches.
+/// Plugins build for Wasm with the swift-6.4.2 toolchain and its wasm SDK:
+///
+///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product HarmonyPluginSample -c release
+///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product Alight -c release
+///
+/// The kit also builds for macOS, where its tests run. See docs/PLUGINS.md.
+///
+/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Every target of every Harmony package uses it.
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+
+/// The WASI emulation libraries the apps' modules link. Only for WASI: on the
+/// command line (`-Xlinker`) they also reached host tools such as the
+/// error-handling plugin's, whose macOS link then failed.
+let wasiEmulation: [LinkerSetting] = [
+  .linkedLibrary("wasi-emulated-signal", .when(platforms: [.wasi])),
+  .linkedLibrary("wasi-emulated-mman", .when(platforms: [.wasi])),
+]
+
+let package = Package(
+  name: "HarmonyPluginKit",
+  platforms: [.macOS("27.0")],
+  products: [
+    .library(name: "HarmonyPluginKit", targets: ["HarmonyPluginKit"]),
+    .executable(name: "HarmonyPluginSample", targets: ["HarmonyPluginSample"]),
+    .executable(name: "Alight", targets: ["Alight"]),
+    .executable(name: "AlightHSR", targets: ["AlightHSR"]),
+    .executable(name: "AlightHelper", targets: ["AlightHelper"]),
+    .executable(name: "SwiftToolsHSR", targets: ["SwiftToolsHSR"]),
+    .executable(name: "CargoHSR", targets: ["CargoHSR"]),
+    .executable(name: "CairnHSR", targets: ["CairnHSR"]),
+    .executable(name: "HarmonyServerHSR", targets: ["HarmonyServerHSR"]),
+    .executable(name: "Aven", targets: ["Aven"]),
+    .executable(name: "AvenHSR", targets: ["AvenHSR"]),
+  ],
+  dependencies: [
+    .package(path: "../Wire"),
+    .package(path: "../../../../kios/KwiftUI"),
+    .package(path: "../../../../kios/KSwiftUICore"),
+    .package(path: "../HSR"),
+    .package(path: "../../Tools/ErrorHandling"),
+  ],
+  targets: [
+    .target(
+      name: "HarmonyPluginKit",
+      dependencies: [
+        .product(name: "HarmonyPluginWire", package: "Wire"),
+        .product(name: "KwiftUI", package: "KwiftUI"),
+        .product(name: "KSwiftUICore", package: "KSwiftUICore"),
+        .product(name: "HarmonyHSR", package: "HSR"),
+      ],
+      swiftSettings: [.enableExperimentalFeature("Extern")],
+      plugins: errorHandling
+    ),
+    // The sample app: a counter, a toggle, a text field and a list; it also
+    // answers the transport benchmark's pings.
+    .executableTarget(
+      name: "HarmonyPluginSample",
+      dependencies: [
+        "HarmonyPluginKit",
+        .product(name: "KwiftUI", package: "KwiftUI"),
+      ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // Alight, the account's pages, read through the host.
+    .executableTarget(
+      name: "Alight",
+      dependencies: [
+        "HarmonyPluginKit",
+        .product(name: "HarmonyPluginWire", package: "Wire"),
+        .product(name: "KwiftUI", package: "KwiftUI"),
+      ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "AlightHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "AlightHelper",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // The HSR plugins of Swift Tools, Cargo and Cairn (PLUGIN_ARCHITECTURE.md,
+    // Harmony's Apps): typed operations run as host processes.
+    .executableTarget(
+      name: "SwiftToolsHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "CargoHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "CairnHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // Internal maker-only access to the `harmony server` CLI; never part of
+    // the public Harmony Apps release set.
+    .executableTarget(
+      name: "HarmonyServerHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // Aven, the chat for agents (PLUGIN_ARCHITECTURE.md, Aven): its UI and
+    // its HSR plugin share the rooms in its App data.
+    .executableTarget(
+      name: "Aven",
+      dependencies: [
+        "HarmonyPluginKit",
+        .product(name: "HarmonyPluginWire", package: "Wire"),
+        .product(name: "HarmonyHSR", package: "HSR"),
+        .product(name: "KwiftUI", package: "KwiftUI"),
+      ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "AvenHSR",
+      dependencies: [
+        .product(name: "HarmonyHSR", package: "HSR"),
+        .product(name: "HarmonyPluginWire", package: "Wire"),
+      ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .testTarget(
+      name: "HarmonyPluginKitTests",
+      dependencies: [
+        "HarmonyPluginKit",
+        .product(name: "HarmonyPluginWire", package: "Wire"),
+        .product(name: "KwiftUI", package: "KwiftUI"),
+      ],
+      plugins: errorHandling
+    ),
+  ],
+  swiftLanguageModes: [.v6]
+)

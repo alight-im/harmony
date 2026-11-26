@@ -1,0 +1,88 @@
+/// Arguments of `harmony-send`: the user's message and the reply it asks for.
+///
+/// For a new conversation, `newConversation` carries what creating it needs.
+/// An edit is a new message with the edited message's `parent`; a retry sends
+/// no new text and names the user message to answer again in `retry`.
+public struct SendMessage: Codable, Sendable, Equatable {
+  /// The `reply` command's id.
+  public var command: String
+  public var conversation: String
+  /// Set when the conversation does not exist yet.
+  public var newConversation: NewConversation?
+  /// The new user message's id; nil for a retry.
+  public var message: String?
+  /// The message the new one follows; nil for the first message.
+  public var parent: String?
+  public var text: String
+  public var attachments: [AttachmentRecord]
+  /// For a retry: the existing user message to answer again.
+  public var retry: String?
+  public var modelRoute: ModelRoute?
+  public var thinking: String?
+  public var at: Int64
+
+  public init(
+    command: String,
+    conversation: String,
+    newConversation: NewConversation? = nil,
+    message: String?,
+    parent: String?,
+    text: String,
+    attachments: [AttachmentRecord] = [],
+    retry: String? = nil,
+    modelRoute: ModelRoute? = nil,
+    thinking: String? = nil,
+    at: Int64
+  ) {
+    self.command = command
+    self.conversation = conversation
+    self.newConversation = newConversation
+    self.message = message
+    self.parent = parent
+    self.text = text
+    self.attachments = attachments
+    self.retry = retry
+    self.modelRoute = modelRoute
+    self.thinking = thinking
+    self.at = at
+  }
+}
+
+/// What creating a conversation from its first message needs.
+public struct NewConversation: Codable, Sendable, Equatable {
+  /// The project the conversation starts in, or nil for none.
+  public var project: String?
+  public var title: String
+  public var kind: ConversationKind
+  public var folder: String?
+  /// Set to start the conversation as a temporary one.
+  public var temporary: TemporaryChat?
+  /// The Work conversation it is a sub-agent of; nil for any other
+  /// (docs/DATA.md, Sub-agents).
+  public var parent: String?
+
+  public init(
+    project: String? = nil, title: String, kind: ConversationKind = .chat, folder: String? = nil,
+    temporary: TemporaryChat? = nil, parent: String? = nil
+  ) {
+    self.parent = parent
+    self.project = project
+    self.title = title
+    self.kind = kind
+    self.folder = folder
+    self.temporary = temporary
+  }
+}
+
+/// Arguments of `harmony-stop`.
+public struct StopReply: Codable, Sendable, Equatable {
+  public var command: String
+  public var conversation: String
+  public var at: Int64
+
+  public init(command: String, conversation: String, at: Int64) {
+    self.command = command
+    self.conversation = conversation
+    self.at = at
+  }
+}

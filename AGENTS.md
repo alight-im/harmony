@@ -1,0 +1,56 @@
+DO NOT create any "smoke test", "probe" and anything that isn't meant to either: showcase the iOS UI or be driven by a real human. Anything called "smoke" or "probe" is outright **banned** from this repo.
+
+Scope: the AI assistant only. Harmony is Swift end to end (Swift 6.4):
+
+- `Core/` — shared by the server and the apps: the data model and its functions (`HarmonyCore`), the agent harness, and the apps' data layer (`HarmonyClient`).
+- `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Clerk sign-in, Hummingbird for HTTP.
+- `App/` — the SwiftUI app for iOS and macOS, on `HarmonyClient`.
+
+Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (docs/DATA.md, Model requests through the tunnel). No JSON except at the AI provider boundary (the AI SDK). Prompts live in Markdown files.
+
+**Pure Swift, no Xcode.** Everything builds with SwiftPM. No `.xcodeproj`, no xcodegen, no `project.yml`, no `xcodebuild`, no `devicectl`, no Xcode IDE. Never touch plists by hand; `harmony-server` generates what a bundle needs.
+
+Always use `harmony-server` to manage Harmony: building, starting, stopping, restarting, logs and env. Never start, stop or kill `harmonyd` any other way.
+
+## harmony-server
+
+- `harmony-server build [target...]` rebuilds without restarting anything. Targets: `server`, `mac`, `catalyst`, `ios`. Use it to check that your changes compile.
+- `harmony-server deploy [target...]` rebuilds, restarts the server and installs the named apps.
+- With no target, `build` and `deploy` act on everything.
+- `harmony-server status` shows what is running. `harmony-server logs [-f]` shows the server's log. `harmony-server env` lists and sets the variables the server runs with.
+
+## Code
+
+- Idiomatic Swift 6.4 with native structured concurrency only: actors, async/await, task groups, `AsyncSequence`, `Clock`. No locks, `@unchecked Sendable`, Dispatch, Combine, completion handlers or stored unstructured tasks.
+- Typed APIs per the Swift API Design Guidelines. Small files, each type in its own file, with thorough doc comments.
+- Nothing may be POSIX-only: Windows, Android and the web must stay reachable.
+- Run only the one or two tests a change touches (`swift test --filter`). Never run full suites locally; CI runs them.
+
+## Errors
+
+Handle every single error. An error is either thrown on to the caller or caught and turned into something a person or the log sees: the actual error, with what failed. Nothing fails silently.
+
+- No `try?`, ever: use `try` and let it throw, or `do`/`catch` and handle it.
+- No empty `catch`: every `catch` does something with the error (throws it on, logs it with its text, shows it, or answers it to the model or the caller).
+- A message shown or answered for a failure carries the real error (`"\(error)"` or its `localizedDescription`), never a vague "something went wrong".
+- Cancellation is an error too: catch `CancellationError` by name where stopping is expected, and say so.
+- The `HarmonyErrorHandling` build plugin (`Tools/ErrorHandling`) runs on every Harmony target and fails the build on `try?` and on an empty `catch`. Never turn it off or route around it.
+
+## If you run inside harmonyd
+
+A Harmony agent run lives inside `harmonyd`; stopping it ends the run.
+
+- Never run `harmony-server stop`, `restart` or `deploy server` in the foreground. `harmonyd` waits for active runs to finish, your own included, so a foreground command hangs forever.
+- After changing server code, run `harmony-server build server`, and when it succeeds:
+
+  ```sh
+  nohup harmony-server restart > ~/.harmony/logs/restart.log 2>&1 &
+  ```
+
+  It returns at once and restarts `harmonyd` as soon as no runs are active.
+
+# Specs
+
+Any spec is the rule. Read it before changing what it covers and do exactly what it says. If the spec does not say it, it does not exist: never invent a layout, encoding, convention or meaning to make a case work, and never route around a limit the spec sets. A case the spec does not cover is a question for the user, not a decision.
+
+The specs: `docs/DATA.md` (data model, functions, worker, sign-in, server setup) and KiraDB's spec (`kira-packages/kira-db/docs/SPEC.md`) for sync and replication.

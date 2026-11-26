@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- A crate in isometric view: lid T-R-M-L, left side L-M-M'-L',
+       right side M-R-R'-M'. -->
+  <polygon points="512,200 812,372 512,544 212,372" fill="#FFFFFF"/>
+  <polygon points="212,372 512,544 512,824 212,652" fill="#F1E6DC"/>
+  <polygon points="512,544 812,372 812,652 512,824" fill="#E0D0C3"/>
+</svg>

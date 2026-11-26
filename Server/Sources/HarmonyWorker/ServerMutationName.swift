@@ -1,0 +1,75 @@
+import KwiftDB
+
+/// The server-only mutations server code writes through (docs/DATA.md,
+/// Worker and Server setup). They run on the replication leader; clients
+/// cannot call them: the server answers `noSuchFunction`.
+public enum ServerMutationName: String, CaseIterable, Sendable {
+  /// Claims a queued `reply` command and starts its assistant message.
+  case replyClaim = "harmony-reply-claim"
+  /// Appends one chunk to a reply's text or thinking stream.
+  case replyAppend = "harmony-reply-append"
+  /// Replaces a streaming reply's tool parts.
+  case replyParts = "harmony-reply-parts"
+  /// Renews a running command's lease.
+  case replyRenew = "harmony-reply-renew"
+  /// Ends a reply: final text, state, command and conversation.
+  case replyFinish = "harmony-reply-finish"
+  /// Requeues commands whose instance stopped running them.
+  case replyRecover = "harmony-reply-recover"
+  /// Completes a queued `stop` command.
+  case stopComplete = "harmony-stop-complete"
+  /// Saves an agent transcript.
+  case sessionSave = "harmony-session-save"
+  /// Creates Harmony's tables, or checks they match.
+  case schemaInstall = "harmony-schema-install"
+  /// Replaces the `providers` table with this server's model catalog.
+  case catalogPublish = "harmony-catalog-publish"
+  /// Adds a fact to a person's memories unless they already hold it.
+  case memoryRemember = "harmony-memory-remember"
+  /// Writes the librarian's new profile document.
+  case memoryDocumentWrite = "harmony-memory-document-write"
+  /// Creates or replaces a memory page the librarian or a reply wrote.
+  case memoryPageWrite = "harmony-memory-page-write"
+  /// Records the memory a model's prompt cache holds, and until when.
+  case promptCachePin = "harmony-prompt-cache-pin"
+  /// Deletes device log lines the server has written to its log.
+  case deviceLogsPrinted = "harmony-device-logs-printed"
+  /// Creates or replaces a `model_logins` row (sign-in, refresh).
+  case modelLoginSave = "harmony-model-login-save"
+  /// Sets a login's usage windows, `quotaUpdated` and `limited`.
+  case modelLoginUsage = "harmony-model-login-usage"
+  /// Sets the model ids a login's provider listed for it.
+  case modelLoginServed = "harmony-model-login-served"
+  /// Advances a sign-in request.
+  case modelLoginRequestUpdate = "harmony-model-login-request-update"
+  /// Records the login a provider served a conversation with.
+  case conversationLogin = "harmony-conversation-login"
+  /// Writes a conversation's generated title unless it was renamed meanwhile.
+  case conversationTitle = "harmony-conversation-title"
+  /// Adds a queued `tunnel_calls` row.
+  case tunnelCallStart = "harmony-tunnel-call-start"
+  /// Moves a call that is not done to `cancelled`.
+  case tunnelCallCancel = "harmony-tunnel-call-cancel"
+  /// Deletes calls that ended more than a day ago.
+  case tunnelCallsPrune = "harmony-tunnel-calls-prune"
+  /// Adds HSR tool names to a conversation's `loadedTools`.
+  case conversationLoadedTools = "harmony-conversation-loaded-tools"
+  /// Sets how full a conversation's context is.
+  case conversationContext = "harmony-conversation-context"
+  /// Answers a working conversation's steering and clears it.
+  case steeringTake = "harmony-steering-take"
+  /// Reports a sub-agent's ended reply to its parent.
+  case agentReport = "harmony-agent-report"
+  /// Marks the server's owner account.
+  case accountOwner = "harmony-account-owner"
+  /// Publishes the operator's Apps and gives every account the built-in ones.
+  case appCatalogPublish = "harmony-app-catalog-publish"
+  /// Indexes the next conversations of an account written before the
+  /// search index.
+  case searchBackfill = "harmony-search-backfill"
+}
+
+/// The identity worker mutations run as.
+enum WorkerIdentity {
+  static let value = Value.text("harmony-worker")
+}

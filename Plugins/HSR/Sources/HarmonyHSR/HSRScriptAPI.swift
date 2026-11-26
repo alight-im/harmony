@@ -1,0 +1,467 @@
+#if canImport(FoundationEssentials)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
+
+/// What an error says: its `errorDescription` when it has one, else the error
+/// itself. `localizedDescription` is full Foundation's, which scripts do not
+/// link.
+func describe(_ error: any Error) -> String {
+  (error as? any LocalizedError)?.errorDescription ?? "\(error)"
+}
+
+/// Typed response from SwiftPM, Cargo or Cairn.
+public struct HSRCommandResult: Codable, Sendable, Equatable {
+  public var exitCode: Int32
+  public var output: String
+  public var succeeded: Bool { exitCode == 0 }
+
+  public init(exitCode: Int32, output: String) {
+    self.exitCode = exitCode
+    self.output = output
+  }
+}
+
+/// A capability call carried over HSR's versioned JSON host ABI.
+struct HSRHostRequest: Codable, Sendable {
+  var plugin: String
+  var component: HSRPluginComponent
+  var operation: String
+  var payload: Data
+  var appID: String?
+  /// The machine the call runs on; nil where the script runs
+  /// (PLUGIN_ARCHITECTURE.md, Calls on another machine).
+  var on: String?
+
+  init(
+    plugin: String, component: HSRPluginComponent = .plugin, operation: String, payload: Data, appID: String? = nil,
+    on: String? = nil
+  ) {
+    self.plugin = plugin
+    self.component = component
+    self.operation = operation
+    self.payload = payload
+    self.appID = appID
+    self.on = on
+  }
+}
+
+enum HSRPluginContext {
+  nonisolated(unsafe) static var appID: String?
+}
+
+public enum HSRPluginComponent: String, Codable, Sendable {
+  case plugin
+  case helper
+}
+
+/// A capability result carried over HSR's host ABI.
+public struct HSRHostResponse: Codable, Sendable {
+  public var payload: Data?
+  public var error: String?
+
+  public init(payload: Data?, error: String?) {
+    self.payload = payload
+    self.error = error
+  }
+
+  static func success(_ value: some Encodable) throws -> Self {
+    Self(payload: try JSONEncoder().encode(value), error: nil)
+  }
+
+  static func failure(_ error: some Error) -> Self {
+    Self(payload: nil, error: describe(error))
+  }
+
+  /// The encoded failure response for `error`, for ABI entry points that
+  /// must answer with bytes and cannot throw.
+  ///
+  /// Encoding two optional strings only fails when the encoder itself is
+  /// broken; the answer is then a fixed, hand-written failure that says so,
+  /// with the encoder's own error, so the host still sees what went wrong.
+  static func encodedFailure(_ error: some Error) -> Data {
+    do {
+      return try JSONEncoder().encode(failure(error))
+    } catch let encodingError {
+      let text = "The failure could not be encoded (\(describe(encodingError))); it was: \(describe(error))"
+      let escaped = text.unicodeScalars.map { scalar -> String in
+        switch scalar {
+        case "\"": return "\\\""
+        case "\\": return "\\\\"
+        default:
+          guard scalar.value < 0x20 else { return String(scalar) }
+          let hex = String(scalar.value, radix: 16)
+          return "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+        }
+      }.joined()
+      return Data("{\"error\":\"\(escaped)\"}".utf8)
+    }
+  }
+}
+
+/// Lets an HSR script call one installed App's typed plugin API.
+public struct HSRApp: Sendable {
+  public let id: String
+
+  public init(id: String) { self.id = id }
+
+  /// Calls an operation exported by this App's HSR plugin.
+  public func call<Request: Encodable, Response: Decodable>(
+    _ operation: String, request: Request, as response: Response.Type = Response.self, on machine: String?
+  ) throws -> Response {
+    try HSRRemoteCall.call(plugin: id, operation: operation, request: request, on: machine, as: response)
+  }
+
+  public func call<Request: Encodable, Response: Decodable>(
+    _ operation: String, request: Request, as response: Response.Type
+  ) throws -> Response {
+    try HSRRemoteCall.call(plugin: id, operation: operation, request: request, as: response)
+  }
+
+  /// Calls the reusable Helper shipped by this App, sharing the same API the
+  /// App's UI uses while its Helper is already loaded.
+  public func callHelper<Request: Encodable, Response: Decodable>(
+    _ operation: String, request: Request, as response: Response.Type
+  ) throws -> Response {
+    try HSRRemoteCall.call(plugin: id, component: .helper, operation: operation, request: request, as: response)
+  }
+}
+
+extension HSR {
+  /// Selects an installed App plugin by its stable manifest id.
+  public static func app(_ id: String) -> HSRApp { HSRApp(id: id) }
+
+  /// The durable KwiftDB namespace belonging to the current App plugin.
+  public static var appData: HSRAppDataStore { HSRAppDataStore(appID: HSRPluginContext.appID) }
+
+  /// Shared pages available to installed App plugins.
+  public static var pages: HSRPageStore { HSRPageStore() }
+}
+
+public struct HSRPage: Codable, Sendable, Equatable, Identifiable {
+  public var id: String
+  public var parent: String?
+  public var title: String
+  public var icon: String?
+  public var section: String?
+  public var blocks: String
+  public var order: Double
+  public var project: String?
+  public var created: Int64
+  public var updated: Int64
+
+  public init(
+    id: String, parent: String? = nil, title: String, icon: String? = nil,
+    section: String? = nil, blocks: String = "[]", order: Double = 0,
+    project: String? = nil, created: Int64, updated: Int64
+  ) {
+    self.id = id
+    self.parent = parent
+    self.title = title
+    self.icon = icon
+    self.section = section
+    self.blocks = blocks
+    self.order = order
+    self.project = project
+    self.created = created
+    self.updated = updated
+  }
+}
+
+public struct HSRPageStore: Sendable {
+  public init() {}
+
+  /// Every page of the person's pages (Alight), with its blocks.
+  public func list() throws -> [HSRPage] {
+    try HSRRemoteCall.call(plugin: "HSR", operation: "pages.list", request: HSRNoArguments(), as: [HSRPage].self)
+  }
+
+  /// Creates a page, or replaces the page with the same id.
+  public func save(_ page: HSRPage) throws {
+    _ = try HSRRemoteCall.call(plugin: "HSR", operation: "pages.save", request: page, as: Bool.self)
+  }
+
+  /// Deletes the page with this id.
+  public func delete(id: String) throws {
+    _ = try HSRRemoteCall.call(plugin: "HSR", operation: "pages.delete", request: HSRPageID(id: id), as: Bool.self)
+  }
+}
+
+public struct HSRPageChildrenRequest: Codable, Sendable {
+  public var pages: [HSRPage]
+  public var parent: String?
+  public init(pages: [HSRPage], parent: String?) { self.pages = pages; self.parent = parent }
+}
+
+public struct HSRPageCreateRequest: Codable, Sendable {
+  public var pages: [HSRPage]
+  public var title: String
+  public var parent: String?
+  public init(pages: [HSRPage], title: String, parent: String?) {
+    self.pages = pages
+    self.title = title
+    self.parent = parent
+  }
+}
+
+public struct HSRPageDeleteRequest: Codable, Sendable {
+  public var pages: [HSRPage]
+  public var id: String
+  public init(pages: [HSRPage], id: String) { self.pages = pages; self.id = id }
+}
+
+struct HSRNoArguments: Codable, Sendable {}
+public struct HSRPageID: Codable, Sendable {
+  public var id: String
+  public init(id: String) { self.id = id }
+}
+
+/// Typed access to the current App's durable data in KwiftDB.
+public struct HSRAppDataStore: Sendable {
+  private let appID: String?
+
+  init(appID: String?) { self.appID = appID }
+
+  /// The current App's value saved under `key`, decoded, or nil.
+  public func read<Value: Decodable>(forKey key: String, as type: Value.Type = Value.self) throws -> Value? {
+    guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
+    let value: Data? = try HSRRemoteCall.call(
+      plugin: "HSR", operation: "appData.read", request: HSRAppDataReadRequest(key: key),
+      appID: appID, as: Data?.self)
+    guard let value else { return nil }
+    return try JSONDecoder().decode(Value.self, from: value)
+  }
+
+  /// Saves a value for the current App under `key`, durably.
+  public func save<Value: Encodable>(_ value: Value, forKey key: String) throws {
+    guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
+    _ = try HSRRemoteCall.call(
+      plugin: "HSR", operation: "appData.save",
+      request: HSRAppDataSaveRequest(key: key, value: try JSONEncoder().encode(value), updated: Self.now()),
+      appID: appID, as: Bool.self)
+  }
+
+  /// The current App's bytes under `key` as stored, or nil. App data is Kten
+  /// bytes (docs/DATA.md, App data); an App that shares values with its UI
+  /// encodes them with Kten and uses these.
+  public func readBytes(forKey key: String) throws -> Data? {
+    guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
+    return try HSRRemoteCall.call(
+      plugin: "HSR", operation: "appData.read", request: HSRAppDataReadRequest(key: key),
+      appID: appID, as: Data?.self)
+  }
+
+  /// Saves `bytes` for the current App under `key`, as they are.
+  public func saveBytes(_ bytes: Data, forKey key: String) throws {
+    guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
+    _ = try HSRRemoteCall.call(
+      plugin: "HSR", operation: "appData.save",
+      request: HSRAppDataSaveRequest(key: key, value: bytes, updated: Self.now()),
+      appID: appID, as: Bool.self)
+  }
+
+  /// Deletes the current App's value under `key`.
+  public func delete(forKey key: String) throws {
+    guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
+    _ = try HSRRemoteCall.call(
+      plugin: "HSR", operation: "appData.delete", request: HSRAppDataReadRequest(key: key),
+      appID: appID, as: Bool.self)
+  }
+
+  private static func now() -> Int64 { Int64(Date.now.timeIntervalSince1970 * 1_000) }
+}
+
+public struct HSRAppDataReadRequest: Codable, Sendable {
+  public var key: String
+  public init(key: String) { self.key = key }
+}
+
+public struct HSRAppDataSaveRequest: Codable, Sendable {
+  public var key: String
+  public var value: Data
+  public var updated: Int64
+  public init(key: String, value: Data, updated: Int64) {
+    self.key = key
+    self.value = value
+    self.updated = updated
+  }
+}
+
+/// Request received by a prebuilt App HSR plugin.
+public struct HSRAppPluginRequest: Codable, Sendable {
+  public var appID: String
+  public var operation: String
+  public var payload: Data
+
+  public init(appID: String, operation: String, payload: Data) {
+    self.appID = appID
+    self.operation = operation
+    self.payload = payload
+  }
+}
+
+/// The arguments of a SwiftPM, Cargo or Cairn call, shared by the plugins.
+public struct HSRPackageRequest: Codable, Sendable {
+  public var package: String?
+  public var target: String?
+  public var product: String?
+  public var filter: String?
+  public var triple: String?
+  public var configuration: String?
+  public var arguments: [String]?
+  /// Which page of a long answer, from 1.
+  public var page: Int?
+
+  public init(
+    package: String? = nil, target: String? = nil, product: String? = nil,
+    filter: String? = nil, triple: String? = nil, configuration: String? = nil,
+    arguments: [String]? = nil, page: Int? = nil
+  ) {
+    self.page = page
+    self.package = package
+    self.target = target
+    self.product = product
+    self.filter = filter
+    self.triple = triple
+    self.configuration = configuration
+    self.arguments = arguments
+  }
+}
+
+/// One host process an App's HSR plugin asks to run (PLUGIN_ARCHITECTURE.md,
+/// Host processes). The host refuses it from a script.
+public struct HSRProcessRequest: Codable, Sendable {
+  /// The program's name, such as `swift`, `cargo` or `cairn`; the host finds it.
+  public var executable: String
+  /// Its arguments, passed as they are, never through a shell.
+  public var arguments: [String]
+  /// The folder it runs in, relative to the Work folder; nil for the Work folder.
+  public var directory: String?
+  /// Variables added to its environment.
+  public var environment: [String: String]?
+  /// Bytes sent to standard input; the command and these bytes are never combined into a shell string.
+  public var input: Data?
+  /// At most this long, and never past the script's own limit.
+  public var timeoutSeconds: Int64?
+
+  public init(
+    executable: String, arguments: [String], directory: String? = nil, environment: [String: String]? = nil,
+    input: Data? = nil, timeoutSeconds: Int64? = nil
+  ) {
+    self.executable = executable
+    self.arguments = arguments
+    self.directory = directory
+    self.environment = environment
+    self.input = input
+    self.timeoutSeconds = timeoutSeconds
+  }
+}
+
+/// Host processes, for App HSR plugins only.
+public enum HSRProcess {
+  /// Runs `executable` with `arguments` in `directory` and answers its exit
+  /// status and output (stdout and stderr together, the end kept). `input` is
+  /// written to standard input and is never put in the argument list.
+  public static func run(
+    _ executable: String, _ arguments: [String], in directory: String? = nil,
+    environment: [String: String]? = nil, input: Data? = nil, timeoutSeconds: Int64? = nil
+  ) throws -> HSRCommandResult {
+    try HSRRemoteCall.call(
+      plugin: "HSR", operation: "process.run",
+      request: HSRProcessRequest(
+        executable: executable, arguments: arguments, directory: directory, environment: environment,
+        input: input, timeoutSeconds: timeoutSeconds),
+      as: HSRCommandResult.self)
+  }
+}
+
+
+/// Sends one typed call to the host over HSR's ABI; the plugins' modules use
+/// it too.
+public enum HSRRemoteCall {
+  public static func call<Request: Encodable, Response: Decodable>(
+    plugin: String, component: HSRPluginComponent = .plugin, operation: String,
+    request: Request, appID: String? = nil, on machine: String? = nil, as response: Response.Type
+  ) throws -> Response {
+    let bytes = try Self.request(
+      plugin: plugin, component: component, operation: operation, payload: try JSONEncoder().encode(request),
+      appID: appID ?? HSRPluginContext.appID, on: machine)
+    return try JSONDecoder().decode(Response.self, from: try payload(of: try send(bytes)))
+  }
+
+  /// One HSR host request's bytes, as a host reads them.
+  public static func request(
+    plugin: String, component: HSRPluginComponent = .plugin, operation: String, payload: Data,
+    appID: String?, on machine: String? = nil
+  ) throws -> Data {
+    try JSONEncoder().encode(HSRHostRequest(
+      plugin: plugin, component: component, operation: operation, payload: payload, appID: appID, on: machine))
+  }
+
+  /// The result's JSON in an HSR answer's bytes.
+  ///
+  /// - Throws: ``HSRPluginCallError`` with the answer's error, or when it
+  ///   has neither.
+  public static func payload(of answer: Data) throws -> Data {
+    let hostResponse = try JSONDecoder().decode(HSRHostResponse.self, from: answer)
+    if let error = hostResponse.error { throw HSRPluginCallError.failed(error) }
+    guard let payload = hostResponse.payload else { throw HSRPluginCallError.emptyResponse }
+    return payload
+  }
+
+  private static func send(_ request: Data) throws -> Data {
+    guard request.count <= maximumRequestBytes else { throw HSRPluginCallError.requestTooLarge(request.count) }
+    #if os(WASI)
+      var response = [UInt8](repeating: 0, count: maximumResponseBytes)
+      let count = request.withUnsafeBytes { requestBuffer in
+        response.withUnsafeMutableBytes { responseBuffer in
+          hsrHostCall(
+            requestBuffer.baseAddress!, Int32(requestBuffer.count),
+            responseBuffer.baseAddress!, Int32(responseBuffer.count))
+        }
+      }
+      guard count >= 0 else { throw HSRPluginCallError.hostCallFailed(count) }
+      guard count <= response.count else { throw HSRPluginCallError.hostCallFailed(-1) }
+      return Data(response.prefix(Int(count)))
+    #else
+      throw HSRPluginCallError.hostOnlyInWASM
+    #endif
+  }
+
+  private static let maximumRequestBytes = 256 * 1024
+  private static let maximumResponseBytes = 1024 * 1024
+}
+
+#if os(WASI)
+  // The C calling convention: Swift's own adds two hidden parameters on
+  // WebAssembly, which the host's four-parameter `hsr.call` does not take.
+  @_extern(wasm, module: "hsr", name: "call")
+  @_extern(c)
+  private func hsrHostCall(
+    _ request: UnsafeRawPointer, _ requestCount: Int32,
+    _ response: UnsafeMutableRawPointer, _ responseCapacity: Int32
+  ) -> Int32
+#endif
+
+public enum HSRPluginCallError: Error, Equatable, Sendable, LocalizedError {
+  case hostOnlyInWASM
+  case appDataRequiresAppPlugin
+  case appContextMissing
+  case requestTooLarge(Int)
+  case hostCallFailed(Int32)
+  case emptyResponse
+  case failed(String)
+
+  public var errorDescription: String? {
+    switch self {
+    case .hostOnlyInWASM: "HSR plugin calls are available only inside a Harmony Work script."
+    case .appDataRequiresAppPlugin: "App data is available only from an App's HSR plugin."
+    case .appContextMissing: "The App Helper call is missing its app context."
+    case .requestTooLarge(let size): "The HSR request is too large (\(size) bytes)."
+    case .hostCallFailed(let code): "The HSR host call failed (code \(code))."
+    case .emptyResponse: "The HSR host returned an empty response."
+    case .failed(let message): message
+    }
+  }
+}

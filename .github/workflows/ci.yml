@@ -1,0 +1,164 @@
+name: CI
+
+# Every Swift package of Harmony, built and tested: on macOS 27, on the iOS
+# 27 simulator for the packages the iPhone app ships, and on Linux for the
+# packages the server runs. The server's container image is built too, so
+# a broken Dockerfile shows before a release needs it. The C++ in Core/src
+# and gateway/ is kept for reference only and is not built.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.package }}
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [Core, Server, Tools, Plugins/Kit, Plugins/Wire, App]
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.CAIRN_APP_ID }}
+          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
+          owner: tessera-os
+          repositories: ai-subscriptions
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          path: apps/harmony-swift
+      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Use the newest Xcode 27
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+      - uses: actions/cache@v4
+        with:
+          path: apps/harmony-swift/${{ matrix.package }}/.build
+          key: macos-${{ matrix.package }}-${{ hashFiles('apps/harmony-swift/**/Package.resolved', 'apps/harmony-swift/**/Package.swift') }}
+          restore-keys: macos-${{ matrix.package }}-
+      - name: Test
+        working-directory: apps/harmony-swift/${{ matrix.package }}
+        run: swift test
+
+  ios:
+    name: iOS ${{ matrix.package }}
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [Core, Plugins/Wire, App]
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.CAIRN_APP_ID }}
+          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
+          owner: tessera-os
+          repositories: ai-subscriptions
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          path: apps/harmony-swift
+      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Use the newest Xcode 27
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
+      - name: Test on the iOS simulator
+        working-directory: apps/harmony-swift/${{ matrix.package }}
+        # SwiftPM only, no xcodebuild: build the tests for the simulator,
+        # then run each test bundle on a booted iPhone with xctest.
+        run: |
+          set -euo pipefail
+          platform=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
+          swift build --build-tests --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" --triple arm64-apple-ios27.0-simulator
+          device=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device"
+          export SIMCTL_CHILD_DYLD_FRAMEWORK_PATH="$platform/Developer/Library/Frameworks"
+          export SIMCTL_CHILD_DYLD_LIBRARY_PATH="$platform/Developer/usr/lib"
+          find .build -maxdepth 5 -name '*.xctest' -path '*iphonesimulator*' -print0 \
+            | while IFS= read -r -d '' bundle; do
+                echo "Running $bundle on simulator $device"
+                xcrun simctl spawn "$device" "$platform/Developer/Library/Xcode/Agents/xctest" "$PWD/$bundle"
+              done
+
+  linux:
+    name: Linux ${{ matrix.package }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    container: swift:6.4.2-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [Core, Server]
+        arch: [x86_64, aarch64]
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.CAIRN_APP_ID }}
+          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
+          owner: tessera-os
+          repositories: ai-subscriptions
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          path: apps/harmony-swift
+      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: actions/cache@v4
+        with:
+          path: apps/harmony-swift/${{ matrix.package }}/.build
+          key: linux-${{ matrix.arch }}-${{ matrix.package }}-${{ hashFiles('apps/harmony-swift/**/Package.resolved', 'apps/harmony-swift/**/Package.swift') }}
+          restore-keys: linux-${{ matrix.arch }}-${{ matrix.package }}-
+      - name: Test
+        working-directory: apps/harmony-swift/${{ matrix.package }}
+        run: swift test
+
+  server-image:
+    name: Server image builds
+    runs-on: ubuntu-24.04
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.CAIRN_APP_ID }}
+          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
+          owner: tessera-os
+          repositories: ai-subscriptions
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          path: apps/harmony-swift
+      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/harmony-swift/Server/Dockerfile
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=server-linux/amd64
+          cache-to: type=gha,mode=max,scope=server-linux/amd64

@@ -1,0 +1,54 @@
+import HarmonyCore
+import SwiftUI
+
+/// The page for a pushed ``AppsDestination``.
+struct AppsDestinationView: View {
+  let destination: AppsDestination
+  let open: (AppsDestination) -> Void
+  @Environment(AppModel.self) private var app
+
+  var body: some View {
+    switch destination {
+    case .plugin(let id):
+      if let plugin = app.apps.plugin(id) {
+        PluginDetailView(plugin: plugin, open: open)
+      } else {
+        unavailable
+      }
+    case .pluginHSR(let id):
+      if let plugin = app.apps.plugin(id) {
+        PluginHSRView(plugin: plugin, open: open)
+      } else {
+        unavailable
+      }
+    case .pluginFunctions(let id):
+      if let plugin = app.apps.plugin(id) {
+        PluginFunctionsView(plugin: plugin, open: open)
+      } else {
+        unavailable
+      }
+    case .pluginFunction(let id, let name):
+      if let function = app.apps.plugin(id)?.functions.first(where: { $0.name == name }) {
+        PluginFunctionView(function: function)
+      } else {
+        unavailable
+      }
+    case .installedPlugins:
+      PluginListPage(title: "Installed", plugins: app.apps.installedPlugins, open: open)
+    case .shelf(let shelf):
+      PluginListPage(title: shelf.title, plugins: app.apps.plugins(on: shelf), open: open)
+    case .installedSkills:
+      SkillListPage(title: "Installed", skills: app.apps.installedSkills)
+    case .wasmApp(let id):
+      if let plugin = app.apps.plugin(id), plugin.hasUI {
+        WasmAppScreen(appID: plugin.id, name: plugin.name)
+      } else {
+        unavailable
+      }
+    }
+  }
+
+  private var unavailable: some View {
+    ContentUnavailableView("App unavailable", systemImage: "shippingbox")
+  }
+}

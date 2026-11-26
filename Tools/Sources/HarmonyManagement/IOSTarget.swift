@@ -1,0 +1,110 @@
+import Foundation
+
+/// The iOS app, built and installed on a connected device by xtool, which
+/// drives SwiftPM, signs with the user's Apple account and installs without
+/// Xcode. xtool reads `App/xtool.yml` (`version`, `bundleID` or `orgID`,
+/// `product`, `infoPath`, ...).
+public struct IOSTarget: DeploymentTarget {
+  /// Where to get xtool, shown when it is missing.
+  public static let installHint =
+    "Install it from https://xtool.sh (macOS: `brew install xtool-org/tap/xtool`), then run `xtool setup`."
+
+  private let workspace: HarmonyWorkspace
+  private let environment: [String: String]
+  private let configuration: BuildConfiguration
+  private let console: Console
+  private let path: String?
+
+  /// Creates the iOS target; `environment` may set `HARMONY_IOS_UDID` to pick
+  /// a device and `path` overrides where xtool is searched for.
+  public init(
+    workspace: HarmonyWorkspace,
+    environment: [String: String],
+    configuration: BuildConfiguration = .debug,
+    console: Console,
+    path: String? = ProcessInfo.processInfo.environment["PATH"]
+  ) {
+    self.workspace = workspace
+    self.environment = environment
+    self.configuration = configuration
+    self.console = console
+    self.path = path
+  }
+
+  public var target: BuildTarget { .ios }
+
+  public func checkAvailable() throws {
+    guard FileManager.default.fileExists(atPath: workspace.appManifest.path) else {
+      throw ToolError.targetUnavailable(
+        target: "ios",
+        reason: "\(workspace.appManifest.path) does not exist; the app is not a SwiftPM package yet."
+      )
+    }
+    guard FileManager.default.fileExists(atPath: workspace.xtoolManifest.path) else {
+      throw ToolError.targetUnavailable(
+        target: "ios",
+        reason: "\(workspace.xtoolManifest.path) does not exist; xtool needs it (`version: 1` and a `bundleID` or `orgID`)."
+      )
+    }
+    guard ExecutableLocator.find("xtool", path: path) != nil else {
+      throw ToolError.programMissing(name: "xtool", hint: Self.installHint)
+    }
+  }
+
+  /// Resource bundles a dependency declares but SwiftPM never writes for
+  /// iphoneos; xtool's packaging fails unless each exists. swift-crypto's
+  /// `CXKCPShims` is one: it has a resource rule and no resources.
+  static let emptyResourceBundles = ["swift-crypto_CXKCPShims.bundle"]
+
+  /// Creates the empty bundles in `emptyResourceBundles` where xtool looks.
+  func prepareResourceBundles() throws {
+    let products = workspace.app.appending(
+      path: ".build/out/Products/\(configuration.productFolderName)-iphoneos", directoryHint: .isDirectory)
+    for name in Self.emptyResourceBundles {
+      try FileManager.default.createDirectory(
+        at: products.appending(path: name, directoryHint: .isDirectory),
+        withIntermediateDirectories: true)
+    }
+  }
+
+  public func build() async throws {
+    try prepareResourceBundles()
+    try AppVersion().infoPlist().write(to: workspace.versionInfoPlist, options: .atomic)
+    console("ios: xtool dev build --configuration \(configuration.rawValue)")
+    try await ProcessRunner.stream(
+      Command(
+        executable: "xtool",
+        arguments: ["dev", "build", "--configuration", configuration.rawValue],
+        directory: workspace.app
+      ),
+      to: console
+    )
+  }
+
+  /// The `.app` xtool wrote to `App/xtool/`.
+  func builtApp() throws -> URL {
+    let directory = workspace.app.appending(path: "xtool", directoryHint: .isDirectory)
+    let apps = try FileManager.default.contentsOfDirectoryIfPresent(at: directory)
+    guard let app = apps.first(where: { $0.pathExtension == "app" }) else {
+      throw ToolError.artifactMissing("an .app in \(directory.path)")
+    }
+    return app
+  }
+
+  public func install() async throws {
+    let app = try builtApp()
+    var arguments = ["install", app.path]
+    if let udid = environment["HARMONY_IOS_UDID"], !udid.isEmpty {
+      arguments += ["--udid", udid]
+    }
+    console("ios: xtool \(arguments.joined(separator: " "))")
+    let command = Command(
+      executable: "xtool",
+      arguments: arguments,
+      directory: workspace.app,
+      inheritsTerminal: true
+    )
+    let status = try await ProcessRunner.run(command)
+    guard status == 0 else { throw ToolError.commandFailed(command: command.display, status: status) }
+  }
+}

@@ -1,0 +1,56 @@
+import HarmonyClient
+import SwiftUI
+
+/// A stored picture, loaded through the app's ``FileTransfer`` and decoded
+/// off the main actor at the size it is shown. Fills its frame; shows a
+/// spinner while loading and the photo glyph when there is nothing to show.
+struct AttachmentImageView: View {
+  /// The file id; nil when the bytes were never stored.
+  let file: String?
+  /// The longer side to decode at, in pixels.
+  var maxPixels: CGFloat = 480
+  var contentMode: ContentMode = .fill
+  @Environment(AppModel.self) private var app
+  @State private var image: CGImage?
+  @State private var failed = false
+
+  /// The picture to draw: this view's, or one decoded earlier at this size,
+  /// so a page shown again draws its pictures at once.
+  private var shown: CGImage? {
+    image ?? file.flatMap { DecodedImageCache.shared.image(file: $0, maxPixels: maxPixels) }
+  }
+
+  var body: some View {
+    ZStack {
+      if let image = shown {
+        Image(decorative: image, scale: 1)
+          .resizable()
+          .aspectRatio(contentMode: contentMode)
+      } else {
+        Color.harmonySurface
+        if failed || file == nil {
+          Image(systemName: "photo").font(.title3).foregroundStyle(.secondary)
+        } else {
+          ProgressView()
+        }
+      }
+    }
+    .task(id: file) { await load() }
+  }
+
+  private func load() async {
+    guard let file, let files = app.files else { return }
+    if let cached = DecodedImageCache.shared.image(file: file, maxPixels: maxPixels) {
+      image = cached
+      return
+    }
+    do {
+      let data = try await files.data(for: file)
+      image = await AttachmentImageDecoder.image(from: data, maxPixels: maxPixels)
+      if let image { DecodedImageCache.shared.insert(image, file: file, maxPixels: maxPixels) }
+      failed = image == nil
+    } catch {
+      failed = !Task.isCancelled
+    }
+  }
+}

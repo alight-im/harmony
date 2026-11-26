@@ -1,0 +1,157 @@
+import KwiftDB
+
+/// Typed row access for Harmony's functions and server code.
+///
+/// Wraps one `RecordedRun`, so every read is recorded for sync and every write
+/// joins the run's batch. Rows go in and out as `HarmonyRecord` values through
+/// `ValueEncoder`/`ValueDecoder`.
+public struct HarmonyRows: Sendable {
+  private let run: RecordedRun
+
+  public init(_ run: RecordedRun) { self.run = run }
+
+  /// The row with this primary key, or nil.
+  public func find<Key: HarmonyKey>(_ key: Key) async throws -> Key.Record? {
+    let table = try await self.table(Key.Record.table)
+    let conditions = zip(table.schema.primaryKey, key.values).map { Condition.equals($0, $1) }
+    return try await all(Key.Record.self, where: conditions, limit: 1).first
+  }
+
+  /// The rows matching every condition, in `orders` then primary-key order.
+  public func all<Record: HarmonyRecord>(
+    _ type: Record.Type = Record.self,
+    where conditions: [Condition] = [],
+    orderedBy orders: [Order] = [],
+    limit: Int? = nil
+  ) async throws -> [Record] {
+    let table = try await self.table(Record.table)
+    let query = Query(table: table, conditions: conditions, orders: orders, limit: limit)
+    return try await run.tables().query(query).map { try $0.decode(Record.self) }
+  }
+
+  /// Inserts the row, or replaces the row with the same primary key.
+  public func save<Record: HarmonyRecord>(_ record: Record) async throws {
+    if let message = record as? MessageRecord { return try await save(message) }
+    try await save(row: record)
+  }
+
+  /// Writes the row alone, without what its type keeps in step with it.
+  func save<Record: HarmonyRecord>(row record: Record) async throws {
+    try await run.tables().replace(try Document(encoding: record), in: try await table(Record.table))
+  }
+
+  /// Saves a conversation and its ordered navigation entry atomically. A
+  /// temporary conversation has no entry, so it stays out of history.
+  public func save(_ record: ConversationRecord) async throws {
+    if let previous = try await find(record.key), previous.temporary == nil {
+      let unlisted = record.temporary != nil
+      if unlisted || ConversationIndexRecord.position(for: previous) != ConversationIndexRecord.position(for: record) {
+        try await remove(ConversationIndexRecord(previous).key)
+      }
+      if let oldProject = ProjectConversationIndexRecord(previous),
+         unlisted || oldProject.project != record.project
+           || oldProject.position != ConversationIndexRecord.position(for: record) {
+        try await remove(oldProject.key)
+      }
+    }
+    try await run.tables().replace(try Document(encoding: record), in: try await table(.conversations))
+    guard record.temporary == nil else { return }
+    let index = ConversationIndexRecord(record)
+    try await run.tables().replace(try Document(encoding: index), in: try await table(.conversationIndex))
+    if let project = ProjectConversationIndexRecord(record) {
+      try await run.tables().replace(try Document(encoding: project), in: try await table(.projectConversationIndex))
+    }
+  }
+
+  /// The newest conversations inside a project without reading other projects.
+  public func projectConversationPage(owner: String, project: String, size: Int) async throws -> [ConversationRecord] {
+    let query = Query(table: try await table(.projectConversationIndex),
+      conditions: [.equals("owner", owner), .equals("project", project)],
+      orders: [Order(column: "position")], limit: size)
+    return try await run.tables().queryPage(query)
+      .map { try $0.decode(ProjectConversationIndexRecord.self).conversation }
+  }
+
+  /// Reads one strictly ordered cursor page without scanning unrelated rows
+  /// into the client's replication read set.
+  public func conversationPage(owner: String, after position: String?, size: Int) async throws -> [ConversationIndexRecord] {
+    var conditions: [Condition] = [.equals("owner", owner)]
+    if let position {
+      conditions.append(.compare(Comparison(column: "position", relation: .greater, value: .text(position))))
+    }
+    let query = Query(table: try await table(.conversationIndex), conditions: conditions,
+      orders: [Order(column: "position")], limit: size)
+    return try await run.tables().queryPage(query).map { try $0.decode(ConversationIndexRecord.self) }
+  }
+
+  /// Deletes a conversation and its navigation index entry together.
+  public func remove(_ key: ConversationRecord.Key) async throws {
+    if let existing = try await find(key), existing.temporary == nil {
+      try await remove(ConversationIndexRecord(existing).key)
+      if let project = ProjectConversationIndexRecord(existing) { try await remove(project.key) }
+    }
+    try await run.tables().delete(try await table(.conversations), primaryKey: key.values)
+  }
+
+  /// Deletes the row with this primary key, if there is one.
+  public func remove<Key: HarmonyKey>(_ key: Key) async throws {
+    if let message = key as? MessageRecord.Key { return try await remove(message) }
+    try await remove(row: key)
+  }
+
+  /// Deletes the row alone, without what its type keeps in step with it.
+  func remove<Key: HarmonyKey>(row key: Key) async throws {
+    try await run.tables().delete(try await table(Key.Record.table), primaryKey: key.values)
+  }
+
+  /// Deletes every row of `Record`'s table that no longer decodes as
+  /// `Record`, such as one written before a field's values changed, and
+  /// returns how many it deleted. Every typed read of the table fails on such
+  /// a row, so nothing else can ever remove it.
+  public func removeUnreadable<Record: HarmonyRecord>(_ type: Record.Type) async throws -> Int {
+    let table = try await self.table(Record.table)
+    var removed = 0
+    for document in try await run.tables().query(Query(table: table)) {
+      do {
+        _ = try document.decode(Record.self)
+      } catch is DecodingError {
+        let primaryKey = try table.schema.primaryKey.map { column in
+          guard let value = document[column] else {
+            throw FunctionFailure.table("\(table.schema.name) row without \(column)")
+          }
+          return value
+        }
+        try await run.tables().delete(table, primaryKey: primaryKey)
+        removed += 1
+      }
+    }
+    return removed
+  }
+
+  /// The durable streams of this run.
+  public func streams() async -> DurableStreams { await run.streams() }
+
+  private func table(_ table: HarmonyTable) async throws -> Table {
+    guard let found = try await run.tables().table(named: table.name) else {
+      throw FunctionFailure.table("Harmony has no \(table.name) table yet")
+    }
+    return found
+  }
+}
+
+extension Condition {
+  /// `column = value`.
+  public static func equals(_ column: String, _ value: Value) -> Condition {
+    .compare(Comparison(column: column, relation: .equal, value: value))
+  }
+
+  /// `column = text`.
+  public static func equals(_ column: String, _ text: String) -> Condition {
+    .equals(column, .text(text))
+  }
+
+  /// `column = case`, for a text-backed enum column.
+  public static func equals<State: RawRepresentable>(_ column: String, _ state: State) -> Condition where State.RawValue == String {
+    .equals(column, .text(state.rawValue))
+  }
+}

@@ -1,0 +1,75 @@
+// swift-tools-version: 6.4
+import PackageDescription
+
+/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Every target of every Harmony package uses it.
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+
+let package = Package(
+  name: "HarmonyHSR",
+  platforms: [.macOS("27.0"), .iOS("27.0")],
+  products: [
+    .library(name: "HarmonyHSR", targets: ["HarmonyHSR"]),
+    // The tool list (PLUGIN_ARCHITECTURE.md, Tool discovery) without the
+    // runtime, for the server's Work prompt.
+    .library(name: "HSRToolList", targets: ["HSRToolList"]),
+    .executable(name: "hsr-package", targets: ["hsr-package"]),
+    .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
+  ],
+  dependencies: [
+    .package(url: "https://github.com/swiftwasm/WasmKit.git", from: "0.4.2"),
+    .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
+    .package(path: "../../Tools/ErrorHandling"),
+    .package(path: "../../../../swift-packages/kten"),
+  ],
+  targets: [
+    // The `.hsr` format alone, without the WebAssembly runtime, for the
+    // server and the `harmony` CLI (PLUGIN_ARCHITECTURE.md, The `.hsr` file).
+    .target(name: "HSRAppPackage", plugins: errorHandling),
+    .target(name: "HarmonyHSR", dependencies: [
+      "HSRToolList",
+      "HSRAppPackage",
+      .product(name: "Kten", package: "kten"),
+      .product(name: "WasmKit", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
+      .product(name: "WasmKitWASI", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
+    ], swiftSettings: [.enableExperimentalFeature("Extern")], plugins: errorHandling),
+    // Every script API function with its header and description, generated
+    // at build time from the script SDK's sources, and each plugin's
+    // description and skill.
+    .target(
+      name: "HSRToolList",
+      resources: [.process("Skills")],
+      plugins: ["HSRToolListGenerator"] + errorHandling
+    ),
+    // Reads the script SDK's public functions and doc comments.
+    .executableTarget(
+      name: "hsr-tool-list",
+      dependencies: [
+        .product(name: "SwiftSyntax", package: "swift-syntax"),
+        .product(name: "SwiftParser", package: "swift-syntax"),
+      ],
+      plugins: errorHandling
+    ),
+    // Writes an App's `.hsr` file from its modules (PLUGIN_ARCHITECTURE.md,
+    // The `.hsr` file).
+    .executableTarget(
+      name: "hsr-package",
+      dependencies: ["HSRAppPackage", .product(name: "Kten", package: "kten")],
+      plugins: errorHandling
+    ),
+    // Makes the English-only ICU data scripts link (ScriptSupport/HSRICUData).
+    .executableTarget(name: "hsr-icu-data", plugins: errorHandling),
+    .plugin(
+      name: "HSRToolListGenerator",
+      capability: .buildTool(),
+      dependencies: ["hsr-tool-list"]
+    ),
+    .testTarget(
+      name: "HarmonyHSRTests",
+      dependencies: [
+        "HarmonyHSR", "HSRAppPackage", .product(name: "WAT", package: "WasmKit"), .product(name: "Kten", package: "kten"),
+      ],
+      plugins: errorHandling),
+  ],
+  swiftLanguageModes: [.v6]
+)

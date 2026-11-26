@@ -1,0 +1,41 @@
+import Kten
+
+/// Where a tool call is.
+public enum ToolCallState: String, Codable, Sendable {
+  case running
+  case completed
+  case failed
+}
+
+/// One tool call inside an assistant message, and its result once known.
+public struct MessagePart: Codable, Sendable, Equatable, Identifiable {
+  /// The provider's tool call id.
+  public var call: String
+  public var tool: String
+  /// The call's arguments, as text for display.
+  public var input: String
+  /// The arguments one by one, as text (``ToolCallText``); nil on calls
+  /// stored before they were kept.
+  public var fields: [ToolCallField]?
+  /// What the model said the call does, in a few words.
+  public var purpose: String?
+  public var output: String?
+  public var error: String?
+  public var state: ToolCallState
+
+  public var id: String { call }
+
+  public init(
+    call: String, tool: String, input: String, fields: [ToolCallField]? = nil, purpose: String? = nil,
+    output: String? = nil, error: String? = nil, state: ToolCallState
+  ) {
+    self.call = call
+    self.tool = tool
+    self.input = input
+    self.fields = fields
+    self.purpose = purpose
+    self.output = output
+    self.error = error
+    self.state = state
+  }
+}

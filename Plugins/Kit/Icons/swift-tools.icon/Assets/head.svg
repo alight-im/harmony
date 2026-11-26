@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The hammer's head, drawn upright around the icon's centre and turned
+       45° so it sits at the top left; the handle runs to the bottom right. -->
+  <g transform="translate(44 44) rotate(-45 512 512)">
+    <rect x="322" y="236" width="380" height="148" rx="40" fill="#FFFFFF"/>
+    <rect x="282" y="214" width="88" height="192" rx="34" fill="#FFFFFF"/>
+  </g>
+</svg>

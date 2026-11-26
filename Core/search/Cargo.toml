@@ -1,0 +1,24 @@
+[package]
+name = "harmony-search"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The grep tool's engine: ripgrep's own search, walk and printer crates, linked
+# into the core and every Tunnel host so a search runs the same everywhere.
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+grep = "0.4"
+ignore = "0.4"
+serde_json = "1"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+
+# A standalone workspace for the core's search library.
+[workspace]

@@ -1,0 +1,27 @@
+# C++ / CMake
+/build/
+*.o
+*.a
+*.dylib
+*.so
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Tooling
+.cache/
+
+# Swift packages
+.build/
+.swiftpm/
+ios/Local.xcconfig
+
+# Wasm app modules: build output, made by Plugins/Kit/scripts/build-wasm-apps.sh
+/App/Sources/HarmonyApp/Resources/*.wasm.lzfse
+.build-wasm/
