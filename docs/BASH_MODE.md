@@ -26,16 +26,19 @@ has `bashMode` set.
 
 ## Session UI
 
-Every chat session whose account is entitled to `host_machine` has a terminal
-control in the trailing end of its top toolbar, before the session's other
-controls. It is a direct toggle: secondary when off, primary when on. Its
-accessibility label says whether it turns experimental bash mode on or off,
-and its help text says commands run on the Harmony server.
+Every **Work** session whose account is entitled to `host_machine` has a
+terminal control in the trailing end of its top toolbar, before the
+session's other controls. It is a direct toggle: secondary when off,
+primary when on. Its accessibility label says whether it turns
+experimental bash mode on or off, and its help text says commands run on
+the Harmony server. Chat conversations never show it: it is a Work
+control, and on the new-chat screen it appears once the pending kind is
+Work.
 
 On a conversation that exists, toggling saves the conversation at once. On
-the new-chat screen the choice is pending local state and is written when the
-first message creates the conversation. The control is independent of the
-chat/Work kind and of temporary-chat state.
+the new-chat screen the choice is pending local state and is written when
+the first message creates the conversation. The control is independent of
+temporary-chat state.
 
 ## Prompt and prompt cache
 

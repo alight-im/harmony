@@ -75,7 +75,10 @@ private struct ChatContent: View {
       if model.project == nil, model.conversation == nil, app.mode == .chat, !Platform.isTouchDevice {
         ToolbarItem(placement: .principal) { NewChatKindMenu() }
       }
-      if app.account?.allows(.hostMachine) == true {
+      // Bash mode is a Work control (docs/BASH_MODE.md): an existing
+      // conversation's kind, or the pending kind on the new-chat screen.
+      let isWork = model.conversation.map { $0.kind == .work } ?? (model.newKind == .work)
+      if app.account?.allows(.hostMachine) == true, isWork {
         ToolbarItem(placement: .primaryAction) { BashModeButton(model: model) }
       }
       if let conversation = model.conversation, conversation.temporary == nil {
