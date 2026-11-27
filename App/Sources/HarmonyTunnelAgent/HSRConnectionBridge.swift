@@ -89,8 +89,8 @@ struct HSRConnectionBridge: Sendable {
         let pages = snapshot.value.map { page in
           HSRPage(
             id: page.page, parent: page.parent, title: page.title, icon: page.icon,
-            section: page.section, blocks: page.blocks, order: page.order,
-            project: page.project, created: page.created, updated: page.updated)
+            section: page.section, order: page.order,
+            project: page.project, version: page.version, created: page.created, updated: page.updated)
         }
         return try JSONEncoder().encode(pages)
       }
@@ -98,20 +98,29 @@ struct HSRConnectionBridge: Sendable {
 
     case "pages.save":
       let page = try JSONDecoder().decode(HSRPage.self, from: payload)
+      let existing = try await Self.page(page.id, connection: connection)
       try await connection.savePage(PageSave(
         page: page.id, parent: page.parent, title: page.title, icon: page.icon,
-        section: page.section, blocks: page.blocks, order: page.order,
-        project: page.project, at: page.updated))
+        section: page.section, blocks: existing?.blocks ?? [], order: page.order,
+        project: page.project, expectedVersion: page.version, app: appID.isEmpty ? nil : appID, at: page.updated))
       return try JSONEncoder().encode(true)
 
     case "pages.delete":
       let page = try JSONDecoder().decode(HSRPageID.self, from: payload)
-      try await connection.deletePage(PageTarget(page: page.id))
+      try await connection.deletePage(PageTarget(page: page.id, app: appID.isEmpty ? nil : appID, at: TunnelAgent.now()))
       return try JSONEncoder().encode(true)
 
     default:
       throw HSRConnectionBridgeError.unsupportedOperation(operation)
     }
+  }
+
+  /// The page `id` as the replica holds it once synced, or nil.
+  static func page(_ id: String, connection: HarmonyConnection) async throws -> PageRecord? {
+    for try await snapshot in connection.pages() where snapshot.isSynced {
+      return snapshot.value.first { $0.page == id }
+    }
+    throw HSRConnectionBridgeError.queryEnded
   }
 }
 

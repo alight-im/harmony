@@ -36,7 +36,7 @@ A page is one `pages` row (docs/DATA.md, Library and settings):
 | `project` | The project it belongs to; nil for none |
 | `version` | 1 when created, one more on every change |
 | `changedBy` | The App whose plugin made the last change; nil when the person or Harmony's own agent made it |
-| `legacyBlocks` | The V1 editor JSON a page carried before migration 3, kept until the page is next saved; nil otherwise |
+| `legacyBlocks` | The V1 editor JSON a page carried before migration 3, kept until its blocks next change; nil otherwise |
 | `created`, `updated` | Milliseconds since 1970 |
 
 A block is `id`, `kind`, `text`, and, by kind, `checked`, `open` and
@@ -187,12 +187,14 @@ with the typed schema and carries every row across:
 - `blocks` that is empty or only whitespace becomes no blocks;
 - a JSON array whose every element is an object with a string `id` and a
   `type` from the kinds above becomes those blocks, field for field
-  (`type` is `kind`; `children` the same way, recursively);
+  (`type` is `kind`; `children` the same way, recursively); fields a kind
+  does not use (`checked` on a non-`todo`, a divider's text) are not
+  carried;
 - any other valid JSON is V1's editor format: each top-level element with
   text becomes one `text` block of that text (the text of `text` fields, else
   of `content`, `children`, `inlineContent` and `runs`, joined, as Alight
   showed it), with ids `v1-1`, `v1-2`, …; the original JSON is kept in
-  `legacyBlocks` until the page is next saved, so nothing is lost;
+  `legacyBlocks` until its blocks next change, so nothing is lost;
 - JSON that does not parse, or a converted page that breaks a rule, fails
   the migration, which lists the pages and rolls back.
 

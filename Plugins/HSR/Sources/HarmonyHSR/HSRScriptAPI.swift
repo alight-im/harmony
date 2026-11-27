@@ -139,29 +139,32 @@ extension HSR {
   public static var pages: HSRPageStore { HSRPageStore() }
 }
 
+/// One of Harmony's pages without its blocks (docs/PAGES.md): what
+/// `HSR.pages.list()` answers. A page's content is read and written as XML.
 public struct HSRPage: Codable, Sendable, Equatable, Identifiable {
   public var id: String
   public var parent: String?
   public var title: String
   public var icon: String?
   public var section: String?
-  public var blocks: String
   public var order: Double
   public var project: String?
+  /// 1 when created, one more on every change; nil for a page not saved yet.
+  public var version: Int64?
   public var created: Int64
   public var updated: Int64
 
   public init(
     id: String, parent: String? = nil, title: String, icon: String? = nil,
-    section: String? = nil, blocks: String = "[]", order: Double = 0,
-    project: String? = nil, created: Int64, updated: Int64
+    section: String? = nil, order: Double = 0,
+    project: String? = nil, version: Int64? = nil, created: Int64, updated: Int64
   ) {
     self.id = id
     self.parent = parent
     self.title = title
     self.icon = icon
     self.section = section
-    self.blocks = blocks
+    self.version = version
     self.order = order
     self.project = project
     self.created = created
@@ -172,12 +175,13 @@ public struct HSRPage: Codable, Sendable, Equatable, Identifiable {
 public struct HSRPageStore: Sendable {
   public init() {}
 
-  /// Every page of the person's pages (Alight), with its blocks.
+  /// Every page of the person's pages, without blocks.
   public func list() throws -> [HSRPage] {
     try HSRRemoteCall.call(plugin: "HSR", operation: "pages.list", request: HSRNoArguments(), as: [HSRPage].self)
   }
 
-  /// Creates a page, or replaces the page with the same id.
+  /// Creates a page without blocks, or changes an existing page's fields
+  /// (title, icon, parent, order, section, project) and keeps its blocks.
   public func save(_ page: HSRPage) throws {
     _ = try HSRRemoteCall.call(plugin: "HSR", operation: "pages.save", request: page, as: Bool.self)
   }

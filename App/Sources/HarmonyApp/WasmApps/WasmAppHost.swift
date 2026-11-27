@@ -349,8 +349,15 @@ final class WasmAppHost {
   private func savePage(_ page: PluginPage) {
     guard let connection else { return }
     let record = pageRecords[page.id]
+    let blocks: [PageBlock]
+    do {
+      blocks = try page.blocks.map(PageBlock.init(plugin:))
+    } catch {
+      append("Saving a page failed: \(error)")
+      return
+    }
     let save = PageSave(
-      page: page.id, parent: page.parent, title: page.title, icon: page.icon, section: record?.section, blocks: page.blocks,
+      page: page.id, parent: page.parent, title: page.title, icon: page.icon, section: record?.section, blocks: blocks,
       order: page.order, project: record?.project, at: Minter.system.now())
     Task {
       do { try await connection.savePage(save) } catch { append("Saving a page failed: \(error.localizedDescription)") }
@@ -375,7 +382,9 @@ final class WasmAppHost {
   }
 
   private static func page(_ record: PageRecord) -> PluginPage {
-    PluginPage(id: record.page, parent: record.parent, title: record.title, icon: record.icon, blocks: record.blocks, order: record.order)
+    PluginPage(
+      id: record.page, parent: record.parent, title: record.title, icon: record.icon,
+      blocks: record.blocks.map(PluginPageBlock.init), order: record.order)
   }
 
   private static func appData(_ record: AppDataRecord) -> PluginAppData {

@@ -87,19 +87,19 @@ public struct PluginAppData: Codable, Hashable, Sendable, Identifiable {
   }
 }
 
-/// An Alight page, as an app reads and writes it.
+/// One of Harmony's pages, as an app reads and writes it (docs/PAGES.md).
 public struct PluginPage: Codable, Hashable, Sendable, Identifiable {
   public var id: String
   /// The page it sits under; nil at the top.
   public var parent: String?
   public var title: String
   public var icon: String?
-  /// The editor's blocks, as the JSON text the server keeps.
-  public var blocks: String
+  /// The page's typed blocks.
+  public var blocks: [PluginPageBlock]
   /// Its position among its siblings, ascending.
   public var order: Double
 
-  public init(id: String, parent: String? = nil, title: String, icon: String? = nil, blocks: String = "[]", order: Double) {
+  public init(id: String, parent: String? = nil, title: String, icon: String? = nil, blocks: [PluginPageBlock] = [], order: Double) {
     self.id = id
     self.parent = parent
     self.title = title

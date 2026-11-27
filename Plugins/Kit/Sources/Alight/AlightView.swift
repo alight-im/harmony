@@ -7,8 +7,8 @@ import KwiftUI
 /// page with its title and text.
 ///
 /// Titles are editable and new pages can be added. The body is shown read
-/// only: the blocks are the V1 editor's JSON, and this app does not yet
-/// write that format back.
+/// only: Alight shows Harmony's typed blocks (docs/PAGES.md) and does not
+/// edit them yet.
 struct AlightView: View {
   @State private var openPage: String?
 

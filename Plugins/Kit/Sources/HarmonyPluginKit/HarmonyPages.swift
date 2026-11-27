@@ -2,7 +2,7 @@ import Foundation
 import HarmonyHSR
 import HarmonyPluginWire
 
-/// The account's Alight pages, for apps that read and edit them.
+/// The account's pages (docs/PAGES.md), for apps that read and edit them.
 ///
 /// Call ``watch()`` once, say from `onAppear`; the host then sends the pages
 /// now and on every change, and views that read ``all`` resolve again. Saves
@@ -77,12 +77,16 @@ private extension HSRPage {
   init(_ page: PluginPage) {
     self.init(
       id: page.id, parent: page.parent, title: page.title, icon: page.icon,
-      blocks: page.blocks, order: page.order, created: 0, updated: 0)
+      order: page.order, created: 0, updated: 0)
   }
 }
 
 private extension PluginPage {
+  /// The page the Helper answered, with the blocks ``HarmonyPages`` holds for
+  /// it (the Helper works on pages without their blocks).
+  @MainActor
   init(_ page: HSRPage) {
-    self.init(id: page.id, parent: page.parent, title: page.title, icon: page.icon, blocks: page.blocks, order: page.order)
+    let blocks = HarmonyPages.page(page.id)?.blocks ?? []
+    self.init(id: page.id, parent: page.parent, title: page.title, icon: page.icon, blocks: blocks, order: page.order)
   }
 }

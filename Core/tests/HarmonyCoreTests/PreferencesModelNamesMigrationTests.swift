@@ -49,6 +49,6 @@ struct PreferencesModelNamesMigrationTests {
     try await migrated.close()
 
     let status = try await HarmonyMigrations.migrator(dataDirectory: directory).status()
-    #expect(status.applied.map(\.id) == [1, 2])
+    #expect(status.applied.map(\.id) == HarmonyMigrations.all.map(\.id))
   }
 }

@@ -12,6 +12,7 @@ public enum HarmonyMigrations {
   public static let all: [any DatabaseMigration] = [
     KeyspaceNumberEncodingMigration(),
     PreferencesModelNamesMigration(),
+    PagesTypedBlocksMigration(),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

@@ -160,7 +160,10 @@ struct SchemaTests {
         blocks: [MessageBlock(kind: .reasoning, text: "r", signature: "s", origin: "responses", fullReasoning: true), MessageBlock(kind: .call, call: "1")],
         attachments: [AttachmentRecord(attachment: "a", kind: .file, filename: "f", mimeType: "text/plain", size: 3, location: "files/u/a")],
         state: .sent, created: 1, updated: 2)
-      let page = PageRecord(owner: "u", page: "p", title: "T", blocks: "[]", order: 0.1, project: "w", created: 1, updated: 2)
+      let page = PageRecord(
+        owner: "u", page: "p", title: "T",
+        blocks: [PageBlock(id: "t", kind: .toggle, text: "More", open: true, children: [PageBlock(id: "c", kind: .todo, text: "Do", checked: false)])],
+        order: 0.1, project: "w", version: 3, changedBy: "alight", created: 1, updated: 2)
       for (name, document) in [
         (HarmonyTable.messages, try Document(encoding: message)),
         (HarmonyTable.pages, try Document(encoding: page)),
