@@ -19,12 +19,20 @@ public final class PreferencesModel {
   private var hasSynced = false
   /// Saves waiting for the first confirmed preferences, woken once it comes.
   private var syncWaiters: [UUID: AsyncStream<Void>.Continuation] = [:]
+  /// The preferences this model last saved, until the subscription shows
+  /// them or something newer: the next edit builds on them, so two quick
+  /// edits never undo each other.
+  private var lastSaved: PreferencesRecord?
+  /// Edits waiting to be saved, in the order they were made (``update(_:)``).
+  private let pendingEdits: AsyncStream<PendingEdit>
+  private let editQueue: AsyncStream<PendingEdit>.Continuation
   private let connection: HarmonyConnection
   private let minter: Minter
 
   public init(connection: HarmonyConnection, minter: Minter = .system) {
     self.connection = connection
     self.minter = minter
+    (pendingEdits, editQueue) = AsyncStream.makeStream(of: PendingEdit.self)
   }
 
   /// The favorite models, in the order the user keeps them.
@@ -34,8 +42,17 @@ public final class PreferencesModel {
   /// The thinking level new conversations start with.
   public var homeThinking: String? { preferences?.homeThinking }
 
-  /// Subscribes to the preferences until the calling task is cancelled.
+  /// Subscribes to the preferences and saves edits until the calling task
+  /// is cancelled.
   public func run() async {
+    await withTaskGroup { group in
+      group.addTask { await self.subscribe() }
+      group.addTask { await self.saveEdits() }
+    }
+  }
+
+  /// Follows the stored preferences.
+  private func subscribe() async {
     do {
       for try await snapshot in connection.preferences() {
         preferences = snapshot.value
@@ -113,12 +130,47 @@ public final class PreferencesModel {
     }
   }
 
-  /// Saves the stored preferences changed by `edit`. Before the server has
-  /// confirmed them once it waits for that, so a save never overwrites what
-  /// it has not seen, and a choice made at launch is not lost.
-  public func update(_ edit: (inout PreferencesSave) -> Void) async {
+  /// Saves the stored preferences changed by `edit`, and returns once it is
+  /// saved or failed (``failure``).
+  ///
+  /// The edit is queued and saved by ``run()``, not by the caller's task: a
+  /// caller cancelled while it waits (a sheet dismissed, a view gone) stops
+  /// waiting, and the edit is still saved. Edits are saved one at a time, in
+  /// order, each on the newest preferences known, the previous edit's
+  /// included. Before the server has confirmed the preferences once, saving
+  /// waits for that, so a save never overwrites what it has not seen.
+  public func update(_ edit: @escaping @Sendable (inout PreferencesSave) -> Void) async {
+    let (done, finished) = AsyncStream.makeStream(of: Void.self)
+    editQueue.yield(PendingEdit(edit: edit, done: finished))
+    for await _ in done {}
+  }
+
+  /// One edit waiting in ``pendingEdits``, and the stream its caller waits on.
+  private struct PendingEdit: Sendable {
+    let edit: @Sendable (inout PreferencesSave) -> Void
+    let done: AsyncStream<Void>.Continuation
+  }
+
+  /// Saves queued edits one at a time until the calling task is cancelled.
+  private func saveEdits() async {
+    for await pending in pendingEdits {
+      await save(pending.edit)
+      pending.done.finish()
+    }
+  }
+
+  /// The newest preferences known: the stored ones, or the last saved when
+  /// the subscription has not shown them yet.
+  private var newest: PreferencesRecord? {
+    guard let lastSaved else { return preferences }
+    guard let preferences, preferences.updated >= lastSaved.updated else { return lastSaved }
+    return preferences
+  }
+
+  /// Saves the newest preferences changed by `edit`.
+  private func save(_ edit: (inout PreferencesSave) -> Void) async {
     await waitForSync()
-    guard hasSynced, let current = preferences else { return }
+    guard hasSynced, let current = newest else { return }
     var save = PreferencesSave(
       homeModel: current.homeModel, homeThinking: current.homeThinking, favorites: current.favorites,
       titleModel: current.titleModel, fallbackModel: current.fallbackModel,
@@ -126,6 +178,17 @@ public final class PreferencesModel {
       loginAffinity: current.loginAffinity
     )
     edit(&save)
-    do { try await connection.savePreferences(save) } catch is CancellationError { return } catch { failure = error }
+    do {
+      try await connection.savePreferences(save)
+      lastSaved = PreferencesRecord(
+        owner: current.owner, homeModel: save.homeModel, homeThinking: save.homeThinking, favorites: save.favorites,
+        titleModel: save.titleModel, fallbackModel: save.fallbackModel, backgroundModel: save.backgroundModel,
+        profile: save.profile, personality: save.personality ?? current.personality, updated: save.at,
+        loginAffinity: save.loginAffinity)
+    } catch is CancellationError {
+      return
+    } catch {
+      failure = error
+    }
   }
 }
