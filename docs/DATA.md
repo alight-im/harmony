@@ -212,7 +212,10 @@ The memory engine is V1's, run by the worker on every instance (prompts in
   words, a page's title and summary counting twice), `remember`,
   `revise_memory` and `save_memory_page`.
 - **The librarian** (`MemoryLibrarian`) works through one queue, a job at a
-  time, on the person's `memoryModel`, else GPT 6 Luna (`openAI/gpt-6-luna`).
+  time, on the person's `backgroundModel`, else GPT 6 Luna (`openAI/gpt-6-luna`);
+  a job that fails there runs once more on `fallbackModel` (Background and
+  fallback models). A rewrite that failed is tried again after an hour, or as
+  soon as one of the account's logins changes (a new sign-in or refresh token).
   After every completed reply it asks the model, through a forced
   `file_memories` tool call, what the exchange adds: new facts become
   `memories` rows (`source` the conversation; a fact with the same text,
@@ -349,7 +352,19 @@ current schema: rows keep every field the schema still has. This is how
 - `artifacts`: `artifact` (id), `type` (`html`, `react`, `svg`, `mermaid`, `markdown`, `code` or `text`), `title`, `language` (of a `code` artifact; nil otherwise), `content` (text), `conversation` and `message` (where it was made; nil when a person made it), `project`, `created`, `updated`. The worker's artifact tool is not ported yet.
 - `pages`: Alight pages, the account's documents. `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (the editor's JSON array, kept as text), `order` (position among siblings, ascending), `project`, `created`, `updated`.
 - `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder is `conversations.folder`; its `kind` (`chat` or `work`) says whether it acts in one.
-- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `titleFallbackModel` and `memoryModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
+- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
+
+#### Background and fallback models
+
+`backgroundModel` is the model background jobs run on: the memory
+librarian's jobs (mining, folding, revising, revoicing) and history
+compaction's summaries. `fallbackModel` stands in for any background or
+title job whose model fails: a job that fails on its model, for any reason
+but cancellation, runs once more on `fallbackModel` when that is set and is a
+different model, and the warning says so. Compaction tries `backgroundModel`,
+then `fallbackModel`, then the reply's own model; naming tries `titleModel`,
+then `fallbackModel`, then the reply's model. A route that does not resolve is
+skipped as if it failed.
 - `conversation_contexts`: `prompt` (tokens, cached ones included), `output`, `route` (the model of the call), `at`.
 
 ### Accounts
@@ -869,9 +884,9 @@ history compacts before the next request: 350,000 tokens generally, 256,000
 for GPT-5.6 Luna and GPT-6 Luna (they lose track past it), and at 2,000
 messages whatever the tokens, for providers that report none. The model
 context capacity remains separate and can be larger than this target. The
-older messages become a summary, written by the background model in the
-owner's settings (`memoryModel`), else the fallback model (`titleFallbackModel`),
-else the reply's own; the 16 newest messages stay as they are, from a user
+older messages become a summary, asked of the background model in the
+owner's settings (`backgroundModel`), then on failure the fallback model
+(`fallbackModel`), then the reply's own; the 16 newest messages stay as they are, from a user
 message when one is among them. Within one long turn (a Work run's tool
 rounds) they start at an assistant message, after a user note saying the
 request and the work before it are in the summary. The summary quotes the
@@ -948,7 +963,7 @@ generated again. A conversation without `generatedTitle` (one made before
 this rule) takes only the first two.
 
 Each naming asks the title model
-(`preferences.titleModel`, else `titleFallbackModel`, else the reply's model)
+(`preferences.titleModel`, else `fallbackModel`, else the reply's model)
 for a title of at most six words over the last 2,000 characters of the
 branch's user messages (joined, oldest first) and the first 2,000 of the reply (prompts
 `title` and `title.prompt`). The answer's first line
@@ -1238,6 +1253,7 @@ while `harmonyd` has the database open.
 | Id | Name | What it does |
 | --- | --- | --- |
 | 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification; `LegacyNumericKeyCompatibility`) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides. Stream chunks (`d`) are left alone. |
+| 2 | `preferences-model-names` | Renames `preferences.titleFallbackModel` to `fallbackModel` and `memoryModel` to `backgroundModel`: the table is remade with the current schema and every row is carried across with only those two fields renamed. |
 
 ### Repairing damaged tables
 
@@ -1376,7 +1392,7 @@ copied and are reported.
 | `route.chat.home` | `preferences.homeModel` |
 | `reasoning.chat.home{level}` | `preferences.homeThinking` |
 | `favorites`, `favorite.<provider>:<model>{thinkingVariant,subtitle}` | `preferences.favorites` (a key is split at its first `:`) |
-| `route.title.<Local>`, `route.fallback.<Local>`, `route.memory.<Local>` (the personal space's) | `preferences.titleModel`, `titleFallbackModel`, `memoryModel` (a route with no model is not written) |
+| `route.title.<Local>`, `route.fallback.<Local>`, `route.memory.<Local>` (the personal space's) | `preferences.titleModel`, `fallbackModel`, `backgroundModel` (a route with no model is not written) |
 | `work.project{id}` | which V1 project is Work |
 | `work.folders` | `work_folders` (an entry with no id is skipped and reported) |
 | `work.folder.<conversation>{path}` | `conversations.folder` |

@@ -121,8 +121,8 @@ public final class PreferencesModel {
     guard hasSynced, let current = preferences else { return }
     var save = PreferencesSave(
       homeModel: current.homeModel, homeThinking: current.homeThinking, favorites: current.favorites,
-      titleModel: current.titleModel, titleFallbackModel: current.titleFallbackModel,
-      memoryModel: current.memoryModel, profile: current.profile, personality: current.personality, at: minter.now(),
+      titleModel: current.titleModel, fallbackModel: current.fallbackModel,
+      backgroundModel: current.backgroundModel, profile: current.profile, personality: current.personality, at: minter.now(),
       loginAffinity: current.loginAffinity
     )
     edit(&save)

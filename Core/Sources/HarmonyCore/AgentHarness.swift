@@ -515,7 +515,6 @@ public actor AgentHarness {
     let isLarge = (conversation.contextTokens ?? 0) >= policy.compactAtTokens
       || (estimatedContextTokens ?? 0) >= policy.compactAtTokens
     guard isLarge || conversation.messages.count > policy.maximumMessages else { return }
-    let summaryModel = policy.summaryModel ?? profile.model
 
     // The kept part starts at a user message when one is recent enough;
     // within one long turn (a Work run's many tool rounds) it starts at an
@@ -541,8 +540,12 @@ public actor AgentHarness {
     )
     var summary: String?
     var summaryFailure: (model: ModelBoard.Model, error: any Error)?
-    var candidates = [summaryModel]
-    if summaryModel.identity != profile.model.identity { candidates.append(profile.model) }
+    // The background model, then the fallback model, then the reply's own,
+    // each once.
+    var candidates: [ModelBoard.Model] = []
+    for model in policy.summaryModels + [profile.model] where !candidates.contains(where: { $0.identity == model.identity }) {
+      candidates.append(model)
+    }
     for candidate in candidates {
       do {
         summary = try await generateSummary(
@@ -554,7 +557,7 @@ public actor AgentHarness {
         summaryFailure = (candidate, error)
         if candidate.identity != profile.model.identity {
           logger.warning(
-            "context summary model failed; trying the conversation model",
+            "context summary model failed; trying the next model",
             metadata: ["session": "\(conversation.sessionID)", "model": "\(candidate.identity)", "error": "\(error)"])
         }
       }

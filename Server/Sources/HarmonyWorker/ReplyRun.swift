@@ -141,7 +141,7 @@ struct ReplyRun: Sendable {
       // one million tokens before the history compacts; the background model
       // summarizes it.
       profile.contextPolicy = .forModel(profile.model.identity)
-      profile.contextPolicy.summaryModel = await summaryModel(owner: start.command.owner)
+      profile.contextPolicy.summaryModels = await summaryModels(owner: start.command.owner)
       // Sub-agents (docs/DATA.md, Sub-agents): their prompt, and the
       // messages steering any reply between its steps.
       profile.isSubagent = conversation?.parent != nil
@@ -325,27 +325,28 @@ struct ReplyRun: Sendable {
     }
   }
 
-  /// The model that summarizes a long history: the background model in the
-  /// owner's settings (`memoryModel`), else the fallback model
-  /// (`titleFallbackModel`), skipping one that does not resolve; nil (the
-  /// reply's own model) when neither does.
-  private func summaryModel(owner: String) async -> ModelBoard.Model? {
-    guard let resolve = configuration.resolveModel else { return nil }
+  /// The models that summarize a long history, in the order to try them:
+  /// the background model in the owner's settings (`backgroundModel`), then
+  /// the fallback model (`fallbackModel`), skipping one that does not
+  /// resolve. The harness tries the reply's own model after them.
+  private func summaryModels(owner: String) async -> [ModelBoard.Model] {
+    guard let resolve = configuration.resolveModel else { return [] }
     let key = PreferencesRecord.Key(owner: owner)
     let preferences: PreferencesRecord?
     do { preferences = try await WorkerReads.read(database) { rows in try await rows.find(key) } } catch {
       configuration.logger.error(
         "reading the background model failed; summarizing with the reply's model",
         metadata: ["owner": "\(owner)", "error": "\(error)"])
-      return nil
+      return []
     }
-    for route in [preferences?.memoryModel, preferences?.titleFallbackModel].compactMap({ $0 }) {
-      do { return try resolve(route) } catch {
+    var models: [ModelBoard.Model] = []
+    for route in [preferences?.backgroundModel, preferences?.fallbackModel].compactMap({ $0 }) {
+      do { models.append(try resolve(route)) } catch {
         configuration.logger.notice(
           "background model unavailable; trying the next", metadata: ["route": "\(route)", "error": "\(error)"])
       }
     }
-    return nil
+    return models
   }
 
   /// The texts of the user messages on this reply's branch, oldest first.

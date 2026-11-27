@@ -56,7 +56,7 @@ struct KeyspaceNumberEncodingMigrationTests {
       #expect(row.count == 1)
       try await database.close()
       let status = try await HarmonyMigrations.migrator(dataDirectory: directory).status()
-      #expect(status.applied.map(\.id) == [1])
+      #expect(status.applied.map(\.id) == [1, 2])
       #expect(status.applied.first?.summary.hasPrefix("rewrote 1 legacy keys") == true)
     }
   }

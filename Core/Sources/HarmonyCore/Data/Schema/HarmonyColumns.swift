@@ -106,7 +106,7 @@ enum HarmonyColumns {
         name: HarmonyTable.preferences.name,
         columns: [
           text("owner"), document("homeModel"), text("homeThinking", optional: true), list("favorites"),
-          document("titleModel"), document("titleFallbackModel"), document("memoryModel"),
+          document("titleModel"), document("fallbackModel"), document("backgroundModel"),
           text("profile"), text("personality", optional: true), number("updated"), list("loginAffinity", optional: true),
         ],
         primaryKey: ["owner"]

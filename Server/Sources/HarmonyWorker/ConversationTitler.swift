@@ -6,7 +6,7 @@ import ModelBoard
 
 /// Names a conversation after its first reply (docs/DATA.md, Titles).
 ///
-/// The title model (`preferences.titleModel`, else `titleFallbackModel`,
+/// The title model (`preferences.titleModel`, else `fallbackModel`,
 /// else the reply's own model) gets the exchange and answers with a title of
 /// at most six words. An answer that is empty or reads like a moderation
 /// verdict is asked again, up to three times; when none works, the
@@ -122,7 +122,7 @@ public struct ConversationTitler: Sendable {
       preferences = nil
     }
     var chosen: [ModelBoard.Model] = []
-    for route in [preferences?.titleModel, preferences?.titleFallbackModel].compactMap({ $0 }) {
+    for route in [preferences?.titleModel, preferences?.fallbackModel].compactMap({ $0 }) {
       do { chosen.append(try resolve(route)) } catch {
         logger.notice("title model unavailable; skipping it", metadata: ["route": "\(route)", "error": "\(error)"])
       }

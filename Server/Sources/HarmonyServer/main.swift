@@ -90,7 +90,7 @@ enum HarmonyServerMain {
       database: database,
       harness: harness,
       prompts: try AgentPromptLibrary.loadMemoryPrompts(),
-      model: { chosen in try resolver.memoryModel(chosen: chosen) }
+      model: { chosen in try resolver.backgroundModel(chosen: chosen) }
     )
     let instance = configuration.instance
     let worker = ReplyWorker(

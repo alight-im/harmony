@@ -16,21 +16,21 @@ struct ModelSettingsView: View {
     let groups = SettingsModelOptions.groups(
       providers: model.catalog.providers,
       saved: [
-        preferences.preferences?.titleModel, preferences.preferences?.titleFallbackModel,
-        preferences.preferences?.memoryModel,
+        preferences.preferences?.titleModel, preferences.preferences?.fallbackModel,
+        preferences.preferences?.backgroundModel,
       ])
     Form {
       Section {
-        Picker("Fallback model", selection: selection(preferences.preferences?.titleFallbackModel, groups) {
-          edit = PreferenceEdit(.titleFallback($0))
+        Picker("Fallback model", selection: selection(preferences.preferences?.fallbackModel, groups) {
+          edit = PreferenceEdit(.fallback($0))
         }) {
           Text("Server default").tag(serverDefaultKey)
           modelSections(groups)
         }
         .disabled(!ready)
 
-        Picker("Background model", selection: selection(preferences.preferences?.memoryModel, groups) {
-          edit = PreferenceEdit(.memory($0))
+        Picker("Background model", selection: selection(preferences.preferences?.backgroundModel, groups) {
+          edit = PreferenceEdit(.background($0))
         }) {
           Text("Fallback").tag(serverDefaultKey)
           modelSections(groups)

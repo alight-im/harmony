@@ -57,17 +57,17 @@ struct ModelResolver: Sendable {
 
   /// GPT 6 Luna, which keeps memory when a person has not chosen a memory
   /// model.
-  static let memoryDefault = ModelRoute(provider: Service.openAI.rawValue, model: "gpt-6-luna")
+  static let backgroundDefault = ModelRoute(provider: Service.openAI.rawValue, model: "gpt-6-luna")
 
   /// The model the memory librarian works with: the person's memory model
   /// when it resolves, else GPT 6 Luna.
-  func memoryModel(chosen: ModelRoute?) throws -> ModelBoard.Model {
+  func backgroundModel(chosen: ModelRoute?) throws -> ModelBoard.Model {
     if let chosen {
       do { return try model(for: chosen) } catch {
         logger.notice("memory model unavailable; using the default", metadata: ["route": "\(chosen)", "error": "\(error)"])
       }
     }
-    return try model(for: Self.memoryDefault)
+    return try model(for: Self.backgroundDefault)
   }
 
   /// The profile for a command: its route, else its conversation's, else the

@@ -10,8 +10,8 @@ struct PreferenceEdit: Hashable {
     case home(ModelRoute?, thinking: String?)
     case toggleFavorite(FavoriteModel)
     case title(ModelRoute?)
-    case titleFallback(ModelRoute?)
-    case memory(ModelRoute?)
+    case fallback(ModelRoute?)
+    case background(ModelRoute?)
     case profile(String)
     case personality(Personality)
 
@@ -34,8 +34,8 @@ struct PreferenceEdit: Hashable {
     case .toggleFavorite(let favorite):
       await preferences.toggleFavorite(favorite.route, thinking: favorite.thinking, subtitle: favorite.subtitle)
     case .title(let route): await preferences.update { $0.titleModel = route }
-    case .titleFallback(let route): await preferences.update { $0.titleFallbackModel = route }
-    case .memory(let route): await preferences.update { $0.memoryModel = route }
+    case .fallback(let route): await preferences.update { $0.fallbackModel = route }
+    case .background(let route): await preferences.update { $0.backgroundModel = route }
     case .profile(let text): await preferences.setProfile(text)
     case .personality(let personality): await preferences.setPersonality(personality)
     }

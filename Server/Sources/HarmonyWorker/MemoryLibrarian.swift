@@ -29,13 +29,21 @@ public actor MemoryLibrarian {
   private let sink: AsyncStream<MemoryJob>.Continuation
   /// Facts waiting to be folded, by owner.
   private var waiting: [String: [WaitingFact]] = [:]
-  /// When each owner's last revoice failed, so a broken memory model does
-  /// not burn tokens every minute.
-  private var revoiceFailures: [String: Int64] = [:]
+  /// Each owner's last failed revoice, so a broken model does not burn
+  /// tokens every minute, but a fixed login is tried at once.
+  private var revoiceFailures: [String: RevoiceFailure] = [:]
+
+  /// When a revoice failed, and the owner's logins as they were then.
+  private struct RevoiceFailure {
+    var at: Int64
+    /// Each login's id and refresh token fingerprint: a new sign-in or a
+    /// successful refresh changes it, and both mean the login works again.
+    var logins: Set<String>
+  }
 
   /// - Parameters:
   ///   - model: The model that does the work, given the person's memory
-  ///     model (`preferences.memoryModel`) or nil.
+  ///     model (`preferences.backgroundModel`) or nil.
   public init(
     server: SyncServer,
     database: Database,
@@ -106,12 +114,26 @@ public actor MemoryLibrarian {
     return ["job": "\(kind)", "owner": "\(owner)", "ms": "\((ContinuousClock.now - started).milliseconds)"]
   }
 
-  /// The model that works for `owner`.
+  /// The model that works for `owner`: the background model, or the
+  /// fallback model while a failed job runs again (``BackgroundModelChoice``).
   private func model(_ owner: String) async throws -> ModelBoard.Model {
     let preferences: PreferencesRecord? = try await WorkerReads.read(database) { rows in
       try await rows.find(PreferencesRecord.Key(owner: owner))
     }
-    return try resolve(preferences?.memoryModel)
+    switch BackgroundModelChoice.current {
+    case .background: return try resolve(preferences?.backgroundModel)
+    case .fallback: return try resolve(preferences?.fallbackModel ?? preferences?.backgroundModel)
+    }
+  }
+
+  /// The owner's fallback model when it is set and is not the background
+  /// model itself; nil when there is nothing different to try.
+  private func fallbackRoute(_ owner: String) async throws -> ModelRoute? {
+    let preferences: PreferencesRecord? = try await WorkerReads.read(database) { rows in
+      try await rows.find(PreferencesRecord.Key(owner: owner))
+    }
+    guard let fallback = preferences?.fallbackModel, fallback != preferences?.backgroundModel else { return nil }
+    return fallback
   }
 
   /// Adds `fact` to the owner's waiting facts; true when no fold is
@@ -129,13 +151,33 @@ public actor MemoryLibrarian {
     case .remember(let owner, _, _), .fold(let owner), .revise(let owner, _), .revoice(let owner): ModelLoginScope(owner: owner)
     }
     try await ModelLoginScope.$current.withValue(scope) {
-      if case .revoice = job {
-        // The rewrite itself.
-      } else {
-        try await performRevoiceIfNeeded(owner: scope.owner)
+      do {
+        try await performOnce(job, owner: scope.owner)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        // A job that failed on the background model runs once more on the
+        // fallback model (docs/DATA.md, Background and fallback models).
+        guard let fallback = try await fallbackRoute(scope.owner) else { throw error }
+        var metadata = Self.metadata(job, since: .now)
+        metadata["error"] = "\(error)"
+        metadata["fallback"] = "\(fallback.provider)/\(fallback.model)"
+        Self.logger.warning("memory job failed on the background model; running it on the fallback model", metadata: metadata)
+        try await BackgroundModelChoice.$current.withValue(.fallback) {
+          try await performOnce(job, owner: scope.owner)
+        }
       }
-      try await performScoped(job)
     }
+  }
+
+  /// One attempt at `job` on the model ``BackgroundModelChoice`` names.
+  private func performOnce(_ job: MemoryJob, owner: String) async throws {
+    if case .revoice = job {
+      // The rewrite itself.
+    } else {
+      try await performRevoiceIfNeeded(owner: owner)
+    }
+    try await performScoped(job)
   }
 
   /// Runs the rewrite the account needs, remembering failures whichever job
@@ -145,8 +187,22 @@ public actor MemoryLibrarian {
       try await revoiceIfNeeded(owner: owner)
       revoiceFailures[owner] = nil
     } catch {
-      revoiceFailures[owner] = now()
+      revoiceFailures[owner] = RevoiceFailure(at: now(), logins: await loginFingerprints(owner))
       throw error
+    }
+  }
+
+  /// Each of the owner's logins as its id and a fingerprint of its refresh
+  /// token; empty when they cannot be read, which the log says.
+  private func loginFingerprints(_ owner: String) async -> Set<String> {
+    do {
+      let logins = try await WorkerReads.read(database) { rows in
+        try await rows.all(ModelLoginRecord.self, where: [.equals("owner", owner)])
+      }
+      return Set(logins.map { "\($0.login):\($0.refresh.hashValue)" })
+    } catch {
+      Self.logger.warning("reading model logins failed", metadata: ["owner": "\(owner)", "error": "\(error)"])
+      return []
     }
   }
 
@@ -421,8 +477,12 @@ public actor MemoryLibrarian {
           guard !document.document.isEmpty else { continue }
           let personality = personalities[document.owner] ?? .standard
           guard document.voice != personality else { continue }
-          // A rewrite that failed is tried again after an hour, not every minute.
-          if let failed = revoiceFailures[document.owner], now() - failed < 3_600_000 { continue }
+          // A rewrite that failed is tried again after an hour, not every
+          // minute, unless the owner's logins changed since.
+          if let failed = revoiceFailures[document.owner], now() - failed.at < 3_600_000,
+             await loginFingerprints(document.owner) == failed.logins {
+            continue
+          }
           enqueue(.revoice(owner: document.owner))
         }
       } catch is CancellationError {

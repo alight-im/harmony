@@ -5,8 +5,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
   public var homeThinking: String?
   public var favorites: [FavoriteModel]
   public var titleModel: ModelRoute?
-  public var titleFallbackModel: ModelRoute?
-  public var memoryModel: ModelRoute?
+  public var fallbackModel: ModelRoute?
+  public var backgroundModel: ModelRoute?
   public var profile: String
   public var personality: Personality?
   public var at: Int64
@@ -17,8 +17,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     homeThinking: String? = nil,
     favorites: [FavoriteModel] = [],
     titleModel: ModelRoute? = nil,
-    titleFallbackModel: ModelRoute? = nil,
-    memoryModel: ModelRoute? = nil,
+    fallbackModel: ModelRoute? = nil,
+    backgroundModel: ModelRoute? = nil,
     profile: String = "",
     personality: Personality? = nil,
     at: Int64,
@@ -28,8 +28,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     self.homeThinking = homeThinking
     self.favorites = favorites
     self.titleModel = titleModel
-    self.titleFallbackModel = titleFallbackModel
-    self.memoryModel = memoryModel
+    self.fallbackModel = fallbackModel
+    self.backgroundModel = backgroundModel
     self.profile = profile
     self.personality = personality
     self.at = at

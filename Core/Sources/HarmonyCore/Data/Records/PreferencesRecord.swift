@@ -20,8 +20,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
   public var homeThinking: String?
   public var favorites: [FavoriteModel]
   public var titleModel: ModelRoute?
-  public var titleFallbackModel: ModelRoute?
-  public var memoryModel: ModelRoute?
+  public var fallbackModel: ModelRoute?
+  public var backgroundModel: ModelRoute?
   /// What the user wrote about themselves for the assistant to know.
   public var profile: String
   /// The voice Harmony speaks in; nil means `Personality.standard`
@@ -43,8 +43,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     homeThinking: String? = nil,
     favorites: [FavoriteModel] = [],
     titleModel: ModelRoute? = nil,
-    titleFallbackModel: ModelRoute? = nil,
-    memoryModel: ModelRoute? = nil,
+    fallbackModel: ModelRoute? = nil,
+    backgroundModel: ModelRoute? = nil,
     profile: String = "",
     personality: Personality? = nil,
     updated: Int64 = 0,
@@ -55,8 +55,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     self.homeThinking = homeThinking
     self.favorites = favorites
     self.titleModel = titleModel
-    self.titleFallbackModel = titleFallbackModel
-    self.memoryModel = memoryModel
+    self.fallbackModel = fallbackModel
+    self.backgroundModel = backgroundModel
     self.profile = profile
     self.personality = personality
     self.updated = updated

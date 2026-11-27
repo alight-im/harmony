@@ -46,8 +46,8 @@ struct ImportProjectTests {
       try await world.rows { rows in
         let preferences = try #require(try await rows.find(PreferencesRecord.Key(owner: owner)))
         #expect(preferences.titleModel == ModelRoute(provider: "openai", model: "gpt-title"))
-        #expect(preferences.memoryModel?.model == "gpt-memory")
-        #expect(preferences.titleFallbackModel == nil)
+        #expect(preferences.backgroundModel?.model == "gpt-memory")
+        #expect(preferences.fallbackModel == nil)
         let first = try #require(try await rows.find(WorkFolderRecord.Key(owner: owner, folder: "wf-1")))
         #expect(first.path == "/srv/app" && first.device == nil)
         let second = try #require(try await rows.find(WorkFolderRecord.Key(owner: owner, folder: "wf-2")))

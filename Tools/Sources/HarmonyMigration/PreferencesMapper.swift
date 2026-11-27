@@ -14,8 +14,8 @@ enum PreferencesMapper {
   /// Maps `preferences` (to `profile`), `route.chat.home` (to `homeModel`), `reasoning.chat.home`
   /// (to `homeThinking`), `favorites` and `favorite.<key>`. The row exists only when one of the
   /// first four settings or one of the personal space's routes does. `route.title.<local>`,
-  /// `route.fallback.<local>` and `route.memory.<local>` become `titleModel`, `titleFallbackModel` and
-  /// `memoryModel`; the other projects' routes are left unconsumed.
+  /// `route.fallback.<local>` and `route.memory.<local>` become `titleModel`, `fallbackModel` and
+  /// `backgroundModel`; the other projects' routes are left unconsumed.
   static func map(owner: String, settings: LegacySettings, local: String?, consumed: inout Set<String>) -> Result {
     let routeKeys = local.map { local in ["title", "fallback", "memory"].map { "route.\($0).\(local)" } } ?? []
     let keys = ["preferences", "route.chat.home", "reasoning.chat.home", "favorites"] + routeKeys
@@ -52,8 +52,8 @@ enum PreferencesMapper {
       homeThinking: thinking.isEmpty ? nil : thinking,
       favorites: favorites,
       titleModel: routeKeys.first.flatMap { LegacyRoute.route(settings[$0]) },
-      titleFallbackModel: routeKeys.dropFirst().first.flatMap { LegacyRoute.route(settings[$0]) },
-      memoryModel: routeKeys.last.flatMap { LegacyRoute.route(settings[$0]) },
+      fallbackModel: routeKeys.dropFirst().first.flatMap { LegacyRoute.route(settings[$0]) },
+      backgroundModel: routeKeys.last.flatMap { LegacyRoute.route(settings[$0]) },
       profile: settings["preferences"]?.text("content") ?? "",
       updated: settings["preferences"]?.int("updated") ?? 0
     )

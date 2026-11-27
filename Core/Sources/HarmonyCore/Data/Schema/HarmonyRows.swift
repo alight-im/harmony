@@ -140,7 +140,7 @@ public struct HarmonyRows: Sendable {
 
   private func table(_ table: HarmonyTable) async throws -> Table {
     guard let found = try await run.tables().table(named: table.name) else {
-      throw FunctionFailure.table("Harmony has no \(table.name) table yet")
+      throw FunctionFailure.missingTable(table.name)
     }
     return found
   }

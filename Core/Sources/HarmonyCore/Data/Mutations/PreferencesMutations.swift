@@ -22,8 +22,8 @@ enum PreferencesMutations {
         return favorite
       },
       titleModel: save.titleModel?.v2,
-      titleFallbackModel: save.titleFallbackModel?.v2,
-      memoryModel: save.memoryModel?.v2,
+      fallbackModel: save.fallbackModel?.v2,
+      backgroundModel: save.backgroundModel?.v2,
       profile: save.profile,
       personality: save.personality ?? existing?.personality,
       updated: save.at,

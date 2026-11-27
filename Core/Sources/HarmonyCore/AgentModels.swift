@@ -113,8 +113,9 @@ public struct AgentContextPolicy: Sendable {
   /// The number of newest messages retained verbatim after summarization.
   public var recentMessagesToKeep: Int
 
-  /// The model that summarizes older messages; the reply's own model when nil.
-  public var summaryModel: ModelBoard.Model?
+  /// The models that summarize older messages, tried in order, then the
+  /// reply's own model: a summary that fails on one is asked of the next.
+  public var summaryModels: [ModelBoard.Model]
 
   /// The maximum transcript size passed into the summarization prompt.
   public var maximumTranscriptCharacters: Int
@@ -125,14 +126,14 @@ public struct AgentContextPolicy: Sendable {
     compactAtTokens: Int = Self.defaultCompactAtTokens,
     maximumMessages: Int = 2_000,
     recentMessagesToKeep: Int = 16,
-    summaryModel: ModelBoard.Model? = nil,
+    summaryModels: [ModelBoard.Model] = [],
     maximumTranscriptCharacters: Int = 600_000
   ) {
     self.contextLimitTokens = max(1_000, contextLimitTokens)
     self.compactAtTokens = max(1_000, compactAtTokens)
     self.maximumMessages = max(2, maximumMessages)
     self.recentMessagesToKeep = max(2, min(recentMessagesToKeep, self.maximumMessages - 1))
-    self.summaryModel = summaryModel
+    self.summaryModels = summaryModels
     self.maximumTranscriptCharacters = max(2_000, maximumTranscriptCharacters)
   }
 
