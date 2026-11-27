@@ -24,6 +24,7 @@ let package = Package(
   platforms: [.macOS("27.0")],
   products: [
     .executable(name: "harmonyd", targets: ["HarmonyServer"]),
+    .executable(name: "harmony-migrations", targets: ["HarmonyMigrationsCommand"]),
     .library(name: "HarmonyWorker", targets: ["HarmonyWorker"]),
   ],
   dependencies: [
@@ -68,6 +69,15 @@ let package = Package(
         .product(name: "Logging", package: "swift-log"),
         // The HSR functions a Work reply's prompt names (PLUGIN_ARCHITECTURE.md, Tool discovery).
         .product(name: "HSRToolList", package: "hsr"),
+      ],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "HarmonyMigrationsCommand",
+      dependencies: [
+        .product(name: "HarmonyCore", package: "core"),
+        .product(name: "KwiftDB", package: "kwift-db"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling

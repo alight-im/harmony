@@ -1169,6 +1169,76 @@ pages, up to 40,000 characters). Both answer the model with numbered sources
 (title, URL, date, text); a failed request answers with why, and the reply
 goes on. Without the key, replies have no web tools.
 
+## Database migrations
+
+A change to data already stored (re-encoding keys, moving rows, reshaping
+values) is a numbered migration that the server applies once, before it
+serves anything. `HarmonyMigrations.all` (`Core/Sources/HarmonyCore/Data/Migrations`)
+lists them by id; KwiftDB's `DatabaseMigrator` runs them. Schema changes
+`harmony-schema-install` already handles (new tables, optional fields added
+or removed) are not migrations.
+
+**Ids.** Every migration has a permanent positive id and a kebab-case name.
+A new migration takes an id above every existing one and is appended to the
+list. A migration is never renumbered, reordered or removed: one that turns
+out wrong is corrected by a new migration.
+
+**Ledger.** The database records each applied migration under the catalog
+key `("c", "migration", <id>)`, the id written as twelve zero-padded digits
+of text. The value is a document: `id`, `name`, `applied` (milliseconds since
+1970) and `summary` (the migration's own one-line account of what it did).
+The ledger is server-local: it is not a table and does not sync.
+
+**At start.** A lone `harmonyd` opens its database through the migrator,
+before sync, the worker or HTTP start:
+
+1. A restore or migration run that a crash interrupted is finished or
+   undone first (see Failure).
+2. The ledger is compared with the list. A ledger id the list does not have
+   means a newer build migrated the database, and the server refuses to
+   start. A pending id below the highest applied one would run out of order,
+   and the server refuses to start.
+3. With nothing pending the database opens as it is. Otherwise every stored
+   block is read and checked, so damage is found before anything changes.
+4. A checkpoint of the database goes to `migration-checkpoints/<time>-before-<id>`
+   inside the data directory, and the run marker `migration-checkpoints/RUN-IN-PROGRESS`
+   names it.
+5. Each pending migration runs in id order, then checks its own
+   postcondition, then is recorded in the ledger.
+6. Every block is read and checked again, the marker is removed, and only
+   the newest three checkpoints (and displaced databases) are kept.
+
+A checkpoint is a whole KwiftDB directory: sorted tables are hard-linked
+(they never change once written), logs are copied, and `MANIFEST` is written
+last. It costs almost no space until compaction retires the tables it links.
+
+**Failure.** A migration that throws, a failed postcondition and a failed
+block check all roll the run back: the database closes, its store files move
+to `migration-checkpoints/<time>-displaced`, the checkpoint's files are put
+back, and the server logs the error and refuses to start. A migration never
+guesses: data it cannot decide about (for the keyspace migration, a key
+neither encoding places, or a rewrite whose target already holds different
+bytes) fails it, and the error lists the keys. A crash at any point leaves
+the run marker, and the next start restores the checkpoint before anything
+else. A restore writes `RESTORE-IN-PROGRESS` into the data directory before
+it moves a file and removes it when done; KwiftDB refuses to open a
+directory holding it, and the next start finishes the restore.
+
+**Replication groups.** A group member writes its database only through the
+log, and migrations write the raw database, so members do not migrate: a
+member logs the migrations and starts.
+
+**`harmony-migrations`** (the `Server` package) works on a stopped server's
+data directory: `status` prints the ledger and what is pending, `rehearse`
+runs every pending migration on a checkpoint copy and throws the copy away,
+and `apply` does what the server does at start. Anything else is a usage
+error that touches nothing; KwiftDB's directory lock refuses every command
+while `harmonyd` has the database open.
+
+| Id | Name | What it does |
+| --- | --- | --- |
+| 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification; `LegacyNumericKeyCompatibility`) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides. Stream chunks (`d`) are left alone. |
+
 ## Tool calls as the person sees them
 
 Every tool's schema ends with a `description` string (required in replies,

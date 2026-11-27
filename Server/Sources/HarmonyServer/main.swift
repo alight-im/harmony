@@ -26,7 +26,7 @@ enum HarmonyServerMain {
     let configuration = try ServerConfiguration.load()
     try FileManager.default.createDirectory(at: configuration.dataDirectory, withIntermediateDirectories: true)
 
-    let database = try Database(directory: configuration.dataDirectory)
+    let database = try await openDatabase(configuration)
     // Creates the file store's root now so a bad path fails at start.
     let fileStore = try LocalFileStore(root: configuration.filesDirectory)
     let signIn = SignIn(
