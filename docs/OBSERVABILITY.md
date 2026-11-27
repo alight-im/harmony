@@ -689,9 +689,20 @@ attachment reads can be frequent; uploads are user-meaningful writes and stay
 | `storage.maintenance_failed` | error | background maintenance fails | `operation`, `error`, `took_ms` |
 | `storage.recovery` | warning | opening had to recover or discard partial state | `operation`, `size_bytes` when known, `took_ms` |
 | `storage.verify_failed` | error | a verification pass finds corrupt state | `error`, `took_ms` |
+| `storage.damage_found` | error | KwiftDB finds a damaged table (opening, compacting or scrubbing) and works around it | `table`, `level`, `kind` (`filter`, `unavailable`, `blocks`), `error`, `repair` |
+| `storage.scrub.finished` | info | the scrub finished reading every table, once a day | `tables`, `damaged`, `took_ms` |
 
 Routine successful maintenance is `debug`; failures are operational because
 the database of record depends on them.
+
+A damaged table never stops harmonyd: an unreadable filter is read around
+and fixed by the next compaction that takes the table; a table that cannot be
+read fails only the requests that reach its keys, and compaction leaves it
+alone until `harmony-database-repair salvage` replaces it (docs/DATA.md,
+Repairing damaged tables). Every table KwiftDB writes is read back before it
+enters the manifest, and the `storage-health` service reads every table once
+a day, so damage is reported before a request trips on it. A failed flush or
+compaction is retried after a pause that doubles up to ten minutes.
 
 ### Device logs
 

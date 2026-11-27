@@ -133,6 +133,9 @@ enum HarmonyServerMain {
       application,
       // Flushes and compactions run here, so no request waits on them.
       ShutdownOnCancel("storage-upkeep") { try await database.maintain() },
+      // Damage and failed upkeep are logged as they happen; the scrub reads
+      // every table once a day.
+      ShutdownOnCancel("storage-health") { try await StorageHealth(database: database).run() },
       ShutdownOnCancel("sync-host") { await host.run() },
       // Tables and catalog go through the leader before any work starts;
       // then replies and model sign-ins run side by side.
