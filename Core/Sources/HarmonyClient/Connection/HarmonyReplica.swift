@@ -35,6 +35,10 @@ extension Replica {
     // numeric keyspace. Drop only cached rows once; the client identity and
     // pending mutations survive and the rows sync again.
     try await replica.resetServerCacheOnce(named: "legacy-numeric-keys-2026-11-26")
+    // Migration 1 (keyspace-number-encoding, 2026-11-27) moved the server to
+    // the spec number encoding, so caches filled while it ran the legacy one
+    // sit at keys this client no longer reads: drop them once more.
+    try await replica.resetServerCacheOnce(named: "keyspace-number-encoding-2026-11-27")
     // Pages let go lately stay synced, so opening one again (a conversation
     // gone back to) shows it at once, already up to date.
     try await replica.keepLingering(
