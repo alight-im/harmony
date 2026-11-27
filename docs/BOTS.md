@@ -18,6 +18,12 @@ them: on a schedule, on events, or for as long as a large job takes.
   it is always free to reply. A Chat Bot that took on a long task would be
   "reserved" and would stop being a chat, so it delegates instead.
 
+## Scheduling
+
+Harmony has one durable scheduler, and it is infrastructure: it fires bot
+timers, delayed plugin runs and hook runs. There are no user-facing
+scheduled tasks: recurring work is an Agent Bot with a timer.
+
 ## Runtime
 
 - Each bot gets its own cloud VM.
@@ -55,9 +61,6 @@ for now.
 
 ## Open questions
 
-- How scheduled tasks (SCHEDULED_TASKS.md) relate to Agent Bots: whether a
-  scheduled task stays its own concept, running on a tunnel, or becomes an
-  Agent Bot with a timer, running on its VM.
 - Where bots live in the app: the tab bar or the sidebar, and what that
   means for the Work tab once Chat and Work merge.
 - The VM's lifecycle and cost: always on, or started on wake and stopped
