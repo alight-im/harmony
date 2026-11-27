@@ -49,14 +49,22 @@ public struct HSRCapabilityRouter: Sendable {
   }
 
   /// Decodes and executes one bounded capability request from a script.
+  /// App plugins it calls are loaded for this request alone.
   public func respond(to bytes: Data) -> Data {
-    respond(to: bytes, fromApp: nil)
+    respond(to: bytes, fromApp: nil, plugins: HSRPluginModuleSession(known: [:]))
+  }
+
+  /// Decodes and executes one bounded capability request from a script whose
+  /// run keeps its App plugins' parsed modules in `plugins`
+  /// (PLUGIN_ARCHITECTURE.md, Loading modules).
+  public func respond(to bytes: Data, plugins: HSRPluginModuleSession) -> Data {
+    respond(to: bytes, fromApp: nil, plugins: plugins)
   }
 
   /// Decodes and executes one bounded capability request. `app` is the App
   /// whose HSR plugin made it, nil for the script: only App plugins may run
   /// host processes (PLUGIN_ARCHITECTURE.md, Host processes).
-  private func respond(to bytes: Data, fromApp app: String?) -> Data {
+  private func respond(to bytes: Data, fromApp app: String?, plugins: HSRPluginModuleSession) -> Data {
     do {
       guard !cancellation.isCancelled else { throw HSRCapabilityError.cancelled }
       guard bytes.count <= 256 * 1024 else { throw HSRCapabilityError.requestTooLarge }
@@ -108,7 +116,8 @@ public struct HSRCapabilityRouter: Sendable {
           return try HSRPluginRegistry.call(
             appID: request.plugin, component: request.component,
             operation: request.operation, payload: request.payload,
-            directory: directory, hostCall: { respond(to: $0, fromApp: request.plugin) },
+            directory: directory, modules: plugins,
+            hostCall: { respond(to: $0, fromApp: request.plugin, plugins: plugins) },
             cancellation: cancellation)
         } catch HSRAppPackageError.notInstalled(let id) {
           failure = HSRCapabilityError.appNotEnabled(id)

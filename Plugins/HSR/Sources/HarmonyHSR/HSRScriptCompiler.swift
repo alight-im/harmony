@@ -12,6 +12,14 @@ public actor HSRScriptCompiler {
   private let setupError: HSRScriptCompilerError?
   private var building = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
+  /// Scripts' parsed modules, by ``hash(_:)`` of their source: a script run
+  /// again skips reading its 27 MB module and parsing it.
+  private var parsedModules: [String: (source: String, module: HSRWasmModule)] = [:]
+  /// Keys of ``parsedModules``, from the least to the most recently used.
+  private var parsedOrder: [String] = []
+  /// The most parsed script modules kept. Each holds its binary and parsed
+  /// form, tens of megabytes.
+  public static let maximumParsedModules = 4
 
   /// One shared compiler keeps SwiftPM's incremental cache and build lock for
   /// all Work calls in this app process.
@@ -37,6 +45,36 @@ public actor HSRScriptCompiler {
     else if let lookupFailure { setupError = lookupFailure }
     else if self.swiftExecutable == nil { setupError = .swiftUnavailable }
     else { setupError = nil }
+  }
+
+  /// The parsed module of a script, ready to run: built with
+  /// ``compile(_:timeoutSeconds:)`` and parsed once, then kept, so running
+  /// the same script again neither reads nor parses its module
+  /// (PLUGIN_ARCHITECTURE.md, Loading modules). Every run still instantiates
+  /// it afresh.
+  public func module(for source: String, timeoutSeconds: Int64 = 600) async throws -> HSRWasmModule {
+    let key = Self.hash(source)
+    if let parsed = parsedModules[key], parsed.source == source {
+      parsedOrder.removeAll { $0 == key }
+      parsedOrder.append(key)
+      return parsed.module
+    }
+    let bytes = try await compile(source, timeoutSeconds: timeoutSeconds)
+    let module = try await Self.parse(bytes)
+    parsedModules[key] = (source, module)
+    parsedOrder.removeAll { $0 == key }
+    parsedOrder.append(key)
+    while parsedOrder.count > Self.maximumParsedModules {
+      parsedModules.removeValue(forKey: parsedOrder.removeFirst())
+    }
+    return module
+  }
+
+  /// Parses a module off the compiler's actor, so other scripts' compiles
+  /// do not wait for it.
+  @concurrent
+  private static func parse(_ bytes: Data) async throws -> HSRWasmModule {
+    try HSRWasmModule(bytes: bytes)
   }
 
   /// Builds a script to a standalone WASI module, using `-Onone`.

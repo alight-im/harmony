@@ -114,11 +114,12 @@ struct TunnelCallRunner: Sendable {
     else { throw HSRRunnerError.workFolderUnavailable(folder.path(percentEncoded: false)) }
 
     let files = HSRFileSystem(root: folder)
-    let moduleBytes = try await HSRScriptCompiler.shared.compile(script, timeoutSeconds: timeout)
+    // A script run before answers its module already parsed
+    // (PLUGIN_ARCHITECTURE.md, Loading modules).
+    let module = try await HSRScriptCompiler.shared.module(for: script, timeoutSeconds: timeout)
     try Task.checkCancellation()
     if !patches.isEmpty { _ = try StringReplaceBatch.apply(patches, in: files) }
     try Task.checkCancellation()
-    let module = try HSRWasmModule(bytes: moduleBytes)
     let fuel = min(UInt64(timeout) * HSRWasmModule.fuelPerSecond, HSRWasmModule.defaultFuel)
     let cancellation = HSRCancellationToken()
     let (events, sink) = AsyncStream.makeStream(of: LiveOutputEvent.self)

@@ -3,21 +3,34 @@ import Foundation
 @_spi(Fuzzing) import WasmKit
 import WasmKitWASI
 
-/// A prebuilt HSR plugin module. The bytes are compiled when the plugin is
-/// packaged, never when an operation loads it.
+/// A prebuilt HSR plugin module or compiled script, parsed and ready to run.
+/// The bytes are compiled when the plugin is packaged, never when an
+/// operation loads it.
+///
+/// The module is parsed once, here: every run of it (``runWASI(in:fuel:outputLimit:capabilities:)``,
+/// ``invokeHSRPlugin(appID:operation:payload:hostCall:cancellation:)``,
+/// ``invoke(_:arguments:)``) instantiates the parsed module in a fresh store
+/// with its own memory, fuel and imports, so keeping one value and running it
+/// again skips the parse — up to a second for a script's 27 MB module —
+/// and shares no state between runs (PLUGIN_ARCHITECTURE.md, Loading modules).
 public struct HSRWasmModule: Sendable {
-  public let bytes: Data
+  /// The parsed module every run instantiates.
+  private let module: Module
 
+  /// Checks and parses a module's binary.
+  ///
+  /// - Throws: ``HSRWasmError/moduleTooLarge(_:)`` or
+  ///   ``HSRWasmError/invalidModule`` before anything is parsed; WasmKit's
+  ///   parse error for a malformed module.
   public init(bytes: Data) throws {
     guard bytes.count <= Self.maximumModuleBytes else { throw HSRWasmError.moduleTooLarge(bytes.count) }
     guard bytes.starts(with: [0x00, 0x61, 0x73, 0x6d]) else { throw HSRWasmError.invalidModule }
-    self.bytes = bytes
+    module = try parseWasm(bytes: Array(bytes))
   }
 
   /// Invokes an exported function that accepts and returns only `i32` values.
   /// This small C ABI is the starting point for HSR's versioned host ABI.
   public func invoke(_ functionName: String, arguments: [UInt32] = []) throws -> UInt32 {
-    let module = try parseWasm(bytes: Array(bytes))
     let engine = Engine(configuration: EngineConfiguration(fuelMetering: true))
     let store = Store(engine: engine)
     store.fuel = Fuel(remaining: Self.defaultFuel)
@@ -52,8 +65,12 @@ public struct HSRWasmModule: Sendable {
     try input.fileHandleForWriting.close()
     let captured = PipeOutput(pipe: output, limit: outputLimit, live: router.liveOutput)
     let readOutput = Task.detached(priority: .utility) { captured.readToEnd() }
+    let knownPlugins = await HSRPluginModuleCache.shared.modules()
+    let module = self.module
     let execution = Task.detached(priority: .userInitiated) {
-      let module = try parseWasm(bytes: Array(self.bytes))
+      // App plugins this run calls stay parsed for its later calls and,
+      // afterwards, for other runs (PLUGIN_ARCHITECTURE.md, Loading modules).
+      let plugins = HSRPluginModuleSession(known: knownPlugins)
       let engine = Engine(configuration: EngineConfiguration(fuelMetering: true))
       let store = Store(engine: engine)
       store.fuel = Fuel(remaining: fuel)
@@ -64,22 +81,26 @@ public struct HSRWasmModule: Sendable {
         stdin: input.fileHandleForReading.fileDescriptor,
         stdout: output.fileHandleForWriting.fileDescriptor,
         stderr: output.fileHandleForWriting.fileDescriptor)
-      return try wasi.runAndClose { wasi in
+      let exitCode = try wasi.runAndClose { wasi in
         var imports = Imports()
         wasi.link(to: &imports, store: store)
         imports.define(
           module: "hsr", name: "call",
-          Self.hostFunction(store: store, call: router.respond, cancellation: router.cancellation))
+          Self.hostFunction(
+            store: store, call: { router.respond(to: $0, plugins: plugins) },
+            cancellation: router.cancellation))
         let instance = try module.instantiate(store: store, imports: imports)
         return try wasi.start(instance)
       }
+      return (exitCode, plugins.loaded)
     }
     switch await execution.result {
     case .failure(let error):
       let failure = await Self.finishCapture(captured, readOutput, after: error)
       if failure.error is HSRWasmError { throw failure.error }
       throw HSRWasmError.scriptCrashed(Self.crashReport(failure.error, output: failure.output))
-    case .success(let exitCode):
+    case .success(let (exitCode, loadedPlugins)):
+      await HSRPluginModuleCache.shared.remember(loadedPlugins)
       try captured.closeWriter()
       let text = await readOutput.value
       guard exitCode == 0 else { throw HSRWasmError.scriptFailed(exitCode, text) }
@@ -127,13 +148,15 @@ public struct HSRWasmModule: Sendable {
   public static let appPluginFuel: UInt64 = 10_000_000_000
 
   /// Invokes one prebuilt App HSR plugin or Helper through ABI version 1.
+  ///
+  /// `hostCall` answers the module's own `hsr.call` requests. It runs on the
+  /// calling thread, inside this call, so it need not be `Sendable`.
   public func invokeHSRPlugin(
     appID: String, operation: String, payload: Data,
-    hostCall: @escaping @Sendable (Data) -> Data,
+    hostCall: @escaping (Data) -> Data,
     cancellation: HSRCancellationToken = HSRCancellationToken()
   ) throws -> Data {
     guard payload.count <= 256 * 1024 else { throw HSRWasmError.requestTooLarge(payload.count) }
-    let module = try parseWasm(bytes: Array(bytes))
     let engine = Engine(configuration: EngineConfiguration(fuelMetering: true))
     let store = Store(engine: engine)
     store.fuel = Fuel(remaining: Self.appPluginFuel)
@@ -206,7 +229,7 @@ public struct HSRWasmModule: Sendable {
   }
 
   private static func hostFunction(
-    store: Store, call: @escaping @Sendable (Data) -> Data,
+    store: Store, call: @escaping (Data) -> Data,
     cancellation: HSRCancellationToken
   ) -> Function {
     Function(store: store, parameters: [.i32, .i32, .i32, .i32], results: [.i32]) { caller, arguments in

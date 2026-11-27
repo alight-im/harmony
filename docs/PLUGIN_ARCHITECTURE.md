@@ -233,6 +233,30 @@ runtime starts and drops it when that runtime closes. HarmonyHSR uses WasmKit
 with a 256 MiB memory limit, instruction fuel, a bounded output buffer and
 only the selected `/work` folder preopened to scripts.
 
+### Loading modules
+
+A script's module and an App's plugin or Helper are each a whole Swift
+program: the Swift runtime, Foundation and ICU's code, about 84,000
+functions and 27 MB, of which one call runs a small part. WasmKit parses
+the whole module and, when it instantiates it, sets up every function, so
+both scale with the module's size, not with what the call runs. The host
+therefore parses each module once and keeps it parsed; only the
+instantiation is per call:
+
+- A script's module is parsed when it is first compiled or read from the
+  module cache, and kept with its source by the tunnel's script compiler
+  (`HSRScriptCompiler.module(for:)`, the four most recently used). The same
+  script sent again runs without reading or parsing its module.
+- An App's plugin or Helper module is parsed the first time an operation
+  needs it and kept with the size and modification time of its `.hsr`
+  file. Later operations, in the same script run and in later runs of the
+  same process, use it while the file is unchanged; a new version of the file
+  is read and parsed again. The process keeps the eight most recently stored.
+- Every call still instantiates the parsed module in a fresh WasmKit store
+  with its own memory, fuel, WASI bridge and `hsr.call` import, and releases
+  it when the call ends. Keeping the parsed module shares no state between
+  calls; memory, fuel, output and cancellation limits are as above.
+
 ### Tool discovery
 
 Status: proposed; the open questions below are the owner's to answer before
