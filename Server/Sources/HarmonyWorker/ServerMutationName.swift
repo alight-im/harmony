@@ -69,6 +69,10 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   /// Indexes the next conversations of an account written before the
   /// search index.
   case searchBackfill = "harmony-search-backfill"
+  /// Creates or replaces a page for an owner, for chat tools (docs/PAGES.md).
+  case pageWrite = "harmony-page-write"
+  /// Deletes a page for an owner.
+  case pageRemove = "harmony-page-remove"
   /// Fires a due timer of the scheduler (docs/SCHEDULER.md).
   case timerFire = "harmony-timer-fire"
   /// Sends a due scheduled run to a computer.

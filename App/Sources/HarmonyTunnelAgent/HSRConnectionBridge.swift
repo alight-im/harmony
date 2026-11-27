@@ -18,6 +18,11 @@ struct HSRConnectionBridge: Sendable {
     let conversation = conversation
     let task = Task.detached { [connection] in
       do {
+        if HSRSchedulerOperations.handles(operation) {
+          reply.complete(.success(try await HSRSchedulerOperations(connection: connection, appID: appID)
+            .perform(operation, payload: payload)))
+          return
+        }
         if operation.hasPrefix("agents.") || operation == "models.list" {
           reply.complete(.success(try await SubagentOperations(connection: connection, conversation: conversation)
             .perform(operation, payload: payload)))

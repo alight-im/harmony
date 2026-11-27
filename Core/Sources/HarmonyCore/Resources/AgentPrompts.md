@@ -166,6 +166,22 @@ File what this exchange adds to the person's long-term memory: the facts and the
 
 Read a memory page in full, by its id.
 
+## tool.page_list
+
+List the person's pages (their documents, the ones Alight shows), without their content: one `<page>` element each, in tree order, with its id, version, title, icon, parent and order.
+
+## tool.page_read
+
+Read one of the person's pages, whole, as XML: the root `<page>` with its fields as attributes, then one element per block (`text`, `heading1` to `heading4`, `bulleted`, `numbered`, `todo` with `checked`, `toggle` with `open`, `quote`, `divider`, `page-link` with `page`). A block's text is inline Markdown; nested blocks follow their parent's text.
+
+## tool.page_create
+
+Create a page from its XML, in the same form `page_read` gives. Give `title`; leave out `id` and `version`, and block ids, and Harmony makes them. Answers the new page's id.
+
+## tool.page_update
+
+Replace a page with new XML, in the form `page_read` gives: read it first, change what you need, and send the whole page back with its `id` and the `version` you read, so a change someone made meanwhile is not overwritten (the update is then refused, and you read it again). Keep the ids of blocks you keep. Answers the new version.
+
 ## tool.web_search
 
 Search the web for current or factual information. Give an `objective`: what you want to find out, in one self-contained sentence naming the key entity or topic. Give exactly 3 `search_queries` of 3-6 keywords each, naming the key entity or topic and varying names, synonyms and angles; no sentences and no site: operators. `mode` is `basic`, fast and right for everyday questions, or `advanced`, which searches deeper when the answer matters more than speed. Returns numbered sources with their title, URL, date and the passages that answer the objective. Put what you use in your own words, and link each source you rely on once, as a Markdown link on the claim it supports.

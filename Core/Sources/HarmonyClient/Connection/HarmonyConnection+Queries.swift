@@ -62,6 +62,16 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .pages, arguments: NoArguments())
   }
 
+  /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  public nonisolated func pluginHooks(app: String) -> LiveQuery<[PluginHookRecord]> {
+    LiveQuery(connection: self, name: .pluginHooks, arguments: PluginHookTarget(app: app))
+  }
+
+  /// One App's timers, by when they fire next (SCHEDULER.md).
+  public nonisolated func timers(app: String) -> LiveQuery<[TimerRecord]> {
+    LiveQuery(connection: self, name: .timers, arguments: PluginHookTarget(app: app))
+  }
+
   /// Every file the caller stored, newest first.
   public nonisolated func files() -> LiveQuery<[FileRecord]> {
     LiveQuery(connection: self, name: .files, arguments: NoArguments())

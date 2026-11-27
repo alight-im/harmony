@@ -50,6 +50,8 @@ public enum ServerFunctions {
       function(.accountOwner, AccountWorkerMutations.markOwner),
       function(.appCatalogPublish, AppWorkerMutations.publishCatalog),
       function(.searchBackfill, SearchBackfillMutations.step),
+      function(.pageWrite, PageWorkerMutations.write),
+      function(.pageRemove, PageWorkerMutations.remove),
       function(.timerFire, SchedulerWorkerMutations.fire),
       function(.pluginRunSend, SchedulerWorkerMutations.send),
       function(.pluginRunSettle, SchedulerWorkerMutations.settle),

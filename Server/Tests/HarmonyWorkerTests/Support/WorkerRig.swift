@@ -78,6 +78,18 @@ struct WorkerRig: Sendable {
     ## tool.search_memories
     Searches memory.
 
+    ## tool.page_list
+    Lists pages.
+
+    ## tool.page_read
+    Reads a page as XML.
+
+    ## tool.page_create
+    Creates a page from XML.
+
+    ## tool.page_update
+    Replaces a page from XML.
+
     ## tool.run_script
     Runs a Swift script on a test Work computer.
 

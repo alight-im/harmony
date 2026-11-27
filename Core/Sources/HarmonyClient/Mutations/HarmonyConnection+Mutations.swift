@@ -118,6 +118,34 @@ extension HarmonyConnection {
     _ = try await perform(.appDataDelete, target)
   }
 
+  /// Creates or replaces a page and answers the stored row, with its new
+  /// `version` (docs/PAGES.md, Operations).
+  public func writePage(_ page: PageSave) async throws -> PageRecord {
+    guard let value = try await perform(.pageSave, page) else { throw HarmonyError(refusal: "the page save was skipped") }
+    return try ValueDecoder().decode(PageRecord.self, from: value)
+  }
+
+  /// Creates or replaces one of an App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  public func savePluginHook(_ hook: PluginHookSave) async throws {
+    _ = try await perform(.pluginHookSave, hook)
+  }
+
+  /// Deletes one of an App's hooks.
+  public func deletePluginHook(_ target: PluginHookTarget) async throws {
+    _ = try await perform(.pluginHookDelete, target)
+  }
+
+  /// Schedules a delayed plugin run (PLUGIN_ARCHITECTURE.md, Delayed runs).
+  public func schedulePluginRun(_ schedule: PluginRunSchedule) async throws {
+    _ = try await perform(.pluginRunSchedule, schedule)
+  }
+
+  /// Cancels a delayed plugin run that has not fired; answers whether it did.
+  public func cancelPluginRun(_ cancel: PluginRunCancel) async throws -> Bool {
+    guard case .bool(let cancelled)? = try await perform(.pluginRunCancel, cancel) else { return false }
+    return cancelled
+  }
+
   /// Creates or replaces a page. The stored row shows in ``pages()``.
   public func savePage(_ page: PageSave) async throws {
     _ = try await perform(.pageSave, page)

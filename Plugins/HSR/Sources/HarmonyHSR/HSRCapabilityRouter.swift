@@ -86,10 +86,12 @@ public struct HSRCapabilityRouter: Sendable {
       }
       if request.plugin == "HSR",
          request.operation.hasPrefix("appData.") || request.operation.hasPrefix("pages.")
+           || request.operation.hasPrefix("hooks.") || request.operation.hasPrefix("runs.")
            || request.operation.hasPrefix("agents.") || request.operation == "models.list"
       {
         guard let appData else { throw HSRCapabilityError.appDataUnavailable }
-        if request.operation.hasPrefix("appData."), request.appID == nil {
+        let needsApp = ["appData.", "hooks.", "runs."].contains { request.operation.hasPrefix($0) }
+        if needsApp, request.appID == nil {
           throw HSRCapabilityError.appDataUnavailable
         }
         let value = try appData(request.appID ?? "", request.operation, request.payload)

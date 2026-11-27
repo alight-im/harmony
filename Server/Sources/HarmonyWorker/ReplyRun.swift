@@ -198,6 +198,10 @@ struct ReplyRun: Sendable {
       var pin: PromptCacheRecord?
       // A temporary conversation never changes memory; an unpersonalized one
       // does not see it either.
+      // The person's pages, as XML (docs/PAGES.md, Operations).
+      if let conversation {
+        profile.tools += PageTools(owner: conversation.owner, database: database, server: server, now: configuration.now).tools
+      }
       if let conversation, conversation.temporary != .unpersonalized {
         let saved = conversation.temporary == nil
         let memory = MemoryTools(
