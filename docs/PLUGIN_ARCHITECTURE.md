@@ -16,7 +16,8 @@ specifies wire formats, schemas and failure behavior as each part is built.
 - Ship plugin implementations as prebuilt, versioned binaries. Loading a
   plugin must not compile that plugin's sources. Compile each requested Swift
   script without optimizations (`-Onone`) and reuse the installed plugin
-  binaries.
+  binaries. A new script answers within 3 seconds of the tunnel picking up
+  its call (Script speed).
 - Keep durable app data in KwiftDB. In-memory helper state is temporary.
 - Start helpers and HSR plugin modules only while an operation needs them;
   stop them when it ends. A visible app UI can stay loaded, with its helper
@@ -256,6 +257,28 @@ instantiation is per call:
   with its own memory, fuel, WASI bridge and `hsr.call` import, and releases
   it when the call ends. Keeping the parsed module shares no state between
   calls; memory, fuel, output and cancellation limits are as above.
+
+### Script speed
+
+A script the computer has never run answers within 3 seconds of the tunnel
+picking up its call. Its time goes to:
+
+- **Compiling**: one `swiftc` call that compiles only the script, at
+  `-Onone`, and links it against the prebuilt HSR modules (Tool discovery).
+  About 0.6 s on an M1 once the compiler's caches are warm: the frontend
+  about 0.2 s, the link about 0.3 s, the driver about 0.1 s.
+- **Parsing, instantiating and running** the module in WasmKit: about 0.1 s
+  together for a small script.
+
+WasmKit runs over ten times slower unoptimized (about 1.3 s for the same
+small script), so the tunnel (`harmony-tunnel`) is always built in the
+release configuration: `harmony install mac` and `harmony build mac` build
+it optimized whatever configuration the app is built in.
+
+The tunnel logs where each call's time went in `~/Library/Logs/Harmony/tunnel.log`:
+`script timing` with `module` (compiling or finding the parsed module) and
+`run` (instantiating and running it), and `call finished` with `took`, from
+picking the call up to its answer reaching the server.
 
 ### Tool discovery
 

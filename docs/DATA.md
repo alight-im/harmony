@@ -105,6 +105,29 @@ each with a `kind`:
 A user or system message has no blocks. Empty `signature`, `origin` and
 `phase` are left out.
 
+The worker writes the blocks as the reply streams, in the order the model
+produces them: each text or reasoning delta extends the last block when it is
+of the same kind and opens a new block otherwise, and each tool call adds a
+`call` block when it starts. A block's text is made of the same deltas as the
+text or thinking stream, so the texts of one kind's blocks, joined without a
+separator, are where that stream starts. `harmony-reply-parts` writes the
+blocks with the parts: when a tool call starts or settles, while its live
+output is written, and at the first flush after a block opens, after that
+flush's stream appends. Between those writes the newest text and thinking are
+only in the streams; what a stream holds beyond its kind's blocks (counted in
+UTF-8) belongs at the end of the blocks: the kind the last block is extends
+that block, and the other kind follows as a new block
+(`MessageRecord.streamedBlocks`). `harmony-reply-finish` applies the same rule
+to the final text and thinking, so a settled reply's blocks are complete and
+in the order they streamed.
+
+The app shows an assistant reply in its block order. Consecutive reasoning and
+`call` blocks form one activity group, a collapsed row ("Thought, used 2
+tools") whose details list them; a text block, or an artifact card, closes the
+group and shows in place, and the activity after it starts a new group. A
+reply with no blocks (written before replies kept them) shows its thinking and
+calls as one group, then its text.
+
 ### Files
 
 The database keeps a file's metadata (`files`) and the key of its bytes; the
@@ -1110,9 +1133,9 @@ these), with typed `Codable` arguments:
 | --- | --- |
 | `harmony-reply-claim` | Claims a `reply` command if it is still `queued` (`running`, `instance`, `lease`), creates the streaming assistant message and its two streams, marks the conversation `running`; answers the reply's start, or nothing when another worker won |
 | `harmony-reply-append` | Appends one chunk to the reply's text or thinking stream |
-| `harmony-reply-parts` | Replaces the streaming reply's `parts` |
+| `harmony-reply-parts` | Replaces the streaming reply's `parts`, and its `blocks` when given (Message blocks) |
 | `harmony-reply-renew` | Renews the command's `lease` |
-| `harmony-reply-finish` | Ends the reply: final text, thinking and usage into the row, state `sent`/`cancelled`, or on failure the reply and the message it answered removed, streams completed or failed, command and conversation settled, the conversation's `failure` and `unsent` set or cleared |
+| `harmony-reply-finish` | Ends the reply: final text, thinking and usage into the row, the blocks completed with what streamed after they were last written, state `sent`/`cancelled`, or on failure the reply and the message it answered removed, streams completed or failed, command and conversation settled, the conversation's `failure` and `unsent` set or cleared |
 | `harmony-reply-recover` | Requeues running commands whose lease expired, and fails their streaming replies |
 | `harmony-stop-complete` | Completes a queued `stop` command, or a `title` command the worker takes |
 | `harmony-session-save` | Saves an agent transcript |

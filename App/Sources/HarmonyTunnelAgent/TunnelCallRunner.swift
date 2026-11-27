@@ -116,7 +116,9 @@ struct TunnelCallRunner: Sendable {
     let files = HSRFileSystem(root: folder)
     // A script run before answers its module already parsed
     // (PLUGIN_ARCHITECTURE.md, Loading modules).
+    let started = ContinuousClock.now
     let module = try await HSRScriptCompiler.shared.module(for: script, timeoutSeconds: timeout)
+    let prepared = ContinuousClock.now
     try Task.checkCancellation()
     if !patches.isEmpty { _ = try StringReplaceBatch.apply(patches, in: files) }
     try Task.checkCancellation()
@@ -138,6 +140,13 @@ struct TunnelCallRunner: Sendable {
           group.cancelAll()
         }
         let result = try await module.runWASI(in: folder, fuel: fuel, capabilities: capabilities)
+        // Where a script's time went: building or finding its module, then
+        // instantiating and running it (PLUGIN_ARCHITECTURE.md, Script speed).
+        logger.info(
+          "script timing",
+          metadata: [
+            "call": "\(call)", "module": "\(prepared - started)", "run": "\(ContinuousClock.now - prepared)",
+          ])
         return TunnelCallRecord.clipped(result)
       }
     } onCancel: {

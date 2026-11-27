@@ -135,10 +135,11 @@ enum ReplyMutations {
     try await streams.append(append.stream, sequence: Number(append.sequence), content: append.text)
   }
 
-  /// Replaces the tool parts of a reply that is still streaming.
+  /// Replaces the tool parts and the blocks of a reply that is still streaming.
   static func parts(_ rows: HarmonyRows, _ change: ReplyParts) async throws {
     guard var message = try await rows.find(change.start.replyKey), message.state == .streaming else { return }
     message.parts = change.parts
+    if let blocks = change.blocks { message.blocks = blocks }
     message.updated = change.at
     try await rows.save(message)
   }
@@ -180,6 +181,10 @@ enum ReplyMutations {
       let answer = finish.text.flatMap { $0.isEmpty ? nil : $0 }
       message.text = text.content.isEmpty ? (answer ?? "") : text.content
       message.thinking = thinking.content.isEmpty ? nil : thinking.content
+      // The blocks were last written when one opened; what streamed since
+      // goes at their end.
+      message.blocks = MessageRecord.blocks(
+        message.blocks, streamedText: message.text, streamedThinking: message.thinking ?? "")
       message.textStream = nil
       message.thinkingStream = nil
       switch finish.outcome {

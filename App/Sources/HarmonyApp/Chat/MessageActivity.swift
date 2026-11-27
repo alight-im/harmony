@@ -1,8 +1,8 @@
 import HarmonyClient
 import HarmonyCore
 
-/// The one-line summary above an assistant reply: what it thought and which
-/// tools it used.
+/// The one-line summary of a group of a reply's activity: what the model
+/// thought and which tools it used.
 struct MessageActivity: Equatable {
   /// The reasoning text so far.
   var thinking: String
@@ -30,13 +30,17 @@ struct MessageActivity: Equatable {
     return calls.isEmpty ? "Thought" : "Thought, used \(tools)"
   }
 
-  /// The activity of `message`. While streaming, a long reasoning shows only its tail.
-  init(message: ChatMessage) {
-    let thinking = message.thinking ?? ""
-    self.calls = message.parts
-    let streaming = message.isStreaming
-    working =
-      streaming && (!thinking.isEmpty || !message.parts.isEmpty || message.text.isEmpty)
+  /// The activity of one group of a reply. While the reply streams, a long
+  /// reasoning shows only its tail.
+  ///
+  /// - Parameters:
+  ///   - group: The group, or nil for a reply that has not started one yet.
+  ///   - working: Whether the model is still working on this group.
+  ///   - streaming: Whether the reply is still being written.
+  init(group: MessageActivityGroup?, working: Bool, streaming: Bool) {
+    let thinking = group?.thinking ?? ""
+    self.calls = group?.calls ?? []
+    self.working = working
     self.thinking = streaming && thinking.count > 2_000 ? "...\n" + thinking.suffix(2_000) : thinking
   }
 

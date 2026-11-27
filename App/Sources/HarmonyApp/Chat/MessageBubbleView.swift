@@ -3,8 +3,8 @@ import HarmonyCore
 import SwiftUI
 
 /// One message of the conversation: the person's own bubble, or the
-/// assistant's reply with its activity row, text, tool runs, artifact cards,
-/// failure notes and controls.
+/// assistant's reply with its activity groups, text and artifact cards in the
+/// order they happened, failure notes and controls.
 struct MessageBubbleView: View {
   var message: ChatMessage
   var messageDensity: MessageDensity = .comfortable
@@ -22,10 +22,8 @@ struct MessageBubbleView: View {
   private var speaker: ReplySpeaker { .shared }
   @Environment(SendFlight.self) private var flight: SendFlight?
 
-  /// The activity row whose details are open: `leadRow` for the one at the
-  /// top, else the id of the tool run it shows.
-  @State private var presentedRow: Int?
-  private static let leadRow = -1
+  /// The id of the activity group whose details are open.
+  @State private var presentedGroup: Int?
   /// Thinking stays up a moment even when the reply starts at once.
   @State private var showsThinkingAtLeast = false
 
@@ -49,12 +47,12 @@ struct MessageBubbleView: View {
     }
     .sheet(
       isPresented: Binding(
-        get: { presentedRow != nil },
-        set: { if !$0 { presentedRow = nil } }
+        get: { presentedGroup != nil },
+        set: { if !$0 { presentedGroup = nil } }
       )
     ) {
-      if let row = presentedRow {
-        MessageActivitySheet(activity: row == Self.leadRow ? activity : inlineActivity(row))
+      if let id = presentedGroup {
+        MessageActivitySheet(activity: activity(ofGroup: id, in: MessageSegment.build(message)))
       }
     }
   }
@@ -117,18 +115,21 @@ struct MessageBubbleView: View {
   // MARK: The assistant's reply
 
   private var assistantBubble: some View {
-    VStack(alignment: .leading, spacing: messageDensity.bubbleInternalSpacing) {
-      // One slot for the activity row, so it never changes place or identity
-      // as the reply goes from waiting to thinking to text.
-      if showsActivityRow {
-        activityRow
+    let segments = MessageSegment.build(message)
+    let lead = leadActivity(segments)
+    let showsLead = showsLeadRow(lead)
+    return VStack(alignment: .leading, spacing: messageDensity.bubbleInternalSpacing) {
+      // One slot for the first activity row, so it never changes place or
+      // identity as the reply goes from waiting to thinking to text.
+      if showsLead {
+        leadRow(lead, group: Self.leadGroup(of: segments))
       }
 
       // A bare Thinking row gives its place to the reply text, so the bubble
       // never grows by both and shrinks back.
-      if !showsActivityRow || shownActivity.hasDetails {
-        if hasTools {
-          let lead = leadRunIDs
+      if !showsLead || lead.hasDetails {
+        if !segments.isEmpty {
+          let leadID = Self.leadGroup(of: segments)?.id
           VStack(alignment: .leading, spacing: messageDensity.bubbleInternalSpacing) {
             ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
               switch segment {
@@ -136,16 +137,17 @@ struct MessageBubbleView: View {
                 ArtifactCardView(artifact: artifact) {
                   onOpenArtifact(artifact)
                 }
-              case .tools(let run):
-                // Tools after the model spoke get their own row at the point they ran.
-                if !lead.contains(run.id) {
-                  MessageActivityRow(activity: inlineActivity(run.id)) {
-                    presentedRow = run.id
+              case .activity(let group):
+                // Activity after the model wrote something gets its own row
+                // at the point it happened.
+                if group.id != leadID {
+                  MessageActivityRow(activity: activity(ofGroup: group.id, in: segments)) {
+                    presentedGroup = group.id
                   }
                   .compositingGroup()
                   .modifier(FadeIn(animated: message.isStreaming))
                 }
-                ForEach(run.calls) { call in
+                ForEach(group.calls) { call in
                   EditToolCallView(call: call)
                 }
               case .text(let text):
@@ -153,8 +155,6 @@ struct MessageBubbleView: View {
               }
             }
           }
-        } else if !message.text.isEmpty {
-          SelectableMarkdownView(text: message.text)
         } else if isEmptyFinishedReply || isEmptyFailedReply {
           Text(isEmptyFailedReply ? "The reply failed." : "Couldn't generate a reply.")
             .font(.body)
@@ -289,9 +289,11 @@ struct MessageBubbleView: View {
       .displayName ?? route.model
   }
 
-  private var activityRow: some View {
-    MessageActivityRow(activity: shownActivity) {
-      presentedRow = Self.leadRow
+  /// The first activity row: the reply's first activity group, or a bare
+  /// Thinking row while the reply has not shown anything yet.
+  private func leadRow(_ activity: MessageActivity, group: MessageActivityGroup?) -> some View {
+    MessageActivityRow(activity: activity) {
+      presentedGroup = group?.id
     }
     // One layer, so the whole row fades in together.
     .compositingGroup()
@@ -300,69 +302,41 @@ struct MessageBubbleView: View {
 
   // MARK: Activity
 
-  private var showsActivityRow: Bool {
-    !shownActivity.isEmpty && !(shownActivity.working && flight?.holdsThinking == true)
+  /// Whether the first activity row shows: it has something to say, and a
+  /// message still flying into place does not hold its Thinking back.
+  private func showsLeadRow(_ lead: MessageActivity) -> Bool {
+    !lead.isEmpty && !(lead.working && flight?.holdsThinking == true)
   }
 
-  /// Whether at least one tool call ran, so the reply renders as segments.
-  private var hasTools: Bool { !message.parts.isEmpty }
-
-  private var shownActivity: MessageActivity {
-    var shown = activity
-    shown.working = shown.working || showsThinkingAtLeast
-    return shown
+  /// The reply's first segment when it is an activity group: the activity
+  /// before the model wrote anything, which takes the first row.
+  private static func leadGroup(of segments: [MessageSegment]) -> MessageActivityGroup? {
+    guard case .activity(let group) = segments.first else { return nil }
+    return group
   }
 
-  private var segments: [MessageSegment] {
-    hasTools ? MessageSegment.build(message) : []
+  /// The first row's activity. It is working while the reply streams and
+  /// nothing came after it, and for a moment at the start even when the
+  /// reply begins with text at once.
+  private func leadActivity(_ segments: [MessageSegment]) -> MessageActivity {
+    let group = Self.leadGroup(of: segments)
+    let isLast = segments.isEmpty || (group != nil && segments.count == 1)
+    var activity = MessageActivity(
+      group: group, working: message.isStreaming && isLast, streaming: message.isStreaming)
+    activity.working = activity.working || showsThinkingAtLeast
+    return activity
   }
 
-  /// The tool runs before the model first wrote text. They share the top row
-  /// with the thinking; every later run gets a row of its own.
-  private var leadRunIDs: Set<Int> {
-    var ids: Set<Int> = []
-    for segment in segments {
-      if case .text = segment { break }
-      if case .tools(let run) = segment { ids.insert(run.id) }
-    }
-    return ids
-  }
-
-  /// The id of the last tool run with its own row, which is the one still
-  /// going while the reply streams.
-  private var lastInlineRunID: Int? {
-    let lead = leadRunIDs
-    return segments.compactMap { segment -> Int? in
-      if case .tools(let run) = segment, !lead.contains(run.id) { return run.id }
-      return nil
-    }.last
-  }
-
-  private var activity: MessageActivity {
-    let thinking = message.thinking ?? ""
-    var calls = message.parts
-    if hasTools {
-      let lead = leadRunIDs
-      calls = segments.flatMap { segment -> [MessagePart] in
-        if case .tools(let run) = segment, lead.contains(run.id) { return run.calls }
-        return []
-      }
-    }
-    let working =
-      message.isStreaming && lastInlineRunID == nil
-      && (!thinking.isEmpty || !calls.isEmpty || message.text.isEmpty)
-    let shownThinking =
-      message.isStreaming && thinking.count > 2_000 ? "...\n" + thinking.suffix(2_000) : thinking
-    return MessageActivity(thinking: shownThinking, calls: calls, working: working)
-  }
-
-  private func inlineActivity(_ runID: Int) -> MessageActivity {
-    let calls = segments.flatMap { segment -> [MessagePart] in
-      if case .tools(let run) = segment, run.id == runID { return run.calls }
-      return []
-    }
-    let working = message.isStreaming && runID == lastInlineRunID
-    return MessageActivity(thinking: "", calls: calls, working: working)
+  /// The activity of the group `id`. It is working while the reply streams
+  /// and the group is the last thing in it.
+  private func activity(ofGroup id: Int, in segments: [MessageSegment]) -> MessageActivity {
+    if id == Self.leadGroup(of: segments)?.id { return leadActivity(segments) }
+    let group = segments.lazy.compactMap { segment -> MessageActivityGroup? in
+      guard case .activity(let group) = segment, group.id == id else { return nil }
+      return group
+    }.first
+    let isLast = group != nil && id == segments.count - 1
+    return MessageActivity(group: group, working: message.isStreaming && isLast, streaming: message.isStreaming)
   }
 
   /// A finished turn with no text and no tool output: the model returned

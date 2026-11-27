@@ -77,24 +77,21 @@ public struct MacTarget: DeploymentTarget {
       Command.xcodeSwift(build, directory: workspace.app),
       to: console
     )
-    let binPath = try await ProcessRunner.output(
-      of: Command.xcodeSwift(build + ["--show-bin-path"], directory: workspace.app)
-    ).last
-    guard let binPath else { throw ToolError.artifactMissing("the build directory") }
-    let products = URL(fileURLWithPath: binPath, isDirectory: true)
+    let products = try await productsFolder(of: build)
     let executable = products.appending(path: product, directoryHint: .notDirectory)
     guard FileManager.default.isExecutableFile(atPath: executable.path) else {
       throw ToolError.artifactMissing("the executable \(executable.path)")
     }
     let resources = try FileManager.default.contentsOfDirectoryIfPresent(at: products)
       .filter { $0.pathExtension == "bundle" }
-    console("mac: swift build -c \(configuration.rawValue) --product \(Self.tunnelProduct)")
-    try await ProcessRunner.stream(
-      Command.xcodeSwift(
-        ["build", "-c", configuration.rawValue, "--product", Self.tunnelProduct], directory: workspace.app),
-      to: console
-    )
-    let tunnel = products.appending(path: Self.tunnelProduct, directoryHint: .notDirectory)
+    // The tunnel is always optimized, whatever the app's configuration: it
+    // runs Work scripts in WasmKit, which a debug build runs over ten times
+    // slower (PLUGIN_ARCHITECTURE.md, Script speed).
+    let tunnelBuild = ["build", "-c", BuildConfiguration.release.rawValue, "--product", Self.tunnelProduct]
+    console("mac: swift build -c \(BuildConfiguration.release.rawValue) --product \(Self.tunnelProduct)")
+    try await ProcessRunner.stream(Command.xcodeSwift(tunnelBuild, directory: workspace.app), to: console)
+    let tunnel = try await productsFolder(of: tunnelBuild)
+      .appending(path: Self.tunnelProduct, directoryHint: .notDirectory)
     guard FileManager.default.isExecutableFile(atPath: tunnel.path) else {
       throw ToolError.artifactMissing("the executable \(tunnel.path)")
     }
@@ -107,6 +104,21 @@ public struct MacTarget: DeploymentTarget {
     let identity: String? = if let chosen { chosen } else { try await CodeSigner.developmentIdentity() }
     try await CodeSigner(identity: identity).sign(bundle, console: console)
     console("mac: built \(bundle.path)")
+  }
+
+  /// The products folder of the `swift build` that `build` names, as
+  /// `--show-bin-path` prints it. SwiftPM can print a notice on the same line
+  /// first ("Another instance of SwiftPM … is already running …, waiting …"),
+  /// so the path is read from where the package's folder begins.
+  private func productsFolder(of build: [String]) async throws -> URL {
+    let lines = try await ProcessRunner.output(
+      of: Command.xcodeSwift(build + ["--show-bin-path"], directory: workspace.app))
+    var package = workspace.app.path(percentEncoded: false)
+    if package.hasSuffix("/") { package.removeLast() }
+    guard let line = lines.last, let start = line.range(of: package, options: .backwards)?.lowerBound else {
+      throw ToolError.artifactMissing("the build directory (swift build printed \(lines.last ?? "nothing"))")
+    }
+    return URL(fileURLWithPath: String(line[start...]), isDirectory: true)
   }
 
   public func install() async throws {

@@ -2,85 +2,84 @@ import Foundation
 import HarmonyClient
 import HarmonyCore
 
-/// A run of consecutive tool calls in a reply.
-struct ToolRun: Identifiable, Equatable {
-  /// The run's position among the reply's segments.
-  var id: Int
-  var calls: [MessagePart]
-}
-
-/// One piece of an assistant reply, in the order it happened: text, an
-/// artifact card, or a run of tool calls.
+/// One piece of an assistant reply, in the order it happened: text the model
+/// wrote, an artifact card, or a group of its activity (thinking and tool
+/// calls).
 enum MessageSegment {
   case text(String)
   case artifact(ArtifactView)
-  case tools(ToolRun)
+  case activity(MessageActivityGroup)
 
-  /// Splits `message` into segments.
+  /// Splits `message` into segments, in the order the model produced its
+  /// blocks.
   ///
-  /// A finished reply keeps the order the model produced (`blocks`). While it
-  /// streams the blocks are not written yet, so its tool calls come first and
-  /// the text so far after them.
+  /// Consecutive thinking and tool calls form one activity group; text, or
+  /// an artifact card, closes it, and the activity after it starts the next.
+  /// A streaming reply's blocks are completed with what has streamed since
+  /// they were written (`MessageRecord.streamedBlocks`), so the order is the
+  /// same while it streams and once it has finished. A reply written before
+  /// replies kept blocks shows its thinking and calls first, then its text.
   static func build(_ message: ChatMessage) -> [MessageSegment] {
-    var segments: [MessageSegment] = []
-    var run: [MessagePart] = []
-    func flush() {
-      guard !run.isEmpty else { return }
-      segments.append(.tools(ToolRun(id: segments.count, calls: run)))
-      run = []
-    }
-    func add(_ call: MessagePart) {
-      if let artifact = ArtifactView.fromToolPart(call) {
-        flush()
-        segments.append(.artifact(artifact))
-      } else {
-        run.append(call)
-      }
-    }
-    func addText(_ text: String) {
-      guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-      flush()
-      segments.append(.text(text))
-    }
-
-    let blocks = message.record.blocks
-    if blocks.contains(where: { $0.kind != .reasoning }) {
+    var builder = Builder()
+    let blocks = message.record.streamedBlocks
+    if blocks.isEmpty {
+      builder.addThinking(message.thinking ?? "")
+      message.parts.forEach { builder.add($0) }
+      builder.addText(message.text)
+    } else {
       let byCall = Dictionary(message.parts.map { ($0.call, $0) }, uniquingKeysWith: { first, _ in first })
       var used: Set<String> = []
       for block in blocks {
         switch block.kind {
-        case .text: addText(block.text ?? "")
+        case .text: builder.addText(block.text ?? "")
+        case .reasoning: builder.addThinking(block.text ?? "")
         case .call:
-          if let id = block.call, let part = byCall[id], used.insert(id).inserted { add(part) }
-        case .reasoning: break
+          if let id = block.call, let part = byCall[id], used.insert(id).inserted { builder.add(part) }
         }
       }
-      for part in message.parts where !used.contains(part.call) { add(part) }
-    } else {
-      message.parts.forEach(add)
-      addText(message.text)
+      for part in message.parts where !used.contains(part.call) { builder.add(part) }
     }
-    flush()
-    return segments
-  }
-}
-
-/// The wording of a run of tool calls.
-extension ToolRun {
-  /// Whether a call is still running, else whether one failed.
-  var status: ToolCallState {
-    if calls.contains(where: { $0.state == .running }) { return .running }
-    if calls.contains(where: { $0.state == .failed }) { return .failed }
-    return .completed
+    return builder.finish()
   }
 
-  /// "Ran 2 commands", "Used 3 tools" and so on.
-  var title: String {
-    let verbs = Set(calls.map(\.verb))
-    let count = calls.count
-    guard verbs.count == 1, let verb = verbs.first, verb != .tool else {
-      return "Used \(count) tools"
+  /// Gathers segments, keeping the open activity group until something
+  /// shown closes it.
+  private struct Builder {
+    var segments: [MessageSegment] = []
+    var thinking: [String] = []
+    var calls: [MessagePart] = []
+
+    mutating func addThinking(_ text: String) {
+      guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+      thinking.append(text)
     }
-    return "\(verb.past) \(count) \(count == 1 ? verb.noun : verb.plural)"
+
+    mutating func add(_ call: MessagePart) {
+      if let artifact = ArtifactView.fromToolPart(call) {
+        closeGroup()
+        segments.append(.artifact(artifact))
+      } else {
+        calls.append(call)
+      }
+    }
+
+    mutating func addText(_ text: String) {
+      guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+      closeGroup()
+      segments.append(.text(text))
+    }
+
+    mutating func finish() -> [MessageSegment] {
+      closeGroup()
+      return segments
+    }
+
+    private mutating func closeGroup() {
+      guard !thinking.isEmpty || !calls.isEmpty else { return }
+      segments.append(
+        .activity(MessageActivityGroup(id: segments.count, thinking: thinking.joined(separator: "\n\n"), calls: calls)))
+      thinking = []
+      calls = []
+    }
   }
 }

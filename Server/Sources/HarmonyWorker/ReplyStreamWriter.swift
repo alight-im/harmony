@@ -8,7 +8,10 @@ import KwiftDB
 /// it does every flush interval, so a fast model does not make one database
 /// change per token and a stalled one still shows what it has said. Tool
 /// calls are written at once, since the UI shows them as they start and
-/// finish. One reply's run owns its writer, so it is a value.
+/// finish. The reply's blocks (docs/DATA.md, Message blocks) are kept in the
+/// order the model produced them and written with the parts whenever a block
+/// opens, so the app can show the reply in order while it streams. One
+/// reply's run owns its writer, so it is a value.
 struct ReplyStreamWriter: Sendable {
   private let start: ReplyStart
   private let server: SyncServer
@@ -18,6 +21,10 @@ struct ReplyStreamWriter: Sendable {
   private var textSequence: Int64 = 0
   private var thinkingSequence: Int64 = 0
   private var parts: [MessagePart] = []
+  /// The reply's text, reasoning and call blocks so far, in order.
+  private var blocks: [MessageBlock] = []
+  /// Whether a block opened since the blocks were last written.
+  private var blockOpened = false
   /// Live output of running tools, gathered until the next flush.
   private var pendingToolOutput: [String: String] = [:]
   /// The latest usage the provider reported for each model round. A round's
@@ -51,14 +58,17 @@ struct ReplyStreamWriter: Sendable {
     switch event {
     case .textDelta(_, let text):
       pendingText += text
+      add(text, as: .text)
     case .reasoningDelta(_, let text):
       pendingThinking += text
+      add(text, as: .reasoning)
     case .toolStarted(_, let call):
       try await flush()
       parts.append(MessagePart(
         call: call.id, tool: call.name, input: ToolCallText.text(call.arguments), fields: call.fields,
         purpose: call.purpose, state: .running))
-      try await ReplySteps.parts(parts, of: start, at: now(), on: server)
+      blocks.append(MessageBlock(kind: .call, call: call.id))
+      try await writeParts()
     case .toolOutput(_, let id, let text):
       pendingToolOutput[id, default: ""] += text
     case .toolFinished(_, let id, let output):
@@ -86,7 +96,7 @@ struct ReplyStreamWriter: Sendable {
         changed = true
       }
       pendingToolOutput.removeAll()
-      if changed { try await ReplySteps.parts(parts, of: start, at: now(), on: server) }
+      if changed { try await writeParts() }
     }
     if !pendingText.isEmpty {
       let text = pendingText
@@ -100,12 +110,31 @@ struct ReplyStreamWriter: Sendable {
       try await ReplySteps.append(thinking, to: start.thinkingStream, sequence: thinkingSequence, on: server)
       thinkingSequence += 1
     }
+    // After the streams, so the blocks never hold more than they do.
+    if blockOpened { try await writeParts() }
+  }
+
+  /// Adds a delta to the last block when it is of the same kind, else opens
+  /// a block for it.
+  private mutating func add(_ text: String, as kind: MessageBlockKind) {
+    if let last = blocks.indices.last, blocks[last].kind == kind {
+      blocks[last].text = (blocks[last].text ?? "") + text
+    } else {
+      blocks.append(MessageBlock(kind: kind, text: text))
+      blockOpened = true
+    }
+  }
+
+  /// Writes the parts and the blocks.
+  private mutating func writeParts() async throws {
+    blockOpened = false
+    try await ReplySteps.parts(parts, blocks: blocks, of: start, at: now(), on: server)
   }
 
   private mutating func settle(_ id: String, _ change: (inout MessagePart) -> Void) async throws {
     guard let index = parts.firstIndex(where: { $0.call == id }) else { return }
     try await flush()
     change(&parts[index])
-    try await ReplySteps.parts(parts, of: start, at: now(), on: server)
+    try await writeParts()
   }
 }

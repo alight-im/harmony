@@ -156,6 +156,7 @@ public struct TunnelAgent: Sendable {
     }
     guard let claimed else { return }
     logger.info("running call", metadata: ["call": "\(call.call)", "tool": "\(claimed.input.tool)"])
+    let started = ContinuousClock.now
     let runner = TunnelCallRunner(
       folder: claimed.folder, connection: connection, machine: TunnelDeviceRecord.machine(of: claimed.device),
       conversation: claimed.conversation, call: claimed.call, logger: logger)
@@ -185,7 +186,7 @@ public struct TunnelAgent: Sendable {
       return first
     }
     guard let output else {
-      logger.info("call cancelled", metadata: ["call": "\(call.call)"])
+      logger.info("call cancelled", metadata: ["call": "\(call.call)", "took": "\(ContinuousClock.now - started)"])
       return
     }
     // `HSR.loadTools` marks what it loaded with a line of its own: the names
@@ -205,6 +206,11 @@ public struct TunnelAgent: Sendable {
       call: call.call, output: kept.joined(separator: "\n"), loaded: loaded.isEmpty ? nil : loaded, at: Self.now())
     do {
       try await connection.finishTunnelCall(finish)
+      // From picking the call up to its answer: the time a person waits on
+      // this computer (PLUGIN_ARCHITECTURE.md, Script speed).
+      logger.info(
+        "call finished",
+        metadata: ["call": "\(call.call)", "tool": "\(claimed.input.tool)", "took": "\(ContinuousClock.now - started)"])
     } catch {
       logger.warning("finish failed", metadata: ["call": "\(call.call)", "error": "\(error)"])
     }

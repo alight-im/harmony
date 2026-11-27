@@ -44,8 +44,12 @@
         ZStack(alignment: .topLeading) {
           Color.black.opacity(0.001)
             .onTapGesture { close(nil) }
+          // The whole card, shape and contents together, grows out of the +
+          // button: it scales from its leading edge level with the button,
+          // coming into focus as it grows, and shrinks back into it on close.
           card(frame: frame, panelFrame: panelFrame(in: proxy.size))
-            .scaleEffect(shown ? 1 : 0.1, anchor: growAnchor(frame))
+            .scaleEffect(shown ? 1 : Self.seedScale, anchor: growthAnchor(for: frame))
+            .blur(radius: shown ? 0 : Self.seedBlur)
             .opacity(shown ? 1 : 0)
             .offset(x: frame.minX, y: frame.minY)
             .allowsHitTesting(shown)
@@ -84,7 +88,7 @@
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
               let first = cardHeight == 0
               cardHeight = height
-              if first { withAnimation(.spring(duration: 0.4, bounce: 0.2)) { shown = true } }
+              if first { withAnimation(Self.open) { shown = true } }
             }
             .opacity(panel == .menu ? 1 : 0)
             .allowsHitTesting(panel == .menu)
@@ -163,9 +167,27 @@
       return CGRect(x: x, y: y, width: AddMenuCard.width, height: cardHeight)
     }
 
-    private func growAnchor(_ frame: CGRect) -> UnitPoint {
-      guard frame.width > 0, frame.height > 0 else { return .leading }
-      return UnitPoint(x: (anchor.midX - frame.minX) / frame.width, y: (anchor.midY - frame.minY) / frame.height)
+    /// How small the closed card is, against the open one: about the + button's
+    /// size, so the card seems to come out of it.
+    static let seedScale: CGFloat = 0.3
+
+    /// How blurred the closed card is; it comes into focus as it grows.
+    static let seedBlur: CGFloat = 8
+
+    /// Opening: an underdamped spring, fast enough to cover most of the way
+    /// in about 120 ms, that overshoots by a few percent and settles by
+    /// about 150 ms later.
+    static let open = Animation.spring(response: 0.26, dampingFraction: 0.74)
+
+    /// Closing: a critically damped spring back into the + button in about
+    /// 170 ms, with no overshoot.
+    static let closing = Animation.spring(response: 0.22, dampingFraction: 1)
+
+    /// The point the card grows from and shrinks into: its leading edge,
+    /// level with the + button's center.
+    private func growthAnchor(for frame: CGRect) -> UnitPoint {
+      guard frame.height > 0 else { return .leading }
+      return UnitPoint(x: 0, y: min(max((anchor.midY - frame.minY) / frame.height, 0), 1))
     }
 
     /// Freezes the card on the photo, then morphs it into the thumbnail slot
@@ -194,7 +216,7 @@
     }
 
     private func close(_ item: AddMenuItem?) {
-      withAnimation(.spring(duration: 0.3, bounce: 0)) { shown = false } completion: { finish(item) }
+      withAnimation(Self.closing) { shown = false } completion: { finish(item) }
     }
   }
 #endif
