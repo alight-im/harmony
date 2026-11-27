@@ -82,14 +82,7 @@ struct TunnelTools: Sendable {
   /// Sends `input` to the computer and waits for its answer. A stopped reply
   /// cancels the call, so the computer stops it too.
   func run(_ input: TunnelCallInput) async throws -> String {
-    let deviceKey = TunnelDeviceRecord.Key(owner: owner, device: device)
-    let at = now()
-    guard let record = try await WorkerReads.read(database, { rows in try await rows.find(deviceKey) }),
-          record.isOnline(at: at) else { return Self.offline }
-    let call = UUID().uuidString.lowercased()
-    try await server.call(.tunnelCallStart, TunnelCallStart(record: TunnelCallRecord(
-      owner: owner, call: call, device: device, conversation: conversation, input: input, folder: folder,
-      created: at, updated: at)))
+    guard let call = try await start(input) else { return Self.offline }
     do {
       if let answer = try await follow(call, for: Self.foreground) { return answer }
     } catch {
@@ -106,6 +99,20 @@ struct TunnelTools: Sendable {
       Call `wait_script` with this job to wait for more output or its end, run other scripts meanwhile, \
       or `stop_script` to stop it.
       """
+  }
+
+  /// Adds `input` as a queued call for the computer when it is online, and
+  /// answers the call's id; nil when the computer is offline.
+  func start(_ input: TunnelCallInput) async throws -> String? {
+    let deviceKey = TunnelDeviceRecord.Key(owner: owner, device: device)
+    let at = now()
+    guard let record = try await WorkerReads.read(database, { rows in try await rows.find(deviceKey) }),
+          record.isOnline(at: at) else { return nil }
+    let call = UUID().uuidString.lowercased()
+    try await server.call(.tunnelCallStart, TunnelCallStart(record: TunnelCallRecord(
+      owner: owner, call: call, device: device, conversation: conversation, input: input, folder: folder,
+      created: at, updated: at)))
+    return call
   }
 
   /// Waits on `call` for at most `duration`: its answer once it ended,
@@ -161,7 +168,7 @@ struct TunnelTools: Sendable {
     return "Stopped job `\(job)`. Output so far:\n\(Self.live(call.output))"
   }
 
-  /// The conversation's call that job `job` names.
+  /// The conversation's script call that job `job` names.
   private func resolve(_ job: String) async throws -> TunnelCallRecord? {
     let owner = owner
     let conversation = conversation
@@ -170,10 +177,10 @@ struct TunnelTools: Sendable {
     }
     let wanted = job.trimmingCharacters(in: CharacterSet(charactersIn: "` ")).lowercased()
     guard !wanted.isEmpty else { return nil }
-    return calls.first { $0.call.hasPrefix(wanted) }
+    return calls.first { $0.isScriptCall && $0.call.hasPrefix(wanted) }
   }
 
-  private func find(_ call: String) async throws -> TunnelCallRecord? {
+  func find(_ call: String) async throws -> TunnelCallRecord? {
     let key = TunnelCallRecord.Key(owner: owner, call: call)
     return try await WorkerReads.read(database) { rows in try await rows.find(key) }
   }
@@ -195,7 +202,7 @@ struct TunnelTools: Sendable {
   /// Tells the computer to stop `call`. It runs to its end even when the
   /// reply was stopped: the awaited task does not inherit the cancellation,
   /// which would otherwise refuse the write.
-  private func cancel(_ call: String) async {
+  func cancel(_ call: String) async {
     let cancellation = TunnelCallCancel(owner: owner, call: call, at: now())
     let server = server
     await Task {

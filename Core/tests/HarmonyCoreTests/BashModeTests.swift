@@ -3,7 +3,7 @@ import HarmonyCore
 import KwiftDB
 import Testing
 
-/// Bash mode is durable per-conversation state behind the server-machine
+/// Bash mode is durable per-conversation state behind the `host_machine`
 /// entitlement (docs/BASH_MODE.md).
 @Suite("Bash mode")
 struct BashModeTests {
@@ -22,8 +22,8 @@ struct BashModeTests {
     let send = try await replica.mutate(name: HarmonyMutationName.send.rawValue, arguments: try ValueEncoder().encode(
       SendMessage(
         command: "k1", conversation: "c1",
-        newConversation: NewConversation(title: "Server", bashMode: true),
-        message: "m1", parent: nil, text: "inspect the server", at: Self.at)
+        newConversation: NewConversation(title: "Computer", bashMode: true),
+        message: "m1", parent: nil, text: "inspect the computer", at: Self.at)
     ))
     let events = try await harness.sync(replica)
     #expect(SyncHarness.outcome(send, in: events) == .value(.text("m1")))
@@ -43,18 +43,18 @@ struct BashModeTests {
     await harness.close()
   }
 
-  @Test("server-machine access is required to turn bash mode on", .timeLimit(.minutes(1)))
+  @Test("the host_machine entitlement is required to turn bash mode on", .timeLimit(.minutes(1)))
   func entitlementRequired() async throws {
     let harness = try await SyncHarness()
     let replica = try await harness.replica("ada")
     let send = try await replica.mutate(name: HarmonyMutationName.send.rawValue, arguments: try ValueEncoder().encode(
       SendMessage(
         command: "k1", conversation: "c1",
-        newConversation: NewConversation(title: "Server", bashMode: true),
-        message: "m1", parent: nil, text: "inspect the server", at: Self.at)
+        newConversation: NewConversation(title: "Computer", bashMode: true),
+        message: "m1", parent: nil, text: "inspect the computer", at: Self.at)
     ))
     let events = try await harness.sync(replica)
-    #expect(SyncHarness.outcome(send, in: events) == .failure("Your plan doesn't include server machine."))
+    #expect(SyncHarness.outcome(send, in: events) == .failure("Your plan doesn't include bash mode."))
     let conversation = try await harness.server.change { run in
       try await HarmonyRows(run).find(ConversationRecord.Key(owner: "ada", conversation: "c1"))
     }

@@ -698,8 +698,9 @@ finds `running` that it did not start (it restarted meanwhile) it answers
   same one and devices saved before machine ids have one. A device is
   online while `seen` is under 60 seconds old.
 - `tunnel_calls`: `call` (random id), `device`, `conversation`, `input` (the
-  tool, Swift `script`, optional V4A `patch`, optional `timeout`, and optional
-  `patches` with `path`, `find`, `replace`, and expected occurrence count), `folder` (the Work folder's
+  tool, Swift `script`, optional V4A `patch`, optional `timeout`, optional
+  `patches` with `path`, `find`, `replace`, and expected occurrence count, and
+  a `bash` call's shell `command`, BASH_MODE.md), `folder` (the Work folder's
   path the call runs in), `state` (`queued`, `running`, `done`,
   `cancelled`), `output` (text, at most 4,000 characters: the first and last 2,000 with
   a line saying how much was cut between them; Cairn's long answers come in
@@ -721,6 +722,11 @@ a `work_folders` row of the owner with a `device` has the conversation's
 | `run_script` | Compiles a Swift script without optimizations and runs it in the local WASM runtime with the selected Work folder as its only filesystem capability |
 | `patch_and_run_script` | Validates every exact replacement before writing any of them, then runs the supplied Swift script in the same scoped runtime |
 | `apply_patch_v4a` | For GPT-family models, validates and applies a V4A Add/Delete/Update/Move patch inside the selected Work folder |
+
+A conversation with experimental bash mode on also gets the `bash` tool,
+whose commands are tunnel calls with tool `bash` run by the agent with
+`/bin/bash -c` in the Work folder; it waits for its call to end instead of
+becoming a job, and is not a script call ([`BASH_MODE.md`](BASH_MODE.md)).
 
 The script API provides the file and text-edit operations formerly exposed as
 separate tools. Scripts cannot start arbitrary processes or a shell. App
@@ -1021,9 +1027,9 @@ everything so far and every later chunk.
 | `harmony-tunnel-devices` | — | The caller's computers: `device`, `name`, `platform`, `seen`, `created`, `machine` (no key hash) |
 | `harmony-tunnel-calls` | `device` | The device's calls that are `queued`, `running` or `cancelled`, oldest first (Tunnel) |
 | `harmony-tunnel-call` | `call` | One of the caller's calls in any state, or nil (a forwarded call's caller follows it) |
-| `harmony-tunnel-jobs` | `conversation` | The conversation's script calls, newest first, at most 50 (Background jobs) |
+| `harmony-tunnel-jobs` | `conversation` | The conversation's script calls (not forwarded or `bash` calls), newest first, at most 50 (Background jobs) |
 | `harmony-subagents` | `conversation` | The conversation's sub-agents, newest first (Sub-agents) |
-| `harmony-tunnel-job` | `job` | The caller's newest script call whose id starts with `job`, or nil (Background jobs) |
+| `harmony-tunnel-job` | `job` | The caller's newest script call (not forwarded or `bash`) whose id starts with `job`, or nil (Background jobs) |
 | `harmony-account` | — | The caller's standing (Accounts): plan id and name, entitlements in effect, `grants`, `revokes`, `enforce`, `boost`, whether it is the owner, each window's limit (after `boost`), used spend, start and length (the app works out from the time whether it is still open and when it resets), and, for the owner only, `spend` and the plans it can choose (built-in and `plans`, by id and name) |
 | `harmony-recording` | — | The caller's context export state: `started`, `session` (Context export); nothing when never recorded |
 

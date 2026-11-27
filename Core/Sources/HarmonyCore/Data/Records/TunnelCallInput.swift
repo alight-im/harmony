@@ -21,12 +21,15 @@ public struct TunnelCallInput: Codable, Sendable, Equatable {
   public var timeout: Int64?
   /// A `host_call`'s HSR host request, as the HSR host reads it.
   public var request: Data?
+  /// A `bash` call's shell command (BASH_MODE.md).
+  public var command: String?
 
   public init(
     tool: TunnelTool, script: String? = nil, patches: [TunnelTextReplacement]? = nil, patch: String? = nil,
-    timeout: Int64? = nil, request: Data? = nil
+    timeout: Int64? = nil, request: Data? = nil, command: String? = nil
   ) {
     self.request = request
+    self.command = command
     self.tool = tool.rawValue
     self.script = script
     self.patches = patches
@@ -36,9 +39,10 @@ public struct TunnelCallInput: Codable, Sendable, Equatable {
 
   public init(
     toolName: String, script: String? = nil, patches: [TunnelTextReplacement]? = nil, patch: String? = nil,
-    timeout: Int64? = nil, request: Data? = nil
+    timeout: Int64? = nil, request: Data? = nil, command: String? = nil
   ) {
     self.request = request
+    self.command = command
     self.tool = toolName
     self.script = script
     self.patches = patches

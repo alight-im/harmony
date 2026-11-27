@@ -80,6 +80,18 @@ struct TunnelCallRunner: Sendable {
         guard let request = input.request else { throw HSRRunnerError.requestMissing }
         return try await serve(request, timeout: input.allowedSeconds)
 
+      case .bash:
+        guard let command = input.command, !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+          return "Give a shell command."
+        }
+        guard TunnelBashCommand.isAvailable else { return TunnelBashCommand.unavailableResult }
+        var isDirectory: ObjCBool = false
+        guard hasFolder,
+          FileManager.default.fileExists(atPath: folder.path(percentEncoded: false), isDirectory: &isDirectory),
+          isDirectory.boolValue
+        else { throw HSRRunnerError.workFolderUnavailable(folder.path(percentEncoded: false)) }
+        return try await runCommand(command, timeout: input.allowedSeconds)
+
       }
     } catch is CancellationError {
       throw CancellationError()
@@ -144,7 +156,7 @@ struct TunnelCallRunner: Sendable {
   /// Gathers the live output and sends what is new once per interval
   /// (docs/DATA.md, Background jobs). A failed send is logged; the server
   /// keeps the last one that arrived, and the next one carries it all.
-  private func streamLiveOutput(_ events: AsyncStream<LiveOutputEvent>) async {
+  func streamLiveOutput(_ events: AsyncStream<LiveOutputEvent>) async {
     var bytes = Data()
     var changed = false
     for await event in events {

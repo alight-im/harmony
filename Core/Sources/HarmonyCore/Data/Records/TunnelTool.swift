@@ -9,5 +9,8 @@ public enum TunnelTool: String, Codable, Sendable {
   /// A call forwarded from another machine or an App's UI: one HSR host
   /// request, run as is (PLUGIN_ARCHITECTURE.md, Calls on another machine).
   case hostCall = "host_call"
+  /// Runs one shell command with `/bin/bash -c` in the Work folder
+  /// (BASH_MODE.md, The `bash` tool).
+  case bash
 
 }

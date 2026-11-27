@@ -13,6 +13,6 @@ struct BashModeButton: View {
         .foregroundStyle(model.bashMode ? Color.primary : Color.secondary)
     }
     .accessibilityLabel(model.bashMode ? "Turn experimental bash mode off" : "Turn experimental bash mode on")
-    .help("Experimental bash mode: commands run on the Harmony server.")
+    .help("Experimental bash mode: commands run on this session's chosen computer.")
   }
 }

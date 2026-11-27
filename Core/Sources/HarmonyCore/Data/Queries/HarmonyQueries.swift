@@ -299,9 +299,7 @@ enum HarmonyQueries {
       where: [.equals("owner", owner), .equals("conversation", target.conversation)],
       orderedBy: [Order(column: "created", direction: .descending)]
     )
-    return try Check.answer(Array(rows.filter {
-      $0.input.tool != TunnelTool.hostCall.rawValue
-    }.prefix(50)))
+    return try Check.answer(Array(rows.filter(\.isScriptCall).prefix(50)))
   }
 
   /// The caller's newest script call whose id starts with `job`; nil when
@@ -316,7 +314,7 @@ enum HarmonyQueries {
       orderedBy: [Order(column: "created", direction: .descending)]
     )
     return try Check.answer(rows.first {
-      $0.input.tool != TunnelTool.hostCall.rawValue && $0.call.hasPrefix(job)
+      $0.isScriptCall && $0.call.hasPrefix(job)
     })
   }
 

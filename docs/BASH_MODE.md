@@ -1,9 +1,12 @@
 # Experimental bash mode
 
-Status: experimental. Bash mode is a per-conversation escape hatch, not part
-of Work and not a loosening of Work's WebAssembly sandbox. It exists for the
-server's owner to inspect and operate the machine `harmonyd` itself runs on.
-Nothing here makes shell execution available inside a Work script.
+Status: experimental. Bash mode is a per-conversation escape hatch, not a
+loosening of Work's WebAssembly sandbox. It lets a Work conversation run
+shell commands on the computer it works on: the computer its Work folder
+is on, through that computer's `harmony-tunnel` agent (DATA.md, Tunnel).
+Commands never run on the server: `harmonyd` has no code that starts a
+shell or a process for the `bash` tool. Nothing here makes shell execution
+available inside a Work script.
 
 ## Data and access
 
@@ -20,9 +23,17 @@ reply, never the one already running.
 Bash mode is gated by the existing `host_machine` entitlement. The apps hide
 its control without that entitlement. `harmony-conversation-save` and
 `harmony-send` refuse creating or turning on a bash-mode conversation without
-it with "Your plan doesn't include server machine." If the entitlement is
+it with "Your plan doesn't include bash mode." If the entitlement is
 later removed, the worker does not offer the tool even when an old row still
 has `bashMode` set.
+
+A conversation's **computer** is the device of the Work folder Work's tunnel
+tools use (DATA.md, Tunnel): the conversation's `kind` is `work` and a
+`work_folders` row of the owner with a `device` has the conversation's
+`folder` as its `path` (the first such row). Commands run only there. A
+conversation with bash mode on and no computer still gets the tool, which
+answers "Bash mode runs commands on this Work conversation's computer, and it
+has none: choose a Work folder on one of your computers." and runs nothing.
 
 ## Session UI
 
@@ -31,8 +42,8 @@ terminal control in the trailing end of its top toolbar, before the
 session's other controls. It is a direct toggle: secondary when off,
 primary when on. Its accessibility label says whether it turns
 experimental bash mode on or off, and its help text says commands run on
-the Harmony server. Chat conversations never show it: it is a Work
-control, and on the new-chat screen it appears once the pending kind is
+the session's chosen computer. Chat conversations never show it: it is a
+Work control, and on the new-chat screen it appears once the pending kind is
 Work.
 
 On a conversation that exists, toggling saves the conversation at once. On
@@ -45,8 +56,9 @@ temporary-chat state.
 A reply whose conversation has bash mode on, and whose owner is entitled to
 it, gets the `agent.bash` prompt section after the shared agent instructions
 and before the conversation section. That section tells the model that it may
-use the `bash` tool on the Harmony server, that each command is independent
-(shell state does not persist), and that destructive or irreversible commands
+use the `bash` tool on the conversation's chosen computer, as the person's own
+user there, that each command is independent (shell state does not persist)
+and starts in the Work folder, and that destructive or irreversible commands
 need the person's explicit request.
 
 Bash mode is part of the prompt-cache scope. Ordinary, Work, bash-mode and
@@ -61,33 +73,48 @@ The tool's name is `bash`. Its input is:
 - `command` (string, required): the shell command to run;
 - `timeout` (integer seconds, optional): 600 by default, clamped to 1…1800.
 
-The worker runs the command on the machine and as the operating-system user
-running `harmonyd`, with `/bin/bash -c`. Its initial working directory is the
-server process's current directory. Commands start with the server process's
+Each use is a tunnel call (DATA.md, Tunnel) with tool `bash`, `input.command`
+and `input.timeout`, in the conversation's Work folder. The worker checks the
+computer is online (else it answers the tunnel's offline text), adds the
+`queued` call with `harmony-tunnel-call-start` and follows it until it is
+`done`; a bash call never becomes a background job. When the call has not
+ended within its timeout plus 60 seconds, the worker cancels it and answers
+"The computer did not answer in time.".
+
+The computer's agent claims the call and runs the command as the user the
+agent runs as, with `/bin/bash -c`. Its initial working directory is the
+call's Work folder; a folder that is missing answers "Failed: The selected
+Work folder is unavailable: <path>.". Commands start with the agent's
 environment, standard input closed, and no shell state shared with any other
-call. A command that needs a particular directory must `cd` inside its own
+call. A command that needs another directory must `cd` inside its own
 command text.
 
 Standard output and standard error are one combined stream in the order the
-command writes them. The runner reads that stream incrementally while the
-process runs, so output cannot fill a pipe and deadlock the command. While a
-call runs, output chunks are tool progress events; the reply writer batches
-them at the reply's normal flush interval into the running tool call's
-`output`, so opening the call shows its output so far. These progress chunks
-are display state only: the model receives only the final result.
+command writes them. The agent reads that stream incrementally while the
+process runs, so output cannot fill a pipe and deadlock the command, and
+streams it as the call's live output with `harmony-tunnel-call-progress`, as
+it does a script's (DATA.md, Background jobs). The worker turns what each
+update adds to the live output into tool progress events; the reply writer
+batches them at the reply's normal flush interval into the running tool
+call's `output`, so opening the call shows its output so far. When more
+output arrived between two updates than the live output keeps, the progress
+shows a line `[… output not shown …]` in its place. These progress
+chunks are display state only: the model receives only the final result.
 
-When the command ends, the tool answers text whose first line is `exit <code>`
-followed by the combined output. Output longer than 4,000 characters is cut
-exactly as tunnel call output is: the first and last 2,000 characters with a
-line saying how many characters were cut. At most 256 KiB of output is
-captured; past that the command is terminated and the first line is
-`output limit reached (262144 bytes); command stopped`. At the timeout the
-command is terminated and the first line is `timed out after <seconds>
-seconds`. If bash cannot start, the first line is `could not start bash:
-<error>`. A non-zero exit code is a result, not a tool failure. Stopping the
-reply terminates the command and propagates the cancellation like any other
-tool.
+When the command ends, the agent finishes the call with text whose first line
+is `exit <code>` followed by the combined output, and the tool answers that
+text. Text longer than 4,000 characters is cut exactly as tunnel call output
+is: the first and last 2,000 characters with a line saying how many
+characters were cut. At most 256 KiB of output is captured; past that the
+command is terminated and the first line is `output limit reached (262144
+bytes); command stopped`. At the timeout the command is terminated and the
+first line is `timed out after <seconds> seconds`. If bash cannot start, the
+first line is `could not start bash: <error>`. A non-zero exit code is a
+result, not a tool failure. A bash call's output is never read for
+`HSR.loadTools` marker lines. Stopping the reply cancels the call
+(`harmony-tunnel-call-cancel`), the agent terminates the command, and the
+cancellation propagates like any other tool.
 
-On a platform without `/bin/bash`, the tool answers `bash is not available on
-this server platform.` rather than failing the reply. The feature is server
-software; this fallback only keeps the server target portable.
+On a computer without `/bin/bash`, the agent answers `bash is not available
+on this computer.` rather than failing the reply. An agent that does not know
+the `bash` tool answers its usual "Unsupported tunnel tool: bash.".

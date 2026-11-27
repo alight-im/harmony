@@ -189,11 +189,13 @@ public struct TunnelAgent: Sendable {
       return
     }
     // `HSR.loadTools` marks what it loaded with a line of its own: the names
-    // go with the answer, the line out of the output.
+    // go with the answer, the line out of the output. A bash command's
+    // output is only text: it never loads tools (docs/BASH_MODE.md).
     var loaded: [String] = []
     var kept: [Substring] = []
+    let readsMarkers = claimed.input.tool != TunnelTool.bash.rawValue
     for line in output.split(separator: "\n", omittingEmptySubsequences: false) {
-      if line.hasPrefix(HSRLoadedToolsMarker.prefix) {
+      if readsMarkers, line.hasPrefix(HSRLoadedToolsMarker.prefix) {
         loaded += line.dropFirst(HSRLoadedToolsMarker.prefix.count).split(separator: ",").map(String.init)
       } else {
         kept.append(line)

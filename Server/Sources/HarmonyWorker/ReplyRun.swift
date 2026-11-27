@@ -183,7 +183,9 @@ struct ReplyRun: Sendable {
             devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
       }
       if bashMode {
-        profile.tools.append(BashTools.bash)
+        // Commands run on the conversation's computer, never here
+        // (docs/BASH_MODE.md).
+        profile.tools.append(BashTools.bash(on: tunnel))
         profile.bashMode = true
       }
       let cacheScope = PromptCachePins.Scope.make(work: tunnel != nil, bash: bashMode)

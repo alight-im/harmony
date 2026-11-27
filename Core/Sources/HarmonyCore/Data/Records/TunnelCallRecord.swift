@@ -26,6 +26,13 @@ public struct TunnelCallRecord: Codable, Sendable, Equatable, Identifiable {
 
   public var id: String { call }
 
+  /// Whether the call runs a script, and so can be a background job: a
+  /// forwarded call (`host_call`) and a bash-mode command (`bash`) are not
+  /// (docs/DATA.md, Background jobs; BASH_MODE.md).
+  public var isScriptCall: Bool {
+    input.tool != TunnelTool.hostCall.rawValue && input.tool != TunnelTool.bash.rawValue
+  }
+
   public init(
     owner: String, call: String, device: String, conversation: String, input: TunnelCallInput, folder: String,
     state: TunnelCallState = .queued, output: String? = nil, created: Int64, updated: Int64

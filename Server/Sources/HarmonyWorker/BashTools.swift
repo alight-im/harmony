@@ -3,6 +3,9 @@ import HarmonyCore
 import Kten
 
 /// The experimental per-conversation bash tool (docs/BASH_MODE.md).
+///
+/// The server never runs a command itself: each use is a tunnel call that the
+/// conversation's computer runs through its `harmony-tunnel` agent.
 enum BashTools {
   /// The exact input schema offered to the model.
   struct Input: KtenSchemaProviding {
@@ -19,17 +22,23 @@ enum BashTools {
     }
   }
 
-  /// The server-platform refusal. It is a normal tool result, not a reply failure.
-  static let unavailableResult = "bash is not available on this server platform."
+  /// The answer when the conversation has no computer to run commands on. It
+  /// is a normal tool result, not a reply failure.
+  static let noComputerResult =
+    "Bash mode runs commands on this Work conversation's computer, and it has none: "
+    + "choose a Work folder on one of your computers."
 
-  /// The agent tool definition. There is one instance because it carries no state.
-  static let bash: AgentTool<Input, String> = AgentTool(
-    name: "bash",
-    performWithProgress: { input, progress in
-      guard BashCommand.available else { return unavailableResult }
-      let timeout = min(1800, max(1, input.timeout ?? 600))
-      let result = try await BashCommand.run(command: input.command, timeout: timeout, progress: progress)
-      return result.firstLine + "\n" + TunnelCallRecord.clipped(result.output)
-    }
-  )
+  /// The tool for a reply whose conversation has bash mode on: commands go to
+  /// `tunnel`'s computer, and with no computer (`tunnel` nil) every use
+  /// answers ``noComputerResult`` and runs nothing.
+  static func bash(on tunnel: TunnelTools?) -> AgentTool<Input, String> {
+    AgentTool(
+      name: TunnelTool.bash.rawValue,
+      performWithProgress: { input, progress in
+        guard let tunnel else { return noComputerResult }
+        let timeout = min(TunnelCallInput.longestTimeout, max(1, Int64(input.timeout ?? 600)))
+        return try await tunnel.runCommand(input.command, timeout: timeout, progress: progress)
+      }
+    )
+  }
 }
