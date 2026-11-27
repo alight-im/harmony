@@ -9,7 +9,7 @@ import KwiftDB
 /// than the specification. The two encodings collide: a single-digit table id
 /// written in the specification encoding is byte-identical to the id ten
 /// times larger written in the legacy encoding, so where both readings name a
-/// real table, the row's shape decides (``KeyspaceDecision``).
+/// real table, the row's shape decides (``KeyspaceClassifier``).
 ///
 /// The rewrite is byte surgery, not re-encoding: a legacy number differs from
 /// its specification form only in the biased exponent field, exactly one
@@ -19,138 +19,88 @@ import KwiftDB
 /// `r`) are migrated. Stream chunks (`d`) are not: streams carry text only
 /// while a reply streams, and nothing streams before the server starts.
 ///
-/// The migration refuses to guess. A key it cannot place, or a rewrite whose
-/// target already holds different bytes, fails it, and the migrator restores
-/// the database; the error lists the keys.
+/// The migration is one bulk rewrite of the store (KwiftDB's
+/// `Database.rewrite`): every key read once, every table written once at
+/// the level the store's size fits, and the new tables installed in place
+/// of the old in one manifest write. ``KeyspaceRewriter`` decides what each
+/// key becomes. Memory holds one block per table run being merged and the
+/// tables being written, whatever the store's size.
+///
+/// The migration refuses to guess. A key it cannot place, or a move whose
+/// target already holds different bytes or a key that is itself moving,
+/// fails it before anything is installed; the error lists the keys.
 struct KeyspaceNumberEncodingMigration: DatabaseMigration {
   let id = 1
   let name = "keyspace-number-encoding"
 
-  /// How many rewrites go into one write batch.
-  var batchSize = 20_000
+  /// How often progress is logged.
+  var progressInterval = Duration.seconds(3)
 
   /// The keyspaces the migration reads, by their one-letter name's byte.
   static let keyspaces: [UInt8] = Array("ticsr".utf8)
 
+  /// The range the rewrite reads: from the first migrated keyspace to the
+  /// end of the last. Keyspaces between them pass through unchanged.
+  static let range = KeyRange(start: start(of: UInt8(ascii: "c")), end: end(of: UInt8(ascii: "t")))
+
   func apply(to database: Database, log: @Sendable (String) -> Void) async throws -> String {
-    let survey = try await Self.survey(database)
-    log("keyspace-number-encoding: scanned \(survey.scanned) keys, \(survey.rewrites.count) to rewrite")
-    guard survey.unresolved.isEmpty, survey.conflicts.isEmpty else {
-      throw KeyspaceMigrationRefusal(unresolved: survey.unresolved, conflicts: survey.conflicts)
+    let rewriter = try KeyspaceRewriter(catalog: try await KeyspaceCatalog.read(database))
+    let clock = ContinuousClock()
+    let started = clock.now
+    let name = name
+    let (finished, summary) = try await database.rewrite([Self.range], with: rewriter, reportingEvery: progressInterval) { progress in
+      let seconds = max((clock.now - started) / .seconds(1), 0.001)
+      log("\(name): wrote \(progress.pairs) keys, \(progress.bytes / 1_048_576) MB, \(Int(Double(progress.pairs) / seconds)) keys/s, \(Int(seconds)) s")
     }
-    var batch = WriteBatch()
-    var written = 0
-    for rewrite in survey.rewrites {
-      batch.put(rewrite.value, for: rewrite.target)
-      batch.delete(rewrite.source)
-      if batch.operations.count >= batchSize * 2 {
-        try await database.writeBatch(batch)
-        written += batch.operations.count / 2
-        batch = WriteBatch()
-        log("keyspace-number-encoding: rewritten \(written) of \(survey.rewrites.count)")
-      }
-    }
-    try await database.writeBatch(batch)
-    return "rewrote \(survey.rewrites.count) legacy keys; \(survey.correct) already correct, \(survey.notNumeric) carry no numbers"
+    let seconds = (clock.now - started) / .seconds(1)
+    log("\(name): wrote \(summary.pairs) keys in \(summary.tables) tables (\(summary.bytes / 1_048_576) MB, level \(summary.level)) in \(Int(seconds)) s")
+    let totals = finished.totals
+    return "rewrote \(totals.rewritten) legacy keys; \(totals.correct) already correct, \(totals.notNumeric) carry no numbers"
   }
 
-  /// Nothing the decision rules call legacy is left.
+  /// What the migration would do to `database`, found without writing
+  /// anything: the rewrite's merge and decisions, through the same
+  /// ``KeyspaceRewriter``, counting every problem instead of stopping at the
+  /// twentieth.
+  static func survey(_ database: Database, log: @Sendable (String) -> Void) async throws -> KeyspaceEncodingSurvey {
+    let clock = ContinuousClock()
+    let started = clock.now
+    let rewriter = try KeyspaceRewriter(catalog: try await KeyspaceCatalog.read(database), stopsAtListedLimit: false)
+    let (surveyed, summary) = try await database.surveyRewrite([range], with: rewriter) { progress in
+      let seconds = max((clock.now - started) / .seconds(1), 0.001)
+      log("survey: read through \(progress.pairs) keys, \(Int(Double(progress.pairs) / seconds)) keys/s, \(Int(seconds)) s")
+    }
+    var classifier = surveyed.classifier
+    return KeyspaceEncodingSurvey(
+      keyspaces: Dictionary(uniqueKeysWithValues: surveyed.keyspaces.map { (String(UnicodeScalar($0.key)), $0.value) }),
+      unresolved: surveyed.unresolvedPairs.map { KeyspaceUnresolvedKey.describe($0, classifier: &classifier) },
+      conflicts: surveyed.conflicts, pairs: summary.pairs, bytes: summary.bytes, duration: clock.now - started)
+  }
+
+  /// Nothing the decision rules call legacy or cannot place is left. Streams
+  /// every key and stops at the first that fails.
   func verify(_ database: Database) async throws {
-    let survey = try await Self.survey(database)
-    guard survey.rewrites.isEmpty, survey.unresolved.isEmpty, survey.conflicts.isEmpty else {
-      throw KeyspaceMigrationRefusal(
-        unresolved: survey.unresolved + survey.rewrites.map(\.source), conflicts: survey.conflicts)
-    }
-  }
-
-  /// One key's move from its legacy position to its specification one.
-  struct Rewrite: Sendable {
-    var source: [UInt8]
-    var target: [UInt8]
-    var value: [UInt8]
-  }
-
-  /// What a read-only pass over the keyspaces found.
-  struct Survey: Sendable {
-    var scanned = 0
-    var correct = 0
-    var notNumeric = 0
-    var rewrites: [Rewrite] = []
-    var unresolved: [[UInt8]] = []
-    var conflicts: [[UInt8]] = []
-  }
-
-  /// Classifies every key, streaming, so memory holds only the keys to
-  /// rewrite. Then checks each rewrite's target: a target already holding
-  /// different bytes, or claimed by two sources, is a conflict; one holding
-  /// the same bytes is the same row written twice, safe to replace.
-  static func survey(_ database: Database) async throws -> Survey {
-    let catalogIds = try await catalogIds(database)
-    var survey = Survey()
-    for space in keyspaces {
-      var found = Survey()
-      try await database.scanEach(from: [32, space, 0, 1], to: [32, space, 0, 2]) { entry in
-        found.scanned += 1
-        switch try KeyspaceDecision.of(entry, catalogIds: catalogIds) {
-        case .correct:
-          found.correct += 1
-        case .notNumeric:
-          found.notNumeric += 1
+    var classifier = try KeyspaceClassifier(catalog: try await KeyspaceCatalog.read(database))
+    for space in Self.keyspaces {
+      var found: [UInt8]?
+      try await database.scan(from: Self.start(of: space), to: Self.end(of: space)) { entry in
+        switch classifier.decide(entry) {
+        case .correct, .notNumeric:
+          return true
         case .unresolved:
-          found.unresolved.append(entry.key)
+          found = entry.key
         case .rewriteLegacy:
-          let target = try KeyspaceKeyBytes.encode(KeyspaceKeyBytes.components(of: entry.key), exponentShift: 1)
-          if target == entry.key {
-            found.correct += 1
-          } else {
-            found.rewrites.append(Rewrite(source: entry.key, target: target, value: entry.value))
-          }
+          guard try KeyspaceKeyBytes.shiftingExponents(of: entry.key, by: 1) != entry.key else { return true }
+          found = entry.key
         }
+        return false
       }
-      survey.scanned += found.scanned
-      survey.correct += found.correct
-      survey.notNumeric += found.notNumeric
-      survey.rewrites += found.rewrites
-      survey.unresolved += found.unresolved
+      if let found { throw KeyspaceMigrationRefusal(unresolved: [found], unresolvedCount: 1) }
     }
-
-    var targets = Set<[UInt8]>()
-    var checked: [Rewrite] = []
-    for rewrite in survey.rewrites {
-      guard targets.insert(rewrite.target).inserted else {
-        survey.conflicts.append(rewrite.source)
-        continue
-      }
-      if let existing = try await database.readKey(rewrite.target), existing != rewrite.value {
-        survey.conflicts.append(rewrite.source)
-        continue
-      }
-      checked.append(rewrite)
-    }
-    survey.rewrites = checked
-    return survey
   }
 
-  /// The catalog's table names by id, read from raw catalog keys so the
-  /// numbers inside need no particular key encoding.
-  static func catalogIds(_ database: Database) async throws -> [Int: String] {
-    var ids: [Int: String] = [:]
-    let prefix: [UInt8] = [32, 99, 0, 1, 32] + Array("table".utf8) + [0, 1]
-    var end = prefix
-    end[end.count - 1] = 2
-    for entry in try await database.scanKeys(from: prefix, to: end) where entry.key.starts(with: prefix) {
-      let components = try KeyspaceKeyBytes.components(of: entry.key)
-      guard components.count == 3, case .text(let name) = components[2] else {
-        throw KwiftDBError.corruptStorage("catalog key \(KeyspaceMigrationRefusal.hex(entry.key)) is not (c, table, name)")
-      }
-      guard case .document(let document) = try ValueCodec.decode(Data(entry.value)),
-            case .number(let id)? = document["id"] ?? nil,
-            let integer = Int(id.description)
-      else {
-        throw KwiftDBError.corruptStorage("catalog entry for table \(name) has no integer id")
-      }
-      ids[integer] = name
-    }
-    return ids
-  }
+  /// The first key of a keyspace, `(space, …)`.
+  static func start(of space: UInt8) -> [UInt8] { [32, space, 0, 1] }
+  /// The key after a keyspace's last.
+  static func end(of space: UInt8) -> [UInt8] { [32, space, 0, 2] }
 }

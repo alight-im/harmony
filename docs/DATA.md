@@ -55,10 +55,7 @@ given to both the server and the apps.
 | `files` | `owner, file` | One stored file (attachment or Library text): name, type, size, file store key, where it came from; index `by-created` is `owner, created` |
 | `artifacts` | `owner, artifact` | One artifact: type, title, language, content, the conversation and message that made it, project, times |
 | `app_data` | `owner, app, key` | One app-owned opaque durable value: Kten bytes and update time (Apps and plugins) |
-| `pages` | `owner, page` | One page (PAGES.md): parent, title, icon, section, typed blocks, order, project, `version`, `changedBy`, `legacyBlocks`, times |
-| `plugin_hooks` | `owner, app, hook` | A hook an App's plugin registered: `event`, `operation`, `page` (nil: every page), times (PLUGIN_ARCHITECTURE.md, Hooks) |
-| `timers` | `owner, timer` | A timer of the scheduler (SCHEDULER.md): target, App, operation, payload, schedule, state, `nextRun`, creator, times; index `by-next` is `state, nextRun` |
-| `scheduled_runs` | `owner, run` | One run of the scheduler: a timer's plugin run or a hook run (SCHEDULER.md, Runs); index `by-state-due` is `state, due` |
+| `pages` | `owner, page` | One Alight page: parent, title, icon, section, blocks (JSON text), order, project, times |
 | `work_folders` | `owner, folder` | The folders Work conversations can act in |
 | `conversation_contexts` | `owner, conversation` | The token use of the conversation's last model call |
 | `memories` | `owner, memory` | A fact kept about the person; index `by-created` is `owner, created` |
@@ -197,7 +194,11 @@ nil).
 - A body over 64 MB answers 413.
 
 An app uploads an attachment first, then sends the message with the
-attachment's `location` set to the key the upload answered. `harmony-send`
+attachment's `location` set to the key the upload answered. The apps upload
+each file as soon as it is added to the composer (a photo converted to JPEG
+first when its type or size needs it), show its progress on its thumbnail,
+and keep the message from being sent until every file is stored; a failed
+upload offers a retry and removing the file cancels its upload. `harmony-send`
 refuses a `location` that is not the caller's key for that attachment id,
 and adds a `files` row for each attachment with a location that has none
 yet (`conversation` and `message` set, `created` the send's `at`); an edit
@@ -353,9 +354,7 @@ current schema: rows keep every field the schema still has. This is how
 ### Library and settings
 
 - `artifacts`: `artifact` (id), `type` (`html`, `react`, `svg`, `mermaid`, `markdown`, `code` or `text`), `title`, `language` (of a `code` artifact; nil otherwise), `content` (text), `conversation` and `message` (where it was made; nil when a person made it), `project`, `created`, `updated`. The worker's artifact tool is not ported yet.
-- `pages`: the account's documents, owned by Harmony and shown by Alight (PAGES.md). `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (a list of typed block documents: `id`, `kind`, `text`, `checked`, `open`, `children`; PAGES.md, The typed form), `order` (position among siblings, ascending), `project`, `version` (1 when created, one more on every change), `changedBy` (the App whose plugin made the last change; nil otherwise), `legacyBlocks` (V1 editor JSON kept by migration 3 until the blocks next change; nil otherwise), `created`, `updated`.
-- `plugin_hooks`: `app`, `hook` (the plugin's id for it), `event` (`page.updated`), `operation` (of the App's HSR plugin), `page` (for page events, the one page watched; nil for every page), `created`, `updated`.
-- `timers` and `scheduled_runs`: SCHEDULER.md gives their fields.
+- `pages`: Alight pages, the account's documents. `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (the editor's JSON array, kept as text), `order` (position among siblings, ascending), `project`, `created`, `updated`.
 - `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder is `conversations.folder`; its `kind` (`chat` or `work`) says whether it acts in one.
 - `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
 
@@ -968,6 +967,15 @@ the user messages on the reply's branch:
   active leaf. A message sent meanwhile hands the wait to its own reply;
 - Work conversations keep the title of their second reply.
 
+The person can also ask for a conversation's title again from any of its
+menus: `harmony-conversation-retitle` (`command`, `conversation`, `at`) records
+a `title` command for one of the caller's conversations, refused for a
+conversation it does not have or a command id already used. The worker takes
+it (marking it completed so it runs once) and names the conversation at once
+from its active branch, its user messages joined and its last reply, replacing
+whatever title it has, a rename included; the model order is the same, the
+conversation's own model last.
+
 The worker stores each title it writes in `generatedTitle`. When `title`
 differs from it, the person renamed the conversation and no title is
 generated again. A conversation without `generatedTitle` (one made before
@@ -975,11 +983,11 @@ this rule) takes only the first two.
 
 Each naming asks the title model
 (`preferences.titleModel`, else `fallbackModel`, else the reply's model)
-for a title of at most six words over the last 2,000 characters of the
+for a title of at most nine words over the last 2,000 characters of the
 branch's user messages (joined, oldest first) and the first 2,000 of the reply (prompts
 `title` and `title.prompt`). The answer's first line
-is kept without quotes, Markdown marks or a final period, cut to 60 characters
-plus `...` past 80; an empty answer or a moderation verdict is asked again, up
+is kept without quotes, Markdown marks or a final period, cut to 80 characters
+plus `...` past 100; an empty answer or a moderation verdict is asked again, up
 to three times, then the first-message title stays.
 `harmony-conversation-title` writes it only while the conversation still has
 the title the reply began with, so a rename made meanwhile wins.
@@ -1021,8 +1029,6 @@ everything so far and every later chunk.
 | `harmony-models` | — | The provider catalog; models within each provider are sent newest version first, in catalog order for equal versions. Clients preserve that order. |
 | `harmony-artifacts` | — | The caller's artifacts, most recently updated first |
 | `harmony-pages` | — | The caller's pages, ascending by `order` |
-| `harmony-plugin-hooks` | `app` | The App's hooks (PLUGIN_ARCHITECTURE.md, Hooks) |
-| `harmony-timers` | `app` | The App's timers, by `nextRun` (SCHEDULER.md) |
 | `harmony-files` | — | The caller's files, newest first |
 | `harmony-work-folders` | — | The caller's Work folders |
 | `harmony-memories` | — | The caller's memories, newest first |
@@ -1052,16 +1058,13 @@ everything so far and every later chunk.
 | `harmony-conversation-dismiss-failure` | Clears `failure` and `unsent` |
 | `harmony-send` | Adds the user's message (new, edited version, or retry target), lists its stored attachments in `files` (Moving bytes) and queues a `reply` command; clears the conversation's `failure` and `unsent`; creates the conversation when it is new |
 | `harmony-stop` | Queues a `stop` command for a conversation's running reply |
+| `harmony-conversation-retitle` | Queues a `title` command: the worker names the conversation again from its current branch (Titles) |
 | `harmony-steer` | Adds a message to a working conversation's `steering`, for its reply's next step (Sub-agents) |
 | `harmony-preferences-save` | Replaces the caller's preferences |
 | `harmony-artifact-save` | Creates or replaces an artifact, including moving it to a project (or out of one) |
 | `harmony-artifact-delete` | Deletes an artifact |
-| `harmony-page-save` | Creates or replaces a page, including moving it to a project (or out of one): checks the page's rules, refuses a stale `expectedVersion`, sets `version` and `changedBy` (the `app` argument), clears `legacyBlocks` when the blocks change, and adds a `page.updated` run for every matching hook of another App (PAGES.md) |
-| `harmony-page-delete` | Deletes a page (its child pages are left as they are) and adds its `page.updated` runs (`deleted`) |
-| `harmony-plugin-hook-save` | Creates or replaces one of an App's hooks: `app`, `hook`, `event`, `operation`, `page`, `at` (PLUGIN_ARCHITECTURE.md, Hooks) |
-| `harmony-plugin-hook-delete` | Deletes one of an App's hooks |
-| `harmony-plugin-run-schedule` | A delayed plugin run: adds a `once` timer for the calling App (`timer`, `app`, `operation`, `delay` in milliseconds, 0 to 30 days, `payload` at most 64 KiB, `at`); answers the timer's id (SCHEDULER.md) |
-| `harmony-plugin-run-cancel` | Deletes one of the App's timers that has not fired; answers whether it did |
+| `harmony-page-save` | Creates or replaces a page, including moving it to a project (or out of one) |
+| `harmony-page-delete` | Deletes a page (its child pages are left as they are) |
 | `harmony-work-folder-save` | Creates or replaces a Work folder |
 | `harmony-work-folder-delete` | Deletes a Work folder |
 | `harmony-memory-document-save` | Saves a person's edit of the profile: adds 1 to `version`, sets `manualEdited` and `updated` to `at`, keeps `backfill`, and adds a `profile` entry with the detail `Edited by hand` to `memory_history` |
@@ -1111,7 +1114,7 @@ these), with typed `Codable` arguments:
 | `harmony-reply-renew` | Renews the command's `lease` |
 | `harmony-reply-finish` | Ends the reply: final text, thinking and usage into the row, state `sent`/`cancelled`, or on failure the reply and the message it answered removed, streams completed or failed, command and conversation settled, the conversation's `failure` and `unsent` set or cleared |
 | `harmony-reply-recover` | Requeues running commands whose lease expired, and fails their streaming replies |
-| `harmony-stop-complete` | Completes a queued `stop` command |
+| `harmony-stop-complete` | Completes a queued `stop` command, or a `title` command the worker takes |
 | `harmony-session-save` | Saves an agent transcript |
 | `harmony-schema-install` | Creates Harmony's tables, or checks they match (server setup) |
 | `harmony-catalog-publish` | Makes `providers` hold exactly the server's model catalog (server setup) |
@@ -1130,12 +1133,6 @@ these), with typed `Codable` arguments:
 | `harmony-tunnel-calls-prune` | Deletes calls that ended more than 24 hours ago |
 | `harmony-account-owner` | Sets `serverOwner` on `owner`'s row (made on `max20x` when missing) and clears it on every other row (Accounts) |
 | `harmony-conversation-loaded-tools` | Adds HSR tool names to a conversation's `loadedTools`, keeping order and skipping ones already there (Tool discovery) |
-| `harmony-page-write` | `harmony-page-save` for `owner`, for chat tools (PAGES.md, Operations) |
-| `harmony-page-remove` | `harmony-page-delete` for `owner` |
-| `harmony-timer-fire` | Fires a due timer: adds its run or logs a skipped time, advances `nextRun`, finishes a `once` timer (SCHEDULER.md) |
-| `harmony-scheduled-runs-prune` | Deletes runs and finished timers past their age (SCHEDULER.md) |
-| `harmony-plugin-run-send` | Sends a `queued` run that is due: adds its `host_call` tunnel call for `device`, sets `sent`, `call`, `device`, `attempts` + 1; answers nothing when the run is no longer queued or an earlier run of its hook and page is `sent` (PLUGIN_ARCHITECTURE.md, Delivery) |
-| `harmony-plugin-run-settle` | Ends a `sent` run's attempt: `done`, or with an error back to `queued` at its retry time, or `failed` after the fifth attempt or when its App is not enabled |
 | `harmony-conversation-context` | Sets a conversation's `contextTokens`, model `contextLimit` and `compactionTarget` (Context) |
 | `harmony-agent-report` | Reports a sub-agent's ended reply to its parent: as steering while the parent works, else as its next message (Sub-agents) |
 | `harmony-steering-take` | Answers a working conversation's `steering` and clears it (Sub-agents) |
@@ -1269,40 +1266,25 @@ member logs the migrations and starts.
 **`harmony-migrations`** (the `Server` package) works on a stopped server's
 data directory: `status` prints the ledger and what is pending, `rehearse`
 runs every pending migration on a checkpoint copy and throws the copy away,
-and `apply` does what the server does at start. Anything else is a usage
+`apply` does what the server does at start, `checkpoint <data directory>
+<destination>` hard-links a copy of a stopped server's database (seconds;
+refused while a run or restore is unfinished), `survey <directory>` runs
+migration 1's rewrite on such a copy without writing anything and reports
+what it would move and every key it would refuse (exit status 3 when it
+would), so a production run's refusals are found while the server serves,
+and `abandon` ends an
+interrupted run without restoring its checkpoint (the run marker goes, the
+checkpoint is kept until pruned). `abandon` is for a run known to have
+changed nothing, such as one stopped while migration 1 was still surveying,
+after which the server kept writing: restoring would lose those writes.
+Anything else is a usage
 error that touches nothing; KwiftDB's directory lock refuses every command
 while `harmonyd` has the database open.
 
 | Id | Name | What it does |
 | --- | --- | --- |
-| 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification; `LegacyNumericKeyCompatibility`) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides. Stream chunks (`d`) are left alone. |
+| 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification; `LegacyNumericKeyCompatibility`) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides; an index key's id is read among the catalog's index ids. It is one KwiftDB bulk rewrite (`Database.rewrite`): the store is read once and written once as new tables, which replace the old in one manifest write, so its memory follows the tables being merged, not the database. A move landing on a key that holds different bytes, or on a key that is itself moving, is a conflict; conflicts and keys it cannot place stop it before anything is installed. Progress is logged every few seconds. Stream chunks (`d`) are left alone. |
 | 2 | `preferences-model-names` | Renames `preferences.titleFallbackModel` to `fallbackModel` and `memoryModel` to `backgroundModel`: the table is remade with the current schema and every row is carried across with only those two fields renamed. |
-| 3 | `pages-typed-blocks` | Remakes `pages` with typed blocks, `version`, `changedBy` and `legacyBlocks`: each row's JSON `blocks` text becomes typed blocks as PAGES.md, Migration 3 says (V1 editor JSON kept in `legacyBlocks`); every row gets `version` 1. JSON that does not parse, or a page that breaks a page rule, fails it. |
-
-### Repairing damaged tables
-
-A sorted table whose block fails its checksum stops every read that reaches
-it, and the migrator's block check stops the server at start.
-`harmony-database-repair` (the `Server` package) works on a stopped server's
-data directory:
-
-- `damage <data directory>` reads every block of every table and lists the
-  unreadable ones with the key range each held. It changes nothing.
-- `salvage <data directory> <table number>` takes a checkpoint into
-  `migration-checkpoints/<time>-before-salvage-<table>`, replaces the table
-  with a new one at the same level holding every entry of its readable
-  blocks, keeps the damaged file as `<table>.table.corrupt`, and reads every
-  block again.
-
-Both work on the closed directory and open each table on its own, so a
-table that stops the database opening can still be read: an unreadable
-filter is rebuilt (nothing is lost), and when the index is unreadable the
-data blocks are found by walking the file, each block's end being where its
-checksum matches, up to the first stretch that no block explains. The
-entries of an unreadable block are lost. Where a deeper table holds an
-older version of one of their keys, that older version becomes visible
-again; `damage` prints the affected key range so the rows can be checked.
-Rehearse a salvage on a hard-linked copy of the data directory first.
 
 ## Tool calls as the person sees them
 
@@ -1515,14 +1497,18 @@ the new one in the same transaction.
 
 The sidebar and Chats page request older cursor pages when scrolled. Displayed
 chat titles and opened chats are added to the device's persistent tracked set;
-tracked conversations keep their dedicated metadata subscription. A
-conversation's messages are subscribed only while its screen is open: the
-replica keeps rows the server releases, so a chat opened before shows its
-cached messages at once and offline, then syncs. Subscribing every tracked
-chat's messages made each reconnect re-send and re-run dozens of message
-queries on the device. The replica keeps the 12 queries let go last
-subscribed (`Replica.keepLingering`), so going back to a chat opened lately
-shows it at once, already synced, with no loading page.
+tracked conversations keep their dedicated metadata subscription. The 25
+most recent conversations (newest first by `updated`, as the list orders them)
+keep their messages subscribed while the app runs, so opening one shows it at
+once and already synced; a conversation that leaves the 25 is let go, and one
+that joins them is subscribed. Any other conversation's messages are
+subscribed only while its screen is open. Subscribing every tracked chat's
+messages made each reconnect re-send and re-run dozens of message queries on
+the device, which is why the always-subscribed set is bounded. The replica
+keeps rows the server releases, so a chat opened before shows its cached
+messages at once and offline, then syncs, and it keeps the 12 queries let go
+last subscribed (`Replica.keepLingering`), so going back to a chat opened
+lately shows it at once, already synced, with no loading page.
 
 A reconnect re-subscribes every live query, and the server restates each
 held range. The replica writes and reports only rows that differ from what it

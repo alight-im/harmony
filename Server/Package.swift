@@ -24,6 +24,7 @@ let package = Package(
   platforms: [.macOS("27.0")],
   products: [
     .executable(name: "harmonyd", targets: ["HarmonyServer"]),
+    .executable(name: "harmony-keyscan", targets: ["HarmonyKeyscan"]),
     .executable(name: "harmony-migrations", targets: ["HarmonyMigrationsCommand"]),
     .executable(name: "harmony-database-repair", targets: ["HarmonyDatabaseRepairCommand"]),
     .library(name: "HarmonyWorker", targets: ["HarmonyWorker"]),
@@ -75,8 +76,11 @@ let package = Package(
       plugins: errorHandling
     ),
     .executableTarget(
-      name: "HarmonyDatabaseRepairCommand",
-      dependencies: [.product(name: "KwiftDB", package: "kwift-db")],
+      name: "HarmonyKeyscan",
+      dependencies: [
+        .product(name: "HarmonyCore", package: "core"),
+        .product(name: "KwiftDB", package: "kwift-db"),
+      ],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),
@@ -84,6 +88,14 @@ let package = Package(
       name: "HarmonyMigrationsCommand",
       dependencies: [
         .product(name: "HarmonyCore", package: "core"),
+        .product(name: "KwiftDB", package: "kwift-db"),
+      ],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "HarmonyDatabaseRepairCommand",
+      dependencies: [
         .product(name: "KwiftDB", package: "kwift-db"),
       ],
       swiftSettings: languageSettings,
