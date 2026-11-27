@@ -30,7 +30,7 @@ scheduled tasks: recurring work is an Agent Bot with a timer.
 - What wakes a bot:
   - **events:** HSR hooks (PLUGIN_ARCHITECTURE.md, Hooks);
   - **timers:** relative ("in 50 seconds") or scheduled ("daily at 2am"), on
-    Harmony's scheduler (SCHEDULED_TASKS.md);
+    Harmony's scheduler (SCHEDULER.md);
   - **continuous work:** a bot that keeps running until its job is done.
 - Bots run typed HSR only, with the same sandbox and API model as the rest
   of Harmony.

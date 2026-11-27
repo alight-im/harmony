@@ -8,7 +8,25 @@ enum HarmonyQueries {
       projects, conversations, conversationPage, conversation, projectItems, messages, command, preferences, models,
       artifacts, appData, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
       modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
+      pluginHooks, timers,
     ]
+  }
+
+  /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  static let pluginHooks = QueryFunction(name: HarmonyQueryName.pluginHooks.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(PluginHookTarget.self, from: arguments)
+    return try Check.answer(try await HarmonyRows(run).all(
+      PluginHookRecord.self, where: [.equals("owner", owner), .equals("app", target.app)]))
+  }
+
+  /// One App's timers, by when they fire next (SCHEDULER.md).
+  static let timers = QueryFunction(name: HarmonyQueryName.timers.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(PluginHookTarget.self, from: arguments)
+    let timers = try await HarmonyRows(run).all(
+      TimerRecord.self, where: [.equals("owner", owner), .equals("createdBy", target.app)])
+    return try Check.answer(timers.sorted { ($0.nextRun, $0.timer) < ($1.nextRun, $1.timer) })
   }
 
   /// The account's Apps at their current version, then the catalog's Apps

@@ -135,6 +135,12 @@ public struct HarmonyRows: Sendable {
     return removed
   }
 
+  /// Whether this database has `table`: the server always has every table,
+  /// a replica only those sync gave it.
+  public func has(_ table: HarmonyTable) async throws -> Bool {
+    try await run.tables().table(named: table.name) != nil
+  }
+
   /// The durable streams of this run.
   public func streams() async -> DurableStreams { await run.streams() }
 

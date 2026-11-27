@@ -406,9 +406,10 @@ Status: agreed with the owner on 2026-11-27.
 
 Harmony calls an App's HSR plugin on its own in two cases: when something
 the plugin registered a **hook** for happens, and when a **delayed run** the
-plugin scheduled comes due. Both are **plugin runs**: durable `plugin_runs`
-rows (docs/DATA.md) that the server's worker delivers, so a run survives a
-server restart and a computer that is off.
+plugin scheduled comes due. Both are **plugin runs** on Harmony's one
+scheduler (SCHEDULER.md): durable `scheduled_runs` rows (docs/DATA.md) that
+the server's worker delivers, so a run survives a server restart and a
+computer that is off.
 
 ### Hooks
 
@@ -443,10 +444,11 @@ not read beyond success or failure.
 A plugin asks to be run later with `HSR.runs.schedule(after:operation:payload:)`
 (`harmony-plugin-run-schedule`): a delay from now, from 0 seconds to 30
 days, the operation of its own plugin to call, and an optional payload of
-its own (bytes, at most 64 KiB) that comes back in the notification. It
-answers the run's id. `HSR.runs.cancel(_:)` cancels a run that has not been
-sent yet, and `HSR.runs.list()` lists the App's own runs. An App has at
-most 1,000 scheduled runs waiting.
+its own (bytes, at most 64 KiB) that comes back in the notification. It is a
+one-shot timer on Harmony's scheduler (SCHEDULER.md) and answers the
+timer's id. `HSR.runs.cancel(_:)` deletes it before it fires, and
+`HSR.runs.list()` lists the App's own timers. An App has at most 1,000
+delayed runs waiting.
 
 The payload is the plugin's own, given back as it was; it is not Harmony
 data and the rule above does not apply to it.
@@ -456,18 +458,19 @@ data and the rule above does not apply to it.
 The server's worker delivers every run (`PluginRunDispatcher`):
 
 1. **When.** A run is due when its `due` time has passed: at once for a
-   hook, at `due` for a delayed run. The worker looks at due runs on every
-   commit and at least every 5 seconds, in `due` order.
-2. **Where.** On the account's online computer seen most recently (a tunnel
-   device whose `seen` is under 60 seconds old), as a forwarded call
-   (Calls on another machine): a `tunnel_calls` row with tool `host_call`
-   and the HSR request for the App's plugin component, its operation, the
-   notification as payload and the App as `appID`, with no conversation and
-   so no Work folder. With no computer online the run waits, without using
-   an attempt, and goes as soon as one is.
+   hook, at its timer's time for a delayed run (SCHEDULER.md). The
+   worker looks at due runs every 5 seconds.
+2. **Where.** On the account's online computer seen most recently (a
+   tunnel device whose `seen` is under 60 seconds old), chosen when the run
+   is sent. It is sent as a
+   forwarded call (Calls on another machine): a `tunnel_calls` row with tool
+   `host_call` and the HSR request for the App's plugin component, its
+   operation, the notification as payload and the App as `appID`, with no
+   conversation and so no Work folder. With no computer online the run
+   waits, without using an attempt, and goes as soon as one is.
 3. **The notification** is the payload of that HSR call, in the HSR ABI's
    encoding: `run` (the run's id, the same on every attempt), `kind`
-   (`hook` or `scheduled`), `attempt` (from 1), `at` (when the run was
+   (`hook` or `plugin`), `attempt` (from 1), `at` (when the run was
    created); for a hook `hook`, `event` and the event's fields; for a
    delayed run `payload`. In a plugin, `HSRPluginRunNotice` decodes it.
 4. **Order.** For one hook and one page, runs are delivered one at a time
@@ -488,7 +491,7 @@ The server's worker delivers every run (`PluginRunDispatcher`):
    fails at once with "<App> is not enabled.", without retries. Removing an
    App deletes its hooks and its runs that have not been sent.
 7. **Clean-up.** A `done` run is deleted 24 hours after it ended, a
-   `failed` one after 7 days, by the same pass that prunes tunnel calls.
+   `failed` one after 7 days (SCHEDULER.md, Runs).
 
 A plugin run is never a model call and never runs inside a mutation: the
 mutation records the run and the worker delivers it, as with replies.

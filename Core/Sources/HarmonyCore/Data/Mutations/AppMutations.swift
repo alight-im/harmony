@@ -66,6 +66,18 @@ enum AppMutations {
     ]) {
       try await rows.remove(version.key)
     }
+    // Its hooks, timers and runs not sent yet go with it
+    // (PLUGIN_ARCHITECTURE.md, Delivery).
+    let owned: [Condition] = [.equals("owner", record.owner), .equals("app", record.app)]
+    for hook in try await rows.all(PluginHookRecord.self, where: owned) { try await rows.remove(hook.key) }
+    for timer in try await rows.all(TimerRecord.self, where: [
+      .equals("owner", record.owner), .equals("createdBy", record.app),
+    ]) {
+      try await rows.remove(timer.key)
+    }
+    for run in try await rows.all(ScheduledRunRecord.self, where: owned + [.equals("state", ScheduledRunRecord.State.queued)]) {
+      try await rows.remove(run.key)
+    }
     try await rows.remove(record.key)
     return .bool(true)
   }

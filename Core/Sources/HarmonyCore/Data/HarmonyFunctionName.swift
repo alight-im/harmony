@@ -35,6 +35,10 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case apps = "harmony-apps"
   /// The caller's context export state.
   case recording = "harmony-recording"
+  /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  case pluginHooks = "harmony-plugin-hooks"
+  /// One App's timers (SCHEDULER.md).
+  case timers = "harmony-timers"
 }
 
 /// The names of Harmony's mutations.
@@ -55,6 +59,12 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case appDataDelete = "harmony-app-data-delete"
   case pageSave = "harmony-page-save"
   case pageDelete = "harmony-page-delete"
+  /// Creates or replaces one of an App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  case pluginHookSave = "harmony-plugin-hook-save"
+  case pluginHookDelete = "harmony-plugin-hook-delete"
+  /// A delayed plugin run: a `once` timer (SCHEDULER.md).
+  case pluginRunSchedule = "harmony-plugin-run-schedule"
+  case pluginRunCancel = "harmony-plugin-run-cancel"
   case workFolderSave = "harmony-work-folder-save"
   case workFolderDelete = "harmony-work-folder-delete"
   case memoryDocumentSave = "harmony-memory-document-save"

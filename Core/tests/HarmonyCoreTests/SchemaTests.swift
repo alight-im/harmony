@@ -29,7 +29,7 @@ struct SchemaTests {
       for table in HarmonyTable.allCases {
         #expect(try await catalog.table(named: table.name) != nil)
       }
-      #expect(HarmonyTable.allCases.count == 33)
+      #expect(HarmonyTable.allCases.count == 36)
     }
   }
 

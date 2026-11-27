@@ -2,8 +2,8 @@ import KwiftDB
 
 /// The one place pages are written, for `harmony-page-save`,
 /// `harmony-page-delete` and the worker's server-only twins (docs/PAGES.md,
-/// Operations), so the page rules, `version` and `changedBy` hold whoever
-/// writes.
+/// Operations), so the page rules, `version`, `changedBy` and the
+/// `page.updated` hook runs hold whoever writes.
 public enum PageWrites {
   /// Creates or replaces `save.page` for `owner` and answers the stored row.
   ///
@@ -31,6 +31,9 @@ public enum PageWrites {
       created: existing?.created ?? save.at, updated: save.at
     )
     try await rows.save(record)
+    try await PageHookRuns.add(
+      owner: owner, page: record.page, version: record.version, change: existing == nil ? .created : .updated,
+      by: save.app, at: save.at, rows: rows)
     return record
   }
 
@@ -41,6 +44,9 @@ public enum PageWrites {
     let key = PageRecord.Key(owner: owner, page: target.page)
     guard let existing = try await rows.find(key) else { return nil }
     try await rows.remove(key)
+    try await PageHookRuns.add(
+      owner: owner, page: existing.page, version: existing.version, change: .deleted, by: target.app,
+      at: target.at ?? existing.updated, rows: rows)
     return existing
   }
 }

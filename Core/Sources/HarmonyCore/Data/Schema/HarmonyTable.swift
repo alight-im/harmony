@@ -53,6 +53,12 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case appCatalog = "app_catalog"
   /// Context export sessions (docs/DATA.md, Context export).
   case recordings
+  /// Hooks Apps' plugins registered (PLUGIN_ARCHITECTURE.md, Hooks).
+  case pluginHooks = "plugin_hooks"
+  /// The scheduler's timers (SCHEDULER.md).
+  case timers
+  /// The scheduler's runs: timers' plugin runs and hook runs (SCHEDULER.md).
+  case scheduledRuns = "scheduled_runs"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -94,6 +100,9 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .appVersions: try HarmonyColumns.appVersions
       case .appCatalog: try HarmonyColumns.appCatalog
       case .recordings: try HarmonyColumns.recordings
+      case .pluginHooks: try HarmonyColumns.pluginHooks
+      case .timers: try HarmonyColumns.timers
+      case .scheduledRuns: try HarmonyColumns.scheduledRuns
       }
     }
   }
