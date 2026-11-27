@@ -393,10 +393,105 @@ within the signed-in person's database for its own records. App plugins use
 KwiftDB APIs; they do not invent a second durable store in files or process
 memory.
 
-An HSR plugin may also use shared Harmony data APIs that its App provides,
-such as reading and editing pages. These calls use KwiftDB and the same
-Helper operations as the UI. In-memory state is limited to the current UI or
+Data that more than one App needs is not any App's: Apps cannot call each
+other, so Harmony owns it and every App reaches it through Harmony's own
+APIs. Pages are the first such data (PAGES.md): an HSR plugin reads and
+changes them with `HSR.pages`, which Harmony serves over KwiftDB with its
+own format and rules. In-memory state is limited to the current UI or
 operation and must be reconstructible from durable data when needed.
+
+## Hooks and delayed runs
+
+Status: agreed with the owner on 2026-11-27.
+
+Harmony calls an App's HSR plugin on its own in two cases: when something
+the plugin registered a **hook** for happens, and when a **delayed run** the
+plugin scheduled comes due. Both are **plugin runs**: durable `plugin_runs`
+rows (docs/DATA.md) that the server's worker delivers, so a run survives a
+server restart and a computer that is off.
+
+### Hooks
+
+A plugin registers a hook with `HSR.hooks.register(_:event:operation:page:)`
+(`harmony-plugin-hook-save`): the hook's id (the plugin's own name for it),
+the event, the operation of its own HSR plugin to call, and for page events
+optionally one page to watch (nil: every page). `HSR.hooks.list()` and
+`HSR.hooks.remove(_:)` read and delete its own hooks. A hook belongs to the
+App whose plugin registered it, and an App sees only its own hooks; an App
+has at most 50.
+
+| Event | Fires | Notification fields |
+| --- | --- | --- |
+| `page.updated` | Once per committed create, update or delete of a page (PAGES.md, Hooks on pages) | `page`, `version`, `change` (`created`, `updated`, `deleted`) |
+
+New events are added to this table: each names when it fires and the fields
+of its notification. An event is a name in `PluginHookEvent`; the mutation
+that commits the change adds the runs, in the same transaction.
+
+**A hook never carries data.** The notification says what happened (the
+event, which page, which version, what kind of change), never the page or
+anything else Harmony holds. A plugin that needs the data reads it through
+the normal APIs when it runs, with its own access, so a hook cannot leak
+data or hand over a stale copy.
+
+**Hooks are notifications, not checks.** A change commits first; hooks run
+after it and cannot refuse, change or delay it, and what a hook answers is
+not read beyond success or failure.
+
+### Delayed runs
+
+A plugin asks to be run later with `HSR.runs.schedule(after:operation:payload:)`
+(`harmony-plugin-run-schedule`): a delay from now, from 0 seconds to 30
+days, the operation of its own plugin to call, and an optional payload of
+its own (bytes, at most 64 KiB) that comes back in the notification. It
+answers the run's id. `HSR.runs.cancel(_:)` cancels a run that has not been
+sent yet, and `HSR.runs.list()` lists the App's own runs. An App has at
+most 1,000 scheduled runs waiting.
+
+The payload is the plugin's own, given back as it was; it is not Harmony
+data and the rule above does not apply to it.
+
+### Delivery
+
+The server's worker delivers every run (`PluginRunDispatcher`):
+
+1. **When.** A run is due when its `due` time has passed: at once for a
+   hook, at `due` for a delayed run. The worker looks at due runs on every
+   commit and at least every 5 seconds, in `due` order.
+2. **Where.** On the account's online computer seen most recently (a tunnel
+   device whose `seen` is under 60 seconds old), as a forwarded call
+   (Calls on another machine): a `tunnel_calls` row with tool `host_call`
+   and the HSR request for the App's plugin component, its operation, the
+   notification as payload and the App as `appID`, with no conversation and
+   so no Work folder. With no computer online the run waits, without using
+   an attempt, and goes as soon as one is.
+3. **The notification** is the payload of that HSR call, in the HSR ABI's
+   encoding: `run` (the run's id, the same on every attempt), `kind`
+   (`hook` or `scheduled`), `attempt` (from 1), `at` (when the run was
+   created); for a hook `hook`, `event` and the event's fields; for a
+   delayed run `payload`. In a plugin, `HSRPluginRunNotice` decodes it.
+4. **Order.** For one hook and one page, runs are delivered one at a time
+   in the order the changes committed, and a change that arrives while an
+   earlier one still waits to be sent replaces it (the plugin reads the page
+   anyway, and the newest version is what it will find). Nothing else is
+   ordered: different pages, hooks, Apps and delayed runs may run in any
+   order and at the same time.
+5. **At least once.** A run is `done` when its call ends without error. A
+   run whose call fails, is cancelled, or does not end within 120 seconds
+   plus 60 seconds is tried again after 30 seconds, 2 minutes, 8 minutes and
+   32 minutes; after its fifth attempt it is `failed`, with the last error
+   kept in the row and written to the server's log with the App, operation
+   and run. A computer that goes away mid-run can therefore make a run happen
+   twice: plugins handle a run so that doing it twice is harmless, keyed by
+   `run`.
+6. **Disabled Apps.** A run of an App that is not enabled for the account
+   fails at once with "<App> is not enabled.", without retries. Removing an
+   App deletes its hooks and its runs that have not been sent.
+7. **Clean-up.** A `done` run is deleted 24 hours after it ended, a
+   `failed` one after 7 days, by the same pass that prunes tunnel calls.
+
+A plugin run is never a model call and never runs inside a mutation: the
+mutation records the run and the worker delivers it, as with replies.
 
 ## Calls on another machine
 

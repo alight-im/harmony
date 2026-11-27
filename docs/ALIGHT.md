@@ -1,8 +1,10 @@
 # Alight
 
-Alight is the account's pages, Notion-like, as one of Harmony's Apps
-(PLUGIN_ARCHITECTURE.md, Harmony's Apps): its UI runs as Wasm in the App
-host, its HSR plugin lets Work read and change the same pages. Every surface
+Alight shows and edits the account's pages (PAGES.md), Notion-like, as one
+of Harmony's Apps (PLUGIN_ARCHITECTURE.md, Harmony's Apps): its UI runs as
+Wasm in the App host, its HSR plugin lets Work read and change the same
+pages through `HSR.pages`. Harmony owns the pages; Alight is their first
+App. Every surface
 uses Liquid Glass as Apple's guidelines use it: glass for the controls that
 float over content (bars, toolbars, buttons, the block menu), never for the
 content itself.
@@ -33,28 +35,10 @@ Top to bottom:
 
 ### Blocks
 
-A page's `blocks` (`pages.blocks`, docs/DATA.md) is a JSON array of blocks,
-each `{ "id", "type", "text", "checked"?, "open"?, "children"? }`:
-
-| `type` | Shown as |
-| --- | --- |
-| `text` | A paragraph |
-| `heading1` … `heading4` | Headings, largest to smallest |
-| `bulleted` | A bullet item |
-| `numbered` | A numbered item; consecutive ones count up |
-| `todo` | A checkbox item (`checked`) |
-| `toggle` | A disclosure item whose `children` show when `open` |
-| `quote` | Text with a bar at the leading edge |
-| `divider` | A hairline |
-| `page` | A link to a child page (`text` is its id) |
-
-`text` is Markdown limited to inline styles: `**bold**`, `*italic*`,
-`<u>underline</u>`, `~~strikethrough~~`, `` `code` ``, `[link](url)` and
-`$math$`. `children` nest blocks under list and toggle items.
-
-Pages Harmony V1 wrote use V1's editor format. Alight shows them read as
-paragraphs of their text and rewrites them in this format the first time
-one is edited.
+A page and its blocks are Harmony's, not Alight's (PAGES.md): Alight shows
+and edits the typed blocks of `pages.blocks` (PAGES.md, The typed form),
+reads them with `HarmonyPages` and saves them through its host, which calls
+`harmony-page-save`. Alight keeps no page format or page rule of its own.
 
 ### Editing
 
@@ -78,7 +62,8 @@ the start of an empty block deletes it.
 **Ask AI** (Home, a page or the keyboard toolbar) is a host call: Harmony
 closes Alight, returns to its home screen with a new chat and puts
 `@Alight ` in the composer, the cursor after it, the keyboard up. From a
-page it also attaches the page, so the chat has it in context.
+page it also attaches the page, as its XML (PAGES.md, The XML form), so the
+chat has it in context.
 
 ## What the App UI wire gains
 

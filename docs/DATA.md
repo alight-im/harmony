@@ -55,7 +55,9 @@ given to both the server and the apps.
 | `files` | `owner, file` | One stored file (attachment or Library text): name, type, size, file store key, where it came from; index `by-created` is `owner, created` |
 | `artifacts` | `owner, artifact` | One artifact: type, title, language, content, the conversation and message that made it, project, times |
 | `app_data` | `owner, app, key` | One app-owned opaque durable value: Kten bytes and update time (Apps and plugins) |
-| `pages` | `owner, page` | One Alight page: parent, title, icon, section, blocks (JSON text), order, project, times |
+| `pages` | `owner, page` | One page (PAGES.md): parent, title, icon, section, typed blocks, order, project, `version`, `changedBy`, `legacyBlocks`, times |
+| `plugin_hooks` | `owner, app, hook` | A hook an App's plugin registered: `event`, `operation`, `page` (nil: every page), times (PLUGIN_ARCHITECTURE.md, Hooks) |
+| `plugin_runs` | `owner, run` | One run of an App's plugin, from a hook or scheduled: `app`, `operation`, `kind`, `hook`, `event`, `page`, `version`, `change`, `payload`, `due`, `state`, `attempts`, `call`, `device`, `error`, times; index `by-state-due` is `state, due` (PLUGIN_ARCHITECTURE.md, Delivery) |
 | `work_folders` | `owner, folder` | The folders Work conversations can act in |
 | `conversation_contexts` | `owner, conversation` | The token use of the conversation's last model call |
 | `memories` | `owner, memory` | A fact kept about the person; index `by-created` is `owner, created` |
@@ -350,7 +352,9 @@ current schema: rows keep every field the schema still has. This is how
 ### Library and settings
 
 - `artifacts`: `artifact` (id), `type` (`html`, `react`, `svg`, `mermaid`, `markdown`, `code` or `text`), `title`, `language` (of a `code` artifact; nil otherwise), `content` (text), `conversation` and `message` (where it was made; nil when a person made it), `project`, `created`, `updated`. The worker's artifact tool is not ported yet.
-- `pages`: Alight pages, the account's documents. `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (the editor's JSON array, kept as text), `order` (position among siblings, ascending), `project`, `created`, `updated`.
+- `pages`: the account's documents, owned by Harmony and shown by Alight (PAGES.md). `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (a list of typed block documents: `id`, `kind`, `text`, `checked`, `open`, `children`; PAGES.md, The typed form), `order` (position among siblings, ascending), `project`, `version` (1 when created, one more on every change), `changedBy` (the App whose plugin made the last change; nil otherwise), `legacyBlocks` (V1 editor JSON kept by migration 3 until the next save; nil otherwise), `created`, `updated`.
+- `plugin_hooks`: `app`, `hook` (the plugin's id for it), `event` (`page.updated`), `operation` (of the App's HSR plugin), `page` (for page events, the one page watched; nil for every page), `created`, `updated`.
+- `plugin_runs`: `run` (id), `app`, `operation`, `kind` (`hook` or `scheduled`), `hook`, `event`, `page`, `version`, `change` (a hook run's notification fields; nil otherwise), `payload` (a scheduled run's bytes; nil otherwise), `due`, `state` (`queued`, `sent`, `done`, `failed`), `attempts`, `call` and `device` (the tunnel call and computer of the attempt being sent), `error` (the last attempt's failure), `created`, `updated`.
 - `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder is `conversations.folder`; its `kind` (`chat` or `work`) says whether it acts in one.
 - `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
 
@@ -1016,6 +1020,8 @@ everything so far and every later chunk.
 | `harmony-models` | — | The provider catalog; models within each provider are sent newest version first, in catalog order for equal versions. Clients preserve that order. |
 | `harmony-artifacts` | — | The caller's artifacts, most recently updated first |
 | `harmony-pages` | — | The caller's pages, ascending by `order` |
+| `harmony-plugin-hooks` | `app` | The App's hooks (PLUGIN_ARCHITECTURE.md, Hooks) |
+| `harmony-plugin-runs` | `app` | The App's runs, newest first, at most 200 (PLUGIN_ARCHITECTURE.md, Delayed runs) |
 | `harmony-files` | — | The caller's files, newest first |
 | `harmony-work-folders` | — | The caller's Work folders |
 | `harmony-memories` | — | The caller's memories, newest first |
@@ -1049,8 +1055,12 @@ everything so far and every later chunk.
 | `harmony-preferences-save` | Replaces the caller's preferences |
 | `harmony-artifact-save` | Creates or replaces an artifact, including moving it to a project (or out of one) |
 | `harmony-artifact-delete` | Deletes an artifact |
-| `harmony-page-save` | Creates or replaces a page, including moving it to a project (or out of one) |
-| `harmony-page-delete` | Deletes a page (its child pages are left as they are) |
+| `harmony-page-save` | Creates or replaces a page, including moving it to a project (or out of one): checks the page's rules, refuses a stale `expectedVersion`, sets `version`, `changedBy` (the `app` argument) and clears `legacyBlocks`, and adds a `page.updated` run for every matching hook of another App (PAGES.md) |
+| `harmony-page-delete` | Deletes a page (its child pages are left as they are) and adds its `page.updated` runs (`deleted`) |
+| `harmony-plugin-hook-save` | Creates or replaces one of an App's hooks: `app`, `hook`, `event`, `operation`, `page`, `at` (PLUGIN_ARCHITECTURE.md, Hooks) |
+| `harmony-plugin-hook-delete` | Deletes one of an App's hooks |
+| `harmony-plugin-run-schedule` | Adds a scheduled run: `run` (made by the caller), `app`, `operation`, `delay` (milliseconds, 0 to 30 days), `payload` (at most 64 KiB), `at`; answers the run's id (PLUGIN_ARCHITECTURE.md, Delayed runs) |
+| `harmony-plugin-run-cancel` | Deletes one of an App's `queued` scheduled runs; answers whether it did |
 | `harmony-work-folder-save` | Creates or replaces a Work folder |
 | `harmony-work-folder-delete` | Deletes a Work folder |
 | `harmony-memory-document-save` | Saves a person's edit of the profile: adds 1 to `version`, sets `manualEdited` and `updated` to `at`, keeps `backfill`, and adds a `profile` entry with the detail `Edited by hand` to `memory_history` |
@@ -1119,6 +1129,11 @@ these), with typed `Codable` arguments:
 | `harmony-tunnel-calls-prune` | Deletes calls that ended more than 24 hours ago |
 | `harmony-account-owner` | Sets `serverOwner` on `owner`'s row (made on `max20x` when missing) and clears it on every other row (Accounts) |
 | `harmony-conversation-loaded-tools` | Adds HSR tool names to a conversation's `loadedTools`, keeping order and skipping ones already there (Tool discovery) |
+| `harmony-page-write` | `harmony-page-save` for `owner`, for chat tools (PAGES.md, Operations) |
+| `harmony-page-remove` | `harmony-page-delete` for `owner` |
+| `harmony-plugin-run-send` | Sends a `queued` run that is due: adds its `host_call` tunnel call for `device`, sets `sent`, `call`, `device`, `attempts` + 1; answers nothing when the run is no longer queued or an earlier run of its hook and page is `sent` (PLUGIN_ARCHITECTURE.md, Delivery) |
+| `harmony-plugin-run-settle` | Ends a `sent` run's attempt: `done`, or with an error back to `queued` at its retry time, or `failed` after the fifth attempt or when its App is not enabled |
+| `harmony-plugin-runs-prune` | Deletes `done` runs that ended more than 24 hours ago and `failed` ones more than 7 days ago |
 | `harmony-conversation-context` | Sets a conversation's `contextTokens`, model `contextLimit` and `compactionTarget` (Context) |
 | `harmony-agent-report` | Reports a sub-agent's ended reply to its parent: as steering while the parent works, else as its next message (Sub-agents) |
 | `harmony-steering-take` | Answers a working conversation's `steering` and clears it (Sub-agents) |
@@ -1260,6 +1275,7 @@ while `harmonyd` has the database open.
 | --- | --- | --- |
 | 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification; `LegacyNumericKeyCompatibility`) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides. Stream chunks (`d`) are left alone. |
 | 2 | `preferences-model-names` | Renames `preferences.titleFallbackModel` to `fallbackModel` and `memoryModel` to `backgroundModel`: the table is remade with the current schema and every row is carried across with only those two fields renamed. |
+| 3 | `pages-typed-blocks` | Remakes `pages` with typed blocks, `version`, `changedBy` and `legacyBlocks`: each row's JSON `blocks` text becomes typed blocks as PAGES.md, Migration 3 says (V1 editor JSON kept in `legacyBlocks`); every row gets `version` 1. JSON that does not parse, or a page that breaks a page rule, fails it. |
 
 ### Repairing damaged tables
 

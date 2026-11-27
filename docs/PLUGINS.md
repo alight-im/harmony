@@ -36,7 +36,7 @@ Known gaps, until Kios adds them (asked of `kios-a9`):
 - Slider, stepper and progress specs carry no values; the toggle's does.
 - `Animation.spring` (the static property) is missing; `.spring()` works.
 - Canvas, gesture worklets and hit-testing are not built. `GeometryReader` arrives as unsupported.
-- Alight shows page bodies read only: the blocks are the V1 editor's JSON, which the app does not write back yet. It doesn't delete pages.
+- Alight shows page bodies read only: it reads Harmony's typed blocks (PAGES.md) and does not edit them yet. It doesn't delete pages.
 
 ## What a Harmony app is
 
