@@ -2,8 +2,7 @@ import Foundation
 import KwiftDB
 
 /// Migration 1: rewrites every key written in the legacy numeric key encoding
-/// into the specification encoding (`LegacyNumericKeyCompatibility` in
-/// KwiftDB describes the incident).
+/// into the specification encoding.
 ///
 /// Before 2026-11-26 KwiftDB wrote every nonzero number's exponent one lower
 /// than the specification. The two encodings collide: a single-digit table id
