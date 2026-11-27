@@ -25,6 +25,7 @@ let package = Package(
   products: [
     .executable(name: "harmonyd", targets: ["HarmonyServer"]),
     .executable(name: "harmony-migrations", targets: ["HarmonyMigrationsCommand"]),
+    .executable(name: "harmony-database-repair", targets: ["HarmonyDatabaseRepairCommand"]),
     .library(name: "HarmonyWorker", targets: ["HarmonyWorker"]),
   ],
   dependencies: [
@@ -70,6 +71,12 @@ let package = Package(
         // The HSR functions a Work reply's prompt names (PLUGIN_ARCHITECTURE.md, Tool discovery).
         .product(name: "HSRToolList", package: "hsr"),
       ],
+      swiftSettings: languageSettings,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "HarmonyDatabaseRepairCommand",
+      dependencies: [.product(name: "KwiftDB", package: "kwift-db")],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),

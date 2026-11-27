@@ -1239,6 +1239,31 @@ while `harmonyd` has the database open.
 | --- | --- | --- |
 | 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification; `LegacyNumericKeyCompatibility`) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides. Stream chunks (`d`) are left alone. |
 
+### Repairing damaged tables
+
+A sorted table whose block fails its checksum stops every read that reaches
+it, and the migrator's block check stops the server at start.
+`harmony-database-repair` (the `Server` package) works on a stopped server's
+data directory:
+
+- `damage <data directory>` reads every block of every table and lists the
+  unreadable ones with the key range each held. It changes nothing.
+- `salvage <data directory> <table number>` takes a checkpoint into
+  `migration-checkpoints/<time>-before-salvage-<table>`, replaces the table
+  with a new one at the same level holding every entry of its readable
+  blocks, keeps the damaged file as `<table>.table.corrupt`, and reads every
+  block again.
+
+Both work on the closed directory and open each table on its own, so a
+table that stops the database opening can still be read: an unreadable
+filter is rebuilt (nothing is lost), and when the index is unreadable the
+data blocks are found by walking the file, each block's end being where its
+checksum matches, up to the first stretch that no block explains. The
+entries of an unreadable block are lost. Where a deeper table holds an
+older version of one of their keys, that older version becomes visible
+again; `damage` prints the affected key range so the rows can be checked.
+Rehearse a salvage on a hard-linked copy of the data directory first.
+
 ## Tool calls as the person sees them
 
 Every tool's schema ends with a `description` string (required in replies,
