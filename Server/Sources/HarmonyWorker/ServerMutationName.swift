@@ -69,6 +69,14 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   /// Indexes the next conversations of an account written before the
   /// search index.
   case searchBackfill = "harmony-search-backfill"
+  /// Fires a due timer of the scheduler (docs/SCHEDULER.md).
+  case timerFire = "harmony-timer-fire"
+  /// Sends a due scheduled run to a computer.
+  case pluginRunSend = "harmony-plugin-run-send"
+  /// Ends a sent run's attempt.
+  case pluginRunSettle = "harmony-plugin-run-settle"
+  /// Deletes scheduled runs and finished timers past their age.
+  case scheduledRunsPrune = "harmony-scheduled-runs-prune"
 }
 
 /// The identity worker mutations run as.

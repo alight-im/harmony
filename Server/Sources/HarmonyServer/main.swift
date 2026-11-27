@@ -148,6 +148,12 @@ enum HarmonyServerMain {
           group.addTask { try await worker.run() }
           group.addTask { await signIns.run() }
           group.addTask { await SearchBackfiller(server: server, database: database).run() }
+          // Hook runs and delayed plugin runs (docs/SCHEDULER.md).
+          group.addTask {
+            await PluginRunDispatcher(
+              server: server, database: database, now: { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) }
+            ).run()
+          }
           group.addTask { await ServedModelsRefresher(gateway: gateway, rows: loginRows).run() }
           group.addTask { await prices.run() }
           group.addTask {
