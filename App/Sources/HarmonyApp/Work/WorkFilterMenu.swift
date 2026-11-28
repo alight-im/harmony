@@ -13,54 +13,61 @@ struct WorkFilterMenu: View {
 
   var body: some View {
     Menu {
-      Picker("Filter", selection: $filter.scope) {
-        ForEach(WorkListScope.allCases) { scope in
-          Label(scope.title, systemImage: scope.systemImage).tag(scope)
-        }
-      }
-      .pickerStyle(.inline)
-      Section {
-        Menu {
-          ForEach(machines, id: \.id) { machine in
-            Toggle(machine.name, isOn: shown(machine.id, in: \.hiddenMachines))
-          }
-        } label: {
-          Label("Machines", systemImage: "desktopcomputer")
-        }
-        Menu {
-          ForEach(folders, id: \.self) { folder in
-            Toggle(folderName(folder), isOn: shown(folder, in: \.hiddenFolders))
-          }
-        } label: {
-          Label("Folders", systemImage: "folder")
-        }
-        Menu {
-          ForEach(WorkConversationType.allCases) { type in
-            Toggle(isOn: shown(type)) { Label(type.title, systemImage: type.systemImage) }
-          }
-        } label: {
-          Label("Types", systemImage: "square.stack")
-        }
-        Menu {
-          Toggle(isOn: $filter.showsArchived) { Label("Show Archived", systemImage: "archivebox") }
-          Picker(selection: $filter.grouping) {
-            ForEach(WorkListGrouping.allCases) { Text($0.title).tag($0) }
-          } label: {
-            Label("Group By", systemImage: "rectangle.3.group")
-          }
-          .pickerStyle(.menu)
-          Toggle(isOn: $filter.compactRows) { Label("Compact Rows", systemImage: "list.dash") }
-        } label: {
-          Label("View Options", systemImage: "eye")
-        }
-      }
-      if filter != WorkListFilter() {
-        Button("Reset", systemImage: "arrow.counterclockwise") { filter = WorkListFilter() }
-      }
+      // A filter menu stays open while choices are picked, as in Photos;
+      // tapping outside closes it.
+      Group { choices }
+        .menuActionDismissBehavior(.disabled)
     } label: {
       Label(
         "Filter",
         systemImage: filter.narrowsList ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+    }
+  }
+
+  @ViewBuilder private var choices: some View {
+    Picker("Filter", selection: $filter.scope) {
+      ForEach(WorkListScope.allCases) { scope in
+        Label(scope.title, systemImage: scope.systemImage).tag(scope)
+      }
+    }
+    .pickerStyle(.inline)
+    Section {
+      Menu {
+        ForEach(machines, id: \.id) { machine in
+          Toggle(machine.name, isOn: shown(machine.id, in: \.hiddenMachines))
+        }
+      } label: {
+        Label("Machines", systemImage: "desktopcomputer")
+      }
+      Menu {
+        ForEach(folders, id: \.self) { folder in
+          Toggle(folderName(folder), isOn: shown(folder, in: \.hiddenFolders))
+        }
+      } label: {
+        Label("Folders", systemImage: "folder")
+      }
+      Menu {
+        ForEach(WorkConversationType.allCases) { type in
+          Toggle(isOn: shown(type)) { Label(type.title, systemImage: type.systemImage) }
+        }
+      } label: {
+        Label("Types", systemImage: "square.stack")
+      }
+      Menu {
+        Toggle(isOn: $filter.showsArchived) { Label("Show Archived", systemImage: "archivebox") }
+        Picker(selection: $filter.grouping) {
+          ForEach(WorkListGrouping.allCases) { Text($0.title).tag($0) }
+        } label: {
+          Label("Group By", systemImage: "rectangle.3.group")
+        }
+        .pickerStyle(.menu)
+        Toggle(isOn: $filter.compactRows) { Label("Compact Rows", systemImage: "list.dash") }
+      } label: {
+        Label("View Options", systemImage: "eye")
+      }
+    }
+    if filter != WorkListFilter() {
+      Button("Reset", systemImage: "arrow.counterclockwise") { filter = WorkListFilter() }
     }
   }
 
