@@ -22,8 +22,9 @@ actor HSRWasmtimeCodeCache {
   /// The module the background job is compiling now.
   private var compiling: String?
 
-  /// The most the folder holds: a script's Cranelift build is about 100 MB.
-  static let maximumBytes: Int64 = 512 * 1024 * 1024
+  /// The most the folder holds: a script's Cranelift build is about 98 MB,
+  /// so four of them.
+  static let maximumBytes: Int64 = 400 * 1024 * 1024
   /// No build is written while the disk has less than this free after it.
   static let minimumFreeBytes: Int64 = 2 * 1024 * 1024 * 1024
   /// The most modules waiting at once; older ones are dropped first. Each
@@ -100,7 +101,7 @@ actor HSRWasmtimeCodeCache {
 
   /// Compiles one module with Cranelift, off the actor, and writes its
   /// build when the disk has room. Failures go to the log: the module keeps
-  /// running on Winch's build.
+  /// running in WasmKit.
   @concurrent
   private static func build(
     _ bytes: Data, key: String, into file: URL, compile: @Sendable (Data) throws -> Data

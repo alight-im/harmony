@@ -10,7 +10,8 @@ import WAT
 struct HSRWasmtimeInterruptionTests {
   @Test("stopping a script ends an endless loop", .enabled(if: HSRWasmEngine.preferred.description == "Wasmtime"))
   func stopEndsLoop() async throws {
-    let module = try HSRWasmModule(bytes: Data(try wat2wasm(#"(module (func (export "_start") (loop br 0)))"#)))
+    let module = try HSRWasmModule(
+      bytes: Data(try wat2wasm(#"(module (func (export "_start") (loop br 0)))"#)), engine: .preferred)
     let folder = try HSRWasmEngineContractTests.temporaryFolder()
     defer { HSRWasmEngineContractTests.remove(folder) }
     let token = HSRCancellationToken()

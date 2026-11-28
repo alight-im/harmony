@@ -12,19 +12,23 @@ import WasmKitWASI
 struct HSRWasmKitModule: HSRCompiledWasmModule {
   /// The parsed module every instance comes from.
   private let module: Module
+  /// Answers a faster build of the same module once one exists (Wasmtime's
+  /// Cranelift build in the disk cache); nil when nothing can replace it.
+  private let fasterBuild: (@Sendable () -> (any HSRCompiledWasmModule)?)?
 
   var engine: HSRWasmEngine { .wasmKit }
 
   /// Parses a checked module binary.
   ///
   /// - Throws: WasmKit's parse error for a malformed module.
-  init(bytes: Data) throws {
+  init(bytes: Data, fasterBuild: (@Sendable () -> (any HSRCompiledWasmModule)?)? = nil) throws {
     module = try parseWasm(bytes: Array(bytes))
+    self.fasterBuild = fasterBuild
   }
 
   func keepInterruptible() async {}
 
-  func optimizedBuild() -> (any HSRCompiledWasmModule)? { nil }
+  func optimizedBuild() -> (any HSRCompiledWasmModule)? { fasterBuild?() }
 
   func withInstance<Result>(
     _ setup: HSRWasmInstanceSetup, _ body: (any HSRWasmInstance) throws -> Result

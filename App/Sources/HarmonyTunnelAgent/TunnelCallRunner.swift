@@ -122,7 +122,8 @@ struct TunnelCallRunner: Sendable {
     try Task.checkCancellation()
     if !patches.isEmpty { _ = try StringReplaceBatch.apply(patches, in: files) }
     try Task.checkCancellation()
-    let fuel = min(UInt64(timeout) * HSRWasmModule.fuelPerSecond, HSRWasmModule.defaultFuel)
+    // Fuel goes at the rate of the engine the module runs in.
+    let fuel = min(UInt64(timeout) * module.engine.fuelPerSecond, module.engine.maximumFuel)
     let cancellation = HSRCancellationToken()
     let (events, sink) = AsyncStream.makeStream(of: LiveOutputEvent.self)
     let capabilities = router(timeout: timeout, cancellation: cancellation) { sink.yield(.chunk($0)) }

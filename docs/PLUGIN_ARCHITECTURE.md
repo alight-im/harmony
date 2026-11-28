@@ -263,12 +263,13 @@ each module once and keeps it compiled; only the instantiation is per call:
 HarmonyHSR has one small engine abstraction (`HSRWasmEngine`) with two
 backends that run the same modules with the same host ABI:
 
-- **Wasmtime** compiles modules to machine code. It is the engine on macOS
-  (arm64 and x86_64) and on glibc Linux (x86_64 and aarch64), from
+- **Wasmtime** runs modules Cranelift compiled to machine code. It exists on
+  macOS (arm64 and x86_64) and on glibc Linux (x86_64 and aarch64), from
   Wasmtime's official prebuilt C API, pinned and checksummed in
   `third-party/wasmtime` (no Rust toolchain in any build).
-- **WasmKit**, a pure-Swift interpreter, is the fallback wherever Wasmtime's
-  library does not exist, so Windows, Android and the web stay reachable.
+- **WasmKit**, a pure-Swift interpreter, runs every module until Cranelift's
+  build of it exists, and everything wherever Wasmtime's library does not
+  exist, so Windows, Android and the web stay reachable.
 
 `harmonyd` does not run modules: the server links only the tool list
 (`HSRToolList`), not the runtime, so its static musl build has neither engine.
@@ -293,19 +294,27 @@ Both engines keep the same contract:
 - errors with the engine's own message (a trap, fuel running out), after
   everything the script printed.
 
-Wasmtime compiles in two tiers. A module seen for the first time is compiled
-by Winch, its baseline compiler, and runs at once. Cranelift, its optimizing
-compiler, then compiles the same module in the background, at low priority
-on one thread (about 100 s for a script's module on an M1), and writes the
-machine code to a disk cache under the module's SHA-256
-(`~/Library/Caches/Harmony/HSR/Wasmtime/<version>-cranelift`,
-`$XDG_CACHE_HOME/Harmony/HSR/…` on Linux). The next load of that module, in
-this process or after a restart, maps Cranelift's build from disk instead of
-compiling, and a module the host keeps compiled (Loading modules) switches
-to Cranelift's build at its next run once the build is there. The cache
-holds at most 512 MiB, least recently used first, and writes nothing while
-the disk would be left with less than 2 GiB free; a build Wasmtime cannot
-load (another version or configuration) is dropped and made again.
+Which engine runs a module, scripts and App plugins alike:
+
+- A module whose Cranelift build is in the disk cache runs in Wasmtime: the
+  build is mapped from disk in a few hundredths of a second and runs at
+  native speed.
+- Any other module runs in WasmKit at once, which loads it in a few
+  hundredths of a second. At the same time Cranelift compiles it in the
+  background, at low priority on one thread (about 100 s for a script's
+  module on an M1), and writes the machine code to the disk cache under the
+  module's SHA-256 (`~/Library/Caches/Harmony/HSR/Wasmtime/<version>-cranelift`,
+  `$XDG_CACHE_HOME/Harmony/HSR/…` on Linux). A module the host keeps
+  (Loading modules) switches to Cranelift's build at its next run once the
+  build is there.
+
+Wasmtime's own fast compiler, Winch, is not used: it takes about 1.5 s for
+a script's module, so a new script finishes sooner in WasmKit unless it
+computes for more than about two seconds there. The cache holds at most
+400 MiB (four script builds of about 98 MB), least recently used first, and
+writes nothing while the disk would be left with less than 2 GiB free; a
+build Wasmtime cannot load (another version or configuration) is dropped
+and made again. A script's fuel follows the engine it runs in.
 
 ### Script speed
 
@@ -317,27 +326,22 @@ picking up its call. Its time goes to:
   discovery). About 0.5 s on an M1 once the compiler's caches are warm.
   `-O` would make a loop-heavy script about three times faster but adds
   about 0.45 s to every new script, so scripts stay at `-Onone`.
-- **Compiling the module** in Wasmtime: Winch takes about 1.4 s for the
-  27 MB module on a quiet M1 (Cranelift about 4.5 s with all cores, which is
-  why it only runs in the background).
-- **Instantiating and running** it: about 0.01 s for a small script.
+- **Loading the module** in WasmKit: a few hundredths of a second.
+- **Instantiating and running** it: about 0.05 s for a small script.
 
 A module run before (the same script again, or an App's plugin after its
-first call) loads Cranelift's build from the disk cache in a few
-hundredths of a second instead (Engines).
+first calls) runs Cranelift's build from the disk cache instead (Engines).
 
 Measured on an M1 under load (`HSRWasmEngineTimingTests`, release builds),
 loading the module, then instantiating and running it:
 
-| Script | WasmKit | Wasmtime, Winch (new module) | Wasmtime, Cranelift (from disk) |
+| Script | New module: WasmKit | Cached: Wasmtime/Cranelift | Not used: Winch |
 | --- | --- | --- | --- |
-| `print("hello")` | 0.03 s + 0.04 s | about 1.5 s + 0.01 s | 0.03 s + 0.001 s |
-| 20,000 strings built, split, counted and sorted | 0.02 s + 1.66 s | 1.60 s + 0.75 s | 0.06 s + 0.34 s |
+| `print("hello")` | 0.03 s + 0.04 s | 0.03 s + 0.001 s | about 1.5 s + 0.01 s |
+| 20,000 strings built, split, counted and sorted | 0.02 s + 1.66 s | 0.06 s + 0.34 s | 1.60 s + 0.75 s |
 
-Winch's compile is the price of a new module: a script that computes for
-less than about two seconds in WasmKit finishes sooner there, and one that
-computes longer, or runs again, finishes sooner in Wasmtime, up to about
-five times sooner once Cranelift's build is on disk.
+Cranelift's machine code runs the loop-heavy script about five times
+faster than WasmKit.
 
 The prebuilt modules a script links against (the script SDK and the
 plugins) are built in SwiftPM's release configuration, optimized
@@ -357,8 +361,8 @@ in either.
 
 The tunnel logs where each call's time went in `~/Library/Logs/Harmony/tunnel.log`:
 `script timing` with `module` (compiling or finding the compiled module),
-`run` (instantiating and running it) and `engine` (`Wasmtime/Winch`,
-`Wasmtime/Cranelift` or `WasmKit`), and `call finished` with `took`, from
+`run` (instantiating and running it) and `engine` (`WasmKit` or
+`Wasmtime/Cranelift`), and `call finished` with `took`, from
 picking the call up to its answer reaching the server. Cranelift's
 background builds log a line each (`hsr wasmtime: kept the Cranelift build
 of …`).

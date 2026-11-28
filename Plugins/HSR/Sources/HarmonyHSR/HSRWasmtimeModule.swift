@@ -3,9 +3,8 @@
 import CWasmtime
 import Foundation
 
-/// A module Wasmtime compiled to machine code (PLUGIN_ARCHITECTURE.md,
-/// Engines): by Winch for a module seen for the first time, or by Cranelift,
-/// loaded from the disk cache.
+/// A module Cranelift compiled to machine code, mapped from the disk cache
+/// or compiled on request (PLUGIN_ARCHITECTURE.md, Engines).
 ///
 /// `@unchecked Sendable` because the C API hands the module over as a raw
 /// pointer: Wasmtime documents `Module` as `Send` and `Sync`, immutable once
@@ -16,34 +15,23 @@ final class HSRWasmtimeModule: HSRCompiledWasmModule, @unchecked Sendable {
   private let module: OpaquePointer
   /// The engine it was compiled for; every store that runs it uses this one.
   private let wasmEngine: OpaquePointer
-  /// Which of Wasmtime's compilers built it.
-  let tier: HSRWasmtimeTier
-  /// The process's engines, which advance the epoch the module's code checks.
+  /// The process's engine, which advances the epoch the module's code checks.
   private let engines: HSRWasmtimeEngine
-  /// The module's key in the disk cache, when it has one.
-  let cacheKey: String?
 
   var engine: HSRWasmEngine { .wasmtime }
 
   /// Wraps a module Wasmtime compiled or deserialized for `wasmEngine`,
   /// taking ownership of it.
-  init(
-    taking module: OpaquePointer, engine wasmEngine: OpaquePointer, tier: HSRWasmtimeTier,
-    engines: HSRWasmtimeEngine, cacheKey: String?
-  ) {
+  init(taking module: OpaquePointer, engine wasmEngine: OpaquePointer, engines: HSRWasmtimeEngine) {
     self.module = module
     self.wasmEngine = wasmEngine
-    self.tier = tier
     self.engines = engines
-    self.cacheKey = cacheKey
   }
 
   func keepInterruptible() async { await engines.advanceEpochs() }
 
-  func optimizedBuild() -> (any HSRCompiledWasmModule)? {
-    guard tier == .baseline, let cacheKey else { return nil }
-    return engines.cachedOptimizedModule(cacheKey)
-  }
+  /// Cranelift's build is the best there is.
+  func optimizedBuild() -> (any HSRCompiledWasmModule)? { nil }
 
   deinit { wasmtime_module_delete(module) }
 

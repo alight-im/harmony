@@ -11,8 +11,7 @@ import Foundation
 /// the same modules with the same host ABI, limits and errors.
 public enum HSRWasmEngine: Sendable, Hashable, CustomStringConvertible {
   #if canImport(CWasmtime)
-    /// Wasmtime: Winch compiles a new module at once; Cranelift's optimized
-    /// build replaces it from the disk cache on later loads.
+    /// Wasmtime, running Cranelift's builds from the disk cache.
     case wasmtime
   #endif
   #if canImport(WasmKit)
@@ -71,14 +70,34 @@ public enum HSRWasmEngine: Sendable, Hashable, CustomStringConvertible {
     }
   }
 
-  /// Compiles or parses a module's checked binary for this engine.
+  /// A checked binary readied in the engine that runs it soonest: Wasmtime
+  /// when Cranelift's build is in the disk cache; otherwise WasmKit, which
+  /// loads a module in a few hundredths of a second, while Cranelift builds
+  /// it in the background for later loads and for the WasmKit module's own
+  /// later runs (``HSRCompiledWasmModule/optimizedBuild()``).
+  static func readied(_ bytes: Data) throws -> any HSRCompiledWasmModule {
+    #if canImport(CWasmtime)
+      let wasmtime = try HSRWasmtimeEngine.shared
+      let key = HSRWasmtimeCodeCache.key(for: bytes)
+      if let module = wasmtime.cachedModule(key) { return module }
+      wasmtime.optimizeLater(bytes, key: key)
+      return try HSRWasmKitModule(bytes: bytes) { wasmtime.cachedModule(key) }
+    #else
+      return try HSRWasmKitModule(bytes: bytes)
+    #endif
+  }
+
+  /// Compiles or parses a module's checked binary in this engine, now.
   func compile(_ bytes: Data) throws -> any HSRCompiledWasmModule {
     switch self {
     #if canImport(CWasmtime)
-      case .wasmtime: try HSRWasmtimeEngine.shared.module(bytes)
+      case .wasmtime:
+        let wasmtime = try HSRWasmtimeEngine.shared
+        let key = HSRWasmtimeCodeCache.key(for: bytes)
+        return try wasmtime.cachedModule(key) ?? wasmtime.compile(bytes)
     #endif
     #if canImport(WasmKit)
-      case .wasmKit: try HSRWasmKitModule(bytes: bytes)
+      case .wasmKit: return try HSRWasmKitModule(bytes: bytes)
     #endif
     }
   }

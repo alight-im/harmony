@@ -2,11 +2,12 @@ import Foundation
 import HarmonyHSR
 import Testing
 
-/// What each engine takes for the same script modules: compiling (Wasmtime)
-/// or parsing (WasmKit) the module, then instantiating and running it, for
-/// a trivial script and a CPU-heavy one (PLUGIN_ARCHITECTURE.md, Script
-/// speed). The times are printed; the checks are that both engines give the
-/// same output.
+/// What each engine takes for the same script modules: loading the module
+/// (WasmKit parses it; Wasmtime maps Cranelift's build from the disk cache
+/// once the background compile has put it there), then instantiating and
+/// running it, for a trivial script and a CPU-heavy one
+/// (PLUGIN_ARCHITECTURE.md, Script speed). The times are printed; the
+/// check is that both engines give the same output.
 @Suite("HSR engine timing")
 struct HSRWasmEngineTimingTests {
   /// Builds, hashes, sorts and counts 20,000 strings: a loop over thousands
@@ -41,17 +42,24 @@ struct HSRWasmEngineTimingTests {
       let bytes = try await HSRScriptCompiler.shared.compile(source, timeoutSeconds: 600)
       print("timing \(name): swiftc or module cache \(compileStart.duration(to: clock.now)), \(bytes.count) bytes")
       var outputs: [String] = []
-      for engine in HSRWasmEngine.available {
-        let loadStart = clock.now
+      for engine in HSRWasmEngine.available where engine.description == "WasmKit" {
+        let start = clock.now
         let module = try HSRWasmModule(bytes: bytes, engine: engine)
-        let loaded = clock.now
-        let output = try await module.runWASI(in: folder, fuel: engine.maximumFuel)
-        let ran = clock.now
+        let parsed = clock.now
+        outputs.append(try await module.runWASI(in: folder, fuel: engine.maximumFuel))
         print(
-          "timing \(name) \(module.compiler): load \(loadStart.duration(to: loaded)), "
-            + "instantiate and run \(loaded.duration(to: ran))")
-        outputs.append(output)
+          "timing \(name) WasmKit: load \(start.duration(to: parsed)), "
+            + "instantiate and run \(parsed.duration(to: clock.now))")
       }
+      // Whatever engine the host picks for the module now.
+      let loadStart = clock.now
+      let module = try HSRWasmModule(bytes: bytes)
+      let loaded = clock.now
+      let output = try await module.runWASI(in: folder, fuel: module.engine.maximumFuel)
+      print(
+        "timing \(name) \(module.compiler) as the host picks it: load \(loadStart.duration(to: loaded)), "
+          + "instantiate and run \(loaded.duration(to: clock.now))")
+      outputs.append(output)
       if HSRWasmEngine.preferred.description == "Wasmtime" {
         outputs.append(try await Self.runOptimized(name, bytes: bytes, in: folder))
       }

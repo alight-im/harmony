@@ -21,10 +21,10 @@ public struct HSRWasmModule: Sendable {
   public var engine: HSRWasmEngine { compiled.engine }
 
   /// Which engine and, in Wasmtime, which compiler built the module, for
-  /// the log: `Wasmtime/Winch`, `Wasmtime/Cranelift` or `WasmKit`.
+  /// the log: `Wasmtime/Cranelift` or `WasmKit`.
   public var compiler: String {
     #if canImport(CWasmtime)
-      if let module = compiled as? HSRWasmtimeModule { return "\(engine)/\(module.tier)" }
+      if compiled is HSRWasmtimeModule { return "\(engine)/Cranelift" }
     #endif
     return "\(engine)"
   }
@@ -42,20 +42,31 @@ public struct HSRWasmModule: Sendable {
     self.compiled = compiled
   }
 
-  /// Checks and compiles a module's binary in ``HSRWasmEngine/preferred``.
+  /// Checks a module's binary and readies it in the engine that runs it
+  /// soonest (PLUGIN_ARCHITECTURE.md, Engines): Wasmtime when Cranelift's
+  /// build of it is in the disk cache, otherwise WasmKit, with Cranelift's
+  /// build queued in the background.
   ///
   /// - Throws: ``HSRWasmError/moduleTooLarge(_:)`` or
-  ///   ``HSRWasmError/invalidModule`` before anything is compiled; the
-  ///   engine's error for a malformed module.
+  ///   ``HSRWasmError/invalidModule`` before anything is read; the engine's
+  ///   error for a malformed module.
   public init(bytes: Data) throws {
-    try self.init(bytes: bytes, engine: .preferred)
+    try Self.check(bytes)
+    compiled = try HSRWasmEngine.readied(bytes)
   }
 
-  /// Checks and compiles a module's binary in `engine`.
+  /// Checks a module's binary and compiles it in `engine` itself, now:
+  /// Wasmtime compiles it with Cranelift on the calling thread when its
+  /// build is not cached.
   public init(bytes: Data, engine: HSRWasmEngine) throws {
-    guard bytes.count <= Self.maximumModuleBytes else { throw HSRWasmError.moduleTooLarge(bytes.count) }
-    guard bytes.starts(with: [0x00, 0x61, 0x73, 0x6d]) else { throw HSRWasmError.invalidModule }
+    try Self.check(bytes)
     compiled = try engine.compile(bytes)
+  }
+
+  /// Bounds a binary and checks its header before an engine reads it.
+  private static func check(_ bytes: Data) throws {
+    guard bytes.count <= maximumModuleBytes else { throw HSRWasmError.moduleTooLarge(bytes.count) }
+    guard bytes.starts(with: [0x00, 0x61, 0x73, 0x6d]) else { throw HSRWasmError.invalidModule }
   }
 
   /// Invokes an exported function that accepts and returns only `i32` values.
@@ -85,6 +96,8 @@ public struct HSRWasmModule: Sendable {
     if let secret = HSRPrivateFolders.contained(in: workFolder) {
       throw HSRWasmError.privateFolder(secret.path(percentEncoded: false))
     }
+    // A budget meant for a faster engine is held to this one's cap.
+    let fuel = min(fuel, engine.maximumFuel)
     let router = suppliedRouter ?? HSRCapabilityRouter(
       workFolder: workFolder,
       timeoutSeconds: max(1, Int64(fuel / engine.fuelPerSecond)))

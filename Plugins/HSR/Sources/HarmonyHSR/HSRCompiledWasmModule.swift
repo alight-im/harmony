@@ -28,8 +28,8 @@ protocol HSRCompiledWasmModule: Sendable {
   func keepInterruptible() async
 
   /// A faster build of the same module when one became available since
-  /// this one was made: Cranelift's, from the disk cache, in place of
-  /// Winch's. Nil when there is none, or nothing better exists.
+  /// this one was made: Wasmtime's Cranelift build, from the disk cache, in
+  /// place of WasmKit's. Nil when there is none, or nothing better exists.
   func optimizedBuild() -> (any HSRCompiledWasmModule)?
 }
 #endif
