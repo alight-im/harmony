@@ -19,6 +19,16 @@ Always use `harmony-server` to manage Harmony: building, starting, stopping, res
 - With no target, `build` and `deploy` act on everything.
 - `harmony-server status` shows what is running. `harmony-server logs [-f]` shows the server's log. `harmony-server env` lists and sets the variables the server runs with.
 
+## Putting the iOS app on the iPhone
+
+No signing is required. Never ask for an Apple ID or password, and never run `xtool auth`, `harmony install ios` or anything else that signs. Build the unsigned IPA with `harmony build ios --ipa` (the binary is `Tools/.build/debug/harmony`; build it with `swift build --package-path Tools --product harmony`). It lands in iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`, and the user installs it from there.
+
+## Fixing bugs
+
+- A bug the user reports on one screen is rarely about that screen. Before changing anything, find where it actually comes from (the shared modifier, color, component or system the screen uses), then find every other place that shares that cause, and fix it there, once.
+- Never patch the symptom where it showed up (a color, a padding or a flag on the one screen) while the cause stays in place for everything else.
+- When it is unclear where the problem lives, or the fix would change something shared, ask the user where it happens before writing code. Don't guess and ship a local workaround.
+
 ## Code
 
 - Idiomatic Swift 6.4 with native structured concurrency only: actors, async/await, task groups, `AsyncSequence`, `Clock`. No locks, `@unchecked Sendable`, Dispatch, Combine, completion handlers or stored unstructured tasks.

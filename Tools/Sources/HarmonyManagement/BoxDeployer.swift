@@ -8,7 +8,10 @@ public struct BoxDeployer: Sendable {
   public let workspace: HarmonyWorkspace
   public let console: Console
   /// How long a new harmonyd has to start listening.
-  public var healthWindow = Duration.seconds(90)
+  /// How long harmonyd has to come up: it runs pending database migrations
+  /// before it listens (docs/DATA.md, Database migrations), and on a large
+  /// store reading every block first alone takes a minute.
+  public var healthWindow = Duration.seconds(600)
 
   public init(box: BoxConnection? = nil, workspace: HarmonyWorkspace, console: Console) throws {
     self.box = try box ?? .production()

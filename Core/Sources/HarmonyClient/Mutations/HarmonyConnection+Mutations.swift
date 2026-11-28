@@ -248,6 +248,21 @@ extension HarmonyConnection {
     _ = try await perform(.accountPlan, AccountPlanChoice(plan: plan))
   }
 
+  /// Starts a context export session, answering its id (docs/DATA.md,
+  /// Context export). Needs the `context_export` entitlement.
+  public func startRecording(now: @Sendable () -> Int64 = { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }) async throws -> String {
+    let session = UUID().uuidString.lowercased()
+    guard case .text(let answer) = try await perform(.recordingStart, RecordingStart(session: session, at: now())) else {
+      return session
+    }
+    return answer
+  }
+
+  /// Ends the account's context export session.
+  public func stopRecording(now: @Sendable () -> Int64 = { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }) async throws {
+    _ = try await perform(.recordingStop, RecordingStop(at: now()))
+  }
+
   /// Adds a catalog App to the account, enabled.
   public func addApp(_ change: AppChange) async throws {
     _ = try await perform(.appAdd, change)

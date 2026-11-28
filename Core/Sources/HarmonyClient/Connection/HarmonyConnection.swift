@@ -178,7 +178,10 @@ public actor HarmonyConnection {
         reason = sessionReason
       } catch {
         failures += 1
-        reason = "no credentials: \(error)"
+        // People read the reason in the app: its readable description, with
+        // the full error in the log.
+        Self.logger.notice("session credentials failed", metadata: ["error": "\(error)"])
+        reason = "can't sign in: \(error.localizedDescription)"
       }
       if Task.isCancelled { break }
       let delay = backoff.delay(afterAttempt: failures, jitter: jitter())

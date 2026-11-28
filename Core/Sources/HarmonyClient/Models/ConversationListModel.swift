@@ -36,6 +36,17 @@ public final class ConversationListModel {
   private var followed: [String: ConversationRecord] = [:]
   /// Counts rebuilds, so a rebuild that finishes after a newer one is dropped.
   private var generation = 0
+  /// How many of the most recent conversations keep their messages
+  /// subscribed while the list runs, so opening one shows it at once and
+  /// synced (docs/DATA.md, Conversation subscriptions).
+  public static let warmConversationCount = 25
+  /// The most recent conversations' ids, each time they change; the warm
+  /// subscriptions follow them.
+  private let recentIDs: AsyncStream<[String]>
+  private let recentIDsContinuation: AsyncStream<[String]>.Continuation
+  private var lastRecentIDs: [String] = []
+  /// Ends a warm subscription, by conversation id.
+  private var warmStops: [String: AsyncStream<Void>.Continuation] = [:]
   private let connection: HarmonyConnection
   private let minter: Minter
   private static let logger = Logger(label: "harmony.conversations")
@@ -44,6 +55,7 @@ public final class ConversationListModel {
     self.connection = connection
     self.minter = minter
     (pageRequests, pageContinuation) = AsyncStream.makeStream(of: String.self)
+    (recentIDs, recentIDsContinuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
   }
 
   /// The conversations in no project, in sections: what the sidebar lists.
@@ -74,6 +86,7 @@ public final class ConversationListModel {
         group.addTask { try await self.watchConversations() }
         group.addTask { try await self.watchFollowedConversations() }
         group.addTask { try await self.watchProjects() }
+        group.addTask { await self.keepRecentMessagesWarm() }
         try await group.waitForAll()
       }
     } catch {
@@ -155,6 +168,55 @@ public final class ConversationListModel {
     let merged = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
     guard started == generation else { return }
     conversations = merged
+    let recent = Array(merged.prefix(Self.warmConversationCount).map(\.conversation))
+    if recent != lastRecentIDs {
+      lastRecentIDs = recent
+      recentIDsContinuation.yield(recent)
+    }
+  }
+
+  /// Keeps the messages of the ``warmConversationCount`` most recent
+  /// conversations subscribed: a conversation that joins them is subscribed,
+  /// one that leaves them is let go (the replica keeps its rows).
+  private func keepRecentMessagesWarm() async {
+    await withDiscardingTaskGroup { group in
+      for await ids in recentIDs {
+        let wanted = Set(ids)
+        for (id, stop) in warmStops where !wanted.contains(id) {
+          stop.finish()
+          warmStops[id] = nil
+        }
+        for id in ids where warmStops[id] == nil {
+          let (stopped, stop) = AsyncStream.makeStream(of: Void.self)
+          warmStops[id] = stop
+          let connection = connection
+          group.addTask { await Self.keepWarm(id, connection: connection, until: stopped) }
+        }
+      }
+      group.cancelAll()
+    }
+  }
+
+  /// Holds one conversation's messages subscribed until `stopped` finishes.
+  @concurrent private static func keepWarm(
+    _ id: String, connection: HarmonyConnection, until stopped: AsyncStream<Void>
+  ) async {
+    await withDiscardingTaskGroup { group in
+      group.addTask {
+        do {
+          for try await _ in connection.messages(in: id) {}
+        } catch is CancellationError {
+          // Let go: it left the recent conversations, or the list stopped.
+          Logger(label: "harmony.conversations").debug(
+            "recent conversation let go", metadata: ["conversation": "\(id)"])
+        } catch {
+          Logger(label: "harmony.conversations").error(
+            "recent conversation subscription failed", metadata: ["conversation": "\(id)", "error": "\(error)"])
+        }
+      }
+      for await _ in stopped {}
+      group.cancelAll()
+    }
   }
 
   /// Every page's rows, a followed row replacing its page copy, newest first.
