@@ -16,6 +16,8 @@ struct ComposerAddButton: View {
   @State private var pickingPhotos = false
   @State private var pickingLibrary = false
   @State private var showingApps = false
+  @State private var showingDeveloper = false
+  @AppStorage(AddMenuStyle.nativeKey) private var nativeAddMenu = false
   @State private var photoItems: [PhotosPickerItem] = []
   /// Files picked in the importer; `.task(id:)` below reads them.
   @State private var pickedFiles: [URL] = []
@@ -38,17 +40,35 @@ struct ComposerAddButton: View {
       .sheet(isPresented: $showingApps) {
         AppsScreen(close: { showingApps = false })
       }
+      .sheet(isPresented: $showingDeveloper) {
+        NavigationStack { DeveloperSettingsView() }
+      }
       .task(id: pickedFiles) { await importFiles() }
       .task(id: photoItems) { await importPhotos() }
   }
 
   @ViewBuilder private var menu: some View {
     #if os(iOS)
+      if nativeAddMenu {
+        nativeMenu
+      } else {
+        cardMenu
+      }
+    #else
+      nativeMenu
+    #endif
+  }
+
+  #if os(iOS)
+    /// Harmony's card over the keyboard, which expands into the inline
+    /// camera and photos.
+    private var cardMenu: some View {
       AddMenuButton(
         items: [
           AddMenuItem(title: "Files", icon: "paperclip") { importingFiles = true },
           AddMenuItem(title: "Library", icon: "books.vertical") { pickingLibrary = true },
           AddMenuItem(title: "Apps", icon: "square.grid.2x2") { showingApps = true },
+          AddMenuItem(title: "Developer", icon: "hammer") { showingDeveloper = true },
         ],
         attachPhoto: attachments.map { attachments in { data in attachments.addPhoto(data) } },
         allPhotos: { pickingPhotos = true },
@@ -57,20 +77,30 @@ struct ComposerAddButton: View {
       ) { label }
       .frame(width: 44, height: 44)
       .accessibilityLabel("Add attachment")
-    #else
-      Menu {
+    }
+  #endif
+
+  /// The system's own menu: the macOS +, and on iOS the developer setting's
+  /// alternative to the card.
+  private var nativeMenu: some View {
+    Menu {
+      Group {
         Button("Photos", systemImage: "photo") { pickingPhotos = true }
         Button("Files", systemImage: "paperclip") { importingFiles = true }
         Button("Library", systemImage: "books.vertical") { pickingLibrary = true }
         Button("Apps", systemImage: "square.grid.2x2") { showingApps = true }
-      } label: {
-        label
+        Button("Developer", systemImage: "hammer") { showingDeveloper = true }
       }
-      .buttonStyle(.plain)
-      .menuIndicator(.hidden)
-      .disabled(attachments == nil)
-      .accessibilityLabel("Add attachment")
-    #endif
+      // Large rows, not the small default most apps show: the menu's rows
+      // follow the text size of its content.
+      .dynamicTypeSize(.xxxLarge)
+    } label: {
+      label
+    }
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .disabled(attachments == nil)
+    .accessibilityLabel("Add attachment")
   }
 
   private var label: some View {
