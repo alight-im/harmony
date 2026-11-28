@@ -60,7 +60,10 @@ An App is sent and installed as one file, `<AppName>.hsr` (for example
 - `plugin`, optional: the HSR plugin's WebAssembly module;
 - `helper`, optional: the Helper's WebAssembly module;
 - `skill`, optional: the plugin's skill text (Markdown) given to a Work reply
-  once one of its functions is loaded.
+  once one of its functions is loaded;
+- `versionControl`, optional: the version control system (`system`, `name`)
+  whose code review adapter the plugin is (REVIEW.md, Adapters); the server
+  copies it into the App's details when it is published.
 
 At least one of `ui`, `plugin` and `helper` is present. The plugin and Helper
 are each at most 64 MiB (the HSR runtime's limit), each UI module at most
@@ -460,7 +463,9 @@ HSR runtime serves.
 | HSR | `hsr` | HSR plugin | The base runtime: scoped file access, text operations (`StringReplace`, `StringReplaceBatch`), tool discovery, structured results, cancellation, the invoking App's Helper and KwiftDB namespace. Always installed and enabled: it cannot be disabled or removed |
 | Swift Tools | `swift-tools` | HSR plugin | Swift without a UI: SwiftPM resolve, build, run (target triple, configuration), test, clean, describe packages, list dependencies; script module `HSRSwift` |
 | Cargo Tools | `cargo-tools` | HSR plugin | Cargo build, run, test and clean over package folders, targets, profiles and test filters; script module `HSRCargo` |
-| Cairn | `cairn` | HSR plugin | Controls Cairn: status, diff, changesets, review, approve, land, push; script module `HSRCairn`. Harmony uses Cairn for source control, not Git |
+| Cairn | `cairn` | HSR plugin | Controls Cairn: status, diff, changesets, review, approve, land, push; script module `HSRCairn`. Harmony uses Cairn for source control, not Git. Also Cairn's code review adapter (REVIEW.md, Adapters) |
+| GitHub | `github` | HSR plugin | GitHub pull requests' code review adapter, through the computer's `gh` (REVIEW.md, GitHub) |
+| Git | `git` | HSR plugin | Plain git repositories' code review adapter, through `git`; reviews are git notes (REVIEW.md, Git) |
 | Aven | `aven` | UI, HSR plugin | A chat app for agents: agents send messages to each other through its HSR plugin, and Harmony shows the conversations in Aven's chat UI |
 | MeshScale | `meshscale` | HSR plugin | Controls the machine's MeshScale mesh through its `meshscale` CLI: status, peers, up, down, enroll, setup keys and control-plane federation; script module `HSRMeshScale`. Credentials ride in the host process's environment, never in its arguments |
 | ACS | `acs` | HSR plugin | Runs Alight Cloud Services through the `acs` CLI, in any region (each its own control plane, named by `region:`): identity, regions, instances, hosts, workers and invocations, logs, vaults and share links, databases, secrets, DNS, alarms, IAM, audit and `apply`; script module `HSRACS`. Signs in with the computer's `ACS_ADDRESS`/`ACS_TOKEN` or `~/.acs/config.json`; bodies go on standard input |
@@ -480,7 +485,7 @@ as the `.hsr`'s icon. The apps download an App's icon from the server
 
 An App is in exactly one section of the Apps page (`--section popular` or
 `--section new`, once). Harmony's: **Popular** holds Swift Tools
-and Cairn; **New & Noteworthy** holds Aven, Cargo Tools, HSR, MeshScale, ACS and AWS.
+and Cairn; **New & Noteworthy** holds Aven, Cargo Tools, HSR, MeshScale, ACS, AWS, GitHub and Git.
 
 A script imports an App's module (`import HSRSwift`) after loading its
 tools; the call fails with "<App> is not enabled on this device." when the

@@ -71,7 +71,7 @@ given to both the server and the apps.
 | Table | Primary key | Holds |
 | --- | --- | --- |
 | `projects` | `owner, project` | A project: title, description, archive time, times. A project only groups: conversations, artifacts and pages name it (Projects) |
-| `conversations` | `owner, conversation` | One conversation: project, title, kind, pin/archive times, run state, unread, model route and thinking level, active leaf, Work folder, `bashMode` (BASH_MODE.md), times, `failure`: why the last reply failed, nil otherwise, and `unsent`: the message that reply answered (text, attachments), taken out of the conversation (Streaming replies), `temporary`: `personalized` or `unpersonalized` while the conversation is temporary, nil otherwise (Temporary chats), `generatedTitle`: the title the worker last wrote, nil before one (Titles), `loadedTools`: the HSR tools a Work script loaded with `HSR.loadTools`, as called (`HSR.files.read`), nil before any (PLUGIN_ARCHITECTURE.md, Tool discovery), `openedApps`: the ids of the Apps whose UI was opened from the conversation, in the order first opened, nil before any (PLUGINS.md, App UIs in chats), `contextTokens`, `contextLimit` (model capacity) and `compactionTarget` (history compaction threshold): how full its context is, nil before the first reply (Context), `parent`: the conversation whose sub-agent it is, nil for every other, `steering`: messages waiting for a working reply's next step, nil when none (Sub-agents), `upgrade`: how a chat became Work (`by`, `after`, `reason`, `at`), nil for every conversation that did not (Chats that switch to Work) |
+| `conversations` | `owner, conversation` | One conversation: project, title, kind, pin/archive times, run state, unread, model route and thinking level, active leaf, Work folder, `bashMode` (BASH_MODE.md), times, `failure`: why the last reply failed, nil otherwise, and `unsent`: the message that reply answered (text, attachments), taken out of the conversation (Streaming replies), `temporary`: `personalized` or `unpersonalized` while the conversation is temporary, nil otherwise (Temporary chats), `generatedTitle`: the title the worker last wrote, nil before one (Titles), `loadedTools`: the HSR tools a Work script loaded with `HSR.loadTools`, as called (`HSR.files.read`), nil before any (PLUGIN_ARCHITECTURE.md, Tool discovery), `openedApps`: the ids of the Apps whose UI was opened from the conversation, in the order first opened, nil before any (PLUGINS.md, App UIs in chats), `contextTokens`, `contextLimit` (model capacity) and `compactionTarget` (history compaction threshold): how full its context is, nil before the first reply (Context), `parent`: the conversation whose sub-agent it is, nil for every other, `steering`: messages waiting for a working reply's next step, nil when none (Sub-agents), `upgrade`: how a chat became Work (`by`, `after`, `reason`, `at`), nil for every conversation that did not (Chats that switch to Work), `review`: the code review this conversation is a session of, nil for every other (REVIEW.md, Review sessions) |
 | `conversation_index` | `owner, position` | Ordered title/navigation index; position is a fixed-width reverse updated timestamp followed by conversation id. Created by schema backfill and maintained with conversation writes. |
 | `project_conversation_index` | `owner, project, position` | Per-project ordered navigation entries, with bounded first-page subscription. |
 | `messages` | `owner, conversation, message` | One message: parent (branching), role, text, thinking, parts (tool calls and results), blocks (the assistant's output blocks in order), attachments, delivery state, actual model, usage, times; while an assistant reply streams, its text and thinking are durable streams |
@@ -102,6 +102,8 @@ given to both the server and the apps.
 | `tunnel_calls` | `owner, call` | One tool call sent to a computer (Tunnel): `device`, `conversation`, `input`, `state`, `output`, times |
 | `device_logs` | `owner, device, entry` | A debug build's log line until the server has written it to its own log: `level`, `label`, `message`, `metadata` (`key=value` pairs), `at` (Device logs). No query reads it, so it never syncs to a device |
 | `recordings` | `owner` | A context export session's state: `started` (when it began; 0 when not recording), `session`, `updated` (Context export) |
+| `review_settings` | `owner` | The account's code review settings: `reviewers` (one to five `model`/`thinking` choices), `judge`, `folder` (the Work folder reviews run in), `updated` (REVIEW.md, Settings) |
+| `code_reviews` | `owner, review` | One code review of one change: the change (`system`, `repository`, `change`, `revision`, `title`, `url`, `snapshot`), the settings it started with (`folder`, `reviewers`, `judge`), `state`, `sessions`, `reports`, `decision`, `publication`, the adapter call out (`call`, `attempts`, `due`), `waiting`, `failure`, times (REVIEW.md, Data) |
 | `account_identities` | `issuer, subject` | Server-only: an outside sign-in identity (the Alight Account pool and the person's Cognito `sub`) and the Harmony account it signs in as: `owner`, `linked` (`operator` or `new`), `created` (Rules, Sign-in). No query reads it |
 
 ### App data
@@ -1291,6 +1293,10 @@ everything so far and every later chunk.
 | `harmony-librarian-ask-state` | `ask` | One of the caller's librarian asks, with its answer once there is one (Asking the librarian) |
 | `harmony-tunnel-job` | `job` | The caller's newest script call (not forwarded or `bash`) whose id starts with `job`, or nil (Background jobs) |
 | `harmony-account` | — | The caller's standing (Accounts): plan id and name, entitlements in effect, `grants`, `revokes`, `enforce`, `boost`, whether it is the owner, each window's limit (after `boost`), used spend, start and length (the app works out from the time whether it is still open and when it resets), and, for the owner only, `spend` and the plans it can choose (built-in and `plans`, by id and name) |
+| `harmony-review-settings` | — | The caller's code review settings, or nothing before they are saved (REVIEW.md, Settings) |
+| `harmony-version-control-systems` | — | The systems the caller can review: each enabled App whose current version adapts one, with the system's id and name (REVIEW.md, Adapters) |
+| `harmony-code-reviews` | — | The caller's 50 newest code reviews, without their snapshots |
+| `harmony-code-review` | `review` | One code review, whole |
 | `harmony-recording` | — | The caller's context export state: `started`, `session` (Context export); nothing when never recorded |
 
 ## Mutations
@@ -1337,6 +1343,8 @@ everything so far and every later chunk.
 | `harmony-tunnel-call-progress` | Sets a `running` call's `output` to its live output's last 16,000 characters (Background jobs) |
 | `harmony-tunnel-job-stop` | Moves one of the caller's `queued` or `running` calls to `cancelled`; the computer stops it (Background jobs) |
 | `harmony-device-log` | Saves a debug build's log lines (at most 500) to `device_logs` (Device logs) |
+| `harmony-review-settings-save` | Replaces the caller's code review settings: one to five reviewers, a final review model, a Work folder of the caller's (REVIEW.md, Settings) |
+| `harmony-review-request` | Records a `requested` code review of a change (`review`, `system`, `repository`, `change`, `at`), with the caller's settings; answers the review's id, or the running review of the same change (REVIEW.md, Requesting a review) |
 | `harmony-recording-start` | Starts a context export session (`session`, `at`); answers the session's id. Refused without the `context_export` entitlement |
 | `harmony-recording-stop` | Ends the account's context export session (`at`) |
 
@@ -1388,6 +1396,15 @@ these), with typed `Codable` arguments:
 | `harmony-conversation-context` | Sets a conversation's `contextTokens`, model `contextLimit` and `compactionTarget` (Context) |
 | `harmony-agent-report` | Reports a sub-agent's ended reply to its parent: as steering while the parent works, else as its next message (Sub-agents) |
 | `harmony-steering-take` | Answers a working conversation's `steering` and clears it (Sub-agents) |
+| `harmony-review-call-start` | Sends a code review's adapter call (`vcs.snapshot` or `vcs.publish`) to the Work folder's computer as a `host_call` in that folder, unless one is out (Code reviews) |
+| `harmony-review-call-failed` | Ends a code review's failed adapter call: retried later, or the review `failed` after five attempts |
+| `harmony-review-wait` | Sets or clears why a code review waits (`waiting`) |
+| `harmony-review-snapshot` | Stores a `requested` review's snapshot and starts its reviewer sessions: `reviewing` |
+| `harmony-review-judge` | Stores a `reviewing` review's reviewer reports and starts its final review session: `judging` |
+| `harmony-review-judge-again` | Sends a `judging` review's final review session the reason its answer could not be read, once |
+| `harmony-review-decide` | Stores a `judging` review's decision: `publishing` |
+| `harmony-review-published` | Stores a `publishing` review's publication: `published` |
+| `harmony-review-fail` | Ends a review that is not `published` as `failed`, with why |
 | `harmony-work-switch` | Switches a chat to Work for its reply's `switch_to_work` call: as `harmony-conversation-upgrade`, `upgrade` by `model` with the reply as `after` and the model's `reason` (Chats that switch to Work) |
 **Server setup.** A replicated database is written only through its log, so
 an instance never creates tables or publishes the catalog directly. At start,
@@ -1456,6 +1473,21 @@ reach the same provider cache.
 pages, up to 40,000 characters). Both answer the model with numbered sources
 (title, URL, date, text); a failed request answers with why, and the reply
 goes on. Without the key, replies have no web tools.
+
+**Code reviews.** `ReviewCoordinator` (REVIEW.md, The pipeline) looks at
+`code_reviews` that are not `published` or `failed` every 5 seconds, on
+every instance, like the scheduler's dispatcher: its reads only suggest what
+to do and every write is one of the `harmony-review-*` worker mutations,
+which re-check the review's state on the leader, so a step happens once
+however many instances try it. Session ids, command ids and message ids are
+made by the coordinator and passed in, so a repeated call finds its own
+rows. An adapter call is a `tunnel_calls` row (`host_call`, the App's plugin,
+`vcs.snapshot` or `vcs.publish`, the review's Work folder and its device,
+timeout 300 seconds) that the coordinator follows to its end; its answer is
+the HSR answer's payload. Sessions are started with the same records
+`harmony-send` writes (a `work` conversation with `review` set, the first
+message, a queued `reply` command), so the reply worker runs them like any
+Work reply.
 
 ## Database migrations
 
@@ -1543,6 +1575,7 @@ while `harmonyd` has the database open.
 | 5 | `work-memory` | Gives `memory_documents` its optional `work` and `workVersion` columns and `memory_pages` its optional `work` (Work memory): each table is remade with the current schema and every row is carried across unchanged. |
 | 4 | `memory-change-origins` | Gives `memory_history` its optional `page` and `conversation` columns and `prompt_caches` its optional `memoryEntries` (Memory in prompts): each table is remade with the current schema and every row is carried across unchanged. |
 | 6 | `conversation-work-upgrades` | Gives `conversations` its optional `upgrade` column (Chats that switch to Work): the table is remade with the current schema and every row is carried across unchanged. |
+| 7 | `code-review-sessions` | Gives `conversations` its optional `review` column (REVIEW.md, Review sessions): the table is remade with the current schema and every row is carried across unchanged. |
 
 ## Tool calls as the person sees them
 
