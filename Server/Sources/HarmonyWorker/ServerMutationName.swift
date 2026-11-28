@@ -91,6 +91,25 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case pluginRunSettle = "harmony-plugin-run-settle"
   /// Deletes scheduled runs and finished timers past their age.
   case scheduledRunsPrune = "harmony-scheduled-runs-prune"
+  /// Sends a code review's adapter call to its Work folder's computer
+  /// (docs/REVIEW.md, The pipeline).
+  case reviewCallStart = "harmony-review-call-start"
+  /// Ends a code review's failed adapter call: later, or the review fails.
+  case reviewCallFailed = "harmony-review-call-failed"
+  /// Sets or clears why a code review waits.
+  case reviewWait = "harmony-review-wait"
+  /// Stores a review's snapshot and starts its reviewer sessions.
+  case reviewSnapshot = "harmony-review-snapshot"
+  /// Stores the reviewers' reports and starts the final review session.
+  case reviewJudge = "harmony-review-judge"
+  /// Sends the final review back its unreadable answer's reason.
+  case reviewJudgeAgain = "harmony-review-judge-again"
+  /// Stores a review's decision.
+  case reviewDecide = "harmony-review-decide"
+  /// Stores what the adapter did with the decision.
+  case reviewPublished = "harmony-review-published"
+  /// Ends a review as failed.
+  case reviewFail = "harmony-review-fail"
 }
 
 /// The identity worker mutations run as.

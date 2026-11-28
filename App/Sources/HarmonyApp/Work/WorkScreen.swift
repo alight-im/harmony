@@ -12,12 +12,17 @@ import SwiftUI
 /// focusing it fades the list away and brings the Work controls in above it
 /// as it rises with the keyboard, and once the server takes the first
 /// message the tab moves on to the new conversation.
+///
+/// Code review sessions list only when **Show reviews** is on
+/// (docs/REVIEW.md, Review sessions).
 struct WorkScreen: View {
   @Environment(AppModel.self) private var app
   @State private var searchText = ""
   /// Whether the search field is active: the composer steps aside for it.
   @State private var isSearching = false
   @State private var presentedChat: PushedChat?
+  /// Whether code review sessions list with the rest; kept on the device.
+  @AppStorage("work.showsReviewSessions") private var showsReviewSessions = false
   /// The next Work chat, whose composer is the page's.
   @State private var nextChat: ConversationModel?
   @State private var dock = ComposerDockLink()
@@ -54,6 +59,15 @@ struct WorkScreen: View {
         }
       #endif
       .harmonyPageSearchable(text: $searchText, isPresented: $isSearching, prompt: "Search work conversations")
+      .toolbar {
+        ToolbarItem(placement: .secondaryAction) {
+          Menu {
+            Toggle("Show reviews", isOn: $showsReviewSessions)
+          } label: {
+            Label("Filter", systemImage: "line.3.horizontal.decrease")
+          }
+        }
+      }
       .navigationDestination(item: $presentedChat) { chat in
         PushedChatDestination(chat: chat)
       }
@@ -143,7 +157,9 @@ struct WorkScreen: View {
   /// Every work conversation — in a project or not — in pinned/recent/
   /// archived sections. Archived ones are not listed, as in the sidebar.
   private var sections: ConversationSections {
-    ConversationSections(app.list.conversations.filter { $0.kind == .work })
+    ConversationSections(app.list.conversations.filter {
+      $0.kind == .work && (showsReviewSessions || !$0.isReviewSession)
+    })
   }
 
   private var workCount: Int {
@@ -179,7 +195,14 @@ struct WorkScreen: View {
   }
 
   private func row(_ conversation: ConversationRecord) -> some View {
-    ProjectConversationRow(conversation: conversation)
+    HStack {
+      ProjectConversationRow(conversation: conversation)
+      if conversation.isReviewSession {
+        Text("Review")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
       .rowAction { presentedChat = PushedChat(conversation: conversation.conversation, project: conversation.project) }
   }
 }

@@ -1,3 +1,4 @@
+import Foundation
 @testable import HarmonyCore
 import Testing
 
@@ -24,6 +25,20 @@ struct ReviewXMLTests {
       ReviewFinding(path: "Sources/Store.swift", severity: .advice, text: "Split the file."),
       ReviewFinding(severity: .advice, text: "No restart test."),
     ])
+  }
+
+  @Test func aReviewMentionedInsideTheReviewIsNotTakenForIt() throws {
+    let text = """
+      <review verdict="approve">
+        <summary>Fine.</summary>
+        <finding severity="advice">The prompt asks for <review> at the end.</finding>
+      </review>
+      """
+    #expect(throws: ReviewXMLError.self) { try ReviewXML.answer(in: text) }
+    let escaped = text.replacingOccurrences(of: "for <review> at", with: "for &lt;review&gt; at")
+    #expect(try ReviewXML.answer(in: escaped).findings.count == 1)
+    let mentionedAfter = "<review verdict=\"approve\"><summary>Fine.</summary></review>\nAs asked, that was the <review>."
+    #expect(try ReviewXML.answer(in: mentionedAfter).verdict == .approve)
   }
 
   @Test func aWrittenReviewReadsBackTheSame() throws {

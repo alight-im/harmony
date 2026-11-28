@@ -3,11 +3,16 @@ import Foundation
 /// Reads and writes the review XML form (docs/REVIEW.md, The review XML
 /// form) with the page XML reader's rules (docs/PAGES.md, The XML form).
 public enum ReviewXML {
-  /// Reads the last `<review` … `</review>` element in a model's answer.
+  /// Reads the last `<review verdict=…>` … `</review>` element in a model's
+  /// answer.
   ///
   /// - Throws: ``ReviewXMLError`` saying what is wrong and where.
   public static func answer(in text: String) throws(ReviewXMLError) -> ReviewAnswer {
-    guard let start = text.range(of: "<review", options: .backwards) else {
+    // The element itself carries a verdict; a `<review>` a model mentions
+    // in its prose or inside a finding does not, so it is never taken for it.
+    guard let start = text.range(of: "<review verdict=", options: .backwards)
+      ?? text.range(of: "<review", options: .backwards)
+    else {
       throw ReviewXMLError("The answer has no <review> element.")
     }
     guard let end = text.range(of: "</review>", range: start.upperBound..<text.endIndex) else {

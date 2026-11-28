@@ -61,6 +61,15 @@ public enum ServerFunctions {
       function(.pluginRunSend, SchedulerWorkerMutations.send),
       function(.pluginRunSettle, SchedulerWorkerMutations.settle),
       function(.scheduledRunsPrune, SchedulerWorkerMutations.prune),
+      function(.reviewCallStart, ReviewWorkerMutations.startCall),
+      function(.reviewCallFailed, ReviewWorkerMutations.callFailed),
+      function(.reviewWait, ReviewWorkerMutations.wait),
+      function(.reviewSnapshot, ReviewWorkerMutations.storeSnapshot),
+      function(.reviewJudge, ReviewWorkerMutations.startJudge),
+      function(.reviewJudgeAgain, ReviewWorkerMutations.judgeAgain),
+      function(.reviewDecide, ReviewWorkerMutations.decide),
+      function(.reviewPublished, ReviewWorkerMutations.published),
+      function(.reviewFail, ReviewWorkerMutations.fail),
     ]
   }
 

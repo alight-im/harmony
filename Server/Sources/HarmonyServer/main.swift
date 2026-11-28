@@ -175,6 +175,10 @@ enum HarmonyServerMain {
               server: server, database: database, now: { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) }
             ).run()
           }
+          // Code reviews (docs/REVIEW.md, The pipeline).
+          let reviews = try ReviewCoordinator(
+            server: server, database: database, now: { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) })
+          group.addTask { await reviews.run() }
           group.addTask { await ServedModelsRefresher(gateway: gateway, rows: loginRows).run() }
           group.addTask { await prices.run() }
           group.addTask {

@@ -37,6 +37,9 @@ struct SettingsView: View {
           SettingsNavRow(systemImage: "key", title: "Model logins") {
             ModelLoginsView()
           }
+          SettingsNavRow(systemImage: "checkmark.seal", title: "Code Review") {
+            CodeReviewSettingsView()
+          }
         }
 
         SettingsCard(title: "Account") {
