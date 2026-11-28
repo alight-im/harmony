@@ -96,6 +96,7 @@ public struct HSRCapabilityRouter: Sendable {
          request.operation.hasPrefix("appData.") || request.operation.hasPrefix("pages.")
            || request.operation.hasPrefix("hooks.") || request.operation.hasPrefix("runs.")
            || request.operation.hasPrefix("agents.") || request.operation == "models.list"
+           || request.operation.hasPrefix("librarian.")
       {
         guard let appData else { throw HSRCapabilityError.appDataUnavailable }
         let needsApp = ["appData.", "hooks.", "runs."].contains { request.operation.hasPrefix($0) }

@@ -21,16 +21,26 @@ enum MemoryWorkerMutations {
   /// version and its `profile` entries to the trail. Answers whether it wrote.
   static func writeDocument(_ rows: HarmonyRows, _ write: MemoryDocumentWrite) async throws -> Bool {
     let existing = try await rows.find(MemoryDocumentRecord.Key(owner: write.owner))
-    guard (existing?.version ?? 0) == write.base else { return false }
-    try await rows.save(MemoryDocumentRecord(
-      owner: write.owner, document: write.document, version: write.base + 1,
-      voice: write.voice,
-      manualEdited: existing?.manualEdited, updated: write.at, backfill: existing?.backfill
-    ))
+    if write.work {
+      guard (existing?.workVersion ?? 0) == write.base else { return false }
+      var record = existing ?? MemoryDocumentRecord(owner: write.owner, document: "", version: 0)
+      record.work = write.document
+      record.workVersion = write.base + 1
+      try await rows.save(record)
+    } else {
+      guard (existing?.version ?? 0) == write.base else { return false }
+      try await rows.save(MemoryDocumentRecord(
+        owner: write.owner, document: write.document, version: write.base + 1,
+        voice: write.voice,
+        manualEdited: existing?.manualEdited, updated: write.at, backfill: existing?.backfill,
+        work: existing?.work, workVersion: existing?.workVersion
+      ))
+    }
     for note in write.history {
       try await MemoryMutations.appendHistory(
         MemoryHistoryRecord(
-          owner: write.owner, entry: 0, at: write.at, kind: "profile", detail: note.detail,
+          owner: write.owner, entry: 0, at: write.at, kind: MemoryHistoryRecord.profileKind(work: write.work),
+          detail: note.detail,
           changes: note.changes, reason: note.reason, conversation: note.conversation),
         in: rows)
     }
@@ -49,7 +59,8 @@ enum MemoryWorkerMutations {
     try await rows.save(page)
     try await MemoryMutations.appendHistory(
       MemoryHistoryRecord(
-        owner: page.owner, entry: 0, at: page.updated, kind: "page", title: page.title, detail: write.detail,
+        owner: page.owner, entry: 0, at: page.updated, kind: MemoryHistoryRecord.pageKind(work: page.isWork),
+        title: page.title, detail: write.detail,
         changes: write.changes, reason: write.reason, page: page.page, conversation: write.conversation),
       in: rows)
   }

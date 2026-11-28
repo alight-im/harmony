@@ -5,7 +5,8 @@ public struct MemoryHistoryRecord: Codable, Sendable, Equatable, Identifiable {
   /// Position in the trail, from 0 for the oldest; the next edit takes the next number.
   public var entry: Int64
   public var at: Int64
-  /// `profile` or `page`.
+  /// `profile` or `page`, or `work-profile` or `work-page` for Work memory
+  /// (docs/DATA.md, Work memory).
   public var kind: String
   /// The page the edit touched, or nil for the profile.
   public var title: String?
@@ -26,6 +27,18 @@ public struct MemoryHistoryRecord: Codable, Sendable, Equatable, Identifiable {
   public var conversation: String?
 
   public var id: Int64 { entry }
+
+  /// Whether the entry is about Work memory.
+  public var isWork: Bool { kind.hasPrefix("work-") }
+
+  /// Whether the entry is about a page rather than a profile.
+  public var isPage: Bool { kind == "page" || kind == "work-page" }
+
+  /// The `kind` of a profile entry.
+  public static func profileKind(work: Bool) -> String { work ? "work-profile" : "profile" }
+
+  /// The `kind` of a page entry.
+  public static func pageKind(work: Bool) -> String { work ? "work-page" : "page" }
 
   public init(
     owner: String, entry: Int64, at: Int64, kind: String, title: String? = nil, detail: String,

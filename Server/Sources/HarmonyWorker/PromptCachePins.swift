@@ -15,25 +15,23 @@ import ModelBoard
 /// stay hidden. Once the cache has expired, the next reply sends the current
 /// prefix, which becomes the pin.
 enum PromptCachePins {
-  /// A prefix whose tool set belongs to ordinary chat or Work's tunnel, with
-  /// bash mode separate because it changes both instructions and tools
+  /// What a prefix holds: the main memory or Work's (docs/DATA.md, Work
+  /// memory), Work's tunnel tools when the conversation has a computer, and
+  /// bash mode, which changes both instructions and tools
   /// (docs/BASH_MODE.md).
-  enum Scope: Equatable {
-    case ordinary
-    case work
-    case ordinaryBash
-    case workBash
+  struct Scope: Equatable {
+    /// A Work conversation: its instructions hold Work memory.
+    var work: Bool
+    /// The conversation has a computer: its tools include the tunnel's.
+    var computer: Bool
+    var bash: Bool
 
-    var work: Bool { self == .work || self == .workBash }
-    var bash: Bool { self == .ordinaryBash || self == .workBash }
+    static let ordinary = Scope(work: false, computer: false, bash: false)
+    /// A Work conversation with a computer.
+    static let work = Scope(work: true, computer: true, bash: false)
 
-    static func make(work: Bool, bash: Bool) -> Scope {
-      switch (work, bash) {
-      case (false, false): .ordinary
-      case (true, false): .work
-      case (false, true): .ordinaryBash
-      case (true, true): .workBash
-      }
+    static func make(work: Bool, computer: Bool, bash: Bool) -> Scope {
+      Scope(work: work, computer: computer, bash: bash)
     }
   }
 
@@ -57,16 +55,17 @@ enum PromptCachePins {
     // its prefix lacks, so it is used as if it had expired.
     let warm = pinned.flatMap { $0.expires > now && $0.memoryEntries != nil ? $0 : nil }
     let snapshot = try await MemorySnapshot.read(
-      owner: memory.owner, database: database, historyFrom: warm?.memoryEntries)
+      owner: memory.owner, database: database, historyFrom: warm?.memoryEntries, work: scope.work)
     profile.memory = snapshot.memory.isEmpty ? nil : snapshot.memory
     var record: PromptCacheRecord
     if let warm, let base = warm.memoryEntries {
       record = warm
-      let held = AgentMemory(profile: warm.profile, pages: warm.pages)
+      let held = AgentMemory(profile: warm.profile, pages: warm.pages, work: scope.work)
       let instructions = try harness.instructions(section: profile.promptSection, memory: held.isEmpty ? nil : held)
       if instructions != warm.instructions { profile.instructionsUpdate = instructions }
       profile.memoryChanges = AgentMemoryChanges(
-        base: base, end: snapshot.entries, changes: snapshot.changes(excluding: memory.conversation))
+        base: base, end: snapshot.entries, changes: snapshot.changes(excluding: memory.conversation),
+        work: scope.work)
       // The run's tools are the same for every run of this scope; when they
       // differ from the pin's, Harmony's tools changed (a deploy added or
       // removed one): the pin takes them, costing the cache one rewrite,
@@ -84,7 +83,8 @@ enum PromptCachePins {
         profile: snapshot.memory.profile, pages: snapshot.memory.pages,
         tools: try harness.toolNames(adding: profile.tools), expires: now, updated: now,
         memoryEntries: snapshot.entries)
-      profile.memoryChanges = AgentMemoryChanges(base: snapshot.entries, end: snapshot.entries, changes: [])
+      profile.memoryChanges = AgentMemoryChanges(
+        base: snapshot.entries, end: snapshot.entries, changes: [], work: scope.work)
     }
     profile.instructions = record.instructions
     record.expires = now + lifetime(of: profile.model)
@@ -129,7 +129,10 @@ enum PromptCachePins {
     name(of: model) + suffix(scope)
   }
 
+  /// `#work` for a Work conversation with a computer, `#work-memory` for
+  /// one without, then `#bash` in bash mode.
   private static func suffix(_ scope: Scope) -> String {
-    (scope.work ? "#work" : "") + (scope.bash ? "#bash" : "")
+    let work = scope.work ? (scope.computer ? "#work" : "#work-memory") : ""
+    return work + (scope.bash ? "#bash" : "")
   }
 }

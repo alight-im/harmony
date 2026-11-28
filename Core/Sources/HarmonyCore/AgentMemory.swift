@@ -1,15 +1,20 @@
-/// What Harmony remembers about the person, as the `agent.memory` and
-/// `agent.memory-update` prompt sections show it.
+/// What Harmony remembers about the person, as the `agent.memory` (or, in
+/// Work, `agent.work-memory`) and `agent.memory-replace` prompt sections show
+/// it.
 public struct AgentMemory: Sendable, Equatable {
   /// The profile document, as Markdown; empty when there is none yet.
   public var profile: String
   /// The index of memory pages, one `- [[id]] title: summary` line each;
   /// empty when there are none.
   public var pages: String
+  /// Whether this is Work memory: the work profile and the work pages
+  /// (docs/DATA.md, Work memory).
+  public var work: Bool
 
-  public init(profile: String, pages: String) {
+  public init(profile: String, pages: String, work: Bool = false) {
     self.profile = profile
     self.pages = pages
+    self.work = work
   }
 
   /// Whether there is neither a profile nor a page.

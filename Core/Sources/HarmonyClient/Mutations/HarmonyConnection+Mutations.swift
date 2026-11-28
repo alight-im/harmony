@@ -292,6 +292,39 @@ extension HarmonyConnection {
     _ = try await perform(.tunnelCallProgress, progress)
   }
 
+  /// Asks the librarian `request` for `conversation`'s script and answers
+  /// what it answers, once a worker has (docs/DATA.md, Asking the librarian).
+  ///
+  /// - Throws: ``LibrarianAskError`` when the librarian fails or does not
+  ///   answer within `timeout` seconds; the mutation's refusal otherwise.
+  public func askLibrarian(
+    _ request: String, conversation: String?, timeout: Int64, now: @Sendable () -> Int64
+  ) async throws -> LibrarianAnswer {
+    let ask = UUID().uuidString.lowercased()
+    _ = try await perform(.librarianAsk, LibrarianAskStart(ask: ask, conversation: conversation, request: request, at: now()))
+    let deadline = ContinuousClock.now + .seconds(timeout)
+    return try await withThrowingTaskGroup(of: LibrarianAnswer?.self) { group in
+      group.addTask {
+        for try await snapshot in self.librarianAsk(ask).values {
+          guard let record = snapshot else { continue }
+          switch record.state {
+          case .queued, .answering: continue
+          case .answered: return record.answer ?? LibrarianAnswer(summary: "", mentions: [])
+          case .failed: throw LibrarianAskError.failed(record.failure ?? "no reason was given")
+          }
+        }
+        return nil
+      }
+      group.addTask {
+        try await Task.sleep(until: deadline)
+        return nil
+      }
+      defer { group.cancelAll() }
+      guard let first = try await group.next(), let answer = first else { throw LibrarianAskError.timedOut(timeout) }
+      return answer
+    }
+  }
+
   /// Forwards one HSR host request to another of the account's machines and
   /// answers the HSR answer's bytes, once that machine has run it
   /// (PLUGIN_ARCHITECTURE.md, Calls on another machine).

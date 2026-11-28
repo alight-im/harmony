@@ -34,6 +34,7 @@ public enum HarmonyFunctions {
         MemoryMutations.delete,
         MemoryMutations.savePage,
         MemoryMutations.deletePage,
+        LibrarianAskMutations.ask,
         DeviceLogMutations.save,
         ModelLoginMutations.start,
         ModelLoginMutations.key,

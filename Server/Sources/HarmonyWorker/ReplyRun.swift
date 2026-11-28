@@ -188,7 +188,10 @@ struct ReplyRun: Sendable {
         profile.tools.append(BashTools.bash(on: tunnel))
         profile.bashMode = true
       }
-      let cacheScope = PromptCachePins.Scope.make(work: tunnel != nil, bash: bashMode)
+      // A Work conversation's prefix holds Work memory (docs/DATA.md, Work
+      // memory), and its tunnel tools when it has a computer.
+      let isWork = conversation?.kind == .work
+      let cacheScope = PromptCachePins.Scope.make(work: isWork, computer: tunnel != nil, bash: bashMode)
       profile.cacheKey = PromptCachePins.cacheKey(profile.cacheKey, scope: cacheScope)
       // Context export (docs/DATA.md): read once here, as the reply starts.
       profile.requestObserver = await ContextExport.attach(
@@ -207,7 +210,7 @@ struct ReplyRun: Sendable {
         let memory = MemoryTools(
           owner: conversation.owner, database: database, server: saved ? server : nil,
           librarian: saved ? configuration.librarian : nil,
-          conversation: conversation.conversation, now: configuration.now)
+          conversation: conversation.conversation, work: isWork, now: configuration.now)
         profile.tools += memory.tools
         if saved {
           pin = try await PromptCachePins.pin(
@@ -252,7 +255,7 @@ struct ReplyRun: Sendable {
         if configuration.librarian != nil, conversation.temporary == nil {
           outcome.mining = .mine(
             owner: conversation.owner, conversation: conversation.conversation,
-            exchange: "User: \(start.userText)\n\nAssistant: \(answer)")
+            exchange: "User: \(start.userText)\n\nAssistant: \(answer)", work: conversation.kind == .work)
         }
       }
       return outcome

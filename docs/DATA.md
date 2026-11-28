@@ -60,7 +60,7 @@ given to both the server and the apps.
 | `conversation_contexts` | `owner, conversation` | The token use of the conversation's last model call |
 | `memories` | `owner, memory` | A fact kept about the person; index `by-created` is `owner, created` |
 | `memory_pages` | `owner, page` | Detailed memory notes grouped by topic |
-| `memory_documents` | `owner` | The profile document built from the memories, and the backfill state |
+| `memory_documents` | `owner` | The profile document built from the memories, the work profile, and the backfill state |
 | `memory_history` | `owner, entry` | The trail of edits to the profile and the pages |
 | `accounts` | `owner` | The account's plan, entitlement overrides, limit boost, blocked and enforce flags, usage windows and spend |
 | `plans` | `plan` | Plans the operator defined or changed (server-wide) |
@@ -70,6 +70,7 @@ given to both the server and the apps.
 | `default_models` | `scope` | The server's default model per scope (server-wide) |
 | `model_logins` | `owner, login` | One model login the account linked (Model logins): `provider`, `email`, `order`, credentials, usage windows |
 | `model_login_requests` | `owner, request` | A sign-in in progress (Model logins) |
+| `librarian_asks` | `owner, ask` | Requests Work scripts made of the librarian, and their answers (Asking the librarian) |
 | `prompt_caches` | `owner, model` | The prefix one model was last sent: the shared instructions (`instructions`), the memory they hold (`profile`, `pages`) and how many `memory_history` entries it includes (`memoryEntries`), the tool names (`tools`), when that prefix leaves the provider's cache (`expires`), `updated` (Memory in prompts). Server-only; no query reads it |
 | `tunnel_devices` | `owner, device` | A computer the account set up to run Work's tools (Tunnel): `name`, `platform`, `keyHash`, `seen`, `created` |
 | `tunnel_calls` | `owner, call` | One tool call sent to a computer (Tunnel): `device`, `conversation`, `input`, `state`, `output`, times |
@@ -302,9 +303,11 @@ SDK sets for an hour; five minutes for every other provider).
 When a reply starts and that model-and-scope row has not expired, the reply
 sends the row's instructions and offers only the row's tools, so the cached
 prefix stays valid: nothing in it changes while it is warm. Ordinary
-conversations share the ordinary scope. An eligible Work conversation with a
-computer folder has its own `#work` scope, so a warm ordinary prefix cannot
-hide its tunnel tools. When the tools the reply would offer now differ from
+conversations share the ordinary scope. A Work conversation with a computer
+folder has its own `#work` scope, so a warm ordinary prefix cannot hide its
+tunnel tools, and one without a computer the `#work-memory` scope; both hold
+Work memory instead of the main memory (Work memory). Bash mode adds
+`#bash`. When the tools the reply would offer now differ from
 the row's, Harmony's tools changed (a deploy added or removed one): the reply
 offers its current tools and the row takes them, so a new tool is never
 hidden by a pin that stays warm.
@@ -359,10 +362,91 @@ Once the row has expired, the reply sends the current instructions and tools
 and the row takes them, with the current `memoryEntries`. The row's
 `expires` is set when the reply starts and again when it ends.
 
+#### Work memory
+
+Work conversations (`kind` `work`) have a memory of their own beside the main
+one: the **work profile** (`memory_documents.work`) and the **work pages**
+(`memory_pages` rows with `work` true). It is meant to stay small: where the
+person's projects live, how they are built, tested and shipped, the rules they
+set, and one-line mentions of what was finished.
+
+- **What each conversation gets.** A Work conversation's instructions hold
+  only the work profile and the index of work pages, in the
+  `agent.work-memory` section in place of `agent.memory`; never the main
+  profile. It reads the main profile on demand with `read_main_profile`, and
+  any page, main or work, with `read_memory_page`; `search_memories` searches
+  both. An ordinary conversation gets everything except Work memory: its
+  instructions, index, `read_memory_page` and `search_memories` never show a
+  work page or the work profile.
+- **What a Work conversation saves.** `remember` and `revise_memory` there
+  act on the work profile, and `save_memory_page` writes work pages. Each
+  memory writes only its own pages: a page id the other memory holds is
+  refused, so Work never rewrites a main page and an ordinary conversation
+  never a work page.
+- **Prefixes and changes.** A Work conversation's prompt-cache scope is its
+  own (`#work` with a computer, `#work-memory` without one; Memory in
+  prompts), so its prefix holds Work memory and its memory changes are Work
+  memory's: `work-profile` and `work-page` entries of `memory_history`. An
+  ordinary conversation is told only `profile` and `page` entries. Entries
+  are numbered in one trail for both, so `memoryEntries` and `memorySeen`
+  work the same way in either.
+- **Kept in sync.** The librarian owns both memories and keeps them
+  consistent (The librarian, below). Work memory is plain notes: it is not
+  written in a personality's voice and a personality rewrite leaves it as it
+  is.
+- **The librarian's part.** After a Work reply, the librarian files the
+  exchange with `memory.work-mine` through a forced `file_work_memories`
+  call: `facts` for the work profile, `pages` (small notes for work pages)
+  and `chat`, one-line mentions for the main memory, given only when the
+  exchange matters outside Work (a project shipped, a big subsystem now
+  exists). Most exchanges add nothing. A mention becomes a `memories` row
+  (`source` the Work conversation) and is folded into the main profile like
+  any fact. Work facts are folded into the work profile with
+  `memory.work-librarian`, whose rules keep it small: short mentions over
+  detail, a work page for lasting detail, nothing about one task, and the
+  profile returned unchanged when nothing is worth keeping. A correction is
+  applied to the profile it was made in (`memory.task.revise` or
+  `memory.task.revise-work`) and then to the other one
+  (`memory.task.revise-sync`), which is written only when it states the
+  corrected claim and so changes; each write has its own history entry.
+
+#### Asking the librarian
+
+A Work script asks the librarian, Luna, in plain words with
+`HSR.librarian.ask(_:)` (PLUGIN_ARCHITECTURE.md, Asking the librarian). It
+answers a small `summary` and at most five `mentions`, each the exact `text`
+from one page (or `profile`, `work-profile`) and that `page`, so the model
+need not read the page again.
+
+- The computer's connection calls `harmony-librarian-ask` with a new `ask`
+  id, the script's conversation and the request (at most 4,000 characters),
+  which adds a `queued` `librarian_asks` row, and follows the row with the
+  `harmony-librarian-ask-state` query until it is `answered` or `failed`,
+  for at most 120 seconds.
+- Every instance's librarian looks for `queued` rows every second and takes
+  one with `harmony-librarian-ask-claim`, which only one instance wins
+  (`answering`, `instance` set). It answers beside its job queue, since a
+  script is waiting, on the person's background model, then once on the
+  fallback model if that fails.
+- The model gets `memory.answer` and the request with the index of every
+  page (work pages marked), and the tools `search_memories`,
+  `read_memory_page`, `read_main_profile`, `read_work_profile`,
+  `update_memory_page` (work pages only, the change's `conversation` the
+  asker's, so the asking conversation is never told it back) and
+  `answer_request`, which it calls once at the end. A mention whose text is
+  not found verbatim in the page or profile it names is dropped, the summary
+  is cut at 1,500 characters and the mentions at five; a model that never
+  calls `answer_request` answers its final text as the summary.
+- `harmony-librarian-ask-finish` writes the answer (`answered`) or the error
+  (`failed`, `failure`). Rows last changed more than an hour ago are deleted
+  hourly (`harmony-librarian-asks-prune`).
+
+- `librarian_asks`: `ask` (id, made by the caller), `conversation` (the asking script's; nil when none), `request`, `state` (`queued`, `answering`, `answered` or `failed`), `answer` (`summary`, `mentions`: `page`, `text`), `failure`, `instance` (the instance answering it), `created`, `updated`.
+
 - `memories`: `memory` (id), `text` (one self-contained fact), `reason`, `source` (`manual`, `tool`, or the id of the conversation it was mined from), `durability` (`long_term`, `short_term` or `temporary`; nil when not stated), `created`.
-- `memory_pages`: `page` (a kebab-case slug the profile points at as `[[page]]`), `title`, `summary`, `content` (Markdown without the title), `created`, `updated`.
-- `memory_documents`: `document` (the profile, Markdown), `version` (counts each change), `voice` (the personality the document and pages are written in; nil before voices, Personality), `manualEdited` (when a person last edited it by hand; nil when only the model has), `updated`, and `backfill`: `status` (`running`, `completed` or `stopped`), `processed` (conversations looked at), `added` (memories added), `error`, `updated`.
-- `memory_history`: `entry` (position in the trail from 0, oldest first; the next edit takes the next number), `at`, `kind` (`profile` or `page`), `title` (the page; nil for the profile), `page` (the page's id; nil for the profile and for entries written before migration 4), `detail`, `changes` (what the edit changed: the facts folded in, the correction applied, the lines a hand edit of the profile removed and added, or the page text written; nil when unknown, as for hand edits of a page and entries written before it existed), `reason` (why: the reasons given with the facts, or what prompted the edit; nil when unknown), `conversation` (the conversation that caused the edit; nil when none did alone, Origins). Every entry is kept: conversations are told changes by entry number.
+- `memory_pages`: `page` (a kebab-case slug the profile points at as `[[page]]`), `title`, `summary`, `content` (Markdown without the title), `created`, `updated`, `work` (true for a work page; nil for a page of the main memory, Work memory).
+- `memory_documents`: `document` (the profile, Markdown), `version` (counts each change), `voice` (the personality the document and pages are written in; nil before voices, Personality), `manualEdited` (when a person last edited it by hand; nil when only the model has), `updated`, `work` (the work profile, Markdown; nil before there is one, Work memory), `workVersion` (counts each change to it), and `backfill`: `status` (`running`, `completed` or `stopped`), `processed` (conversations looked at), `added` (memories added), `error`, `updated`.
+- `memory_history`: `entry` (position in the trail from 0, oldest first; the next edit takes the next number), `at`, `kind` (`profile` or `page`, or `work-profile` or `work-page` for Work memory), `title` (the page; nil for the profile), `page` (the page's id; nil for the profile and for entries written before migration 4), `detail`, `changes` (what the edit changed: the facts folded in, the correction applied, the lines a hand edit of the profile removed and added, or the page text written; nil when unknown, as for hand edits of a page and entries written before it existed), `reason` (why: the reasons given with the facts, or what prompted the edit; nil when unknown), `conversation` (the conversation that caused the edit; nil when none did alone, Origins). Every entry is kept: conversations are told changes by entry number.
 
 ### Personality
 
@@ -1002,6 +1086,7 @@ with the owner's own functions (`harmony-send`, `harmony-stop`,
 | `HSR.agents.stop(_:)` | Stops a sub-agent's reply |
 | `HSR.agents.list()` | Every sub-agent the conversation started, ended ones included: id, name, state |
 | `HSR.models()` | Each available provider's models: `provider/model`, display name and the efforts it takes |
+| `HSR.librarian.ask(_:)` | Asks the librarian in plain words and answers a small summary with at most five exact excerpts and their pages (Asking the librarian) |
 
 `harmony-send` takes the new conversation's `parent` and refuses one that is
 not the caller's Work conversation. A sub-agent's replies get the
@@ -1120,6 +1205,7 @@ everything so far and every later chunk.
 | `harmony-tunnel-call` | `call` | One of the caller's calls in any state, or nil (a forwarded call's caller follows it) |
 | `harmony-tunnel-jobs` | `conversation` | The conversation's script calls (not forwarded or `bash` calls), newest first, at most 50 (Background jobs) |
 | `harmony-subagents` | `conversation` | The conversation's sub-agents, newest first (Sub-agents) |
+| `harmony-librarian-ask-state` | `ask` | One of the caller's librarian asks, with its answer once there is one (Asking the librarian) |
 | `harmony-tunnel-job` | `job` | The caller's newest script call (not forwarded or `bash`) whose id starts with `job`, or nil (Background jobs) |
 | `harmony-account` | — | The caller's standing (Accounts): plan id and name, entitlements in effect, `grants`, `revokes`, `enforce`, `boost`, whether it is the owner, each window's limit (after `boost`), used spend, start and length (the app works out from the time whether it is still open and when it resets), and, for the owner only, `spend` and the plans it can choose (built-in and `plans`, by id and name) |
 | `harmony-recording` | — | The caller's context export state: `started`, `session` (Context export); nothing when never recorded |
@@ -1148,7 +1234,8 @@ everything so far and every later chunk.
 | `harmony-memory-document-save` | Saves a person's edit of the profile: adds 1 to `version`, sets `manualEdited` and `updated` to `at`, keeps `backfill`, and adds a `profile` entry with the detail `Edited by hand` to `memory_history` |
 | `harmony-memory-delete` | Deletes a memory |
 | `harmony-memory-page-save` | Saves a person's edit of an existing memory page's `content`: sets `updated` to `at` and adds a `page` entry titled with the page and the detail `Edited by hand` to `memory_history` |
-| `harmony-memory-page-delete` | Deletes a memory page |
+| `harmony-memory-page-delete` | Deletes a memory page and adds a `page` (or `work-page`) entry with the detail `Deleted by hand` to `memory_history`, at `at` (the page's `updated` from an app that does not send it) |
+| `harmony-librarian-ask` | Queues a request for the librarian: a `queued` `librarian_asks` row with the caller's `ask` id; a repeated call answers the existing row (Asking the librarian) |
 | `harmony-model-login-start` | Starts a sign-in: a `model_login_requests` row in `starting` (Model logins) |
 | `harmony-model-login-key` | Links an NVIDIA NIM API key to the account (Model logins) |
 | `harmony-model-login-finish` | Hands a sign-in's callback (`code`, `state`, `client`, or `error`) to the server |
@@ -1200,6 +1287,9 @@ these), with typed `Codable` arguments:
 | `harmony-memory-document-write` | Writes the librarian's profile while `memory_documents.version` is still `base`: version + 1, its `voice` stamped, `updated`, `manualEdited` and `backfill` kept, a `profile` history entry; answers whether it wrote |
 | `harmony-memory-page-write` | Creates or replaces a memory page (an existing page keeps `created`) and adds a `page` history entry; a page already as given is left alone |
 | `harmony-prompt-cache-pin` | Saves a `prompt_caches` row |
+| `harmony-librarian-ask-claim` | Takes a `queued` librarian ask for an instance (`answering`); answers whether this call took it |
+| `harmony-librarian-ask-finish` | Ends a librarian ask: `answered` with its answer, or `failed` with the reason |
+| `harmony-librarian-asks-prune` | Deletes librarian asks last changed before a time |
 | `harmony-device-logs-printed` | Deletes the `device_logs` lines the server has written to its log |
 | `harmony-model-login-save` | Creates or replaces a `model_logins` row (sign-in, refresh) |
 | `harmony-model-login-usage` | Sets a login's `windows`, `quotaUpdated` and `limited` |
@@ -1365,6 +1455,7 @@ while `harmonyd` has the database open.
 | --- | --- | --- |
 | 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification, as KwiftDB wrote them before 2026-11-26) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides; an index key's id is read among the catalog's index ids. It is one KwiftDB bulk rewrite (`Database.rewrite`): the store is read once and written once as new tables, which replace the old in one manifest write, so its memory follows the tables being merged, not the database. A move landing on a key that holds different bytes, or on a key that is itself moving, is a conflict; conflicts and keys it cannot place stop it before anything is installed. Progress is logged every few seconds. Stream chunks (`d`) are left alone. |
 | 2 | `preferences-model-names` | Renames `preferences.titleFallbackModel` to `fallbackModel` and `memoryModel` to `backgroundModel`: the table is remade with the current schema and every row is carried across with only those two fields renamed. |
+| 5 | `work-memory` | Gives `memory_documents` its optional `work` and `workVersion` columns and `memory_pages` its optional `work` (Work memory): each table is remade with the current schema and every row is carried across unchanged. |
 | 4 | `memory-change-origins` | Gives `memory_history` its optional `page` and `conversation` columns and `prompt_caches` its optional `memoryEntries` (Memory in prompts): each table is remade with the current schema and every row is carried across unchanged. |
 
 ## Tool calls as the person sees them

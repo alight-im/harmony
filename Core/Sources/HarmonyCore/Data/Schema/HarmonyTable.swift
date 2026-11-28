@@ -59,6 +59,9 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case timers
   /// The scheduler's runs: timers' plugin runs and hook runs (SCHEDULER.md).
   case scheduledRuns = "scheduled_runs"
+  /// Requests Work scripts made of the librarian (docs/DATA.md, Asking the
+  /// librarian).
+  case librarianAsks = "librarian_asks"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -103,6 +106,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .pluginHooks: try HarmonyColumns.pluginHooks
       case .timers: try HarmonyColumns.timers
       case .scheduledRuns: try HarmonyColumns.scheduledRuns
+      case .librarianAsks: try HarmonyColumns.librarianAsks
       }
     }
   }

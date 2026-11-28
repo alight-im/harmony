@@ -14,13 +14,17 @@ public struct AgentMemoryChanges: Sendable, Equatable {
   /// How many entries exist now: the memory the reply reads includes them all.
   public var end: Int64
   /// The entries from `base` to `end` other conversations or people caused,
-  /// oldest first.
+  /// oldest first: of Work memory in a Work conversation, else of the main
+  /// memory (docs/DATA.md, Work memory).
   public var changes: [AgentMemoryChange]
+  /// Whether these are Work memory's changes.
+  public var work: Bool
 
-  public init(base: Int64, end: Int64, changes: [AgentMemoryChange]) {
+  public init(base: Int64, end: Int64, changes: [AgentMemoryChange], work: Bool = false) {
     self.base = base
     self.end = end
     self.changes = changes
+    self.work = work
   }
 
   /// The changes a transcript that has been told `seen` still needs.

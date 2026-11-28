@@ -78,6 +78,15 @@ struct WorkerRig: Sendable {
     ## agent.memory-replace
     REPLACE {{profile}} PAGES {{pages}}
 
+    ## agent.work-memory
+    WORK MEMORY {{profile}} PAGES {{pages}}
+
+    ## agent.work-memory-replace
+    WORK REPLACE {{profile}} PAGES {{pages}}
+
+    ## tool.read_main_profile
+    Reads the main profile.
+
     ## agent.instructions-update
     NEW INSTRUCTIONS {{instructions}}
 

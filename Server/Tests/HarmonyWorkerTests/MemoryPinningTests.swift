@@ -5,8 +5,9 @@ import KwiftDB
 import Testing
 
 /// While a model's prompt cache is warm, its replies keep the memory the
-/// cache was written with and get a newer memory with the turn, once
-/// (docs/DATA.md, Memory in prompts).
+/// cache was written with and are told each change with a turn, once; a Work
+/// conversation's memory is Work memory (docs/DATA.md, Memory in prompts,
+/// Work memory).
 @Suite("Memory in prompts")
 struct MemoryPinningTests {
   @Test("while the cache is warm, each memory change reaches a conversation once, never the one that caused it, and an expired cache writes the memory into the instructions")
@@ -51,6 +52,29 @@ struct MemoryPinningTests {
     #expect(bodies[3].contains("MEMORY PROFILE-C"))
     #expect(!bodies[3].contains("MEMORY PROFILE-A"))
     #expect(occurrences("UPDATE", in: bodies[3]) == 1)
+    await rig.harness.close()
+  }
+
+  @Test("a Work conversation's instructions hold the work profile and never the main profile")
+  func workMemory() async throws {
+    let rig = try await WorkerRig(responses: [.stream(AnthropicWire.answer("Okay.", inputTokens: 3, outputTokens: 1))])
+    let record = MemoryDocumentRecord(
+      owner: Chat.owner, document: "MAIN-PROFILE", version: 1, updated: Chat.now(), work: "WORK-NOTE", workVersion: 1)
+    try await rig.harness.server.change { run in try await HarmonyRows(run).save(record) }
+    let work = try await rig.chat("work")
+
+    try await withWorkers([rig.worker("a", members: ["a"])]) {
+      try await work.send(command: "w0", message: "wm0", text: "Build it", kind: .work)
+      try await Eventually.until("the Work reply to be sent") {
+        let replies = try await work.replies()
+        return replies.count == 1 && replies.allSatisfy { $0.state == .sent }
+      }
+    }
+
+    let bodies = await rig.provider.bodies
+    try #require(bodies.count == 1)
+    #expect(bodies[0].contains("WORK MEMORY WORK-NOTE"))
+    #expect(!bodies[0].contains("MAIN-PROFILE"))
     await rig.harness.close()
   }
 

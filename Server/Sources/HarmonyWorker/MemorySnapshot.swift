@@ -4,7 +4,8 @@ import KwiftDB
 
 /// One person's memory read at one moment: what the prompt shows, how many
 /// `memory_history` entries it includes, and the entries from a given one on
-/// (docs/DATA.md, Memory in prompts).
+/// (docs/DATA.md, Memory in prompts). It is the main memory, or Work's: the
+/// work profile and the work pages (docs/DATA.md, Work memory).
 ///
 /// Everything is read in one transaction, so the count and the memory always
 /// agree: an entry is written in the same mutation as the change it records.
@@ -13,17 +14,21 @@ struct MemorySnapshot: Sendable {
   var memory: AgentMemory
   /// How many entries the trail has: the memory includes them all.
   var entries: Int64
-  /// The entries from the asked-for one on, oldest first.
+  /// The entries from the asked-for one on, of this memory only, oldest
+  /// first.
   var history: [MemoryHistoryRecord]
-  /// Every page, for the index lines of the entries.
+  /// This memory's pages, for the index lines of the entries.
   var pages: [MemoryPageRecord]
 
-  /// Reads `owner`'s memory, with the entries from `start` on; none when
-  /// `start` is nil.
-  static func read(owner: String, database: Database, historyFrom start: Int64?) async throws -> MemorySnapshot {
+  /// Reads `owner`'s main memory, or Work's when `work` is set, with its
+  /// entries from `start` on; none when `start` is nil.
+  static func read(
+    owner: String, database: Database, historyFrom start: Int64?, work: Bool = false
+  ) async throws -> MemorySnapshot {
     try await WorkerReads.read(database) { rows in
       let document = try await rows.find(MemoryDocumentRecord.Key(owner: owner))
       let pages = try await rows.all(MemoryPageRecord.self, where: [.equals("owner", owner)])
+        .filter { $0.isWork == work }
       let last = try await rows.all(
         MemoryHistoryRecord.self, where: [.equals("owner", owner)],
         orderedBy: [Order(column: "entry", direction: .descending)], limit: 1
@@ -36,12 +41,14 @@ struct MemorySnapshot: Sendable {
             .equals("owner", owner),
             .compare(Comparison(column: "entry", relation: .greaterOrEqual, value: .number(Number(start)))),
           ],
-          orderedBy: [Order(column: "entry", direction: .ascending)])
+          orderedBy: [Order(column: "entry", direction: .ascending)]
+        ).filter { $0.isWork == work }
       }
-      let profile = document?.document.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let text = work ? document?.work : document?.document
+      let profile = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       let index = pages.map { AgentMemory.indexLine(id: $0.page, title: $0.title, summary: $0.summary) }
       return MemorySnapshot(
-        memory: AgentMemory(profile: profile, pages: index.joined(separator: "\n")),
+        memory: AgentMemory(profile: profile, pages: index.joined(separator: "\n"), work: work),
         entries: (last?.entry ?? -1) + 1, history: history, pages: pages)
     }
   }
@@ -54,7 +61,7 @@ struct MemorySnapshot: Sendable {
   func changes(excluding conversation: String) -> [AgentMemoryChange] {
     history.compactMap { entry in
       guard entry.conversation != conversation else { return nil }
-      guard entry.kind == "page" else {
+      guard entry.isPage else {
         return AgentMemoryChange(entry: entry.entry, subject: .profile(detail: entry.detail, changes: entry.changes))
       }
       guard let id = entry.page ?? pages.first(where: { $0.title == entry.title })?.page else { return nil }

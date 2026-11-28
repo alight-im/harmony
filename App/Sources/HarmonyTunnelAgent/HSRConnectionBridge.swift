@@ -23,6 +23,11 @@ struct HSRConnectionBridge: Sendable {
             .perform(operation, payload: payload)))
           return
         }
+        if operation.hasPrefix("librarian.") {
+          reply.complete(.success(try await LibrarianOperations(connection: connection, conversation: conversation)
+            .perform(operation, payload: payload)))
+          return
+        }
         if operation.hasPrefix("agents.") || operation == "models.list" {
           reply.complete(.success(try await SubagentOperations(connection: connection, conversation: conversation)
             .perform(operation, payload: payload)))

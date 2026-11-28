@@ -8,7 +8,7 @@ enum HarmonyQueries {
       projects, conversations, conversationPage, conversation, projectItems, messages, command, preferences, models,
       artifacts, appData, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
       modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
-      pluginHooks, timers,
+      pluginHooks, timers, librarianAsk,
     ]
   }
 
@@ -338,6 +338,14 @@ enum HarmonyQueries {
 
   /// One of the caller's calls by id, whatever its state; nil when there is
   /// none (a forwarded call's caller follows it until it is `done`).
+  /// One of the caller's librarian asks (docs/DATA.md, Asking the
+  /// librarian).
+  static let librarianAsk = QueryFunction(name: HarmonyQueryName.librarianAsk.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(LibrarianAskTarget.self, from: arguments)
+    return try Check.answer(try await HarmonyRows(run).find(LibrarianAskRecord.Key(owner: owner, ask: target.ask)))
+  }
+
   static let tunnelCall = QueryFunction(name: HarmonyQueryName.tunnelCall.rawValue) { run, caller, arguments in
     let owner = try caller.owner
     let target = try Check.arguments(TunnelCallTarget.self, from: arguments)

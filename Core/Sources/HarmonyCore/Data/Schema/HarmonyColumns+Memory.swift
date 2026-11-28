@@ -22,7 +22,7 @@ extension HarmonyColumns {
         name: HarmonyTable.memoryPages.name,
         columns: [
           text("owner"), text("page"), text("title"), text("summary"), text("content"),
-          number("created"), number("updated"),
+          number("created"), number("updated"), bool("work", optional: true),
         ],
         primaryKey: ["owner", "page"]
       )
@@ -36,7 +36,8 @@ extension HarmonyColumns {
         columns: [
           text("owner"), text("document"), number("version"), text("voice", optional: true),
           number("manualEdited", optional: true),
-          number("updated", optional: true), document("backfill"),
+          number("updated", optional: true), document("backfill"), text("work", optional: true),
+          number("workVersion", optional: true),
         ],
         primaryKey: ["owner"]
       )

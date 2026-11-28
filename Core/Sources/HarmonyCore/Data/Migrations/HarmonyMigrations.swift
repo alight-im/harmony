@@ -17,6 +17,9 @@ public enum HarmonyMigrations {
     // prompt pins how many changes their memory includes (docs/DATA.md,
     // Memory in prompts).
     TableColumnsMigration(id: 4, name: "memory-change-origins", tables: [.memoryHistory, .promptCaches]),
+    // Work memory: the work profile beside the profile, and work pages
+    // (docs/DATA.md, Work memory).
+    TableColumnsMigration(id: 5, name: "work-memory", tables: [.memoryDocuments, .memoryPages]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

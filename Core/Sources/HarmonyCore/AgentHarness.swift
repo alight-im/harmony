@@ -119,8 +119,8 @@ public actor AgentHarness {
       } else {
         let update = try changes.note(pending, prompts: promptLibrary)
         let whole = try promptLibrary.render(
-          section: AgentPromptLibrary.memoryReplaceSection,
-          values: (profile.memory ?? AgentMemory(profile: "", pages: "")).promptValues)
+          section: changes.work ? AgentPromptLibrary.workMemoryReplaceSection : AgentPromptLibrary.memoryReplaceSection,
+          values: (profile.memory ?? AgentMemory(profile: "", pages: "", work: changes.work)).promptValues)
         // The whole memory goes instead only when it is the shorter note.
         if whole.count < update.count {
           turn.append(.text(AI.TextPart(whole)))
@@ -353,7 +353,9 @@ public actor AgentHarness {
   /// instructions every conversation with a model shares.
   public nonisolated func instructions(section: String, memory: AgentMemory?) throws -> String {
     let rendered = try memory.map { memory in
-      try promptLibrary.render(section: AgentPromptLibrary.memorySection, values: memory.promptValues)
+      try promptLibrary.render(
+        section: memory.work ? AgentPromptLibrary.workMemorySection : AgentPromptLibrary.memorySection,
+        values: memory.promptValues)
     }
     return try promptLibrary.render(section: section, values: ["memory": rendered ?? ""])
   }

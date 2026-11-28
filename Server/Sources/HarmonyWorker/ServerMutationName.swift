@@ -32,6 +32,12 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case memoryPageWrite = "harmony-memory-page-write"
   /// Records the memory a model's prompt cache holds, and until when.
   case promptCachePin = "harmony-prompt-cache-pin"
+  /// Takes a queued librarian ask for this instance to answer.
+  case librarianAskClaim = "harmony-librarian-ask-claim"
+  /// Writes a librarian ask's answer, or why there is none.
+  case librarianAskFinish = "harmony-librarian-ask-finish"
+  /// Deletes librarian asks older than an hour.
+  case librarianAsksPrune = "harmony-librarian-asks-prune"
   /// Deletes device log lines the server has written to its log.
   case deviceLogsPrinted = "harmony-device-logs-printed"
   /// Creates or replaces a `model_logins` row (sign-in, refresh).

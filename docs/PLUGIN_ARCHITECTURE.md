@@ -611,6 +611,38 @@ A machine runs a forwarded call only for the account that owns it, only in
 the Work folder that conversation has on that machine, and with the same
 rules as a local call.
 
+## Calls that reach harmonyd
+
+Some base-runtime functions are not done on the machine at all but by
+`harmonyd`, for the conversation's owner: `HSR.agents` and `HSR.models()`
+(DATA.md, Sub-agents) and `HSR.librarian.ask` (DATA.md, Asking the
+librarian). The script calls them like any HSR function (plugin `HSR`); the
+capability router does not serve them itself but hands them, with the
+conversation the script works for, to its host's connection callback. In the
+tunnel agent that is the computer's sync connection (`HSRConnectionBridge`),
+which does each with the owner's own functions over KwiftDB sync, never an
+HTTP API, and waits at most the call's timeout for the answer.
+
+### Asking the librarian
+
+`HSR.librarian.ask(_ request: String) -> HSRLibrarianAnswer` asks Luna, the
+librarian of the person's memory, in plain words: what memory holds on a
+subject, or to note something on a work page. It answers `summary`, a few
+sentences, and `mentions`, at most five `HSRLibrarianMention`s, each the
+exact `text` from one memory page (or `profile`, `work-profile`) and that
+`page`, so the model does not spend a step reading the page.
+
+1. The router passes operation `librarian.ask` with its
+   `HSRLibrarianRequest` to the bridge, which `LibrarianOperations` serves.
+2. The connection calls `harmony-librarian-ask` with a new ask id, the
+   conversation and the request, and follows the `librarian_asks` row with
+   `harmony-librarian-ask-state` until it is answered or failed, for at most
+   120 seconds.
+3. A worker's librarian claims the row, does the request with its tools on
+   the person's background model, and writes the answer, keeping only
+   mentions found verbatim where they say they are. The answer is the
+   function's result; a failure or a timeout throws with its reason.
+
 ## Isolation and lifetime
 
 - The Work runtime receives the selected computer and folder as capabilities;

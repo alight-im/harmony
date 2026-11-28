@@ -24,6 +24,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   /// A computer's calls that are not done, oldest first.
   case tunnelCalls = "harmony-tunnel-calls"
   case tunnelCall = "harmony-tunnel-call"
+  /// One of the caller's librarian asks, with its answer once there is one.
+  case librarianAsk = "harmony-librarian-ask-state"
   case tunnelJobs = "harmony-tunnel-jobs"
   case subagents = "harmony-subagents"
   case tunnelJob = "harmony-tunnel-job"
@@ -86,6 +88,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case tunnelCallProgress = "harmony-tunnel-call-progress"
   case tunnelJobStop = "harmony-tunnel-job-stop"
   case tunnelRelay = "harmony-tunnel-relay"
+  /// Queues a request for the librarian (docs/DATA.md, Asking the librarian).
+  case librarianAsk = "harmony-librarian-ask"
   /// Owner only: forces an entitlement on or off, or back to the plan.
   case accountEntitlement = "harmony-account-entitlement"
   /// Owner only: whether the owner's limits apply.

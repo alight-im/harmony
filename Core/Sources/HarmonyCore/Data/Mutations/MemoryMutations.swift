@@ -21,7 +21,8 @@ public enum MemoryMutations {
     let record = MemoryDocumentRecord(
       owner: owner, document: save.document, version: (existing?.version ?? 0) + 1,
       voice: existing?.voice,
-      manualEdited: save.at, updated: save.at, backfill: existing?.backfill
+      manualEdited: save.at, updated: save.at, backfill: existing?.backfill,
+      work: existing?.work, workVersion: existing?.workVersion
     )
     try await rows.save(record)
     try await appendHistory(
@@ -52,7 +53,8 @@ public enum MemoryMutations {
     try await rows.save(page)
     try await appendHistory(
       MemoryHistoryRecord(
-        owner: owner, entry: 0, at: save.at, kind: "page", title: page.title, detail: editedByHand, page: page.page),
+        owner: owner, entry: 0, at: save.at, kind: MemoryHistoryRecord.pageKind(work: page.isWork), title: page.title,
+        detail: editedByHand, page: page.page),
       in: rows
     )
     return try Check.answer(page)
@@ -67,7 +69,8 @@ public enum MemoryMutations {
     try await rows.remove(key)
     try await appendHistory(
       MemoryHistoryRecord(
-        owner: owner, entry: 0, at: target.at ?? page.updated, kind: "page", title: page.title,
+        owner: owner, entry: 0, at: target.at ?? page.updated, kind: MemoryHistoryRecord.pageKind(work: page.isWork),
+        title: page.title,
         detail: deletedByHand, page: page.page),
       in: rows)
     return .bool(true)

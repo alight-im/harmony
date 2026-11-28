@@ -27,6 +27,11 @@ public struct AgentPromptLibrary: Sendable {
   /// memory pages; the agent prompt takes it as `{{memory}}`.
   public static let memorySection = "agent.memory"
 
+  /// Markdown heading of Work's memory instructions, the work profile and
+  /// the index of work pages, which take `agent.memory`'s place in a Work
+  /// conversation (docs/DATA.md, Work memory).
+  public static let workMemorySection = "agent.work-memory"
+
   /// Markdown heading of the part of the instructions that belongs to one
   /// conversation (its project and summary), which follows the agent
   /// section. The agent section is the same for every conversation, so a
@@ -53,6 +58,10 @@ public struct AgentPromptLibrary: Sendable {
   /// Markdown heading of the whole current memory, given with the user's
   /// turn in place of a memory update that would be longer.
   public static let memoryReplaceSection = "agent.memory-replace"
+
+  /// Markdown heading of the whole current Work memory, in place of a
+  /// longer memory update in a Work conversation.
+  public static let workMemoryReplaceSection = "agent.work-memory-replace"
 
   /// Markdown heading of a text file the user's turn carries.
   public static let attachmentTextSection = "attachment.text"
