@@ -7,13 +7,13 @@ them: on a schedule, on events, or for as long as a large job takes.
 ## When to use what
 
 - **Chat** is for one-off or small tasks: rewrite a CV, add a feature once.
-  Chat and Work stay separate kinds of conversation in separate tabs, but
-  every chat can become Work: its composer shows Work's computer (a tunnel
-  device or Cloud) and folder, last picked on that device, and the chat
-  switches to Work when the person picks a folder or when the model decides
-  the request needs real work. The switch keeps the conversation and its
-  history and shows in it; from then on it is Work, in the Work tab, with
-  Work memory (DATA.md, Chats that switch to Work).
+  Every chat picks where it runs: a computer (a tunnel device or Cloud) and
+  a folder on it, in Work's controls on Chat's home page. By default that is
+  the last-selected computer and folder. Chat and Work stay separate kinds
+  in separate tabs; a chat switches to Work, in its own folder, when the
+  model decides the request needs real work, keeping its history, and from
+  then on it is Work, in the Work tab, with Work memory (DATA.md, Where a
+  conversation works).
 - **An Agent Bot** is for anything recurring or frequent (check email
   hourly) or large (rewrite a codebase). A person can have any number of
   them.
@@ -62,8 +62,7 @@ for now.
 ## Planned
 
 - "Turn this into a Bot": promote an existing chat into a Bot.
-- A new folder made for each chat that switches to Work, instead of the
-  last-picked one.
+- A new folder made for each chat, instead of the last-picked one.
 - The Chat Bot's name is not decided yet.
 
 ## Open questions
