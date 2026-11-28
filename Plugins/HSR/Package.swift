@@ -20,6 +20,10 @@ let package = Package(
   ],
   dependencies: [
     .package(url: "https://github.com/swiftwasm/WasmKit.git", from: "0.4.2"),
+    // SHA-256 keys of Wasmtime's disk cache (PLUGIN_ARCHITECTURE.md, Engines).
+    .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0" ..< "6.0.0"),
+    // Wasmtime's prebuilt C API: the engine on macOS and glibc Linux.
+    .package(path: "../../../../third-party/wasmtime"),
     .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
     .package(path: "../../Tools/ErrorHandling"),
     .package(path: "../../../../swift-packages/kten"),
@@ -34,6 +38,8 @@ let package = Package(
       .product(name: "Kten", package: "kten"),
       .product(name: "WasmKit", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "WasmKitWASI", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
+      .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
+      .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.macOS, .linux])),
     ], swiftSettings: [.enableExperimentalFeature("Extern")], plugins: errorHandling),
     // Every script API function with its header and description, generated
     // at build time from the script SDK's sources, and each plugin's

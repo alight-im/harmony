@@ -146,6 +146,7 @@ struct TunnelCallRunner: Sendable {
           "script timing",
           metadata: [
             "call": "\(call)", "module": "\(prepared - started)", "run": "\(ContinuousClock.now - prepared)",
+            "engine": "\(module.compiler)",
           ])
         return TunnelCallRecord.clipped(result)
       }
