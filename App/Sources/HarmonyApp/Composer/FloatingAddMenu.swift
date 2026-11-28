@@ -13,13 +13,13 @@
 
     func present(
       items: [AddMenuItem], attachPhoto: ((Data) -> String)?, allPhotos: (() -> Void)?, anchor: CGRect,
-      in source: UIWindow
+      composer: CGRect?, in source: UIWindow
     ) {
       guard window == nil, let scene = source.windowScene else { return }
       if attachPhoto != nil { InlinePhotoPanel.prewarm() }
       let facade = KeyboardFacade.capture()
       let root = FloatingAddMenuRoot(
-        items: items, anchor: anchor, attachPhoto: attachPhoto, allPhotos: allPhotos,
+        items: items, anchor: anchor, composer: composer, attachPhoto: attachPhoto, allPhotos: allPhotos,
         hideKeyboard: { [weak facade] in facade?.hideKeyboard() }
       ) { [weak self] item in
         self?.dismiss()

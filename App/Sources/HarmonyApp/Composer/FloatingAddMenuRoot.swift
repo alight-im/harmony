@@ -7,7 +7,11 @@
   /// composer thumbnail.
   struct FloatingAddMenuRoot: View {
     let items: [AddMenuItem]
+    /// The + button's frame in the window: the card starts as it.
     let anchor: CGRect
+    /// The composer's frame in the window, when known: the open card lines
+    /// up with its leading edge and stays above its bottom edge.
+    let composer: CGRect?
     /// When set, the menu leads with Camera and Photos, which expand the
     /// card into an inline camera or photo grid instead of closing it.
     let attachPhoto: ((Data) -> String)?
@@ -40,17 +44,18 @@
 
     var body: some View {
       GeometryReader { proxy in
-        let frame = cardFrame(in: proxy.size)
+        let target = cardFrame(in: proxy.size)
+        // Closed, the card is the + button itself; opening stretches its
+        // frame and corners out to the menu while the + fades and the rows
+        // grow out of where it was. Closing runs the same way back.
+        let frame = shown || panel != .menu || landing != nil ? target : anchor
         ZStack(alignment: .topLeading) {
           Color.black.opacity(0.001)
             .onTapGesture { close(nil) }
-          // The whole card, shape and contents together, grows out of the +
-          // button: it scales from its leading edge level with the button,
-          // coming into focus as it grows, and shrinks back into it on close.
-          card(frame: frame, panelFrame: panelFrame(in: proxy.size))
-            .scaleEffect(shown ? 1 : Self.seedScale, anchor: growthAnchor(for: frame))
-            .blur(radius: shown ? 0 : Self.seedBlur)
+          card(frame: frame, target: target, panelFrame: panelFrame(in: proxy.size))
+            // The glass shows quickly over the +, then the shape keeps moving.
             .opacity(shown ? 1 : 0)
+            .animation(.easeOut(duration: shown ? 0.12 : 0.2), value: shown)
             .offset(x: frame.minX, y: frame.minY)
             .allowsHitTesting(shown)
         }
@@ -74,8 +79,13 @@
     /// One shape morphs between the menu and a panel: its frame, corner
     /// radius and fill animate together, and the panel is revealed by the
     /// growing clip rather than faded in.
-    private func card(frame: CGRect, panelFrame: CGRect) -> some View {
-      let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    private func card(frame: CGRect, target: CGRect, panelFrame: CGRect) -> some View {
+      let shape = RoundedRectangle(
+        cornerRadius: shown || panel != .menu ? cornerRadius : anchor.height / 2, style: .continuous)
+      // Where the + button's center is, inside the open card.
+      let plus = UnitPoint(
+        x: target.width > 0 ? (anchor.midX - target.minX) / target.width : 0,
+        y: target.height > 0 ? (anchor.midY - target.minY) / target.height : 0.5)
       return ZStack(alignment: .topLeading) {
         Color.clear
           .glassEffect(AddMenuCard.glass, in: shape)
@@ -90,8 +100,21 @@
               cardHeight = height
               if first { withAnimation(Self.open) { shown = true } }
             }
-            .opacity(panel == .menu ? 1 : 0)
+            // The rows grow out of the + and come into focus.
+            .scaleEffect(shown ? 1 : Self.seedScale, anchor: plus)
+            .blur(radius: shown ? 0 : Self.seedBlur)
+            .opacity(shown && panel == .menu ? 1 : 0)
+            .offset(x: target.minX - frame.minX, y: target.minY - frame.minY)
             .allowsHitTesting(panel == .menu)
+          // The + the card starts as, fading out as the menu comes in.
+          Image(systemName: "plus")
+            .font(.callout)
+            .foregroundStyle(Color.harmonySurfaceForeground.opacity(0.8))
+            .scaleEffect(shown ? 0.6 : 1)
+            .blur(radius: shown ? 4 : 0)
+            .opacity(shown ? 0 : 1)
+            .position(x: anchor.midX - frame.minX, y: anchor.midY - frame.minY)
+            .allowsHitTesting(false)
           if let attachPhoto {
             switch panel {
             case .menu:
@@ -160,35 +183,28 @@
     private func cardFrame(in size: CGSize) -> CGRect {
       if let landing { return landing }
       if panel != .menu { return panelFrame(in: size) }
-      // The composer is padded 8pt around the + button.
-      let x = anchor.minX - 8
+      // On the composer's leading edge, centered on the + button but never
+      // below the composer's bottom edge or off the screen.
       let margin: CGFloat = 16
-      let y = min(max(anchor.midY - cardHeight / 2, margin + 50), size.height - cardHeight - margin)
+      let x = composer?.minX ?? anchor.minX - 8
+      let bottom = min(composer?.maxY ?? size.height - margin, size.height - margin)
+      let y = min(max(anchor.midY - cardHeight / 2, margin + 50), bottom - cardHeight)
       return CGRect(x: x, y: y, width: AddMenuCard.width, height: cardHeight)
     }
 
-    /// How small the closed card is, against the open one: about the + button's
-    /// size, so the card seems to come out of it.
-    static let seedScale: CGFloat = 0.3
+    /// How small the rows start, against their open size, as they grow out
+    /// of the + button.
+    static let seedScale: CGFloat = 0.35
 
-    /// How blurred the closed card is; it comes into focus as it grows.
-    static let seedBlur: CGFloat = 8
+    /// How blurred the rows start; they come into focus as they grow.
+    static let seedBlur: CGFloat = 10
 
-    /// Opening: an underdamped spring, fast enough to cover most of the way
-    /// in about 120 ms, that overshoots by a few percent and settles by
-    /// about 150 ms later.
-    static let open = Animation.spring(response: 0.26, dampingFraction: 0.74)
+    /// Opening: an underdamped spring that takes about 250 ms to reach the
+    /// menu, overshoots by a few percent and settles by about 450 ms.
+    static let open = Animation.spring(response: 0.4, dampingFraction: 0.78)
 
-    /// Closing: a critically damped spring back into the + button in about
-    /// 170 ms, with no overshoot.
-    static let closing = Animation.spring(response: 0.22, dampingFraction: 1)
-
-    /// The point the card grows from and shrinks into: its leading edge,
-    /// level with the + button's center.
-    private func growthAnchor(for frame: CGRect) -> UnitPoint {
-      guard frame.height > 0 else { return .leading }
-      return UnitPoint(x: 0, y: min(max((anchor.midY - frame.minY) / frame.height, 0), 1))
-    }
+    /// Closing: back into the + button in about 300 ms, with no overshoot.
+    static let closing = Animation.spring(response: 0.32, dampingFraction: 1)
 
     /// Freezes the card on the photo, then morphs it into the thumbnail slot
     /// the composer makes for it, and reveals the real thumbnail.

@@ -10,6 +10,8 @@ import _PhotosUI_SwiftUI
 /// button shows disabled.
 struct ComposerAddButton: View {
   let attachments: ComposerAttachments?
+  /// The composer's frame in the window; the iOS add menu lines up with it.
+  var composerFrame: CGRect?
   @State private var importingFiles = false
   @State private var pickingPhotos = false
   @State private var pickingLibrary = false
@@ -50,6 +52,7 @@ struct ComposerAddButton: View {
         ],
         attachPhoto: attachments.map { attachments in { data in attachments.addPhoto(data) } },
         allPhotos: { pickingPhotos = true },
+        composerFrame: composerFrame,
         isEnabled: attachments != nil
       ) { label }
       .frame(width: 44, height: 44)

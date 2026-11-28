@@ -19,6 +19,8 @@ struct ComposerBar: View {
   /// The files waiting to go with the message; nil where the composer takes none.
   var attachments: ComposerAttachments?
   @Environment(SendFlight.self) private var flight: SendFlight?
+  /// The glass's frame in the window, for the add menu to line up with.
+  @State private var glassFrame: CGRect?
 
   /// Inside the glass, around everything.
   static let padding: CGFloat = 8
@@ -48,7 +50,7 @@ struct ComposerBar: View {
         flight?.source = frame
       }
       HStack(spacing: 0) {
-        ComposerAddButton(attachments: attachments)
+        ComposerAddButton(attachments: attachments, composerFrame: glassFrame)
         ModelPickerChip(model: model, editor: editorProxy)
         Spacer()
         ContextIndicator(conversation: model.conversation)
@@ -67,6 +69,8 @@ struct ComposerBar: View {
         .onTapGesture { editorProxy.focus() }
     )
     .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    // The glass's frame, which the add menu lines up with.
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glassFrame = $0 }
     // After the glass so the composer grows with the banner instead of
     // jumping first and letting the banner catch up.
     .animation(.snappy(duration: 0.25), value: notice)
