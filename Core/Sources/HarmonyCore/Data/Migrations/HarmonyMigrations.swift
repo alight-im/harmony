@@ -22,6 +22,9 @@ public enum HarmonyMigrations {
     TableColumnsMigration(id: 5, name: "work-memory", tables: [.memoryDocuments, .memoryPages]),
     // How a chat became Work (docs/DATA.md, Chats that switch to Work).
     TableColumnsMigration(id: 6, name: "conversation-work-upgrades", tables: [.conversations]),
+    // Code review sessions name their review (docs/REVIEW.md, Review
+    // sessions).
+    TableColumnsMigration(id: 7, name: "code-review-sessions", tables: [.conversations]),
     // Alight became Paper, native in the app: no account keeps its App
     // (docs/PAPER.md).
     RemoveAlightAppMigration(),

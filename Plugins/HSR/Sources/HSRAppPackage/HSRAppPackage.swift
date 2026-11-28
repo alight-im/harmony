@@ -55,6 +55,22 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   /// for, named as a script calls them; the Work prompt lists only these
   /// (PLUGIN_ARCHITECTURE.md, Tool discovery). At most ``maximumCoreTools``.
   public var coreTools: [String]?
+  /// The version control system whose code review adapter the plugin is
+  /// (docs/REVIEW.md, Adapters); nil for most Apps.
+  public var versionControl: VersionControl?
+
+  /// A version control system an App's plugin adapts for code review.
+  public struct VersionControl: Codable, Sendable, Equatable {
+    /// Its id: `cairn`, `github`, `git`.
+    public var system: String
+    /// The name people read: `Cairn`.
+    public var name: String
+
+    public init(system: String, name: String) {
+      self.system = system
+      self.name = name
+    }
+  }
 
   public static let maximumCoreTools = 10
 
@@ -62,8 +78,9 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     id: String, name: String, version: String, abiVersion: Int = Self.currentABIVersion,
     summary: String, description: String, developer: String, icon: Data? = nil,
     ui: UserInterface? = nil, plugin: Data? = nil, helper: Data? = nil, skill: String? = nil,
-    module: String? = nil, coreTools: [String]? = nil
+    module: String? = nil, coreTools: [String]? = nil, versionControl: VersionControl? = nil
   ) {
+    self.versionControl = versionControl
     self.module = module
     self.coreTools = coreTools
     self.id = id
@@ -98,6 +115,11 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     if let coreTools, coreTools.count > Self.maximumCoreTools {
       throw HSRAppPackageError.tooManyCoreTools(id, coreTools.count)
     }
+    if let versionControl {
+      guard Self.isValidID(versionControl.system), !versionControl.name.isEmpty, plugin != nil else {
+        throw HSRAppPackageError.invalidVersionControl(id)
+      }
+    }
     let runtime = [plugin, helper].compactMap { $0 }
     let interface = [ui?.phone, ui?.desktop].compactMap { $0 }
     // The HSR App carries only its skill: its functions are the runtime's.
@@ -120,6 +142,7 @@ public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
   case notInstalled(String)
   case componentMissing(String, String)
   case tooManyCoreTools(String, Int)
+  case invalidVersionControl(String)
 
   public var errorDescription: String? {
     switch self {
@@ -131,6 +154,8 @@ public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
     case .componentMissing(let id, let component): "App \(id) has no \(component)."
     case .tooManyCoreTools(let id, let count):
       "App \(id) names \(count) core tools; at most \(HSRAppPackage.maximumCoreTools)."
+    case .invalidVersionControl(let id):
+      "\(id)'s versionControl needs a system id, a name and an HSR plugin to adapt it."
     }
   }
 }

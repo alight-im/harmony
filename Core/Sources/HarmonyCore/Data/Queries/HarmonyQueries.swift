@@ -9,7 +9,7 @@ enum HarmonyQueries {
       artifacts, appData, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
       modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
       pluginHooks, timers, librarianAsk,
-    ]
+    ] + ReviewQueries.all
   }
 
   /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).

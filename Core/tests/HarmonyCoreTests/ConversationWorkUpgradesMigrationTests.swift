@@ -35,7 +35,10 @@ struct ConversationWorkUpgradesMigrationTests {
     #expect(try await migrated.tables().query(Query(table: after)).count == 1)
     try await migrated.close()
     let status = try await HarmonyMigrations.migrator(dataDirectory: directory).status()
-    #expect(status.applied.last?.id == 6)
-    #expect(status.applied.last?.summary == "added upgrade to 1 conversations rows")
+    let upgrades = status.applied.first { $0.id == 6 }
+    #expect(upgrades?.summary == "added upgrade to 1 conversations rows")
+    // Migration 7 (code review sessions) finds the table already current:
+    // migration 6 remade it with the whole current schema.
+    #expect(status.applied.first { $0.id == 7 }?.summary == "conversations already current")
   }
 }

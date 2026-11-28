@@ -65,6 +65,10 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   /// Server-only: the outside sign-in identities and the Harmony account each
   /// signs in as (docs/DATA.md, Sign-in); no query reads it.
   case accountIdentities = "account_identities"
+  /// The account's code review settings (REVIEW.md, Settings).
+  case reviewSettings = "review_settings"
+  /// Code reviews, from request to publication (REVIEW.md, The pipeline).
+  case codeReviews = "code_reviews"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -111,6 +115,8 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .scheduledRuns: try HarmonyColumns.scheduledRuns
       case .librarianAsks: try HarmonyColumns.librarianAsks
       case .accountIdentities: try HarmonyColumns.accountIdentities
+      case .reviewSettings: try HarmonyColumns.reviewSettings
+      case .codeReviews: try HarmonyColumns.codeReviews
       }
     }
   }

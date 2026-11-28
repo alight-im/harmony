@@ -178,6 +178,21 @@ extension HarmonyConnection {
     _ = try await perform(.workFolderDelete, target)
   }
 
+  /// Replaces the account's code review settings (docs/REVIEW.md, Settings).
+  public func saveReviewSettings(_ settings: ReviewSettingsSave) async throws {
+    _ = try await perform(.reviewSettingsSave, settings)
+  }
+
+  /// Asks for a code review of a change and answers the review's id: the
+  /// new one, or the running review of the same change (docs/REVIEW.md,
+  /// Requesting a review).
+  public func requestReview(_ request: ReviewRequest) async throws -> String {
+    // `nil` means a previous session already applied the request.
+    guard let answer = try await perform(.reviewRequest, request) else { return request.review }
+    guard case .text(let review) = answer else { throw HarmonyError.unexpectedAnswer }
+    return review
+  }
+
   /// Saves a person's edit of the memory profile.
   public func saveMemoryDocument(_ document: MemoryDocumentSave) async throws {
     _ = try await perform(.memoryDocumentSave, document)

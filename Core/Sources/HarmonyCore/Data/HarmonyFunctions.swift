@@ -58,6 +58,8 @@ public enum HarmonyFunctions {
         AppMutations.enable,
         AppMutations.current,
         AppMutations.remove,
+        ReviewMutations.saveSettings,
+        ReviewMutations.request,
         RecordingMutations.start,
         RecordingMutations.stop,
       ]

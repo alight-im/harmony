@@ -39,12 +39,16 @@ public struct AppDetails: Codable, Sendable, Equatable {
   /// The functions the Work prompt lists for it (PLUGIN_ARCHITECTURE.md,
   /// Tool discovery); nil for its first 10.
   public var coreTools: [String]?
+  /// The version control system whose code review adapter the App's plugin
+  /// is (docs/REVIEW.md, Adapters); nil for most Apps.
+  public var versionControl: VersionControlDeclaration?
 
   public init(
     name: String, summary: String, description: String, developer: String, icon: String?,
     hasUI: Bool, hasPlugin: Bool, hasHelper: Bool, functions: [Function], module: String? = nil,
-    coreTools: [String]? = nil
+    coreTools: [String]? = nil, versionControl: VersionControlDeclaration? = nil
   ) {
+    self.versionControl = versionControl
     self.module = module
     self.coreTools = coreTools
     self.name = name

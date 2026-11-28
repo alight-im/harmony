@@ -41,6 +41,14 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case pluginHooks = "harmony-plugin-hooks"
   /// One App's timers (SCHEDULER.md).
   case timers = "harmony-timers"
+  /// The caller's code review settings (REVIEW.md, Settings).
+  case reviewSettings = "harmony-review-settings"
+  /// The version control systems the caller can review (REVIEW.md, Adapters).
+  case versionControlSystems = "harmony-version-control-systems"
+  /// The caller's newest code reviews, without snapshots.
+  case codeReviews = "harmony-code-reviews"
+  /// One code review, whole.
+  case codeReview = "harmony-code-review"
 }
 
 /// The names of Harmony's mutations.
@@ -112,4 +120,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case recordingStart = "harmony-recording-start"
   /// Ends the account's context export session.
   case recordingStop = "harmony-recording-stop"
+  /// Replaces the caller's code review settings (REVIEW.md, Settings).
+  case reviewSettingsSave = "harmony-review-settings-save"
+  /// Records a code review of a change (REVIEW.md, Requesting a review).
+  case reviewRequest = "harmony-review-request"
 }

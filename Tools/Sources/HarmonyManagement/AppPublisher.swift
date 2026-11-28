@@ -35,7 +35,8 @@ public struct AppPublisher: Sendable {
         developer: package.developer, icon: iconKey,
         hasUI: package.ui?.phone != nil || package.ui?.desktop != nil, hasPlugin: package.plugin != nil || package.module != nil,
         hasHelper: package.helper != nil, functions: Self.functions(of: package.module),
-        module: package.module, coreTools: package.coreTools),
+        module: package.module, coreTools: package.coreTools,
+        versionControl: package.versionControl.map { VersionControlDeclaration(system: $0.system, name: $0.name) }),
       sections: sections, builtIn: builtIn)
 
     console("uploading \(package.name) \(package.version) (\(bytes.count / 1_000_000) MB)")

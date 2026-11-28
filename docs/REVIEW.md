@@ -79,7 +79,14 @@ struct CairnAdapter: HSRVersionControlAdapter {
 ```
 
 `vcs.publish` must be safe to run twice for one review (a retry after a
-lost answer): adapters key what they write by the review's id.
+lost answer): an adapter keeps, in its App data (`HSR.appData`, key
+`review-published/<review id>`), how many of its writes for that review are
+done, and a retry goes on from there. The adapters' logic is the HSR
+package's `HSRVersionControlAdapters` library (tested against recorded
+command output); the Apps' plugins (`CairnHSR`, `GitHubHSR`, `GitHSR` in the
+Kit) wire it to the host's `process.run`. The host keeps at most 1 MiB of a
+command's output, so a change whose `--json` answer is larger is refused as
+too large to review.
 
 ### Cairn
 
@@ -101,8 +108,8 @@ in on that computer:
     Cairn shows them reviewed; with an `approve` verdict that is every file,
     which approves the request, and Cairn queues it to land like any
     approved request.
-  - Each comment starts with `Harmony review <review id>`; a retried publish
-    first reads the request's comments and skips those already there.
+  - Each comment starts with `Harmony review <first 8 characters of the
+    review id>`.
 
   Cairn records the comments and approvals as the account the computer's
   `cairn` is signed in as (Accounts, below). Cairn has no "changes
@@ -122,10 +129,9 @@ pull request's number.
   answer is `superseded`. Otherwise one pull request review
   (`gh api repos/<r>/pulls/<n>/reviews`, `commit_id` the reviewed commit,
   event `APPROVE` or `REQUEST_CHANGES`, the decision as its body, each
-  finding with a line as a comment on the `RIGHT` side), then each reviewed
-  file is marked viewed (GraphQL `markFileAsViewed`). A retried publish finds
-  its review by the `Harmony review <id>` line in the body and does not post
-  a second. GitHub refuses `APPROVE` and `REQUEST_CHANGES` on one's own pull
+  finding on a line the diff shows as a comment on the `RIGHT` side; GitHub
+  takes comments only there, so the others go in the body), then each
+  reviewed file is marked viewed (GraphQL `markFileAsViewed`). GitHub refuses `APPROVE` and `REQUEST_CHANGES` on one's own pull
   request; the review then goes as `COMMENT` and the note says so.
 
 ### Git
@@ -203,7 +209,7 @@ that re-checks the state on the leader, so instances never do a step twice
    all started at once, each in the review's Work folder with its model and
    effort. Each gets the same first message, the `review.reviewer` prompt
    (`Resources/ReviewPrompts.md`) with the change: its header, description
-   and patches (at most 400,000 characters of patches; the files past that
+   and patches (at most 300,000 characters of patches; the files past that
    are listed, and the reviewer reads them with its Work tools). The
    reviewer works like any Work reply (it can read the folder, build, run
    tests) and ends its answer with its review in the review XML form below.

@@ -81,8 +81,15 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// How this chat became Work; nil for every conversation that did not
   /// (docs/DATA.md, Chats that switch to Work).
   public var upgrade: WorkUpgrade?
+  /// The code review this conversation is a session of; nil for every other
+  /// (docs/REVIEW.md, Review sessions).
+  public var review: String?
 
   public var id: String { conversation }
+
+  /// Whether the conversation is a code review's session, which Work lists
+  /// only when asked to (docs/REVIEW.md, Review sessions).
+  public var isReviewSession: Bool { review != nil }
 
   /// The login `provider` served the conversation with, if any.
   public func login(for provider: ModelLoginProvider) -> String? {

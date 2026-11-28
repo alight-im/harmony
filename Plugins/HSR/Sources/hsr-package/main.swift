@@ -11,7 +11,8 @@ import Kten
 ///       [--plugin AvenHSR.wasm] [--helper AvenHelper.wasm] \
 ///       [--ui-phone AvenPhone.wasm] [--ui-desktop AvenDesktop.wasm] \
 ///       [--skill Aven.md] [--module HSRAven] \
-///       [--core-tools Aven.send,Aven.read] --output Aven.hsr
+///       [--core-tools Aven.send,Aven.read] \
+///       [--version-control cairn:Cairn] --output Aven.hsr
 enum PackageCommand {
   static func run(_ arguments: [String]) throws {
     var options: [String: String] = [:]
@@ -25,6 +26,12 @@ enum PackageCommand {
     func required(_ name: String) throws -> String {
       guard let value = options[name], !value.isEmpty else { throw PackageCommandError.missing(name) }
       return value
+    }
+    /// `cairn:Cairn`: a system's id, then its name.
+    func versionControl(_ value: String) throws -> HSRAppPackage.VersionControl {
+      let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
+      guard parts.count == 2 else { throw PackageCommandError.usage("--version-control \(value)") }
+      return HSRAppPackage.VersionControl(system: parts[0], name: parts[1])
     }
     func module(_ name: String) throws -> Data? {
       try options[name].map { try Data(contentsOf: URL(filePath: $0)) }
@@ -40,7 +47,8 @@ enum PackageCommand {
       plugin: try module("plugin"), helper: try module("helper"),
       skill: try options["skill"].map { try String(contentsOf: URL(filePath: $0), encoding: .utf8) },
       module: options["module"],
-      coreTools: options["core-tools"].map { $0.split(separator: ",").map(String.init) })
+      coreTools: options["core-tools"].map { $0.split(separator: ",").map(String.init) },
+      versionControl: try options["version-control"].map(versionControl))
     try package.validate()
     let output = URL(filePath: try required("output"))
     guard output.pathExtension == HSRAppPackage.fileExtension else { throw PackageCommandError.extensionNeeded(output.path) }

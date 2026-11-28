@@ -47,6 +47,7 @@ enum HarmonyColumns {
           number("compactionTarget", optional: true),
           text("parent", optional: true), list("steering", optional: true),
           document("upgrade"),
+          text("review", optional: true),
         ],
         primaryKey: ["owner", "conversation"],
         indexes: [byProject]

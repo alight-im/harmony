@@ -128,6 +128,11 @@ public struct AgentPromptLibrary: Sendable {
     try loadBundled(named: "MemoryPrompts", heading: "# ")
   }
 
+  /// The code review sessions' prompts (docs/REVIEW.md, The pipeline).
+  public static func loadReviewPrompts() throws -> AgentPromptLibrary {
+    try loadBundled(named: "ReviewPrompts")
+  }
+
   private static func loadBundled(named name: String, heading: String = "## ") throws -> AgentPromptLibrary {
     guard let url = Bundle.module.url(forResource: name, withExtension: "md") else {
       throw AgentHarnessError.missingPromptResource
