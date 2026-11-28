@@ -19,17 +19,42 @@ given to both the server and the apps.
   identity, and every table's primary key starts with `owner`, so a
   subscription holds exactly one account's rows. The exceptions are the
   tables the server publishes for everyone, `providers`, `plans` and
-  `default_models`, whose keys have no `owner`; no query exposes `plans` or
+  `default_models`, and the server-only `account_identities`, whose keys
+  have no `owner`; no query exposes `plans` or
   `default_models` to an app, except that `harmony-account` answers the
   caller's own plan (and, for the owner, every plan's id and name). Some owned tables hold secrets
   (`model_logins`, `model_login_requests`): their queries answer only the
   fields an app may see.
-- **Sign-in.** `hello` credentials are a token as text. The app sends its
-  Clerk session token; the server verifies it (RS256 against the instance's
-  JWKS, `exp`/`nbf` with 10 s leeway, `iss` = the Frontend API named by
-  `CLERK_PUBLISHABLE_KEY`, session not pending) and the identity is the Clerk
-  user id (`sub`). Fixed `token=account` pairs in `HARMONY_ACCOUNT_TOKENS`
-  serve development and service clients. At least one of the two is set.
+- **Sign-in.** `hello` credentials are a token as text. The app sends the
+  device's Alight Account access token (the Cognito user pool every Alight
+  app shares; infrastructure/alight-cloud-services/ACCOUNTS.md). The server
+  verifies it — RS256 against the pool's JWKS, `exp` with 10 s leeway, `iss` =
+  `ALIGHT_ACCOUNT_ISSUER`, `token_use` = `access`, `client_id` (an access
+  token's audience) in `ALIGHT_ACCOUNT_CLIENT_IDS` — and the identity is the
+  Harmony account the person's Cognito `sub` is linked to in the server-only
+  `account_identities` table. The owner is Harmony's own stable account id,
+  never the token's subject:
+  - On a person's first Alight sign-in the server reads their email from
+    the pool (`GetUser` with their token). It links only a **verified**
+    address: to the account of the one Clerk user with that verified address
+    (Clerk's Backend API, `CLERK_SECRET_KEY`), whose id stays that Clerk user
+    id, so nothing they own moves; or, when no Clerk user has it, to a new
+    account `account_<32 hex>`. An unverified address, several Clerk users
+    with the address, or Clerk not answering refuse the sign-in rather than
+    start a second account. The first link of an identity is written once
+    (`harmony-account-identity-link`) and never changes.
+  - `GET /account` with `Authorization: Bearer <token>` answers that owner
+    as plain text; the app asks it before opening the account's replica.
+  - Until Clerk sign-in ends, older apps still send a Clerk session token;
+    the server verifies it (RS256 against the instance's JWKS, `exp`/`nbf`
+    with 10 s leeway, `iss` = the Frontend API named by
+    `CLERK_PUBLISHABLE_KEY`, session not pending) and the identity is the
+    Clerk user id (`sub`). It ends at `HARMONY_CLERK_SIGN_IN_ENDS` (a UTC
+    date) or when `CLERK_PUBLISHABLE_KEY` is removed. While both sign-ins are
+    on, `CLERK_SECRET_KEY` is required, so no Alight Account can miss its
+    Clerk account. A token's unverified `iss` only picks the verifier.
+  - Fixed `token=account` pairs in `HARMONY_ACCOUNT_TOKENS` serve
+    development and service clients. At least one way to sign in is set.
 - **Ids.** Rows are named by ids the app makes (lowercase UUID text), so a
   conversation or message created offline already has its final id.
 - **Time.** A mutation runs on the replica and again on the server, so it never
@@ -76,6 +101,7 @@ given to both the server and the apps.
 | `tunnel_calls` | `owner, call` | One tool call sent to a computer (Tunnel): `device`, `conversation`, `input`, `state`, `output`, times |
 | `device_logs` | `owner, device, entry` | A debug build's log line until the server has written it to its own log: `level`, `label`, `message`, `metadata` (`key=value` pairs), `at` (Device logs). No query reads it, so it never syncs to a device |
 | `recordings` | `owner` | A context export session's state: `started` (when it began; 0 when not recording), `session`, `updated` (Context export) |
+| `account_identities` | `issuer, subject` | Server-only: an outside sign-in identity (the Alight Account pool and the person's Cognito `sub`) and the Harmony account it signs in as: `owner`, `email` (the verified address it was linked by), `linked` (`clerk-email` or `new`), `created` (Rules, Sign-in). No query reads it |
 
 ### App data
 

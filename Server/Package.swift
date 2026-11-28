@@ -48,12 +48,13 @@ let package = Package(
     .package(path: "../Tools/ErrorHandling"),
   ],
   targets: [
-    // Verifies Clerk session tokens, on swift-crypto so it runs everywhere.
+    // Verifies Alight Account and Clerk tokens, on swift-crypto so it runs everywhere.
     .target(
       name: "HarmonyAuth",
       dependencies: [
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "CryptoExtras", package: "swift-crypto"),
+        .product(name: "Logging", package: "swift-log"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -137,6 +138,7 @@ let package = Package(
       name: "HarmonyAuthTests",
       dependencies: [
         "HarmonyAuth",
+        .product(name: "Logging", package: "swift-log"),
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "CryptoExtras", package: "swift-crypto"),
       ],

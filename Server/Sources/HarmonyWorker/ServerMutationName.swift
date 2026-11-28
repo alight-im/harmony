@@ -70,6 +70,8 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case agentReport = "harmony-agent-report"
   /// Marks the server's owner account.
   case accountOwner = "harmony-account-owner"
+  /// Links an outside sign-in identity to its Harmony account, once.
+  case accountIdentityLink = "harmony-account-identity-link"
   /// Publishes the operator's Apps and gives every account the built-in ones.
   case appCatalogPublish = "harmony-app-catalog-publish"
   /// Indexes the next conversations of an account written before the

@@ -22,4 +22,13 @@ enum AccountWorkerMutations {
     }
     return changed + 1
   }
+
+  /// Writes `link` unless its identity already has a row, and answers the
+  /// row that holds: the first link of an identity wins, so two sign-ins
+  /// racing to link one person can never give them two accounts.
+  static func linkIdentity(_ rows: HarmonyRows, _ link: AccountIdentityRecord) async throws -> AccountIdentityRecord {
+    if let existing = try await rows.find(link.key) { return existing }
+    try await rows.save(link)
+    return link
+  }
 }

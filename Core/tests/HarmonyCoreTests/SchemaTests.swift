@@ -29,7 +29,7 @@ struct SchemaTests {
       for table in HarmonyTable.allCases {
         #expect(try await catalog.table(named: table.name) != nil)
       }
-      #expect(HarmonyTable.allCases.count == 36)
+      #expect(HarmonyTable.allCases.count == 38)
     }
   }
 
@@ -144,7 +144,7 @@ struct SchemaTests {
   }
 
   @Test func everyTableStartsItsKeyWithTheOwnerExceptTheServerWideOnes() throws {
-    let serverWide: Set<HarmonyTable> = [.providers, .plans, .defaultModels, .appCatalog]
+    let serverWide: Set<HarmonyTable> = [.providers, .plans, .defaultModels, .appCatalog, .accountIdentities]
     for table in HarmonyTable.allCases where !serverWide.contains(table) {
       #expect(try table.schema.primaryKey.first == "owner", "\(table.name)")
     }

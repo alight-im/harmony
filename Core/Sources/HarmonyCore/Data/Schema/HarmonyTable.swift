@@ -62,6 +62,9 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   /// Requests Work scripts made of the librarian (docs/DATA.md, Asking the
   /// librarian).
   case librarianAsks = "librarian_asks"
+  /// Server-only: the outside sign-in identities and the Harmony account each
+  /// signs in as (docs/DATA.md, Sign-in); no query reads it.
+  case accountIdentities = "account_identities"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -107,6 +110,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .timers: try HarmonyColumns.timers
       case .scheduledRuns: try HarmonyColumns.scheduledRuns
       case .librarianAsks: try HarmonyColumns.librarianAsks
+      case .accountIdentities: try HarmonyColumns.accountIdentities
       }
     }
   }

@@ -128,7 +128,7 @@ in depth. The redactor replaces, with `<redacted>`:
 
 - every secret value registered with it for the process: fixed account tokens,
   OAuth access and refresh tokens while a login uses them, provider API keys,
-  client secrets and the Clerk secret key;
+  client secrets and the Clerk secret key (`CLERK_SECRET_KEY`);
 - the credential portion of a tunnel credential
   (`tunnel:<owner>:<device>:<key>` becomes
   `tunnel:<owner>:<device>:<redacted>`);
@@ -228,7 +228,7 @@ Subsystems are hierarchical, lowercase and dot-separated:
 | `harmony.replication` | group membership, elections, forwarding, entries and snapshots |
 | `harmony.sync` | QUIC sync sessions, sync messages, subscriptions and transitions |
 | `harmony.mutation` | generic mutation application and refusal |
-| `harmony.auth` | Clerk, fixed-token and tunnel authentication checks outside a session lifecycle |
+| `harmony.auth` | Alight Account, Clerk, fixed-token and tunnel authentication checks outside a session lifecycle |
 | `harmony.worker` | long-running worker service lifecycle |
 | `harmony.reply` | reply claiming, streaming, stopping, recovery, tools and completion |
 | `harmony.model` | model resolution, provider requests, login selection/refresh/usage and model-tunnel traffic |
@@ -467,7 +467,7 @@ operational.
 
 | Event | Level | Emitted when | Required fields |
 | --- | --- | --- | --- |
-| `sync.session.accepted` | info | `hello` authenticates and a session opens | `owner`, `auth_method` (`clerk`, `token`, `tunnel`), `device` for tunnel, `client`, `connection`, `replaced`, `took_ms` |
+| `sync.session.accepted` | info | `hello` authenticates and a session opens | `owner`, `auth_method` (`alight`, `clerk`, `token`, `tunnel`), `device` for tunnel, `client`, `connection`, `replaced`, `took_ms` |
 | `sync.session.refused` | info | `hello` or a later protocol transition is refused | `reason`, `auth_method` when known, `owner` when authenticated enough to know it, `device` for tunnel, `client` when present, `took_ms` |
 | `sync.session.ended` | info | an accepted session ends cleanly or by peer close | `owner`, `client`, `connection`, `outcome`, `took_ms`, `messages`, `rows` |
 | `sync.session.failed` | warning | the session ends because reading, writing or the engine failed | `owner`, `client` and `connection` when known, `error`, `took_ms` |

@@ -11,6 +11,21 @@ extension AccountRecord: HarmonyRecord {
   public var key: Key { Key(owner: owner) }
 }
 
+extension AccountIdentityRecord: HarmonyRecord {
+  public struct Key: HarmonyKey {
+    public typealias Record = AccountIdentityRecord
+    public var issuer: String
+    public var subject: String
+    public init(issuer: String, subject: String) {
+      self.issuer = issuer
+      self.subject = subject
+    }
+    public var values: [Value] { [.text(issuer), .text(subject)] }
+  }
+  public static var table: HarmonyTable { .accountIdentities }
+  public var key: Key { Key(issuer: issuer, subject: subject) }
+}
+
 extension PlanRecord: HarmonyRecord {
   public struct Key: HarmonyKey {
     public typealias Record = PlanRecord

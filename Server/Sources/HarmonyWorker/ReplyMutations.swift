@@ -51,6 +51,7 @@ public enum ServerFunctions {
       function(.steeringTake, SubagentWorkerMutations.takeSteering),
       function(.agentReport, SubagentWorkerMutations.report),
       function(.accountOwner, AccountWorkerMutations.markOwner),
+      function(.accountIdentityLink, AccountWorkerMutations.linkIdentity),
       function(.appCatalogPublish, AppWorkerMutations.publishCatalog),
       function(.searchBackfill, SearchBackfillMutations.step),
       function(.pageWrite, PageWorkerMutations.write),

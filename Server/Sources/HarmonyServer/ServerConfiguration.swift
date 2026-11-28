@@ -26,9 +26,19 @@ struct ServerConfiguration: Sendable {
   /// The replication group this instance belongs to, or nil for a lone
   /// server (`ReplicationSettings`).
   var replication: ReplicationSettings?
-  /// The Clerk instance whose session tokens sign apps in
-  /// (`CLERK_PUBLISHABLE_KEY`, the key the app ships with).
+  /// The Alight Account user pool whose access tokens sign apps in
+  /// (`ALIGHT_ACCOUNT_ISSUER`, `ALIGHT_ACCOUNT_CLIENT_IDS`), or nil.
+  var alightAccount: AlightAccountPool? = nil
+  /// The Clerk instance whose session tokens signed apps in before Alight
+  /// Account (`CLERK_PUBLISHABLE_KEY`, the key older apps ship with).
   var clerk: ClerkIssuer?
+  /// When Clerk session tokens stop being accepted
+  /// (`HARMONY_CLERK_SIGN_IN_ENDS`, a UTC date such as `2027-03-01`); nil
+  /// accepts them for as long as `clerk` is set.
+  var clerkSignInEnds: Date? = nil
+  /// Clerk's Backend API secret key (`CLERK_SECRET_KEY`), which finds the
+  /// Clerk account an Alight Account links to by verified email. Never logged.
+  var clerkSecretKey: String? = nil
   /// Fixed accounts allowed to sign in by token (`AccountTokens`), for
   /// development and service clients.
   var accountTokens: String?
@@ -56,9 +66,21 @@ struct ServerConfiguration: Sendable {
       guard let issuer = ClerkIssuer(publishableKey: key) else { throw ConfigurationError.invalid("CLERK_PUBLISHABLE_KEY") }
       clerk = issuer
     }
+    let alightAccount = try alightAccountPool(environment)
+    let clerkSignInEnds = try clerkSignInEndDate(environment)
+    let clerkSecretKey = environment["CLERK_SECRET_KEY"].flatMap { $0.isEmpty ? nil : $0 }
+    if let clerkSecretKey, ClerkBackendUserDirectory(secretKey: clerkSecretKey) == nil {
+      throw ConfigurationError.invalid("CLERK_SECRET_KEY")
+    }
+    // While Clerk still signs apps in, Clerk accounts are in use: an Alight
+    // Account must be able to find its Clerk account, or it would start a
+    // second, empty Harmony account for the same person.
+    if alightAccount != nil, clerk != nil, clerkSecretKey == nil {
+      throw ConfigurationError.missing("CLERK_SECRET_KEY (needed to link Alight Accounts while Clerk sign-in is on)")
+    }
     let accountTokens = environment["HARMONY_ACCOUNT_TOKENS"].flatMap { $0.isEmpty ? nil : $0 }
-    guard clerk != nil || accountTokens != nil else {
-      throw ConfigurationError.missing("CLERK_PUBLISHABLE_KEY or HARMONY_ACCOUNT_TOKENS")
+    guard alightAccount != nil || clerk != nil || accountTokens != nil else {
+      throw ConfigurationError.missing("ALIGHT_ACCOUNT_ISSUER, CLERK_PUBLISHABLE_KEY or HARMONY_ACCOUNT_TOKENS")
     }
     let instance = environment["HARMONY_INSTANCE"] ?? ProcessInfo.processInfo.hostName
     let replication = try ReplicationSettings.load(from: environment, instance: instance)
@@ -80,11 +102,37 @@ struct ServerConfiguration: Sendable {
       httpHost: environment["HARMONY_HTTP_HOST"] ?? "127.0.0.1",
       httpPort: try port("HARMONY_HTTP_PORT", default: 3000),
       replication: replication,
+      alightAccount: alightAccount,
       clerk: clerk,
+      clerkSignInEnds: clerkSignInEnds,
+      clerkSecretKey: clerkSecretKey,
       accountTokens: accountTokens,
       parallelKey: environment["PARALLEL_API_KEY"].flatMap { $0.isEmpty ? nil : $0 },
       harmonyOpenRouterKey: environment["HARMONY_OPENROUTER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
     )
+  }
+}
+
+extension ServerConfiguration {
+  /// The Alight Account pool the environment names, or nil when
+  /// `ALIGHT_ACCOUNT_ISSUER` is unset.
+  static func alightAccountPool(_ environment: [String: String]) throws -> AlightAccountPool? {
+    guard let issuer = environment["ALIGHT_ACCOUNT_ISSUER"], !issuer.isEmpty else { return nil }
+    let clients = (environment["ALIGHT_ACCOUNT_CLIENT_IDS"] ?? "").split(separator: ",").map(String.init)
+    guard let pool = AlightAccountPool(issuer: issuer, clientIDs: clients) else {
+      throw ConfigurationError.invalid("ALIGHT_ACCOUNT_ISSUER or ALIGHT_ACCOUNT_CLIENT_IDS")
+    }
+    return pool
+  }
+
+  /// Midnight UTC of `HARMONY_CLERK_SIGN_IN_ENDS`, or nil when unset.
+  static func clerkSignInEndDate(_ environment: [String: String]) throws -> Date? {
+    guard let text = environment["HARMONY_CLERK_SIGN_IN_ENDS"], !text.isEmpty else { return nil }
+    do {
+      return try Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().parse(text)
+    } catch {
+      throw ConfigurationError.invalid("HARMONY_CLERK_SIGN_IN_ENDS (\(error))")
+    }
   }
 }
 

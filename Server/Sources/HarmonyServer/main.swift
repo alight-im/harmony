@@ -29,8 +29,18 @@ enum HarmonyServerMain {
     let database = try await openDatabase(configuration)
     // Creates the file store's root now so a bad path fails at start.
     let fileStore = try LocalFileStore(root: configuration.filesDirectory)
+    let alight = configuration.alightAccount.map { pool in
+      AlightAccountSignIn(
+        verifier: AlightAccountTokenVerifier(pool: pool),
+        emails: CognitoGetUserEndpoint(pool: pool),
+        clerkUsers: configuration.clerkSecretKey.flatMap { ClerkBackendUserDirectory(secretKey: $0) },
+        logger: Logger(label: "harmony.sign-in")
+      )
+    }
     let signIn = SignIn(
+      alight: alight,
       clerk: configuration.clerk.map { ClerkSessionVerifier(issuer: $0) },
+      clerkEnds: configuration.clerkSignInEnds,
       tokens: try configuration.accountTokens.map(AccountTokens.init),
       database: database,
       logger: Logger(label: "harmony.sign-in")
@@ -51,6 +61,7 @@ enum HarmonyServerMain {
     let server = SyncServer(database: database, functions: try ServerFunctions.make(), replication: replication?.1) { credentials in
       try await signIn.authenticate(credentials)
     }
+    await alight?.attach(AccountIdentityLinkStore(links: AccountIdentityLinks(server: server, database: database)))
     var replicationHost: ReplicationHost?
     if let (settings, coordinator) = replication {
       replicationHost = try await ReplicationHost.bind(
@@ -122,6 +133,7 @@ enum HarmonyServerMain {
     let router = Hummingbird.Router()
     router.get("health") { _, _ in "ok" }
     FileRoutes(signIn: signIn, store: fileStore).add(to: router)
+    AccountRoutes(signIn: signIn).add(to: router)
     ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows).add(to: router)
     let application = Application(
       router: router,
