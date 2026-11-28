@@ -4,7 +4,7 @@ import HarmonyCore
 import HarmonyHSR
 
 /// Synchronous adapter for HSR's WebAssembly host ABI. The replica connection
-/// stays async; a single bounded wait bridges it to WasmKit's sync import.
+/// stays async; a single bounded wait bridges it to Wasmtime's sync import.
 struct HSRConnectionBridge: Sendable {
   let connection: HarmonyConnection
   let timeoutSeconds: Int64

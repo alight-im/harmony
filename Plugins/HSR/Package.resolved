@@ -2,15 +2,6 @@
   "originHash" : "96471556eeeb4d22fb46ab18be00c54bdf0a5198159f67118c4b6dfa0920b9ac",
   "pins" : [
     {
-      "identity" : "swift-argument-parser",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-argument-parser",
-      "state" : {
-        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
-        "version" : "1.8.2"
-      }
-    },
-    {
       "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
@@ -35,15 +26,6 @@
       "state" : {
         "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
         "version" : "604.0.0"
-      }
-    },
-    {
-      "identity" : "wasmkit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swiftwasm/WasmKit.git",
-      "state" : {
-        "revision" : "a7455cb8474b96b2c58f0adc1f70d0270b8010bf",
-        "version" : "0.4.2"
       }
     }
   ],

@@ -1,13 +1,12 @@
 #if os(macOS) || os(Linux)
 import Foundation
 
-/// A prebuilt HSR plugin module or compiled script, compiled and ready to
-/// run. The Swift bytes are compiled to WebAssembly when the plugin is
-/// packaged, never when an operation loads it.
+/// A prebuilt HSR plugin module or compiled script, compiled to machine code
+/// and ready to run. The Swift bytes are compiled to WebAssembly when the
+/// plugin is packaged, never when an operation loads it.
 ///
-/// The module is compiled once, here, by ``HSRWasmEngine/preferred``
-/// (PLUGIN_ARCHITECTURE.md, Engines): every run of it
-/// (``runWASI(in:fuel:outputLimit:capabilities:)``,
+/// Wasmtime compiles the module once, here (PLUGIN_ARCHITECTURE.md, Engine):
+/// every run of it (``runWASI(in:fuel:outputLimit:capabilities:)``,
 /// ``invokeHSRPlugin(appID:operation:payload:hostCall:cancellation:)``,
 /// ``invoke(_:arguments:)``) instantiates the compiled module afresh with its
 /// own memory, fuel and imports, so keeping one value and running it again
@@ -15,55 +14,37 @@ import Foundation
 /// (PLUGIN_ARCHITECTURE.md, Loading modules).
 public struct HSRWasmModule: Sendable {
   /// The compiled module every run instantiates.
-  private let compiled: any HSRCompiledWasmModule
+  private let compiled: HSRWasmtimeModule
 
-  /// The engine the module runs in.
-  public var engine: HSRWasmEngine { compiled.engine }
+  /// Which compiler built the module, for the log: `Wasmtime/Winch` or
+  /// `Wasmtime/Cranelift`.
+  public var compiler: String { "Wasmtime/\(compiled.tier)" }
 
-  /// Which engine and, in Wasmtime, which compiler built the module, for
-  /// the log: `Wasmtime/Cranelift` or `WasmKit`.
-  public var compiler: String {
-    #if canImport(CWasmtime)
-      if compiled is HSRWasmtimeModule { return "\(engine)/Cranelift" }
-    #endif
-    return "\(engine)"
-  }
-
-  /// The same module built faster, when a better build became available
-  /// since this one was made (Wasmtime's Cranelift build, from the disk
-  /// cache); nil when there is none. Keepers of compiled modules swap it in
-  /// (PLUGIN_ARCHITECTURE.md, Engines).
+  /// The same module built by Cranelift, once its build is in the disk
+  /// cache, for a module Winch built; nil otherwise. Keepers of compiled
+  /// modules swap it in (PLUGIN_ARCHITECTURE.md, Engine).
   public func optimized() -> HSRWasmModule? {
     compiled.optimizedBuild().map(HSRWasmModule.init(compiled:))
   }
 
-  /// Wraps a module an engine compiled.
-  private init(compiled: any HSRCompiledWasmModule) {
+  /// Wraps a module Wasmtime compiled.
+  private init(compiled: HSRWasmtimeModule) {
     self.compiled = compiled
   }
 
-  /// Checks a module's binary and readies it in the engine that runs it
-  /// soonest (PLUGIN_ARCHITECTURE.md, Engines): Wasmtime when Cranelift's
-  /// build of it is in the disk cache, otherwise WasmKit, with Cranelift's
-  /// build queued in the background.
+  /// Checks a module's binary and compiles it: Cranelift's build from the
+  /// disk cache when it is there, otherwise Winch's, now, with Cranelift's
+  /// queued in the background (PLUGIN_ARCHITECTURE.md, Engine).
   ///
   /// - Throws: ``HSRWasmError/moduleTooLarge(_:)`` or
-  ///   ``HSRWasmError/invalidModule`` before anything is read; the engine's
+  ///   ``HSRWasmError/invalidModule`` before anything is read; Wasmtime's
   ///   error for a malformed module.
   public init(bytes: Data) throws {
     try Self.check(bytes)
-    compiled = try HSRWasmEngine.readied(bytes)
+    compiled = try HSRWasmtimeEngine.shared.module(bytes)
   }
 
-  /// Checks a module's binary and compiles it in `engine` itself, now:
-  /// Wasmtime compiles it with Cranelift on the calling thread when its
-  /// build is not cached.
-  public init(bytes: Data, engine: HSRWasmEngine) throws {
-    try Self.check(bytes)
-    compiled = try engine.compile(bytes)
-  }
-
-  /// Bounds a binary and checks its header before an engine reads it.
+  /// Bounds a binary and checks its header before Wasmtime reads it.
   private static func check(_ bytes: Data) throws {
     guard bytes.count <= maximumModuleBytes else { throw HSRWasmError.moduleTooLarge(bytes.count) }
     guard bytes.starts(with: [0x00, 0x61, 0x73, 0x6d]) else { throw HSRWasmError.invalidModule }
@@ -73,7 +54,7 @@ public struct HSRWasmModule: Sendable {
   /// This small C ABI is the starting point for HSR's versioned host ABI.
   public func invoke(_ functionName: String, arguments: [UInt32] = []) throws -> UInt32 {
     let setup = HSRWasmInstanceSetup(
-      arguments: ["harmony-plugin"], workFolder: nil, output: nil, fuel: engine.maximumFuel,
+      arguments: ["harmony-plugin"], workFolder: nil, output: nil, fuel: Self.defaultFuel,
       memoryBytes: Self.maximumMemoryBytes, cancellation: HSRCancellationToken(), hostCall: nil)
     return try compiled.withInstance(setup) { instance in
       guard let result = try instance.call(functionName, arguments).first else {
@@ -96,11 +77,10 @@ public struct HSRWasmModule: Sendable {
     if let secret = HSRPrivateFolders.contained(in: workFolder) {
       throw HSRWasmError.privateFolder(secret.path(percentEncoded: false))
     }
-    // A budget meant for a faster engine is held to this one's cap.
-    let fuel = min(fuel, engine.maximumFuel)
+    let fuel = min(fuel, Self.defaultFuel)
     let router = suppliedRouter ?? HSRCapabilityRouter(
       workFolder: workFolder,
-      timeoutSeconds: max(1, Int64(fuel / engine.fuelPerSecond)))
+      timeoutSeconds: max(1, Int64(fuel / Self.fuelPerSecond)))
     let captured = HSRWasmOutputCapture(pipe: Pipe(), limit: outputLimit, live: router.liveOutput)
     let readOutput = Task.detached(priority: .utility) { captured.readToEnd() }
     let knownPlugins = await HSRPluginModuleCache.shared.modules()
@@ -117,8 +97,8 @@ public struct HSRWasmModule: Sendable {
       let exitCode = try compiled.withInstance(setup) { try $0.start() }
       return (exitCode, plugins.loaded)
     }
-    // The engine checks for a stop while the run computes, as long as this
-    // keeps it interruptible.
+    // Wasmtime checks for a stop while the run computes, as long as this
+    // keeps advancing its epoch.
     let result = await withTaskGroup(of: Void.self) { group in
       group.addTask { await compiled.keepInterruptible() }
       let result = await execution.result
@@ -167,21 +147,20 @@ public struct HSRWasmModule: Sendable {
   public static let maximumOutputBytes = 2 * 1024 * 1024
   /// The most elements a module's table may grow to.
   static let maximumTableElements = 65_536
-  /// About how many seconds of computing the largest fuel budget buys, in
-  /// whichever engine runs it.
+  /// About how many seconds of computing the largest fuel budget buys.
   public static let maximumComputeSeconds: UInt64 = 50
-  /// Instruction budget granted per second of the model-requested timeout,
-  /// in ``HSRWasmEngine/preferred``. A Swift script's runtime and
-  /// Foundation start-up alone spend tens of millions.
-  public static var fuelPerSecond: UInt64 { HSRWasmEngine.preferred.fuelPerSecond }
+  /// Instruction budget granted per second of the model-requested timeout:
+  /// about what Wasmtime's code runs in a second on an M1. A Swift script's
+  /// runtime and Foundation start-up alone spend tens of millions.
+  public static let fuelPerSecond: UInt64 = 2_500_000_000
   /// The most a script may spend, whatever its timeout: about
   /// ``maximumComputeSeconds`` of computing. The timeout and cancellation
   /// still end it sooner by the clock.
-  public static var defaultFuel: UInt64 { HSRWasmEngine.preferred.maximumFuel }
+  public static let defaultFuel: UInt64 = fuelPerSecond * maximumComputeSeconds
   /// The instruction budget of one App plugin or Helper call. An App module
   /// is a full Swift program (runtime and Foundation start-up, JSON); the
   /// call is still bounded by the script's time limit and its cancellation.
-  public static var appPluginFuel: UInt64 { HSRWasmEngine.preferred.maximumFuel }
+  public static let appPluginFuel: UInt64 = defaultFuel
 
   /// Invokes one prebuilt App HSR plugin or Helper through ABI version 1.
   ///
@@ -194,7 +173,7 @@ public struct HSRWasmModule: Sendable {
   ) throws -> Data {
     guard payload.count <= 256 * 1024 else { throw HSRWasmError.requestTooLarge(payload.count) }
     let setup = HSRWasmInstanceSetup(
-      arguments: ["harmony-app-plugin"], workFolder: nil, output: nil, fuel: engine.maximumFuel,
+      arguments: ["harmony-app-plugin"], workFolder: nil, output: nil, fuel: Self.appPluginFuel,
       memoryBytes: Self.maximumMemoryBytes, cancellation: cancellation,
       hostCall: HSRWasmHostCall(answer: hostCall, cancellation: cancellation))
     return try compiled.withInstance(setup) { instance in
@@ -234,13 +213,13 @@ public struct HSRWasmModule: Sendable {
 
   private static let maximumPluginResponseBytes = 1024 * 1024
 
-  private static func allocatedMemory(in instance: any HSRWasmInstance, count: Int) throws -> UInt32 {
+  private static func allocatedMemory(in instance: HSRWasmtimeInstance, count: Int) throws -> UInt32 {
     guard let pointer = try instance.call("hsr_alloc", [UInt32(count)]).first, pointer != 0, pointer != UInt32.max
     else { throw HSRWasmError.invalidAppPluginABI }
     return pointer
   }
 
-  private static func copy(_ data: Data, into memory: any HSRWasmGuestMemory, at pointer: UInt32) throws {
+  private static func copy(_ data: Data, into memory: HSRWasmtimeMemory, at pointer: UInt32) throws {
     guard UInt64(pointer) + UInt64(data.count) <= UInt64(memory.byteCount) else {
       throw HSRWasmError.invalidAppPluginABI
     }

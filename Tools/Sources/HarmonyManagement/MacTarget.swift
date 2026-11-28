@@ -84,9 +84,9 @@ public struct MacTarget: DeploymentTarget {
     }
     let resources = try FileManager.default.contentsOfDirectoryIfPresent(at: products)
       .filter { $0.pathExtension == "bundle" }
-    // The tunnel is always optimized, whatever the app's configuration: it
-    // runs Work scripts in WasmKit, which a debug build runs over ten times
-    // slower (PLUGIN_ARCHITECTURE.md, Script speed).
+    // The tunnel is always optimized, whatever the app's configuration: its
+    // host side of Work scripts (file search, the `hsr.call` answers) runs
+    // many times slower unoptimized (PLUGIN_ARCHITECTURE.md, Script speed).
     let tunnelBuild = ["build", "-c", BuildConfiguration.release.rawValue, "--product", Self.tunnelProduct]
     console("mac: swift build -c \(BuildConfiguration.release.rawValue) --product \(Self.tunnelProduct)")
     try await ProcessRunner.stream(Command.xcodeSwift(tunnelBuild, directory: workspace.app), to: console)

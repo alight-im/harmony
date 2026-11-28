@@ -4,7 +4,7 @@ import Crypto
 import Foundation
 
 /// Cranelift's machine code for modules this computer has run, on disk under
-/// each module's SHA-256 (PLUGIN_ARCHITECTURE.md, Engines).
+/// each module's SHA-256 (PLUGIN_ARCHITECTURE.md, Engine).
 ///
 /// A module seen for the first time is queued here; one background job at a
 /// time compiles it with Cranelift and writes the build, unless the disk is
@@ -101,7 +101,7 @@ actor HSRWasmtimeCodeCache {
 
   /// Compiles one module with Cranelift, off the actor, and writes its
   /// build when the disk has room. Failures go to the log: the module keeps
-  /// running in WasmKit.
+  /// running on Winch's build.
   @concurrent
   private static func build(
     _ bytes: Data, key: String, into file: URL, compile: @Sendable (Data) throws -> Data

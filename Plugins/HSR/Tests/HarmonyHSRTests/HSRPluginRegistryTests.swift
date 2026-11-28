@@ -3,7 +3,6 @@ import HSRAppPackage
 import HarmonyHSR
 import Kten
 import Testing
-import WAT
 
 @Suite("HSR prebuilt plugin registry")
 struct HSRPluginRegistryTests {

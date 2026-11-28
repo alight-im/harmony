@@ -18,8 +18,8 @@ struct HSRWasmInstanceSetup {
   var fuel: UInt64
   /// The most the module's memory may grow to.
   var memoryBytes: Int
-  /// Stops the run where the engine can see it: at an `hsr.call`, and in
-  /// Wasmtime also inside running code.
+  /// Stops the run at an `hsr.call` and, through Wasmtime's epoch, inside
+  /// running code.
   var cancellation: HSRCancellationToken
   /// Answers the module's `hsr.call` imports; nil links none.
   var hostCall: HSRWasmHostCall?

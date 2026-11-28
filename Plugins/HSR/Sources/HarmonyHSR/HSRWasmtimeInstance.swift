@@ -3,9 +3,9 @@
 import CWasmtime
 import Foundation
 
-/// One Wasmtime instance in its store, for the length of one
-/// ``HSRWasmtimeModule/withInstance(_:_:)``.
-struct HSRWasmtimeInstance: HSRWasmInstance {
+/// One Wasmtime instance in its store, valid only inside
+/// ``HSRWasmtimeModule/withInstance(_:_:)`` and on its thread.
+struct HSRWasmtimeInstance {
   /// The store's context.
   let context: OpaquePointer
   /// The instance.
@@ -13,6 +13,12 @@ struct HSRWasmtimeInstance: HSRWasmInstance {
   /// The store's callback state, which keeps a callback's own error.
   let state: HSRWasmtimeRunState
 
+  /// Runs the WASI `_start` export and answers the exit status the module
+  /// gave (0 when it returned normally).
+  ///
+  /// - Throws: ``HSRWasmError/missingExport(_:)`` without `_start`; a trap,
+  ///   fuel running out or cancellation as Wasmtime's error, or the
+  ///   `hsr.call` handler's own error.
   func start() throws -> UInt32 {
     let function = try exportedFunction("_start")
     var trap: OpaquePointer?
@@ -30,12 +36,19 @@ struct HSRWasmtimeInstance: HSRWasmInstance {
     return 0
   }
 
+  /// Whether the module exports a function named `name`.
   func exportsFunction(_ name: String) -> Bool {
     guard var item = export(name) else { return false }
     defer { wasmtime_extern_delete(&item) }
     return item.kind == wasmtime_extern_kind_t(WASMTIME_EXTERN_FUNC)
   }
 
+  /// Calls the exported function `name` with `i32` arguments and answers
+  /// its `i32` results.
+  ///
+  /// - Throws: ``HSRWasmError/missingExport(_:)``,
+  ///   ``HSRWasmError/invalidResult(_:)`` for a result of another type, or
+  ///   Wasmtime's error for a trap.
   func call(_ name: String, _ arguments: [UInt32]) throws -> [UInt32] {
     let function = try exportedFunction(name)
     let resultCount = withUnsafePointer(to: function) { function -> Int in
@@ -62,7 +75,8 @@ struct HSRWasmtimeInstance: HSRWasmInstance {
     }
   }
 
-  var memory: (any HSRWasmGuestMemory)? {
+  /// The module's exported `memory`, when it has one.
+  var memory: HSRWasmtimeMemory? {
     guard var item = export("memory") else { return nil }
     defer { wasmtime_extern_delete(&item) }
     guard item.kind == wasmtime_extern_kind_t(WASMTIME_EXTERN_MEMORY) else { return nil }

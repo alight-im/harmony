@@ -26,7 +26,7 @@ public final class HSRPluginModuleSession {
   /// version `identity`.
   func module(for key: HSRPluginModuleKey, identity: HSRPluginFileIdentity) -> HSRWasmModule? {
     guard let entry = loaded[key] ?? known[key], entry.identity == identity else { return nil }
-    // Cranelift's build replaces WasmKit's once it is on disk, for this run
+    // Cranelift's build replaces Winch's once it is on disk, for this run
     // and, through ``loaded``, for the process.
     if let optimized = entry.module.optimized() {
       remember(optimized, for: key, identity: identity)

@@ -1,8 +1,8 @@
 #if os(macOS) || os(Linux)
 import Foundation
 
-/// The host side of the `hsr.call` import, ABI version 1, the same in every
-/// engine (PLUGIN_ARCHITECTURE.md, HSR and Work).
+/// The host side of the `hsr.call` import, ABI version 1
+/// (PLUGIN_ARCHITECTURE.md, HSR and Work).
 ///
 /// The module calls `hsr.call(request, requestLength, response,
 /// responseCapacity)`: the host reads the request from the module's memory,
@@ -26,7 +26,7 @@ struct HSRWasmHostCall {
   /// Handles one call with the module's four `i32` arguments.
   ///
   /// - Throws: ``HSRWasmError/cancelled`` when the run was stopped.
-  func handle(_ arguments: [UInt32], memory: (any HSRWasmGuestMemory)?) throws -> UInt32 {
+  func handle(_ arguments: [UInt32], memory: HSRWasmtimeMemory?) throws -> UInt32 {
     guard !cancellation.isCancelled else { throw HSRWasmError.cancelled }
     guard arguments.count == 4, let memory else { return Self.failure }
     let requestOffset = arguments[0]

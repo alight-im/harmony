@@ -17,8 +17,8 @@ public actor HSRScriptCompiler {
   private var parsedModules: [String: (source: String, module: HSRWasmModule)] = [:]
   /// Keys of ``parsedModules``, from the least to the most recently used.
   private var parsedOrder: [String] = []
-  /// The most compiled script modules kept: WasmKit's parsed module, or
-  /// Cranelift's machine code mapped from the disk cache once it is there.
+  /// The most compiled script modules kept: Winch's machine code, or
+  /// Cranelift's mapped from the disk cache once it is there.
   public static let maximumParsedModules = 4
 
   /// One shared compiler keeps SwiftPM's incremental cache and build lock for
@@ -57,7 +57,7 @@ public actor HSRScriptCompiler {
     if let parsed = parsedModules[key], parsed.source == source {
       parsedOrder.removeAll { $0 == key }
       parsedOrder.append(key)
-      // Cranelift's build replaces WasmKit's once it is on disk.
+      // Cranelift's build replaces Winch's once it is on disk.
       if let optimized = parsed.module.optimized() {
         parsedModules[key] = (source, optimized)
         return optimized
@@ -641,7 +641,7 @@ public actor HSRScriptCompiler {
   }
 
   /// Where HSR keeps what it builds on this computer: the script package,
-  /// its modules and Wasmtime's builds (PLUGIN_ARCHITECTURE.md, Engines).
+  /// its modules and Wasmtime's builds (PLUGIN_ARCHITECTURE.md, Engine).
   static func cacheDirectory() -> URL? {
     #if os(Linux)
       let cacheHome = ProcessInfo.processInfo.environment["XDG_CACHE_HOME"]

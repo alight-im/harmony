@@ -95,7 +95,7 @@ The plugin only receives meaningful results:
 ### Interaction at 120 fps
 
 1. **Interaction primitives are native and run on the host.** Scrolling, text editing, drag-to-reorder, pinch and pan of a canvas, and ink drawing (PencilKit-class). The plugin gets results such as "stroke committed" or "item moved to index 4", never per-frame events.
-2. **`@GestureState` lives on the host.** When `body` reads it (say `.offset(drag.translation)`), the host computes that property every frame with a **worklet**: a small pure function exported by the plugin. The plugin's same Wasm module is loaded twice: in the WebView (JIT) for logic, and in-process in WasmKit for the worklets. This works like React Native's Reanimated. A dragged card follows the finger at 120 fps, and the plugin hears about it when the drag ends.
+2. **`@GestureState` lives on the host.** When `body` reads it (say `.offset(drag.translation)`), the host computes that property every frame with a **worklet**: a small pure function exported by the plugin. The plugin's same Wasm module is loaded twice: in the WebView (JIT) for logic, and in-process in Wasmtime for the worklets. This works like React Native's Reanimated. A dragged card follows the finger at 120 fps, and the plugin hears about it when the drag ends.
 3. **Updates are async and animated.** When a new archive arrives, the host animates from the current frame to it using the archive's `Transaction`. Plugin latency shows up as animation, never as a stutter.
 4. **Custom `Layout`, `GeometryReader` and lazy rows use the last answer.** They become async requests (rows by index, content for a proposed size). A resize may lag one frame; a drag never does.
 
@@ -179,7 +179,7 @@ test.
 1. **iPhone benchmark**, before any spec detail is fixed:
    - `WKWebView` message round-trip latency and throughput for realistic patch sizes;
    - whether a hidden WebView keeps full speed and timers with `inactiveSchedulingPolicy = .none`, detached or in the window, and under thermal pressure;
-   - what a WasmKit worklet costs per frame;
+   - what a Wasmtime worklet costs per frame;
    - memory per web content process;
    - whether `JSContext` exposes `WebAssembly` on iOS 27.
 2. Harmony side, after the benchmark:

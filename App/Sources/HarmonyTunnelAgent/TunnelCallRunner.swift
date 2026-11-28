@@ -99,7 +99,7 @@ struct TunnelCallRunner: Sendable {
       if Task.isCancelled || (error as? HSRWasmError) == .cancelled { throw CancellationError() }
       // An error that describes itself (a compiler's output, Harmony's own
       // errors) reads as its text; `localizedDescription` hides the others'
-      // cases (WasmKit's reads "error 1"), so they read as themselves.
+      // cases (a bare "error 1"), so they read as themselves.
       if let described = error as? any LocalizedError, let text = described.errorDescription {
         return "Failed: \(text)"
       }
@@ -122,8 +122,7 @@ struct TunnelCallRunner: Sendable {
     try Task.checkCancellation()
     if !patches.isEmpty { _ = try StringReplaceBatch.apply(patches, in: files) }
     try Task.checkCancellation()
-    // Fuel goes at the rate of the engine the module runs in.
-    let fuel = min(UInt64(timeout) * module.engine.fuelPerSecond, module.engine.maximumFuel)
+    let fuel = min(UInt64(timeout) * HSRWasmModule.fuelPerSecond, HSRWasmModule.defaultFuel)
     let cancellation = HSRCancellationToken()
     let (events, sink) = AsyncStream.makeStream(of: LiveOutputEvent.self)
     let capabilities = router(timeout: timeout, cancellation: cancellation) { sink.yield(.chunk($0)) }

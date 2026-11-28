@@ -22,10 +22,9 @@ let package = Package(
     .library(name: "HSRAWSCodegen", targets: ["HSRAWSCodegen"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/swiftwasm/WasmKit.git", from: "0.4.2"),
     // SHA-256 keys of Wasmtime's disk cache (PLUGIN_ARCHITECTURE.md, Engines).
     .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0" ..< "6.0.0"),
-    // Wasmtime's prebuilt C API: the engine on macOS and glibc Linux.
+    // Wasmtime's prebuilt C API: HSR's only engine, on macOS and glibc Linux.
     .package(path: "../../../../third-party/wasmtime"),
     .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
     .package(path: "../../Tools/ErrorHandling"),
@@ -42,8 +41,6 @@ let package = Package(
       // Scripts' AWS service modules are generated where they compile.
       .target(name: "HSRAWSCodegen", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Kten", package: "kten"),
-      .product(name: "WasmKit", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
-      .product(name: "WasmKitWASI", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.macOS, .linux])),
     ], swiftSettings: [.enableExperimentalFeature("Extern")], plugins: errorHandling),
@@ -97,7 +94,9 @@ let package = Package(
     .testTarget(
       name: "HarmonyHSRTests",
       dependencies: [
-        "HarmonyHSR", "HSRAppPackage", .product(name: "WAT", package: "WasmKit"), .product(name: "Kten", package: "kten"),
+        "HarmonyHSR", "HSRAppPackage", .product(name: "Kten", package: "kten"),
+        // Wasmtime's `wasmtime_wat2wasm` turns the tests' text modules into binaries.
+        .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
       ],
       plugins: errorHandling),
     .testTarget(

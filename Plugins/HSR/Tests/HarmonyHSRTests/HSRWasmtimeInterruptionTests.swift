@@ -1,19 +1,16 @@
 import Foundation
 import HarmonyHSR
 import Testing
-import WAT
 
 /// Wasmtime stops a cancelled run inside code that never calls the host,
-/// through its epoch (PLUGIN_ARCHITECTURE.md, Engines). WasmKit sees a stop
-/// only at an `hsr.call`.
+/// through its epoch (PLUGIN_ARCHITECTURE.md, Engine).
 @Suite("HSR Wasmtime interruption")
 struct HSRWasmtimeInterruptionTests {
-  @Test("stopping a script ends an endless loop", .enabled(if: HSRWasmEngine.preferred.description == "Wasmtime"))
+  @Test("stopping a script ends an endless loop")
   func stopEndsLoop() async throws {
-    let module = try HSRWasmModule(
-      bytes: Data(try wat2wasm(#"(module (func (export "_start") (loop br 0)))"#)), engine: .preferred)
-    let folder = try HSRWasmEngineContractTests.temporaryFolder()
-    defer { HSRWasmEngineContractTests.remove(folder) }
+    let module = try HSRWasmModule(bytes: Data(try wat2wasm(#"(module (func (export "_start") (loop br 0)))"#)))
+    let folder = try HSRWasmtimeContractTests.temporaryFolder()
+    defer { HSRWasmtimeContractTests.remove(folder) }
     let token = HSRCancellationToken()
     let router = HSRCapabilityRouter(workFolder: folder, timeoutSeconds: 120, cancellation: token)
     let started = ContinuousClock.now

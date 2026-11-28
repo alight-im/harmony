@@ -3,7 +3,6 @@ import HSRAppPackage
 import HarmonyHSR
 import Kten
 import Testing
-import WAT
 
 /// App modules are parsed once per version of their `.hsr` file and then
 /// reused for later operations (PLUGIN_ARCHITECTURE.md, Loading modules).

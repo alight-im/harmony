@@ -3,35 +3,49 @@
 import CWasmtime
 import Foundation
 
-/// A module Cranelift compiled to machine code, mapped from the disk cache
-/// or compiled on request (PLUGIN_ARCHITECTURE.md, Engines).
+/// A module Wasmtime compiled to machine code (PLUGIN_ARCHITECTURE.md,
+/// Engine): by Winch when the module is new, or by Cranelift, mapped from
+/// the disk cache. Every run instantiates it afresh.
 ///
 /// `@unchecked Sendable` because the C API hands the module over as a raw
 /// pointer: Wasmtime documents `Module` as `Send` and `Sync`, immutable once
 /// compiled and safe to instantiate from any thread, and this class only
 /// ever reads it and deletes it once, in `deinit`.
-final class HSRWasmtimeModule: HSRCompiledWasmModule, @unchecked Sendable {
+final class HSRWasmtimeModule: @unchecked Sendable {
   /// The compiled module.
   private let module: OpaquePointer
   /// The engine it was compiled for; every store that runs it uses this one.
   private let wasmEngine: OpaquePointer
-  /// The process's engine, which advances the epoch the module's code checks.
+  /// Which of Wasmtime's compilers built it.
+  let tier: HSRWasmtimeTier
+  /// The module's key in the disk cache.
+  let cacheKey: String
+  /// The process's engines, which advance the epoch the module's code checks.
   private let engines: HSRWasmtimeEngine
-
-  var engine: HSRWasmEngine { .wasmtime }
 
   /// Wraps a module Wasmtime compiled or deserialized for `wasmEngine`,
   /// taking ownership of it.
-  init(taking module: OpaquePointer, engine wasmEngine: OpaquePointer, engines: HSRWasmtimeEngine) {
+  init(
+    taking module: OpaquePointer, engine wasmEngine: OpaquePointer, tier: HSRWasmtimeTier,
+    cacheKey: String, engines: HSRWasmtimeEngine
+  ) {
     self.module = module
     self.wasmEngine = wasmEngine
+    self.tier = tier
+    self.cacheKey = cacheKey
     self.engines = engines
   }
 
+  /// Keeps the module's running code interruptible until the calling task
+  /// is cancelled: its code checks for a stop when the epoch advances.
   func keepInterruptible() async { await engines.advanceEpochs() }
 
-  /// Cranelift's build is the best there is.
-  func optimizedBuild() -> (any HSRCompiledWasmModule)? { nil }
+  /// Cranelift's build of this module from the disk cache, once it is there,
+  /// for a module Winch built; nil otherwise.
+  func optimizedBuild() -> HSRWasmtimeModule? {
+    guard tier == .baseline else { return nil }
+    return engines.cachedModule(cacheKey)
+  }
 
   deinit { wasmtime_module_delete(module) }
 
@@ -45,8 +59,14 @@ final class HSRWasmtimeModule: HSRCompiledWasmModule, @unchecked Sendable {
     return Data(bytes: data, count: bytes.size)
   }
 
+  /// Instantiates the module as `setup` describes, runs `body` with the
+  /// instance on the calling thread, and releases the instance afterwards.
+  ///
+  /// - Throws: Wasmtime's instantiation error, or what `body` throws. An
+  ///   error the `hsr.call` handler or the epoch check threw (such as
+  ///   ``HSRWasmError/cancelled``) surfaces as itself.
   func withInstance<Result>(
-    _ setup: HSRWasmInstanceSetup, _ body: (any HSRWasmInstance) throws -> Result
+    _ setup: HSRWasmInstanceSetup, _ body: (HSRWasmtimeInstance) throws -> Result
   ) throws -> Result {
     let state = HSRWasmtimeRunState(setup: setup)
     return try withExtendedLifetime(state) {
