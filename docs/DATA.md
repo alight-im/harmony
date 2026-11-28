@@ -71,7 +71,7 @@ given to both the server and the apps.
 | Table | Primary key | Holds |
 | --- | --- | --- |
 | `projects` | `owner, project` | A project: title, description, archive time, times. A project only groups: conversations, artifacts and pages name it (Projects) |
-| `conversations` | `owner, conversation` | One conversation: project, title, kind, pin/archive times, run state, unread, model route and thinking level, active leaf, Work folder, `bashMode` (BASH_MODE.md), times, `failure`: why the last reply failed, nil otherwise, and `unsent`: the message that reply answered (text, attachments), taken out of the conversation (Streaming replies), `temporary`: `personalized` or `unpersonalized` while the conversation is temporary, nil otherwise (Temporary chats), `generatedTitle`: the title the worker last wrote, nil before one (Titles), `loadedTools`: the HSR tools a Work script loaded with `HSR.loadTools`, as called (`HSR.files.read`), nil before any (PLUGIN_ARCHITECTURE.md, Tool discovery), `openedApps`: the ids of the Apps whose UI was opened from the conversation, in the order first opened, nil before any (PLUGINS.md, App UIs in chats), `contextTokens`, `contextLimit` (model capacity) and `compactionTarget` (history compaction threshold): how full its context is, nil before the first reply (Context), `parent`: the conversation whose sub-agent it is, nil for every other, `steering`: messages waiting for a working reply's next step, nil when none (Sub-agents) |
+| `conversations` | `owner, conversation` | One conversation: project, title, kind, pin/archive times, run state, unread, model route and thinking level, active leaf, Work folder, `bashMode` (BASH_MODE.md), times, `failure`: why the last reply failed, nil otherwise, and `unsent`: the message that reply answered (text, attachments), taken out of the conversation (Streaming replies), `temporary`: `personalized` or `unpersonalized` while the conversation is temporary, nil otherwise (Temporary chats), `generatedTitle`: the title the worker last wrote, nil before one (Titles), `loadedTools`: the HSR tools a Work script loaded with `HSR.loadTools`, as called (`HSR.files.read`), nil before any (PLUGIN_ARCHITECTURE.md, Tool discovery), `openedApps`: the ids of the Apps whose UI was opened from the conversation, in the order first opened, nil before any (PLUGINS.md, App UIs in chats), `contextTokens`, `contextLimit` (model capacity) and `compactionTarget` (history compaction threshold): how full its context is, nil before the first reply (Context), `parent`: the conversation whose sub-agent it is, nil for every other, `steering`: messages waiting for a working reply's next step, nil when none (Sub-agents), `upgrade`: how a chat became Work (`by`, `after`, `reason`, `at`), nil for every conversation that did not (Chats that switch to Work) |
 | `conversation_index` | `owner, position` | Ordered title/navigation index; position is a fixed-width reverse updated timestamp followed by conversation id. Created by schema backfill and maintained with conversation writes. |
 | `project_conversation_index` | `owner, project, position` | Per-project ordered navigation entries, with bounded first-page subscription. |
 | `messages` | `owner, conversation, message` | One message: parent (branching), role, text, thinking, parts (tool calls and results), blocks (the assistant's output blocks in order), attachments, delivery state, actual model, usage, times; while an assistant reply streams, its text and thinking are durable streams |
@@ -510,6 +510,62 @@ model answers in the register its context is written in.
   running, replies go on with the memory as it is: the voice of a fact never
   decides whether it is used.
 
+### Chats that switch to Work
+
+Chat and Work stay two kinds of conversation (`kind` `chat` and `work`),
+listed in two tabs, but any chat can switch to Work, once and one way. The
+conversation keeps its id, its messages and its transcript; from the switch
+on it is a Work conversation like one started as Work.
+
+- **Where it would work.** A chat's `folder` is the Work folder it switches
+  into (the folder's `path`, as for Work; the folder's `device` is the
+  computer, nil for Cloud). The apps' chat composer shows Work's controls,
+  the computer (Cloud or a tunnel device) and the folder, kept per device as
+  for Work, and a new chat is created with the picked folder as its
+  `folder`. A chat's `folder` gives it no tools: only `kind` `work` does
+  (Tunnel).
+- **The person switches** by picking a folder in an existing chat's
+  composer: `harmony-conversation-upgrade` with that folder.
+- **The model switches** when the request needs real work (files, tools,
+  running code on a computer) with the chat tool `switch_to_work`:
+  `reason`, one line the person sees, and `folder`, optional, the `path` of
+  one of the person's Work folders. Without `folder` the chat's own
+  `folder` is used, else the folder of the owner's most recently updated
+  Work conversation that has one, else none (Cloud). An unknown `folder` is
+  answered with the person's folders and switches nothing. Only replies in a
+  `chat` that is not a sub-agent are given the tool. The worker switches
+  with `harmony-work-switch`, answers "Switched to Work in `<path>` on
+  <computer>." (or "on Cloud, with no computer tools.") and then hands the
+  reply over: after that round's tools have answered, the harness ends the
+  chat run (`AgentRunResult.handedOff`) and the worker reads the conversation
+  again, builds a Work reply's prompt, tools and memory, and continues the
+  same transcript in the same assistant message with the
+  `agent.work-switch-continue` note as the next user turn. The reply's text,
+  tool calls and usage add up across both parts; titles and the librarian
+  treat the reply as Work's.
+- **The switch.** Both mutations refuse a conversation that is not a `chat`
+  or is a sub-agent, and a `folder` that is not a `path` of one of the
+  owner's `work_folders`. They set `kind` `work`, `folder` (nil for Cloud)
+  and `upgrade`: `by` (`person` or `model`), `after` (the message the switch
+  follows: the reply that called `switch_to_work`, or the shown branch's
+  last message, `activeLeaf`, when the person switched; nil in an empty
+  chat), `reason` (the model's; nil from the person) and `at`. A
+  `harmony-work-switch` that finds the conversation already switched by the
+  same reply answers it unchanged, so a retried call is harmless.
+- **What it gets.** From the switch on, replies are Work replies: Work
+  memory (the work profile and work pages, never the main profile; Work
+  memory) and the Work prompt-cache scope, no tool-round limit, and the
+  tunnel tools when its folder is on a computer (Tunnel). Memory filed from
+  the chat before the switch stays in the main memory. A running reply the
+  person switched keeps its chat prompt; the next reply is Work.
+- **Where it is listed.** It is a Work conversation: the Work tab lists it,
+  and the Chat tab's sidebar marks it Work as it marks every Work
+  conversation. Opening it lights the Work tab.
+- **In the transcript.** The apps show the switch where it happened, under
+  the `after` message: "Switched to Work", the folder's name and computer,
+  and the model's `reason`. A model's switch also shows as its
+  `switch_to_work` call inside the reply.
+
 ### Projects
 
 A project holds no content of its own: it is a title, a description and the
@@ -542,7 +598,7 @@ current schema: rows keep every field the schema still has. This is how
 
 - `artifacts`: `artifact` (id), `type` (`html`, `react`, `svg`, `mermaid`, `markdown`, `code` or `text`), `title`, `language` (of a `code` artifact; nil otherwise), `content` (text), `conversation` and `message` (where it was made; nil when a person made it), `project`, `created`, `updated`. The worker's artifact tool is not ported yet.
 - `pages`: the account's documents, which Paper shows and edits (PAGES.md, PAPER.md). `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (typed blocks, PAGES.md, The typed form), `order` (position among siblings, ascending), `project`, `version`, `changedBy`, `legacyBlocks`, `created`, `updated`.
-- `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder is `conversations.folder`; its `kind` (`chat` or `work`) says whether it acts in one.
+- `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder is `conversations.folder`; its `kind` (`chat` or `work`) says whether it acts in one: a chat's `folder` is only where it would work if it switched (Chats that switch to Work).
 - `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
 
 #### Background and fallback models
@@ -1247,6 +1303,7 @@ everything so far and every later chunk.
 | `harmony-conversation-delete` | Deletes a conversation and its messages |
 | `harmony-conversation-read` | Clears `unread` |
 | `harmony-conversation-dismiss-failure` | Clears `failure` and `unsent` |
+| `harmony-conversation-upgrade` | Switches one of the caller's chats to Work, in `folder` (a Work folder's `path`, or nil for Cloud): sets `kind`, `folder` and `upgrade` by `person` (Chats that switch to Work) |
 | `harmony-send` | Adds the user's message (new, edited version, or retry target), lists its stored attachments in `files` (Moving bytes) and queues a `reply` command; clears the conversation's `failure` and `unsent`; creates the conversation when it is new |
 | `harmony-stop` | Queues a `stop` command for a conversation's running reply |
 | `harmony-conversation-retitle` | Queues a `title` command: the worker names the conversation again from its current branch (Titles) |
@@ -1331,6 +1388,7 @@ these), with typed `Codable` arguments:
 | `harmony-conversation-context` | Sets a conversation's `contextTokens`, model `contextLimit` and `compactionTarget` (Context) |
 | `harmony-agent-report` | Reports a sub-agent's ended reply to its parent: as steering while the parent works, else as its next message (Sub-agents) |
 | `harmony-steering-take` | Answers a working conversation's `steering` and clears it (Sub-agents) |
+| `harmony-work-switch` | Switches a chat to Work for its reply's `switch_to_work` call: as `harmony-conversation-upgrade`, `upgrade` by `model` with the reply as `after` and the model's `reason` (Chats that switch to Work) |
 **Server setup.** A replicated database is written only through its log, so
 an instance never creates tables or publishes the catalog directly. At start,
 before its worker runs, every instance calls `harmony-schema-install` and then
@@ -1484,6 +1542,7 @@ while `harmonyd` has the database open.
 | 2 | `preferences-model-names` | Renames `preferences.titleFallbackModel` to `fallbackModel` and `memoryModel` to `backgroundModel`: the table is remade with the current schema and every row is carried across with only those two fields renamed. |
 | 5 | `work-memory` | Gives `memory_documents` its optional `work` and `workVersion` columns and `memory_pages` its optional `work` (Work memory): each table is remade with the current schema and every row is carried across unchanged. |
 | 4 | `memory-change-origins` | Gives `memory_history` its optional `page` and `conversation` columns and `prompt_caches` its optional `memoryEntries` (Memory in prompts): each table is remade with the current schema and every row is carried across unchanged. |
+| 6 | `conversation-work-upgrades` | Gives `conversations` its optional `upgrade` column (Chats that switch to Work): the table is remade with the current schema and every row is carried across unchanged. |
 
 ## Tool calls as the person sees them
 
