@@ -4,6 +4,9 @@ public enum CommandKind: String, Codable, Sendable {
   case reply
   /// Stop the conversation's running reply.
   case stop
+  /// Name the conversation again from its current branch, asked for by the
+  /// person (docs/DATA.md, Titles).
+  case title
 }
 
 /// Where a command is.

@@ -32,9 +32,8 @@ enum HarmonyServerMain {
     let alight = configuration.alightAccount.map { pool in
       AlightAccountSignIn(
         verifier: AlightAccountTokenVerifier(pool: pool),
-        emails: CognitoGetUserEndpoint(pool: pool),
-        clerkUsers: configuration.clerkSecretKey.flatMap { ClerkBackendUserDirectory(secretKey: $0) },
-        logger: Logger(label: "harmony.sign-in")
+        logger: Logger(label: "harmony.sign-in"),
+        createsAccounts: configuration.alightNewAccounts
       )
     }
     let signIn = SignIn(
@@ -61,7 +60,7 @@ enum HarmonyServerMain {
     let server = SyncServer(database: database, functions: try ServerFunctions.make(), replication: replication?.1) { credentials in
       try await signIn.authenticate(credentials)
     }
-    await alight?.attach(AccountIdentityLinkStore(links: AccountIdentityLinks(server: server, database: database)))
+    let identityLinks = AccountIdentityLinkStore(links: AccountIdentityLinks(server: server, database: database))
     var replicationHost: ReplicationHost?
     if let (settings, coordinator) = replication {
       replicationHost = try await ReplicationHost.bind(
@@ -154,6 +153,16 @@ enum HarmonyServerMain {
       ShutdownOnCancel("workers") {
         try await ServerSetup.prepare(server, providers: providers)
         try await ServerSetup.markOwner(server, environment: ProcessInfo.processInfo.environment)
+        // The operator's links go in before any Alight sign-in, so a first
+        // sign-in can never give a linked person a new account.
+        if let alight {
+          if let links = configuration.accountLinks {
+            await identityLinks.writeOperatorLinks(
+              links, issuer: alight.verifier.pool.issuer.absoluteString,
+              at: Int64((Date().timeIntervalSince1970 * 1_000).rounded()), logger: Logger(label: "harmony.sign-in"))
+          }
+          await alight.attach(identityLinks)
+        }
         await ClaudeLoginImport(environment: ProcessInfo.processInfo.environment)?
           .run(rows: loginRows, transport: network, logger: Logger(label: "harmony.model-login-import"))
         try await withThrowingTaskGroup(of: Void.self) { group in

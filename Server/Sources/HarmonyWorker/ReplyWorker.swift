@@ -62,6 +62,7 @@ public actor ReplyWorker {
       wake.yield()
       for await _ in wakes {
         for start in await scan() { group.addTask { await self.drive(start, wake: wake) } }
+        for command in await takeTitleCommands() { group.addTask { await self.retitle(command) } }
       }
     }
   }
@@ -154,6 +155,9 @@ public actor ReplyWorker {
       switch command.kind {
       case .stop:
         await handleStop(command, now: now)
+      case .title:
+        // Taken by ``takeTitleCommands()``.
+        continue
       case .reply:
         let mine = CommandHome.member(for: command.command, among: members) == configuration.instance
         let waited = now - command.created >= configuration.takeoverDelay
@@ -162,6 +166,56 @@ public actor ReplyWorker {
       }
     }
     return claimed
+  }
+
+  /// Takes the queued title commands this instance should run: marks each
+  /// completed (so no later scan runs it again) and answers them for
+  /// ``retitle(_:)`` to name.
+  private func takeTitleCommands() async -> [CommandRecord] {
+    let queued: [CommandRecord]
+    do {
+      queued = try await WorkerReads.read(database) { rows in
+        try await rows.all(
+          CommandRecord.self,
+          where: [.equals("state", CommandState.queued), .equals("kind", CommandKind.title)])
+      }
+    } catch {
+      configuration.logger.error("reading title commands failed", metadata: ["error": "\(error)"])
+      return []
+    }
+    let members = await configuration.liveMembers()
+    let now = configuration.now()
+    var taken: [CommandRecord] = []
+    for command in queued {
+      let mine = CommandHome.member(for: command.command, among: members) == configuration.instance
+      guard mine || now - command.created >= configuration.takeoverDelay else { continue }
+      do {
+        try await ReplySteps.completeStop(command, instance: configuration.instance, at: now, on: server)
+        taken.append(command)
+      } catch {
+        configuration.logger.error(
+          "title command completion failed", metadata: ["command": "\(command.command)", "error": "\(error)"])
+      }
+    }
+    return taken
+  }
+
+  /// Names a conversation again for a title command, with the account's
+  /// provider logins.
+  private nonisolated func retitle(_ command: CommandRecord) async {
+    guard let titler = configuration.titler else { return }
+    let key = ConversationRecord.Key(owner: command.owner, conversation: command.conversation)
+    let conversation: ConversationRecord?
+    do { conversation = try await WorkerReads.read(database) { rows in try await rows.find(key) } } catch {
+      configuration.logger.error(
+        "reading a conversation to title failed", metadata: ["command": "\(command.command)", "error": "\(error)"])
+      return
+    }
+    guard let conversation else { return }
+    let scope = ModelLoginScope(owner: key.owner, conversation: key.conversation)
+    await ModelLoginScope.$current.withValue(scope) {
+      await titler.nameAgain(conversation)
+    }
   }
 
   /// Claims `command` for this instance and registers its reply as running.

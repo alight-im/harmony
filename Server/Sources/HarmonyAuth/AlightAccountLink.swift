@@ -5,25 +5,23 @@ public struct AlightAccountLink: Sendable, Equatable {
   public var subject: String
   /// The Harmony account.
   public var owner: String
-  /// The verified email address the link was made by.
-  public var email: String
   public var kind: Kind
   /// When the link was made, in milliseconds since 1970.
   public var created: Int64
 
   /// How the owner was chosen.
   public enum Kind: String, Sendable, Equatable {
-    /// The account of the Clerk user with the same verified email address.
-    case clerkEmail = "clerk-email"
-    /// A new account: no Clerk user had the address.
+    /// A new account, made at the person's first sign-in.
     case new
+    /// An existing account the operator named (`HARMONY_ACCOUNT_LINKS`),
+    /// such as one made while apps signed in with Clerk.
+    case operatorLink = "operator"
   }
 
-  public init(issuer: String, subject: String, owner: String, email: String, kind: Kind, created: Int64) {
+  public init(issuer: String, subject: String, owner: String, kind: Kind, created: Int64) {
     self.issuer = issuer
     self.subject = subject
     self.owner = owner
-    self.email = email
     self.kind = kind
     self.created = created
   }

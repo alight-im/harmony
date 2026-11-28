@@ -128,7 +128,7 @@ in depth. The redactor replaces, with `<redacted>`:
 
 - every secret value registered with it for the process: fixed account tokens,
   OAuth access and refresh tokens while a login uses them, provider API keys,
-  client secrets and the Clerk secret key (`CLERK_SECRET_KEY`);
+  client secrets and the Clerk secret key;
 - the credential portion of a tunnel credential
   (`tunnel:<owner>:<device>:<key>` becomes
   `tunnel:<owner>:<device>:<redacted>`);

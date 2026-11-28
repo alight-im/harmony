@@ -219,6 +219,19 @@ public final class ConversationListModel {
     await change(conversation) { $0.archived = archived }
   }
 
+  /// Asks the worker to name `conversation` again from its current branch;
+  /// the new title arrives with its row.
+  public func regenerateTitle(_ conversation: ConversationRecord) async {
+    do {
+      try await connection.retitle(
+        RetitleConversation(command: minter.id(), conversation: conversation.conversation, at: minter.now()))
+    } catch {
+      Self.logger.error(
+        "title request failed", metadata: ["conversation": "\(conversation.conversation)", "error": "\(error)"])
+      failure = error
+    }
+  }
+
   /// Renames `conversation`.
   public func rename(_ conversation: ConversationRecord, to title: String) async {
     await change(conversation) { $0.title = title }

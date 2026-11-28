@@ -8,7 +8,7 @@ import ModelBoard
 ///
 /// The title model (`preferences.titleModel`, else `fallbackModel`,
 /// else the reply's own model) gets the exchange and answers with a title of
-/// at most six words. An answer that is empty or reads like a moderation
+/// at most nine words. An answer that is empty or reads like a moderation
 /// verdict is asked again, up to three times; when none works, the
 /// conversation keeps the title its first message gave it.
 public struct ConversationTitler: Sendable {
@@ -20,8 +20,9 @@ public struct ConversationTitler: Sendable {
     var replacing: String
     var user: String
     var answer: String
-    /// The model the reply ran with.
-    var replyModel: ModelBoard.Model
+    /// The model the reply ran with; nil for a title asked for again with
+    /// no model of its own to fall back on.
+    var replyModel: ModelBoard.Model?
     /// The assistant message that finished; a later title waits for it to
     /// stay the conversation's last message.
     var reply: String
@@ -65,6 +66,10 @@ public struct ConversationTitler: Sendable {
     }
     let started = ContinuousClock.now
     let models = await models(for: job)
+    guard !models.isEmpty else {
+      logger.error("no model to title with", metadata: ["conversation": "\(job.conversation)"])
+      return
+    }
     for attempt in 0..<Self.attempts {
       let model = models[min(attempt, models.count - 1)]
       do {
@@ -127,6 +132,46 @@ public struct ConversationTitler: Sendable {
         logger.notice("title model unavailable; skipping it", metadata: ["route": "\(route)", "error": "\(error)"])
       }
     }
-    return chosen + [job.replyModel]
+    return chosen + (job.replyModel.map { [$0] } ?? [])
+  }
+
+  /// Names `conversation` again because the person asked (docs/DATA.md,
+  /// Titles): from its active branch's user messages and last reply, at
+  /// once, replacing whatever title it has, a rename included.
+  func nameAgain(_ conversation: ConversationRecord) async {
+    let branch: [MessageRecord]
+    do {
+      branch = try await WorkerReads.read(database) { rows in
+        let messages = try await rows.all(MessageRecord.self, where: [
+          .equals("owner", conversation.owner), .equals("conversation", conversation.conversation),
+        ])
+        let byID = Dictionary(messages.map { ($0.message, $0) }, uniquingKeysWith: { first, _ in first })
+        var path: [MessageRecord] = []
+        var next = conversation.activeLeaf
+        while let id = next, let message = byID[id] {
+          path.append(message)
+          next = message.parent
+        }
+        return path.reversed()
+      }
+    } catch {
+      logger.error("reading the conversation to title it again failed", metadata: [
+        "conversation": "\(conversation.conversation)", "error": "\(error)",
+      ])
+      return
+    }
+    let asked = branch.filter { $0.role == .user }.map(\.text)
+    guard !asked.isEmpty else { return }
+    var replyModel: ModelBoard.Model?
+    if let route = conversation.modelRoute {
+      do { replyModel = try resolve(route) } catch {
+        logger.notice("conversation model unavailable for titling", metadata: ["route": "\(route)", "error": "\(error)"])
+      }
+    }
+    await name(Job(
+      owner: conversation.owner, conversation: conversation.conversation, replacing: conversation.title,
+      user: asked.joined(separator: "\n\n"),
+      answer: branch.last(where: { $0.role == .assistant })?.text ?? "",
+      replyModel: replyModel, reply: branch.last?.message ?? "", timing: .now))
   }
 }

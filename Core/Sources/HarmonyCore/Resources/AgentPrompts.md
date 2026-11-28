@@ -397,7 +397,7 @@ Structured output: {{content}}
 
 ## title
 
-Write a short title, at most six words, for the conversation below. Answer with the title only.
+Write a short title, at most nine words, for the conversation below. Answer with the title only.
 
 ## title.prompt
 

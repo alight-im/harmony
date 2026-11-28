@@ -36,9 +36,13 @@ struct ServerConfiguration: Sendable {
   /// (`HARMONY_CLERK_SIGN_IN_ENDS`, a UTC date such as `2027-03-01`); nil
   /// accepts them for as long as `clerk` is set.
   var clerkSignInEnds: Date? = nil
-  /// Clerk's Backend API secret key (`CLERK_SECRET_KEY`), which finds the
-  /// Clerk account an Alight Account links to by verified email. Never logged.
-  var clerkSecretKey: String? = nil
+  /// The operator's links of Alight Accounts to existing accounts
+  /// (`HARMONY_ACCOUNT_LINKS`, `subject=owner` pairs), written once at start.
+  var accountLinks: AlightAccountOperatorLinks? = nil
+  /// Whether an Alight Account with no link gets a new account
+  /// (`HARMONY_ALIGHT_NEW_ACCOUNTS`, `on` by default; `off` refuses it and
+  /// logs its subject, so the operator can link it first).
+  var alightNewAccounts = true
   /// Fixed accounts allowed to sign in by token (`AccountTokens`), for
   /// development and service clients.
   var accountTokens: String?
@@ -68,15 +72,11 @@ struct ServerConfiguration: Sendable {
     }
     let alightAccount = try alightAccountPool(environment)
     let clerkSignInEnds = try clerkSignInEndDate(environment)
-    let clerkSecretKey = environment["CLERK_SECRET_KEY"].flatMap { $0.isEmpty ? nil : $0 }
-    if let clerkSecretKey, ClerkBackendUserDirectory(secretKey: clerkSecretKey) == nil {
-      throw ConfigurationError.invalid("CLERK_SECRET_KEY")
-    }
-    // While Clerk still signs apps in, Clerk accounts are in use: an Alight
-    // Account must be able to find its Clerk account, or it would start a
-    // second, empty Harmony account for the same person.
-    if alightAccount != nil, clerk != nil, clerkSecretKey == nil {
-      throw ConfigurationError.missing("CLERK_SECRET_KEY (needed to link Alight Accounts while Clerk sign-in is on)")
+    var accountLinks: AlightAccountOperatorLinks?
+    if let text = environment["HARMONY_ACCOUNT_LINKS"], !text.isEmpty {
+      guard alightAccount != nil else { throw ConfigurationError.missing("ALIGHT_ACCOUNT_ISSUER (HARMONY_ACCOUNT_LINKS needs it)") }
+      guard let links = AlightAccountOperatorLinks(text) else { throw ConfigurationError.invalid("HARMONY_ACCOUNT_LINKS") }
+      accountLinks = links
     }
     let accountTokens = environment["HARMONY_ACCOUNT_TOKENS"].flatMap { $0.isEmpty ? nil : $0 }
     guard alightAccount != nil || clerk != nil || accountTokens != nil else {
@@ -105,7 +105,8 @@ struct ServerConfiguration: Sendable {
       alightAccount: alightAccount,
       clerk: clerk,
       clerkSignInEnds: clerkSignInEnds,
-      clerkSecretKey: clerkSecretKey,
+      accountLinks: accountLinks,
+      alightNewAccounts: try alightNewAccountsSetting(environment),
       accountTokens: accountTokens,
       parallelKey: environment["PARALLEL_API_KEY"].flatMap { $0.isEmpty ? nil : $0 },
       harmonyOpenRouterKey: environment["HARMONY_OPENROUTER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
@@ -123,6 +124,15 @@ extension ServerConfiguration {
       throw ConfigurationError.invalid("ALIGHT_ACCOUNT_ISSUER or ALIGHT_ACCOUNT_CLIENT_IDS")
     }
     return pool
+  }
+
+  /// `HARMONY_ALIGHT_NEW_ACCOUNTS`: `on` (the default) or `off`.
+  static func alightNewAccountsSetting(_ environment: [String: String]) throws -> Bool {
+    switch environment["HARMONY_ALIGHT_NEW_ACCOUNTS"] ?? "" {
+    case "", "on": true
+    case "off": false
+    default: throw ConfigurationError.invalid("HARMONY_ALIGHT_NEW_ACCOUNTS (on or off)")
+    }
   }
 
   /// Midnight UTC of `HARMONY_CLERK_SIGN_IN_ENDS`, or nil when unset.

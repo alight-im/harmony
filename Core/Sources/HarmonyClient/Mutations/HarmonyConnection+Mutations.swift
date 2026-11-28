@@ -85,6 +85,12 @@ extension HarmonyConnection {
     return SentMessage(answered: answered)
   }
 
+  /// Asks the worker to name a conversation again from its current branch,
+  /// replacing its title, a renamed one included (docs/DATA.md, Titles).
+  public func retitle(_ request: RetitleConversation) async throws {
+    _ = try await perform(.conversationRetitle, request)
+  }
+
   /// Asks the worker to stop a conversation's running reply.
   @discardableResult
   public func stop(_ request: StopReply) async throws -> StopOutcome {

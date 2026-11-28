@@ -51,6 +51,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case conversationDelete = "harmony-conversation-delete"
   case conversationRead = "harmony-conversation-read"
   case conversationDismissFailure = "harmony-conversation-dismiss-failure"
+  /// Records a title command: the worker names the conversation again.
+  case conversationRetitle = "harmony-conversation-retitle"
   case send = "harmony-send"
   case stop = "harmony-stop"
   case steer = "harmony-steer"

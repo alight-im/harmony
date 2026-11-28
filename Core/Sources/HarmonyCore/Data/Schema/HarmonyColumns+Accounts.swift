@@ -21,7 +21,7 @@ extension HarmonyColumns {
       try TableSchema(
         name: HarmonyTable.accountIdentities.name,
         columns: [
-          text("issuer"), text("subject"), text("owner"), text("email"), text("linked"), number("created"),
+          text("issuer"), text("subject"), text("owner"), text("linked"), number("created"),
         ],
         primaryKey: ["issuer", "subject"]
       )

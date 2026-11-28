@@ -5,77 +5,84 @@ import Testing
 
 @Suite("Linking Alight Accounts to Harmony accounts")
 struct AlightAccountSignInTests {
-  @Test("a person with a Clerk account keeps it: linked by verified email, once")
-  func linksToTheClerkAccount() async throws {
-    let rig = try Rig(email: AlightAccountEmail(address: "Ada@Example.com", verified: true), clerk: .users(["user_3Jlmy"]))
-    #expect(try await rig.signIn() == "user_3Jlmy")
-    let link = try #require(await rig.store.links.values.first)
-    #expect(link.kind == .clerkEmail)
-    #expect(link.email == "Ada@Example.com")
-    // Later sign-ins read the link and never ask Clerk or the pool again.
-    #expect(try await rig.signIn() == "user_3Jlmy")
-    #expect(await rig.clerk.asked == 1)
-    #expect(await rig.emails.asked == 1)
-  }
+  static var issuer: String { AlightAccountTokenVerifierTests.pool.issuer.absoluteString }
 
-  @Test("a person without a Clerk account gets a new account")
+  @Test("a person with no link gets a new account, once; later sign-ins read the link")
   func newAccount() async throws {
-    let rig = try Rig(email: AlightAccountEmail(address: "new@example.com", verified: true), clerk: .users([]))
+    let rig = try Rig()
     #expect(try await rig.signIn() == "account_new")
     #expect(await rig.store.links.values.first?.kind == .new)
+    #expect(try await rig.signIn() == "account_new")
+    #expect(await rig.store.saves == 1)
   }
 
-  @Test("an unverified email links nothing")
-  func unverified() async throws {
-    let rig = try Rig(email: AlightAccountEmail(address: "ada@example.com", verified: false), clerk: .users(["user_3Jlmy"]))
-    await #expect(throws: AlightAccountSignInError.unverifiedEmail) { try await rig.signIn() }
-    #expect(await rig.store.links.isEmpty)
-    #expect(await rig.clerk.asked == 0)
-  }
-
-  @Test("several Clerk users with the address, or Clerk not answering, refuse instead of forking")
-  func refusesRatherThanForks() async throws {
-    let ambiguous = try Rig(email: AlightAccountEmail(address: "ada@example.com", verified: true), clerk: .users(["user_a", "user_b"]))
-    await #expect(throws: AlightAccountSignInError.ambiguous) { try await ambiguous.signIn() }
-    #expect(await ambiguous.store.links.isEmpty)
-    let down = try Rig(email: AlightAccountEmail(address: "ada@example.com", verified: true), clerk: .down)
-    await #expect(throws: AlightAccountSignInError.clerkUnavailable("unavailable(\"down\")")) { try await down.signIn() }
-    #expect(await down.store.links.isEmpty)
+  @Test("an operator link to a Clerk-era account is the account the person signs in as")
+  func operatorLink() async throws {
+    let rig = try Rig()
+    await rig.store.preload(
+      AlightAccountLink(issuer: Self.issuer, subject: "8a1b-subject", owner: "user_3Jlmy", kind: .operatorLink, created: 0))
+    #expect(try await rig.signIn() == "user_3Jlmy")
+    #expect(await rig.store.saves == 0)
   }
 
   @Test("the first link of a subject holds over a racing one")
   func firstLinkWins() async throws {
-    let rig = try Rig(email: AlightAccountEmail(address: "new@example.com", verified: true), clerk: .users([]))
-    await rig.store.preload(AlightAccountLink(
-      issuer: AlightAccountTokenVerifierTests.pool.issuer.absoluteString, subject: "8a1b-subject", owner: "account_first",
-      email: "new@example.com", kind: .new, created: 0), hiddenFromReads: true)
+    let rig = try Rig()
+    await rig.store.preload(
+      AlightAccountLink(issuer: Self.issuer, subject: "8a1b-subject", owner: "account_first", kind: .new, created: 0),
+      hiddenFromReads: true)
     #expect(try await rig.signIn() == "account_first")
+  }
+
+  @Test("before the links are attached, sign-in is refused as starting")
+  func starting() async throws {
+    let rig = try Rig()
+    await #expect(throws: AlightAccountSignInError.starting) {
+      try await rig.linker.owner(for: rig.signer.token(AlightAccountTokenVerifierTests.claims()))
+    }
+  }
+
+  @Test("with new accounts off, an unlinked person is refused and nothing is written; a linked one signs in")
+  func newAccountsOff() async throws {
+    let rig = try Rig(createsAccounts: false)
+    await #expect(throws: AlightAccountSignInError.unlinked) { try await rig.signIn() }
+    #expect(await rig.store.links.isEmpty)
+    await rig.store.preload(
+      AlightAccountLink(issuer: Self.issuer, subject: "8a1b-subject", owner: "user_3Jlmy", kind: .operatorLink, created: 0))
+    #expect(try await rig.signIn() == "user_3Jlmy")
   }
 
   @Test("a refused token never reaches the links")
   func refusedToken() async throws {
-    let rig = try Rig(email: AlightAccountEmail(address: "ada@example.com", verified: true), clerk: .users([]))
+    let rig = try Rig()
     await #expect(throws: AlightAccountSignInError.token(.wrongClient)) {
       try await rig.signIn(claims: AlightAccountTokenVerifierTests.claims().merging(["client_id": "other"]) { $1 })
     }
-    #expect(await rig.emails.asked == 0)
+    #expect(await rig.store.links.isEmpty)
+  }
+
+  @Test("operator links parse as subject=owner pairs, refusing malformed text and repeated subjects")
+  func operatorLinksParse() {
+    let links = AlightAccountOperatorLinks(" 8a1b-c2=user_3Jlmy , 9c=account_x")
+    #expect(links?.links.map(\.subject) == ["8a1b-c2", "9c"])
+    #expect(links?.links.map(\.owner) == ["user_3Jlmy", "account_x"])
+    #expect(AlightAccountOperatorLinks("") == nil)
+    #expect(AlightAccountOperatorLinks("sub-only") == nil)
+    #expect(AlightAccountOperatorLinks("a=b,a=c") == nil)
+    #expect(AlightAccountOperatorLinks("a=b/../c") == nil)
   }
 }
 
-/// A sign-in over in-memory links, a fixed email and a scripted Clerk.
+/// A sign-in over in-memory links.
 private struct Rig {
   let signer: AccessTokenSigner
   let linker: AlightAccountSignIn
   let store = MemoryLinkStore()
-  let emails: FixedEmail
-  let clerk: ScriptedClerk
 
-  init(email: AlightAccountEmail, clerk answer: ScriptedClerk.Answer) throws {
+  init(createsAccounts: Bool = true) throws {
     signer = try AccessTokenSigner()
-    emails = FixedEmail(email: email)
-    clerk = ScriptedClerk(answer: answer)
     linker = AlightAccountSignIn(
-      verifier: signer.verifier(), emails: emails, clerkUsers: clerk, logger: Logger(label: "test"),
+      verifier: signer.verifier(), logger: Logger(label: "test"), createsAccounts: createsAccounts,
       now: { AlightAccountTokenVerifierTests.now }, newOwner: { "account_new" })
   }
 
@@ -87,11 +94,12 @@ private struct Rig {
 
 private actor MemoryLinkStore: AlightAccountLinkStore {
   private(set) var links: [String: AlightAccountLink] = [:]
+  private(set) var saves = 0
   private var hidden: Set<String> = []
 
   /// Stores `link`; a hidden one is missed by reads, as a link another
   /// sign-in writes between this one's read and its write.
-  func preload(_ link: AlightAccountLink, hiddenFromReads: Bool) {
+  func preload(_ link: AlightAccountLink, hiddenFromReads: Bool = false) {
     links[link.subject] = link
     if hiddenFromReads { hidden.insert(link.subject) }
   }
@@ -101,44 +109,9 @@ private actor MemoryLinkStore: AlightAccountLinkStore {
   }
 
   func save(_ link: AlightAccountLink) async throws -> AlightAccountLink {
+    saves += 1
     if let existing = links[link.subject] { return existing }
     links[link.subject] = link
     return link
-  }
-}
-
-private actor FixedEmail: AlightAccountEmailSource {
-  let email: AlightAccountEmail
-  private(set) var asked = 0
-
-  init(email: AlightAccountEmail) {
-    self.email = email
-  }
-
-  func email(accessToken: String) async throws(AlightAccountEmailError) -> AlightAccountEmail {
-    asked += 1
-    return email
-  }
-}
-
-private actor ScriptedClerk: ClerkUserDirectory {
-  enum Answer: Sendable {
-    case users([String])
-    case down
-  }
-
-  let answer: Answer
-  private(set) var asked = 0
-
-  init(answer: Answer) {
-    self.answer = answer
-  }
-
-  func users(withVerifiedEmail email: String) async throws(ClerkUserDirectoryError) -> [String] {
-    asked += 1
-    switch answer {
-    case .users(let ids): return ids
-    case .down: throw .unavailable("down")
-    }
   }
 }

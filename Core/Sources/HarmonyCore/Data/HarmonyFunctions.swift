@@ -16,6 +16,7 @@ public enum HarmonyFunctions {
         ConversationMutations.dismissFailure,
         SendMutations.send,
         SendMutations.stop,
+        RetitleMutations.request,
         SendMutations.steer,
         PreferencesMutations.save,
         ArtifactMutations.save,
