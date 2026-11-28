@@ -1,9 +1,10 @@
-import ClerkKit
 import Foundation
+import Logging
 import Observation
 
-/// Who is signed in, through Clerk. The Clerk session token is the app's
-/// credential for the sync connection.
+/// Who is signed in: the device's Alight Account, and the Harmony account the
+/// server links it to. The account's access token is the app's credential
+/// for the sync connection.
 @MainActor
 @Observable
 final class SessionManager {
@@ -11,51 +12,111 @@ final class SessionManager {
   enum State: Equatable {
     case restoring
     case signedOut
+    /// Signed in to Alight Account; asking the server for the Harmony account.
+    case linking(DeviceAccountProfile)
     case signedIn(HarmonyUser)
   }
 
-  init(defaults: UserDefaults = .standard) {
+  init(account: DeviceAccount = .device, defaults: UserDefaults = .standard) {
+    self.account = account
     self.defaults = defaults
     remembered = HarmonyUser(remembered: defaults.dictionary(forKey: Self.rememberedKey))
-    // Clerk's development telemetry batches and sends events from the main
-    // actor; Harmony has no use for it.
-    Clerk.configure(
-      publishableKey: Constants.clerkPublishableKey,
-      options: .init(telemetryEnabled: false, keychainConfig: .init(service: Self.keychainService))
-    )
   }
 
-  #if os(macOS)
-    /// On macOS the session lives in the login keychain, where each item
-    /// trusts only the app that created it. The old app shares this bundle
-    /// identifier, and its items under that name ask for the keychain
-    /// password whenever this app reads them; a service of its own gives
-    /// this app items it created, which every later build is trusted with.
-    private static let keychainService = "ai.sunday.harmony.session"
-  #else
-    private static let keychainService = Bundle.main.bundleIdentifier ?? ""
-  #endif
-
+  private let account: DeviceAccount
   private let defaults: UserDefaults
   private static let rememberedKey = "session.user"
+  private static let logger = Logger(label: "harmony.session")
 
-  /// The account signed in when the app last ran. Until Clerk has loaded,
-  /// it is taken as signed in, so the app opens on its local data at once
-  /// instead of waiting on the network; Clerk's answer replaces it.
+  /// Whether the device's account has been read since launch.
+  private var loaded = false
+  /// The device's Alight Account, once read.
+  private var profile: DeviceAccountProfile?
+  /// The Harmony account the server linked `profile` to.
+  private var linked: HarmonyUser?
+  /// The account signed in when the app last ran. Until the device's account
+  /// has been read and linked, a remembered account of the same person is
+  /// taken as signed in, so the app opens on its local data at once instead
+  /// of waiting on the network.
   private var remembered: HarmonyUser?
+  /// Why the last link attempt failed, for the linking screen.
+  private(set) var linkFailure: String?
 
   var state: State {
-    let clerk = Clerk.shared
-    if let user = clerk.user { return .signedIn(HarmonyUser(clerk: user)) }
-    if clerk.isLoaded { return .signedOut }
-    return remembered.map(State.signedIn) ?? .restoring
+    guard loaded else { return remembered.map(State.signedIn) ?? .restoring }
+    guard let profile else { return .signedOut }
+    if let linked, linked.subject == profile.subject { return .signedIn(linked) }
+    if let remembered, remembered.belongs(to: profile) { return .signedIn(remembered) }
+    return .linking(profile)
+  }
+
+  /// The account remembered from before Alight Account, whose email the
+  /// sign-in screen suggests: signing in with it keeps the person's data.
+  var previousEmail: String? {
+    guard let remembered, remembered.subject == nil else { return nil }
+    return remembered.email
+  }
+
+  /// What the sign-in should link next: the device's account on the server
+  /// at `base`; nil while there is nothing to link.
+  func linkRequest(base: URL) -> LinkRequest? {
+    guard let profile, linked?.subject != profile.subject else { return nil }
+    return LinkRequest(subject: profile.subject, base: base)
+  }
+
+  /// Follows the device's account until cancelled: signing in or out here
+  /// or in any other Alight app.
+  func followAccount() async {
+    for await profile in account.changes() {
+      if profile != self.profile { linkFailure = nil }
+      self.profile = profile
+      loaded = true
+      remember()
+    }
+  }
+
+  /// Asks the server at `request.base` for the Harmony account the device's
+  /// account signs in as, retrying while it cannot be reached.
+  func link(_ request: LinkRequest) async {
+    var delay = Duration.seconds(2)
+    while !Task.isCancelled, let profile, profile.subject == request.subject {
+      do {
+        let token = try await account.accessToken()
+        let owner = try await AccountOwnerLookup.owner(base: request.base, token: token)
+        linked = HarmonyUser(owner: owner, profile: profile)
+        linkFailure = nil
+        remember()
+        ClerkKeychainItems.removeOnce(defaults: defaults)
+        return
+      } catch let error as AccountOwnerLookupError {
+        Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
+        linkFailure = error.message
+        if case .refused = error { return }
+      } catch {
+        Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
+        linkFailure = "\(error)"
+        if case SessionError.signedOut = error { return }
+      }
+      do { try await Task.sleep(for: delay) } catch {
+        Self.logger.debug("account link stopped", metadata: ["reason": "\(error)"])
+        return
+      }
+      delay = min(delay * 2, .seconds(60))
+    }
   }
 
   /// Keeps the remembered account in step with ``state``; call it whenever
-  /// the state changes.
+  /// the state changes. Only a linked account, or signing out, changes it.
   func remember() {
-    guard Clerk.shared.isLoaded || Clerk.shared.user != nil else { return }
-    let user = Clerk.shared.user.map(HarmonyUser.init(clerk:))
+    guard loaded else { return }
+    let user: HarmonyUser?
+    if profile == nil {
+      user = nil
+    } else if let linked, linked.subject == profile?.subject {
+      user = linked
+    } else {
+      return
+    }
     guard user != remembered else { return }
     remembered = user
     if let user { defaults.set(user.rememberedFields, forKey: Self.rememberedKey) }
@@ -67,63 +128,37 @@ final class SessionManager {
     if case .signedIn(let user) = state { user.id } else { nil }
   }
 
-  /// Every account signed in on this device, the active one included.
-  var accounts: [SignedInAccount] {
-    Clerk.shared.auth.sessions.compactMap { session in
-      guard session.status == .active, let user = session.user else { return nil }
-      return SignedInAccount(sessionId: session.id, user: HarmonyUser(clerk: user))
-    }
+  /// Signs the device out of its Alight Account, which signs out every
+  /// Alight app on it.
+  func signOut() async {
+    await account.signOut()
+    profile = nil
+    linked = nil
+    loaded = true
+    remember()
   }
 
-  /// The active session's id.
-  var activeSessionId: String? { Clerk.shared.session?.id }
-
-  /// Makes another signed-in account the active one.
-  func switchTo(sessionId: String) async throws {
-    try await Clerk.shared.auth.setActive(sessionId: sessionId)
-  }
-
-  /// Signs the active account out; another signed-in account takes over.
-  ///
-  /// - Throws: Clerk's error when signing out, or switching accounts, fails.
-  func signOut() async throws {
-    try await signOut(sessionId: activeSessionId)
-  }
-
-  /// Signs `sessionId` out; when it was the active one, another account takes over.
-  ///
-  /// - Throws: Clerk's error when signing out, or switching accounts, fails.
-  func signOut(sessionId: String?) async throws {
-    let wasActive = sessionId == activeSessionId
-    try await Clerk.shared.auth.signOut(sessionId: sessionId)
-    if wasActive, let next = accounts.first(where: { $0.sessionId != sessionId }) {
-      try await switchTo(sessionId: next.sessionId)
-    }
-  }
-
-  /// A fresh session token for the sync connection.
+  /// A fresh access token for the sync connection.
   ///
   /// - Throws: ``SessionError/signedOut`` when nobody is signed in.
-  func token() async throws -> String {
-    // A launch on the remembered account asks before Clerk has loaded.
-    if !Clerk.shared.isLoaded {
-      for await loaded in Observations({ Clerk.shared.isLoaded }) where loaded { break }
+  func token() async throws(SessionError) -> String {
+    // A launch on the remembered account asks before the account is read.
+    if !loaded {
+      for await isLoaded in Observations({ self.loaded }) where isLoaded { break }
     }
-    guard Clerk.shared.session != nil, let token = try await Clerk.shared.auth.getToken() else {
-      throw SessionError.signedOut
-    }
-    return token
+    return try await account.accessToken()
   }
+}
+
+/// One link to ask the server for: which account, on which server.
+struct LinkRequest: Hashable {
+  let subject: String
+  let base: URL
 }
 
 /// Why ``SessionManager/token()`` has no token.
-enum SessionError: Error {
+enum SessionError: Error, Equatable {
   case signedOut
-}
-
-/// One account signed in on this device.
-struct SignedInAccount: Identifiable {
-  let sessionId: String
-  let user: HarmonyUser
-  var id: String { sessionId }
+  /// The account could not give a token, saying why.
+  case account(String)
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The app's own group first (its default), then the Alight Account
+	     group (and its legacy name) every Alight app of team F3U5976KWH shares. A build signed by
+	     another team falls back to its own group (AlightAccountKeychainGroup). -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>F3U5976KWH.ai.sunday.SundayAI</string>
+		<string>F3U5976KWH.com.sundaycloud.alight.account</string>
+		<!-- Read once to move a Tessera Account item over; keep until every
+		     device has run a migrating version. -->
+		<string>F3U5976KWH.com.sundaycloud.tessera.account</string>
+	</array>
+</dict>
+</plist>

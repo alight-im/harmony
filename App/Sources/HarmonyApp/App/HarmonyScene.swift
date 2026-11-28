@@ -1,6 +1,4 @@
-import ClerkKit
 import HarmonyUI
-import Logging
 import SwiftUI
 
 /// The app's window, for the `@main` app of the `Harmony` executable.
@@ -11,7 +9,6 @@ public struct HarmonyScene: Scene {
   @State private var background = BackgroundTime()
   @Environment(\.scenePhase) private var scenePhase
 
-  private static let logger = Logger(label: "harmony.scene")
 
   public init() {
     #if DEBUG
@@ -38,14 +35,5 @@ public struct HarmonyScene: Scene {
       .environment(settings)
       .environment(toasts)
       .onChange(of: scenePhase) { _, phase in background.handle(phase) }
-      .onOpenURL { url in
-        Task {
-          do {
-            _ = try await Clerk.shared.handle(url)
-          } catch {
-            Self.logger.error("could not handle the opened URL", metadata: ["url": "\(url)", "error": "\(error)"])
-          }
-        }
-      }
   }
 }

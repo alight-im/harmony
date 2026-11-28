@@ -9,7 +9,6 @@ import SwiftUI
 struct SettingsView: View {
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
-  @Environment(ToastCenter.self) private var toasts
   let onClose: () -> Void
   @State private var signOutRequest: UUID?
 
@@ -45,8 +44,8 @@ struct SettingsView: View {
               Text(user.email ?? "—")
             }
             ConnectionRow()
-            SettingsNavRow(systemImage: "arrow.triangle.2.circlepath", title: "Switch account", value: user.displayName) {
-              AccountsView()
+            SettingsRow(systemImage: "person.crop.circle", title: "Alight Account") {
+              Text(user.displayName)
             }
           }
           SettingsNavRow(systemImage: "plus.app", title: "Plan") {
@@ -98,7 +97,7 @@ struct SettingsView: View {
           }
         }
 
-        SettingsCard {
+        SettingsCard(footer: "Signs this device out of your Alight Account, in every Alight app.") {
           Button(role: .destructive) {
             signOutRequest = UUID()
           } label: {
@@ -122,9 +121,7 @@ struct SettingsView: View {
       }
       .task(id: signOutRequest) {
         guard signOutRequest != nil else { return }
-        do { try await session.signOut() } catch {
-          toasts.show("Couldn't sign out: \(error.localizedDescription)")
-        }
+        await session.signOut()
       }
     }
   }

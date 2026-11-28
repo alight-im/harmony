@@ -42,6 +42,7 @@ let package = Package(
     .package(path: "../../../swift-packages/kwift-db"),
     .package(path: "../../../swift-packages/kten"),
     .package(path: "../../../swift-packages/harmony-ui"),
+    .package(path: "../../../swift-packages/alight-account"),
     .package(url: "https://github.com/clerk/clerk-ios", from: "1.5.6"),
     .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", from: "2.4.1"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
@@ -63,6 +64,9 @@ let package = Package(
         .product(name: "Kten", package: "kten"),
         .product(name: "Logging", package: "swift-log"),
         .product(name: "HarmonyUI", package: "harmony-ui"),
+        // The device's Alight Account, shared by every Alight app.
+        .product(name: "AlightAccount", package: "alight-account"),
+        .product(name: "AlightAccountUI", package: "alight-account"),
         .target(name: "HarmonyTunnelAgent", condition: .when(platforms: [.macOS])),
       ],
       resources: [.process("Resources")],

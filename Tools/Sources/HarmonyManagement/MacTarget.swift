@@ -102,9 +102,41 @@ public struct MacTarget: DeploymentTarget {
       executable: executable, resources: resources, helpers: [tunnel], launchAgents: [agent], in: bundleDirectory)
     let chosen = environment["HARMONY_SIGNING_IDENTITY"].flatMap { $0.isEmpty ? nil : $0 }
     let identity: String? = if let chosen { chosen } else { try await CodeSigner.developmentIdentity() }
-    try await CodeSigner(identity: identity).sign(bundle, console: console)
+    let signer = CodeSigner(identity: identity)
+    try await signer.sign(bundle, console: console)
+    try await shareAlightAccount(bundle, signer: signer)
     console("mac: built \(bundle.path)")
   }
+
+  /// Signs the app once more, alone, with the Keychain groups it needs: its
+  /// own, and the Alight Account group every Alight app of team F3U5976KWH
+  /// shares, so a person signed in to any Alight app is signed in here
+  /// (infrastructure/alight-cloud-services/ACCOUNTS.md). An ad hoc signature
+  /// has no team and gets none; such a build cannot keep the account.
+  private func shareAlightAccount(_ bundle: URL, signer: CodeSigner) async throws {
+    guard let team = try await signer.teamIdentifier(of: bundle) else {
+      console("mac: no team identifier; the Alight Account will not be shared")
+      return
+    }
+    let own = "\(team).\(appBundle.info.bundleIdentifier)"
+    let groups = team == Self.alightTeam ? [own] + Self.alightAccountGroups : [own]
+    let entitlements: [String: Any] = [
+      "application-identifier": own,
+      "com.apple.developer.team-identifier": team,
+      "keychain-access-groups": groups,
+    ]
+    let url = bundleDirectory.appending(path: "Harmony.entitlements")
+    try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0).write(to: url, options: .atomic)
+    try await signer.sign(bundle, entitlements: url, deep: false, console: console)
+  }
+
+  /// The team that signs every Alight app, and their shared account group
+  /// with its legacy Tessera Account name, which the account package reads
+  /// once to move an older sign-in over.
+  static let alightTeam = "F3U5976KWH"
+  static let alightAccountGroups = [
+    "F3U5976KWH.com.sundaycloud.alight.account", "F3U5976KWH.com.sundaycloud.tessera.account",
+  ]
 
   /// The products folder of the `swift build` that `build` names, as
   /// `--show-bin-path` prints it. SwiftPM can print a notice on the same line

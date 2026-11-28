@@ -1,0 +1,46 @@
+import Foundation
+
+/// Asks the server which Harmony account an Alight Account signs in as
+/// (`GET /account`, docs/DATA.md, Sign-in). The first time someone signs in
+/// with an Alight Account, this is where the server links it to the account
+/// they had through Clerk, by verified email.
+enum AccountOwnerLookup {
+  /// The Harmony account `token` signs in as on the server at `base`.
+  static func owner(base: URL, token: String, session: URLSession = .shared) async throws(AccountOwnerLookupError) -> String {
+    var request = URLRequest(url: base.appending(path: "account"))
+    request.timeoutInterval = 30
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    let body: Data
+    let response: URLResponse
+    do {
+      (body, response) = try await session.data(for: request)
+    } catch {
+      throw .unavailable("\(error.localizedDescription)")
+    }
+    let text = String(decoding: body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    switch (response as? HTTPURLResponse)?.statusCode {
+    case 200 where !text.isEmpty:
+      return text
+    case 401:
+      throw .refused(text.isEmpty ? "The server didn’t accept this Alight Account." : text)
+    case let status:
+      throw .unavailable("The server answered \(status.map(String.init) ?? "nothing").")
+    }
+  }
+}
+
+/// Why the server's account for an Alight Account is not known.
+enum AccountOwnerLookupError: Error, Equatable {
+  /// The server refused the sign-in, saying why.
+  case refused(String)
+  /// The server could not be reached; trying again may work.
+  case unavailable(String)
+
+  /// What to tell the person.
+  var message: String {
+    switch self {
+    case .refused(let reason): reason
+    case .unavailable(let reason): "Harmony can’t be reached. \(reason)"
+    }
+  }
+}

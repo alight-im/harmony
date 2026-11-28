@@ -104,7 +104,8 @@ final class AppModel {
     memory = MemoryModel(connection: connection, minter: minter)
   }
 
-  /// Opens `user`'s replica and dials `endpoint` with the Clerk session token.
+  /// Opens `user`'s replica and dials `endpoint` with the Alight Account
+  /// access token.
   ///
   /// Waits while an earlier model still has the replica open; ``close()`` it
   /// after ``run()`` returns.

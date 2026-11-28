@@ -1,0 +1,82 @@
+import AlightAccount
+import Foundation
+
+/// The device's Alight Account, the one account every Alight app shares
+/// (like an Apple Account): someone signs in once, in any Alight app, and
+/// Harmony is signed in as them too.
+struct DeviceAccount: Sendable {
+  /// The account every Alight app on the device shares, or — when this build
+  /// is not entitled to the shared Keychain group — Harmony's own.
+  static let device: DeviceAccount = {
+    let shared = AlightAccountConfiguration.development
+    let group = AlightAccountKeychainGroup.usable()
+    guard group != AlightAccountConfiguration.sharedKeychainAccessGroup else {
+      return DeviceAccount(client: AlightAccountClient(configuration: shared))
+    }
+    // Harmony's own group: no other app wrote a legacy item there.
+    let configuration = AlightAccountConfiguration(region: shared.region, clientID: shared.clientID, keychainAccessGroup: group)
+    let store = KeychainAlightAccountCredentialStore(accessGroup: group, legacyAccessGroup: nil)
+    return DeviceAccount(client: AlightAccountClient(configuration: configuration, store: store))
+  }()
+
+  /// The account client, for the sign-in form.
+  let client: AlightAccountClient
+
+  /// The signed-in person, or nil when the device has no account.
+  func profile() async -> DeviceAccountProfile? {
+    await client.profile.map(DeviceAccountProfile.init)
+  }
+
+  /// Every change to the device's account, starting with the current one:
+  /// sign-in, sign-out and renames, in Harmony or any other Alight app.
+  func changes() -> AsyncStream<DeviceAccountProfile?> {
+    let changes = client.changes()
+    return AsyncStream { continuation in
+      let task = Task {
+        for await profile in changes { continuation.yield(profile.map(DeviceAccountProfile.init)) }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  /// A current access token, refreshed when it is about to expire.
+  ///
+  /// - Throws: ``SessionError/signedOut`` when the device has no account or
+  ///   its sign-in ended elsewhere; ``SessionError/account(_:)`` otherwise.
+  func accessToken() async throws(SessionError) -> String {
+    do {
+      return try await client.accessToken()
+    } catch .signedOut {
+      throw .signedOut
+    } catch {
+      throw .account("\(error)")
+    }
+  }
+
+  /// Signs the device out of its Alight Account: every Alight app with it.
+  func signOut() async {
+    await client.signOut()
+  }
+}
+
+/// The signed-in person, as their Alight Account describes them.
+struct DeviceAccountProfile: Sendable, Equatable {
+  /// The account's immutable id.
+  let subject: String
+  let email: String?
+  let name: String?
+
+  init(subject: String, email: String?, name: String?) {
+    self.subject = subject
+    self.email = email
+    self.name = name
+  }
+
+  fileprivate init(_ profile: AlightAccountProfile) {
+    self.init(subject: profile.subject, email: profile.email, name: profile.name)
+  }
+
+  /// What Harmony shows for the person.
+  var displayName: String { name ?? email ?? "You" }
+}
