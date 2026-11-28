@@ -228,6 +228,16 @@ public struct HSRWasmModule: Sendable {
     }
   }
 
+  /// The answer an `hsr.call` gets in place of one too big for its buffer:
+  /// an HSR error naming the size and the limit, so the script can ask for
+  /// less instead of failing with a bare code.
+  static func oversizedAnswer(size: Int, capacity: Int) -> Data {
+    let message =
+      "The answer is \(size) bytes, over the \(capacity) bytes one HSR call can return. "
+      + "Ask for less at once: a narrower folder, fewer files, or a page of the results."
+    return Data("{\"error\":\"\(message)\"}".utf8)
+  }
+
   private static func hostFunction(
     store: Store, call: @escaping (Data) -> Data,
     cancellation: HSRCancellationToken
@@ -247,9 +257,14 @@ public struct HSRWasmModule: Sendable {
       else { return [.i32(UInt32.max)] }
       let request = memory.withUnsafeBufferPointer(
         offset: UInt(requestOffset), count: Int(requestLength)) { Data($0) }
-      let response = call(request)
+      var response = call(request)
       guard !cancellation.isCancelled else { throw HSRWasmError.cancelled }
-      guard response.count <= Int(responseCapacity) else { return [.i32(UInt32.max)] }
+      // An answer too big for the script's buffer comes back as an error
+      // the script can read, saying why, instead of a bare failure code.
+      if response.count > Int(responseCapacity) {
+        response = oversizedAnswer(size: response.count, capacity: Int(responseCapacity))
+        guard response.count <= Int(responseCapacity) else { return [.i32(UInt32.max)] }
+      }
       response.withUnsafeBytes { bytes in
         memory.withUnsafeMutableBufferPointer(
           offset: UInt(responseOffset), count: response.count) { target in
