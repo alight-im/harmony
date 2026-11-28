@@ -13,6 +13,10 @@ public enum HarmonyMigrations {
     KeyspaceNumberEncodingMigration(),
     PreferencesModelNamesMigration(),
     PagesTypedBlocksMigration(),
+    // Memory changes record the page and the conversation behind them, and
+    // prompt pins how many changes their memory includes (docs/DATA.md,
+    // Memory in prompts).
+    TableColumnsMigration(id: 4, name: "memory-change-origins", tables: [.memoryHistory, .promptCaches]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

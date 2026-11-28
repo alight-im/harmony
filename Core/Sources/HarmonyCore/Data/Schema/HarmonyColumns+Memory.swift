@@ -49,7 +49,8 @@ extension HarmonyColumns {
         name: HarmonyTable.memoryHistory.name,
         columns: [
           text("owner"), number("entry"), number("at"), text("kind"), text("title", optional: true), text("detail"),
-          text("changes", optional: true), text("reason", optional: true),
+          text("changes", optional: true), text("reason", optional: true), text("page", optional: true),
+          text("conversation", optional: true),
         ],
         primaryKey: ["owner", "entry"]
       )

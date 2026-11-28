@@ -50,19 +50,22 @@ public struct AgentProfile: Sendable {
   /// clearing them; nil when nothing can be (docs/DATA.md, Steering).
   public var steering: (@Sendable () async throws -> [String])?
 
-  /// A newer memory than `memory`, given with the user's turn through the
-  /// `agent.memory-update` section instead of in the instructions, so a
-  /// cached prompt prefix stays valid. A transcript that already holds the
-  /// same update does not get it again.
-  public var memoryUpdate: AgentMemory?
+  /// The memory changes made after the memory `instructions` hold, given
+  /// with the user's turn through the `agent.memory-update` section instead
+  /// of in the instructions, so a cached prompt prefix stays valid. Each
+  /// reaches the transcript once (``AgentConversation/memorySeen``); nil
+  /// tells none and leaves what the transcript has been told as it is.
+  public var memoryChanges: AgentMemoryChanges?
 
   /// The agent section as a model's cached prompt prefix holds it, used in
   /// place of rendering it now; nil renders it with `memory`.
   public var instructions: String?
 
   /// Newer instructions than `instructions`, given whole with the user's
-  /// turn through the `agent.instructions-update` section, like
-  /// `memoryUpdate`.
+  /// turn through the `agent.instructions-update` section, written with the
+  /// memory `instructions` hold so the update stays the same while the
+  /// prefix is cached. A transcript that already holds the same update does
+  /// not get it again.
   public var instructionsUpdate: String?
 
   /// Observes each model request with its round before it is sent, for a
@@ -197,6 +200,10 @@ public struct AgentConversation: Codable, Sendable, Equatable {
   /// How many tokens the last model request's context held, as its
   /// provider counted them; nil before the first and after a compaction.
   public var contextTokens: Int?
+
+  /// The memory changes the transcript has been told; nil before any and
+  /// after a compaction, which may have summarized them away.
+  public var memorySeen: AgentMemorySeen?
 
   /// Creates an empty conversation for a future user turn.
   public init(sessionID: String, now: Date = .now) {

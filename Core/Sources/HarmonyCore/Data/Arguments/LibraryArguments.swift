@@ -147,5 +147,11 @@ public struct MemoryPageSave: Codable, Sendable, Equatable {
 /// Arguments of `harmony-memory-page-delete`.
 public struct MemoryPageTarget: Codable, Sendable, Equatable {
   public var page: String
-  public init(page: String) { self.page = page }
+  /// When a deletion was asked for, for its `memory_history` entry; nil from
+  /// an app that does not send it, whose entry takes the page's last update.
+  public var at: Int64?
+  public init(page: String, at: Int64? = nil) {
+    self.page = page
+    self.at = at
+  }
 }

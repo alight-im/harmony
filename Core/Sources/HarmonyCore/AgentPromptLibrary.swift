@@ -37,9 +37,22 @@ public struct AgentPromptLibrary: Sendable {
   /// cached prefix holds, given with the user's turn.
   public static let instructionsUpdateSection = "agent.instructions-update"
 
-  /// Markdown heading of a memory newer than the instructions', given with
-  /// the user's turn.
+  /// Markdown heading of the memory changes a conversation has not been
+  /// told yet, given with the user's turn; it takes them as `{{changes}}`.
   public static let memoryUpdateSection = "agent.memory-update"
+
+  /// Markdown heading of one profile change in a memory update.
+  public static let memoryUpdateProfileSection = "agent.memory-update.profile"
+
+  /// Markdown heading of the pages a memory update adds or changes.
+  public static let memoryUpdatePagesSection = "agent.memory-update.pages"
+
+  /// Markdown heading of the pages a memory update deletes.
+  public static let memoryUpdateDeletedPagesSection = "agent.memory-update.deleted-pages"
+
+  /// Markdown heading of the whole current memory, given with the user's
+  /// turn in place of a memory update that would be longer.
+  public static let memoryReplaceSection = "agent.memory-replace"
 
   /// Markdown heading of a text file the user's turn carries.
   public static let attachmentTextSection = "attachment.text"

@@ -70,7 +70,7 @@ given to both the server and the apps.
 | `default_models` | `scope` | The server's default model per scope (server-wide) |
 | `model_logins` | `owner, login` | One model login the account linked (Model logins): `provider`, `email`, `order`, credentials, usage windows |
 | `model_login_requests` | `owner, request` | A sign-in in progress (Model logins) |
-| `prompt_caches` | `owner, model` | The prefix one model was last sent: the shared instructions (`instructions`), the memory they hold (`profile`, `pages`), the tool names (`tools`), when that prefix leaves the provider's cache (`expires`), `updated` (Memory in prompts). Server-only; no query reads it |
+| `prompt_caches` | `owner, model` | The prefix one model was last sent: the shared instructions (`instructions`), the memory they hold (`profile`, `pages`) and how many `memory_history` entries it includes (`memoryEntries`), the tool names (`tools`), when that prefix leaves the provider's cache (`expires`), `updated` (Memory in prompts). Server-only; no query reads it |
 | `tunnel_devices` | `owner, device` | A computer the account set up to run Work's tools (Tunnel): `name`, `platform`, `keyHash`, `seen`, `created` |
 | `tunnel_calls` | `owner, call` | One tool call sent to a computer (Tunnel): `device`, `conversation`, `input`, `state`, `output`, times |
 | `device_logs` | `owner, device, entry` | A debug build's log line until the server has written it to its own log: `level`, `label`, `message`, `metadata` (`key=value` pairs), `at` (Device logs). No query reads it, so it never syncs to a device |
@@ -266,7 +266,21 @@ The memory engine is V1's, run by the worker on every instance (prompts in
   correction: …` per correction, `Created from a conversation.`, `Updated
   with detail from a conversation.`, `Updated to match a memory change.`,
   `Created while organizing memory.`, `Created the page during a conversation.`,
-  `Rewrote the page during a conversation.`).
+  `Rewrote the page during a conversation.`), plus `Edited by hand` and
+  `Deleted by hand` for a person's edit of the profile or a page and a
+  page's deletion.
+- **Origins.** Every entry records the conversation that caused it
+  (`conversation`): the one whose exchange was mined, or whose reply called
+  `remember`, `revise_memory` or `save_memory_page`; the page edits the
+  librarian makes while folding or correcting carry the origin of that fold
+  or correction. A fold takes in facts from whichever conversations sent
+  them in its 20 seconds, and writes one profile entry for each of those
+  conversations (`Folded N new facts into the profile.` with that
+  conversation's facts), all with the one document write, so each entry
+  has a single origin. Hand edits, hand deletions and personality rewrites
+  have none (nil), and so do the page edits of a fold whose facts came from
+  more than one conversation. A hand edit of the profile records in
+  `changes` the lines it removed and added (`Removed: …`, `Added: …`).
 - Regenerating the profile from all memories and the backfill over old
   conversations are not ported yet.
 
@@ -287,29 +301,68 @@ SDK sets for an hour; five minutes for every other provider).
 
 When a reply starts and that model-and-scope row has not expired, the reply
 sends the row's instructions and offers only the row's tools, so the cached
-prefix stays valid. Ordinary conversations share the ordinary scope. An
-eligible Work conversation with a computer folder has its own `#work` scope,
-so a warm ordinary prefix cannot hide its tunnel tools. When the tools the
-reply would offer now differ from the row's, Harmony's tools changed (a
-deploy added or removed one): the reply offers its current tools and the row
-takes them, so a new tool is never hidden by a pin that stays warm. If what the
-instructions would be now differs:
+prefix stays valid: nothing in it changes while it is warm. Ordinary
+conversations share the ordinary scope. An eligible Work conversation with a
+computer folder has its own `#work` scope, so a warm ordinary prefix cannot
+hide its tunnel tools. When the tools the reply would offer now differ from
+the row's, Harmony's tools changed (a deploy added or removed one): the reply
+offers its current tools and the row takes them, so a new tool is never
+hidden by a pin that stays warm.
 
-- when only the memory changed, the user's turn starts with the
-  `agent.memory-update` section holding the current memory;
-- otherwise (a deploy changed the prompts), it starts with the
-  `agent.instructions-update` section holding the whole current instructions.
-  Tools added since stay hidden until the row expires.
+**Memory changes.** The row records how many `memory_history` entries its
+memory includes (`memoryEntries`: every entry numbered below it), read in
+the same transaction as the profile and pages it holds. While the row is
+warm, the memory changes since are told with the user's turn, never in the
+prefix, and only as changes, never the whole memory:
 
-A transcript that already holds the same update does not get it again, so it
-stays in place for the turns after. Once the row has expired, the reply sends
-the current instructions and tools and the row takes them. The row's
+- The reply reads the entries from `memoryEntries` on, leaving out those
+  whose `conversation` is the reply's own: its model saw them happen, so the
+  conversation that caused a change never receives it.
+- The transcript records which entries it has been told (`memorySeen`:
+  `from` and `to`, every entry in between other than the conversation's
+  own). It is kept with the transcript (`agent-transcripts`), so a branch
+  made from an earlier message knows only what its own messages were told,
+  and the transcript is never searched for an earlier copy.
+- The turn starts with the `agent.memory-update` section holding the
+  entries read that `memorySeen` does not cover: each profile entry's
+  detail and `changes` in order (`agent.memory-update.profile`), then each
+  page the entries touched, once, with its index line as it is now
+  (`agent.memory-update.pages`), or as deleted
+  (`agent.memory-update.deleted-pages`). Page text is never sent; the model
+  reads a page when it needs it.
+- Afterwards `memorySeen` covers the entries from `memoryEntries` to the
+  newest, joined with what it covered when the two ranges meet. A range
+  wholly below the row's `memoryEntries` is dropped: the instructions hold
+  it. So each change reaches each conversation once, a conversation moving
+  between models or scopes is told what the new prefix lacks and nothing it
+  was already told, and once a row expires and is written with the current
+  memory, no conversation is told changes the new prefix already holds.
+- When the update would be longer than the whole current memory (a long
+  warm row and a new conversation), the turn gets the whole memory instead,
+  in the `agent.memory-replace` section, and `memorySeen` then covers every
+  entry.
+- A compaction clears `memorySeen`, since the summary may have dropped
+  earlier updates; the next turn tells again what the instructions lack.
+- A row written before `memoryEntries` existed cannot say what its prefix
+  lacks and is used as if it had expired.
+
+**Instructions.** If the prompts themselves changed (a deploy, or a new
+personality), the user's turn starts with the `agent.instructions-update`
+section holding the whole current instructions, written with the memory the
+row holds so the update stays the same while the row is warm. A transcript
+that already holds the same update does not get it again. A turn that gets
+it is told the memory changes since the row's `memoryEntries` again, since
+the update replaces the instructions earlier updates came after. Tools added
+since stay hidden until the row expires.
+
+Once the row has expired, the reply sends the current instructions and tools
+and the row takes them, with the current `memoryEntries`. The row's
 `expires` is set when the reply starts and again when it ends.
 
 - `memories`: `memory` (id), `text` (one self-contained fact), `reason`, `source` (`manual`, `tool`, or the id of the conversation it was mined from), `durability` (`long_term`, `short_term` or `temporary`; nil when not stated), `created`.
 - `memory_pages`: `page` (a kebab-case slug the profile points at as `[[page]]`), `title`, `summary`, `content` (Markdown without the title), `created`, `updated`.
 - `memory_documents`: `document` (the profile, Markdown), `version` (counts each change), `voice` (the personality the document and pages are written in; nil before voices, Personality), `manualEdited` (when a person last edited it by hand; nil when only the model has), `updated`, and `backfill`: `status` (`running`, `completed` or `stopped`), `processed` (conversations looked at), `added` (memories added), `error`, `updated`.
-- `memory_history`: `entry` (position in the trail from 0, oldest first; the next edit takes the next number), `at`, `kind` (`profile` or `page`), `title` (the page; nil for the profile), `detail`, `changes` (what the edit changed: the facts folded in, the correction applied or the page text written; nil when unknown, as for hand edits and entries written before it existed), `reason` (why: the reasons given with the facts, or what prompted the edit; nil when unknown). V1 kept the last 200 entries.
+- `memory_history`: `entry` (position in the trail from 0, oldest first; the next edit takes the next number), `at`, `kind` (`profile` or `page`), `title` (the page; nil for the profile), `page` (the page's id; nil for the profile and for entries written before migration 4), `detail`, `changes` (what the edit changed: the facts folded in, the correction applied, the lines a hand edit of the profile removed and added, or the page text written; nil when unknown, as for hand edits of a page and entries written before it existed), `reason` (why: the reasons given with the facts, or what prompted the edit; nil when unknown), `conversation` (the conversation that caused the edit; nil when none did alone, Origins). Every entry is kept: conversations are told changes by entry number.
 
 ### Personality
 
@@ -1234,9 +1287,11 @@ goes on. Without the key, replies have no web tools.
 A change to data already stored (re-encoding keys, moving rows, reshaping
 values) is a numbered migration that the server applies once, before it
 serves anything. `HarmonyMigrations.all` (`Core/Sources/HarmonyCore/Data/Migrations`)
-lists them by id; KwiftDB's `DatabaseMigrator` runs them. Schema changes
-`harmony-schema-install` already handles (new tables, optional fields added
-or removed) are not migrations.
+lists them by id; KwiftDB's `DatabaseMigrator` runs them. New tables are
+not migrations: `harmony-schema-install` creates them. A change to an existing
+table's schema, optional columns added included, is a migration
+(`TableColumnsMigration` remakes the named tables with their current schema
+and carries every row across unchanged).
 
 **Ids.** Every migration has a permanent positive id and a kebab-case name.
 A new migration takes an id above every existing one and is appended to the
@@ -1310,6 +1365,7 @@ while `harmonyd` has the database open.
 | --- | --- | --- |
 | 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification, as KwiftDB wrote them before 2026-11-26) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides; an index key's id is read among the catalog's index ids. It is one KwiftDB bulk rewrite (`Database.rewrite`): the store is read once and written once as new tables, which replace the old in one manifest write, so its memory follows the tables being merged, not the database. A move landing on a key that holds different bytes, or on a key that is itself moving, is a conflict; conflicts and keys it cannot place stop it before anything is installed. Progress is logged every few seconds. Stream chunks (`d`) are left alone. |
 | 2 | `preferences-model-names` | Renames `preferences.titleFallbackModel` to `fallbackModel` and `memoryModel` to `backgroundModel`: the table is remade with the current schema and every row is carried across with only those two fields renamed. |
+| 4 | `memory-change-origins` | Gives `memory_history` its optional `page` and `conversation` columns and `prompt_caches` its optional `memoryEntries` (Memory in prompts): each table is remade with the current schema and every row is carried across unchanged. |
 
 ## Tool calls as the person sees them
 

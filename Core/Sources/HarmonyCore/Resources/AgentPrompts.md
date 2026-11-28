@@ -119,7 +119,29 @@ Harmony's instructions changed after this conversation's instructions were writt
 ## agent.memory-update
 
 <memory-update>
-What Harmony remembers about the person changed after this conversation's instructions were written. This replaces the profile and the page index given there; everything the instructions say about using memory still holds.
+What Harmony remembers about the person changed since this conversation last heard. These changes come on top of the memory given earlier; everything the instructions say about using memory still holds.
+
+{{changes}}
+</memory-update>
+
+## agent.memory-update.profile
+
+The profile: {{detail}}
+{{changes}}
+
+## agent.memory-update.pages
+
+Memory pages added or changed (read with read_memory_page):
+{{pages}}
+
+## agent.memory-update.deleted-pages
+
+Memory pages deleted: {{pages}}
+
+## agent.memory-replace
+
+<memory-update>
+What Harmony remembers about the person changed after this conversation's instructions were written. This replaces the profile and the page index given there and in earlier updates; everything the instructions say about using memory still holds.
 
 What Harmony remembers about the person:
 {{profile}}

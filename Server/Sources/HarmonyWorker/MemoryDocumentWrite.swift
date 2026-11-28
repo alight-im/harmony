@@ -11,11 +11,9 @@ struct MemoryDocumentWrite: Codable, Sendable {
   /// The personality the document was written in, stamped on the row
   /// (docs/DATA.md, Personality).
   var voice: Personality
-  /// The `memory_history` detail.
-  var detail: String
-  /// The `memory_history` changes: what the write changed.
-  var changes: String? = nil
-  /// The `memory_history` reason: why it was made.
-  var reason: String? = nil
+  /// The `memory_history` entries the write adds, in order: one for each
+  /// conversation whose facts a fold took in, so each conversation's own
+  /// facts can be kept from it (docs/DATA.md, Memory in prompts).
+  var history: [MemoryHistoryNote]
   var at: Int64
 }

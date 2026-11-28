@@ -73,8 +73,8 @@ public actor MemoryLibrarian {
       group.addTask { await self.scanVoices() }
       // Iterating an `AsyncStream` ends when the task is cancelled.
       for await job in jobs {
-        if case .remember(let owner, let fact, let reason) = job {
-          guard wait(fact, reason: reason, for: owner) else { continue }
+        if case .remember(let owner, let fact, let reason, let conversation) = job {
+          guard wait(fact, reason: reason, from: conversation, for: owner) else { continue }
           group.addTask {
             do { try await Task.sleep(for: Self.foldDelay) } catch is CancellationError {
               // The worker is stopping: the facts are saved, and the next
@@ -106,9 +106,9 @@ public actor MemoryLibrarian {
   private static func metadata(_ job: MemoryJob, since started: ContinuousClock.Instant) -> Logger.Metadata {
     let (kind, owner): (String, String) = switch job {
     case .mine(let owner, _, _): ("mine", owner)
-    case .remember(let owner, _, _): ("remember", owner)
+    case .remember(let owner, _, _, _): ("remember", owner)
     case .fold(let owner): ("fold", owner)
-    case .revise(let owner, _): ("revise", owner)
+    case .revise(let owner, _, _): ("revise", owner)
     case .revoice(let owner): ("revoice", owner)
     }
     return ["job": "\(kind)", "owner": "\(owner)", "ms": "\((ContinuousClock.now - started).milliseconds)"]
@@ -136,11 +136,11 @@ public actor MemoryLibrarian {
     return fallback
   }
 
-  /// Adds `fact` to the owner's waiting facts; true when no fold is
-  /// scheduled for them yet.
-  private func wait(_ fact: String, reason: String?, for owner: String) -> Bool {
+  /// Adds `fact`, from `conversation`, to the owner's waiting facts; true
+  /// when no fold is scheduled for them yet.
+  private func wait(_ fact: String, reason: String?, from conversation: String?, for owner: String) -> Bool {
     let first = waiting[owner] == nil
-    waiting[owner, default: []].append(WaitingFact(text: fact, reason: reason ?? ""))
+    waiting[owner, default: []].append(WaitingFact(text: fact, reason: reason ?? "", conversation: conversation))
     return first
   }
 
@@ -148,7 +148,7 @@ public actor MemoryLibrarian {
     // The job's model requests sign in with its account's logins.
     let scope: ModelLoginScope = switch job {
     case .mine(let owner, let conversation, _): ModelLoginScope(owner: owner, conversation: conversation)
-    case .remember(let owner, _, _), .fold(let owner), .revise(let owner, _), .revoice(let owner): ModelLoginScope(owner: owner)
+    case .remember(let owner, _, _, _), .fold(let owner), .revise(let owner, _, _), .revoice(let owner): ModelLoginScope(owner: owner)
     }
     try await ModelLoginScope.$current.withValue(scope) {
       do {
@@ -233,12 +233,14 @@ public actor MemoryLibrarian {
   /// no fact (docs/DATA.md, Personality).
   private func revoice(owner: String) async throws {
     let voice = try await personality(owner)
+    let reason = "The personality changed, so memory is written in its voice."
     let written = try await editProfile(
       owner: owner, task: "memory.task.revoice", prompt: "memory.prompt.revoice", values: [:],
-      changes: "Rewritten in the \(voice.rawValue) voice.",
-      reason: "The personality changed, so memory is written in its voice."
+      reason: reason, origin: nil
     ) { document in
-      document.isEmpty ? nil : "Rewritten in the \(voice.rawValue) voice."
+      document.isEmpty ? nil : [MemoryHistoryNote(
+        detail: "Rewritten in the \(voice.rawValue) voice.", changes: "Rewritten in the \(voice.rawValue) voice.",
+        reason: reason)]
     }
     guard written else { throw MemoryLibrarianError.revoiceDidNotWrite }
   }
@@ -247,12 +249,12 @@ public actor MemoryLibrarian {
     switch job {
     case .mine(let owner, let conversation, let exchange):
       try await mine(owner: owner, conversation: conversation, exchange: exchange)
-    case .remember(let owner, let fact, let reason):
-      if wait(fact, reason: reason, for: owner) { try await fold(owner: owner) }
+    case .remember(let owner, let fact, let reason, let conversation):
+      if wait(fact, reason: reason, from: conversation, for: owner) { try await fold(owner: owner) }
     case .fold(let owner):
       try await fold(owner: owner)
-    case .revise(let owner, let instruction):
-      try await revise(owner: owner, instruction: instruction)
+    case .revise(let owner, let instruction, let conversation):
+      try await revise(owner: owner, instruction: instruction, from: conversation)
     case .revoice(let owner):
       // Queued in a scan or before other jobs: when the voice already
       // matches — a duplicate, or the rewrite another revoice did — there
@@ -295,19 +297,23 @@ public actor MemoryLibrarian {
         owner: owner, memory: UUID().uuidString.lowercased(), text: content, reason: fact.reason ?? "",
         source: conversation, created: now())
       if try await server.call(.memoryRemember, MemoryRemember(record: record), answer: Bool.self) {
-        _ = wait(content, reason: fact.reason, for: owner)
+        _ = wait(content, reason: fact.reason, from: conversation, for: owner)
       }
     }
     for note in found.pages {
-      try await updatePage(owner: owner, id: note.id, title: note.title, summary: note.summary, details: note.details, model: model)
+      try await updatePage(
+        owner: owner, id: note.id, title: note.title, summary: note.summary, details: note.details, model: model,
+        from: conversation)
     }
     if waiting[owner] != nil { try await fold(owner: owner) }
   }
 
-  /// Adds `details` to a page, folding them into an existing one with the
-  /// memory model, and points the profile at a new one.
+  /// Adds `details`, learned in `conversation`, to a page, folding them into
+  /// an existing one with the memory model, and points the profile at a new
+  /// one.
   private func updatePage(
-    owner: String, id: String, title: String, summary: String, details: String, model: ModelBoard.Model
+    owner: String, id: String, title: String, summary: String, details: String, model: ModelBoard.Model,
+    from conversation: String
   ) async throws {
     let slug = MemoryText.slug(id.isEmpty ? title : id)
     guard !slug.isEmpty, details.count >= 20, !MemoryText.looksSecret(details) else { return }
@@ -334,39 +340,54 @@ public actor MemoryLibrarian {
     guard !page.title.isEmpty else { return }
     try await server.call(.memoryPageWrite, MemoryPageWrite(
       page: page, detail: current == nil ? "Created from a conversation." : "Updated with detail from a conversation.",
-      changes: details, reason: "Learned in a conversation."))
+      changes: details, reason: "Learned in a conversation.", conversation: conversation))
     if current == nil {
       _ = wait(
         "Memory page [[\(slug)]] \"\(page.title)\" holds the details on: \(page.summary)",
-        reason: "A new memory page was created.", for: owner)
+        reason: "A new memory page was created.", from: conversation, for: owner)
     }
   }
 
   // MARK: The profile
 
-  /// Folds the owner's waiting facts into the profile.
+  /// Folds the owner's waiting facts into the profile, with one history
+  /// entry for each conversation they came from, so no conversation is told
+  /// its own facts (docs/DATA.md, Memory in prompts).
   private func fold(owner: String) async throws {
     guard let facts = waiting.removeValue(forKey: owner), !facts.isEmpty else { return }
     let list = facts.enumerated().map { "\($0.offset + 1). \($0.element.text)" }.joined(separator: "\n")
     let reasons = facts.map(\.reason).filter { !$0.isEmpty }
+    var origins: [String?] = []
+    for fact in facts where !origins.contains(fact.conversation) { origins.append(fact.conversation) }
+    let history = origins.map { origin in
+      let from = facts.filter { $0.conversation == origin }
+      let reasons = from.map(\.reason).filter { !$0.isEmpty }
+      return MemoryHistoryNote(
+        detail: "Folded \(from.count) new \(from.count == 1 ? "fact" : "facts") into the profile.",
+        changes: from.map { "- \($0.text)" }.joined(separator: "\n"),
+        reason: reasons.isEmpty ? "Learned in a conversation." : reasons.map { "- \($0)" }.joined(separator: "\n"),
+        conversation: origin)
+    }
     try await editProfile(
       owner: owner, task: "memory.task.fold-facts", prompt: "memory.prompt.fold-facts", values: ["facts": list],
-      changes: facts.map { "- \($0.text)" }.joined(separator: "\n"),
-      reason: reasons.isEmpty ? "Learned in a conversation." : reasons.map { "- \($0)" }.joined(separator: "\n")
-    ) { _ in
-      "Folded \(facts.count) new \(facts.count == 1 ? "fact" : "facts") into the profile."
-    }
+      reason: reasons.isEmpty ? "Learned in a conversation." : reasons.map { "- \($0)" }.joined(separator: "\n"),
+      origin: origins.count == 1 ? origins[0] : nil
+    ) { _ in history }
   }
 
-  /// Applies a correction or a removal to the profile.
-  private func revise(owner: String, instruction: String) async throws {
+  /// Applies a correction or a removal, asked for in `conversation`, to the
+  /// profile.
+  private func revise(owner: String, instruction: String, from conversation: String?) async throws {
     let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
+    let reason = "Harmony was told in a conversation that something it remembered was wrong or should go."
     try await editProfile(
       owner: owner, task: "memory.task.revise", prompt: "memory.prompt.revise", values: ["instruction": text],
-      changes: text, reason: "Harmony was told in a conversation that something it remembered was wrong or should go."
+      reason: reason, origin: conversation
     ) { current in
-      current.isEmpty ? nil : "Applied a correction: " + (text.count > 140 ? String(text.prefix(140)) + "…" : text)
+      current.isEmpty ? nil : [MemoryHistoryNote(
+        detail: "Applied a correction: " + (text.count > 140 ? String(text.prefix(140)) + "…" : text),
+        changes: text, reason: reason, conversation: conversation)]
     }
   }
 
@@ -375,14 +396,16 @@ public actor MemoryLibrarian {
   /// edit is redone once on the new document, then given up.
   ///
   /// - Parameters:
-  ///   - changes: What the edit changes, for the history entry.
-  ///   - reason: Why, for the history entry.
-  ///   - detail: The history detail for a document, or nil to skip an empty one.
+  ///   - reason: Why, for the history entries of the pages it writes.
+  ///   - origin: The conversation that caused the edit, for those entries;
+  ///     nil when no single one did.
+  ///   - history: The document's history entries, given the current
+  ///     document, or nil to skip the edit.
   @discardableResult
   private func editProfile(
     owner: String, task: String, prompt: String, values: [String: String],
-    changes: String, reason: String,
-    detail: (String) -> String?
+    reason: String, origin: String?,
+    _ entries: (String) -> [MemoryHistoryNote]?
   ) async throws -> Bool {
     let model = try await model(owner)
     // The voice the model is writing in is read once and stamped with the
@@ -391,7 +414,7 @@ public actor MemoryLibrarian {
     let voice = try await personality(owner)
     for _ in 0..<2 {
       let memory = try await snapshot(owner)
-      guard let history = detail(memory.document) else { return false }
+      guard let notes = entries(memory.document) else { return false }
       var all = values
       all["profile"] = memory.document.isEmpty ? "(none yet)" : memory.document
       all["pages"] = memory.pages.isEmpty ? "(none)" : memory.pages
@@ -399,13 +422,11 @@ public actor MemoryLibrarian {
         model: model,
         instructions: try librarian(task, voice: voice) + "\n\n" + prompts.render(section: "memory.librarian.pages", values: [:]),
         prompt: try prompts.render(section: prompt, values: all),
-        tools: pageTools(owner: owner, reason: reason)
+        tools: pageTools(owner: owner, reason: reason, origin: origin)
       ).trimmingCharacters(in: .whitespacesAndNewlines)
       guard !document.isEmpty else { return false }
       let write = MemoryDocumentWrite(
-        owner: owner, document: document, base: memory.version, voice: voice,
-        detail: history, changes: changes, reason: reason,
-        at: now())
+        owner: owner, document: document, base: memory.version, voice: voice, history: notes, at: now())
       if try await server.call(.memoryDocumentWrite, write, answer: Bool.self) { return true }
     }
     return false
@@ -421,9 +442,9 @@ public actor MemoryLibrarian {
   }
 
   /// `read_memory_page` and `update_memory_page`, for the librarian. Page
-  /// writes carry the profile edit's reason: a rewrite in a new voice is not
-  /// day-to-day organizing.
-  private func pageTools(owner: String, reason: String) -> [any AnyAgentTool] {
+  /// writes carry the profile edit's reason, since a rewrite in a new voice
+  /// is not day-to-day organizing, and the conversation that caused it.
+  private func pageTools(owner: String, reason: String, origin: String?) -> [any AnyAgentTool] {
     let reader = MemoryTools(owner: owner, database: database)
     let server = server
     let now = now
@@ -453,7 +474,7 @@ public actor MemoryLibrarian {
           page: page,
           detail: existing == nil ? "Created while organizing memory." : "Updated to match a memory change.",
           changes: input.content,
-          reason: reason))
+          reason: reason, conversation: origin))
         return "\(existing == nil ? "Created" : "Updated") page [[\(page.page)]]."
       },
     ]

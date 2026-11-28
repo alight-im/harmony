@@ -15,12 +15,21 @@ public struct MemoryHistoryRecord: Codable, Sendable, Equatable, Identifiable {
   public var changes: String?
   /// Why the edit was made; nil when not known.
   public var reason: String?
+  /// The id of the page the edit touched; nil for the profile and for page
+  /// entries written before page ids were kept.
+  public var page: String?
+  /// The conversation whose exchange or tool call caused the edit; nil when
+  /// no single conversation did (a hand edit, a personality rewrite, a fold
+  /// of facts from several conversations' librarian pass). The
+  /// conversation that caused an edit is never told about it (docs/DATA.md,
+  /// Memory in prompts).
+  public var conversation: String?
 
   public var id: Int64 { entry }
 
   public init(
     owner: String, entry: Int64, at: Int64, kind: String, title: String? = nil, detail: String,
-    changes: String? = nil, reason: String? = nil
+    changes: String? = nil, reason: String? = nil, page: String? = nil, conversation: String? = nil
   ) {
     self.owner = owner
     self.entry = entry
@@ -30,5 +39,7 @@ public struct MemoryHistoryRecord: Codable, Sendable, Equatable, Identifiable {
     self.detail = detail
     self.changes = changes
     self.reason = reason
+    self.page = page
+    self.conversation = conversation
   }
 }

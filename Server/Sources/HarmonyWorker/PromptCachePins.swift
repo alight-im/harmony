@@ -10,9 +10,10 @@ import ModelBoard
 /// the shared instructions, the memory in them) would throw away every warm
 /// cache for that model. Instead, while a model's cache is warm, its replies
 /// keep the prefix their cache was written with and get what changed with the
-/// user's turn: the newer memory alone when only the memory changed, else the
-/// newer instructions whole. Tools added since stay hidden. Once the cache has
-/// expired, the next reply sends the current prefix, which becomes the pin.
+/// user's turn: the memory changes the conversation has not been told, and
+/// the newer instructions whole when a deploy changed them. Tools added since
+/// stay hidden. Once the cache has expired, the next reply sends the current
+/// prefix, which becomes the pin.
 enum PromptCachePins {
   /// A prefix whose tool set belongs to ordinary chat or Work's tunnel, with
   /// bash mode separate because it changes both instructions and tools
@@ -39,41 +40,51 @@ enum PromptCachePins {
   /// Fits `profile` to its model's pinned prefix, or pins the current one.
   /// `profile.tools` must already hold the run's tools. Records the pin with
   /// its lifetime started now.
+  ///
+  /// While the pin is warm, the reply keeps the pin's instructions and gets
+  /// the memory changes made since they were written, other than the ones
+  /// `memory.conversation` caused (`profile.memoryChanges`); the harness
+  /// gives each only to a transcript that has not been told it. Instructions
+  /// that changed otherwise come whole (`profile.instructionsUpdate`),
+  /// written with the pin's memory so they stay the same while it is warm.
   static func pin(
     _ memory: MemoryTools, into profile: inout AgentProfile, harness: AgentHarness,
     on server: SyncServer, database: Database, at now: Int64, scope: Scope = .ordinary
   ) async throws -> PromptCacheRecord {
-    let current = try await memory.memory()
-    profile.memory = current.isEmpty ? nil : current
-    let instructions = try harness.instructions(section: profile.promptSection, memory: profile.memory)
     let key = PromptCacheRecord.Key(owner: memory.owner, model: name(of: profile.model, scope: scope))
     let pinned: PromptCacheRecord? = try await WorkerReads.read(database) { rows in try await rows.find(key) }
+    // A pin from before memory changes were counted cannot say which ones
+    // its prefix lacks, so it is used as if it had expired.
+    let warm = pinned.flatMap { $0.expires > now && $0.memoryEntries != nil ? $0 : nil }
+    let snapshot = try await MemorySnapshot.read(
+      owner: memory.owner, database: database, historyFrom: warm?.memoryEntries)
+    profile.memory = snapshot.memory.isEmpty ? nil : snapshot.memory
     var record: PromptCacheRecord
-    if let pinned, pinned.expires > now {
-      record = pinned
-      if pinned.instructions != instructions {
-        let held = AgentMemory(profile: pinned.profile, pages: pinned.pages)
-        let rewritten = try harness.instructions(section: profile.promptSection, memory: held.isEmpty ? nil : held)
-        if rewritten == pinned.instructions {
-          profile.memoryUpdate = current
-        } else {
-          profile.instructionsUpdate = instructions
-        }
-      }
+    if let warm, let base = warm.memoryEntries {
+      record = warm
+      let held = AgentMemory(profile: warm.profile, pages: warm.pages)
+      let instructions = try harness.instructions(section: profile.promptSection, memory: held.isEmpty ? nil : held)
+      if instructions != warm.instructions { profile.instructionsUpdate = instructions }
+      profile.memoryChanges = AgentMemoryChanges(
+        base: base, end: snapshot.entries, changes: snapshot.changes(excluding: memory.conversation))
       // The run's tools are the same for every run of this scope; when they
       // differ from the pin's, Harmony's tools changed (a deploy added or
       // removed one): the pin takes them, costing the cache one rewrite,
       // instead of hiding the new tools for as long as the pin is used.
       let current = try harness.toolNames(adding: profile.tools)
-      if Set(current) == Set(pinned.tools) {
-        profile.toolNames = Set(pinned.tools)
+      if Set(current) == Set(warm.tools) {
+        profile.toolNames = Set(warm.tools)
       } else {
         record.tools = current
       }
     } else {
       record = PromptCacheRecord(
-        owner: key.owner, model: key.model, instructions: instructions, profile: current.profile, pages: current.pages,
-        tools: try harness.toolNames(adding: profile.tools), expires: now, updated: now)
+        owner: key.owner, model: key.model,
+        instructions: try harness.instructions(section: profile.promptSection, memory: profile.memory),
+        profile: snapshot.memory.profile, pages: snapshot.memory.pages,
+        tools: try harness.toolNames(adding: profile.tools), expires: now, updated: now,
+        memoryEntries: snapshot.entries)
+      profile.memoryChanges = AgentMemoryChanges(base: snapshot.entries, end: snapshot.entries, changes: [])
     }
     profile.instructions = record.instructions
     record.expires = now + lifetime(of: profile.model)

@@ -15,7 +15,9 @@ struct MemoryTools: Sendable {
   var server: SyncServer?
   /// Who folds facts and corrections into the profile.
   var librarian: MemoryLibrarian?
-  /// The conversation a saved fact came from.
+  /// The conversation the reply runs in: what it saves is recorded as
+  /// coming from it, and it is never told those changes again (docs/DATA.md,
+  /// Memory in prompts).
   var conversation: String = "tool"
   var now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
 
@@ -60,7 +62,7 @@ struct MemoryTools: Sendable {
           .filter { !$0.isEmpty }
         guard !corrections.isEmpty else { return "Nothing to revise." }
         for correction in corrections {
-          librarian.enqueue(.revise(owner: owner, instruction: correction))
+          librarian.enqueue(.revise(owner: owner, instruction: correction, conversation: conversation))
         }
         return "Queued \(corrections.count) separate correction\(corrections.count == 1 ? "" : "s"); each will have its own history entry."
       },
@@ -121,7 +123,7 @@ struct MemoryTools: Sendable {
     guard try await server.call(.memoryRemember, MemoryRemember(record: record), answer: Bool.self) else {
       return "Already remembered."
     }
-    librarian.enqueue(.remember(owner: owner, fact: content, reason: input.reason))
+    librarian.enqueue(.remember(owner: owner, fact: content, reason: input.reason, conversation: conversation))
     return "Saved."
   }
 
@@ -137,11 +139,11 @@ struct MemoryTools: Sendable {
       created: existing?.created ?? at, updated: at)
     try await server.call(.memoryPageWrite, MemoryPageWrite(
       page: page, detail: existing == nil ? "Created the page during a conversation." : "Rewrote the page during a conversation.",
-      changes: input.content, reason: "Saved by Harmony during a conversation."))
+      changes: input.content, reason: "Saved by Harmony during a conversation.", conversation: conversation))
     if existing == nil {
       librarian.enqueue(.remember(
         owner: owner, fact: "Memory page [[\(id)]] \"\(input.title)\" holds the details on: \(input.summary)",
-        reason: "A new memory page was saved during a conversation."))
+        reason: "A new memory page was saved during a conversation.", conversation: conversation))
     }
     return "\(existing == nil ? "Saved" : "Updated") page [[\(id)]]."
   }

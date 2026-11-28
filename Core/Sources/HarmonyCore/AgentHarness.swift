@@ -97,19 +97,39 @@ public actor AgentHarness {
     // every provider refuses a call without its result.
     conversation.messages = try Self.answeringStoppedCalls(conversation.messages, boundary: aiBoundary)
     var turn: [AI.Input] = []
-    var notes: [String] = []
+    var seen = conversation.memorySeen
     if let update = profile.instructionsUpdate {
-      notes.append(try promptLibrary.render(section: AgentPromptLibrary.instructionsUpdateSection, values: ["instructions": update]))
-    } else if let update = profile.memoryUpdate {
-      notes.append(try promptLibrary.render(section: AgentPromptLibrary.memoryUpdateSection, values: update.promptValues))
-    }
-    for note in notes {
-      // A transcript that holds the note already keeps it where it was.
+      let note = try promptLibrary.render(section: AgentPromptLibrary.instructionsUpdateSection, values: ["instructions": update])
+      // A transcript that holds the update already keeps it where it was.
       let noted = conversation.messages.contains { message in
         guard case .user(let parts) = message else { return false }
         return parts.contains { if case .text(let part) = $0 { part.text == note } else { false } }
       }
-      if !noted { turn.append(.text(AI.TextPart(note))) }
+      if !noted {
+        turn.append(.text(AI.TextPart(note)))
+        // The update replaces the instructions, memory included, with
+        // those the prefix holds: what earlier notes told no longer stands.
+        seen = nil
+      }
+    }
+    if let changes = profile.memoryChanges {
+      let pending = changes.pending(after: seen)
+      if pending.isEmpty {
+        conversation.memorySeen = changes.seen(after: seen)
+      } else {
+        let update = try changes.note(pending, prompts: promptLibrary)
+        let whole = try promptLibrary.render(
+          section: AgentPromptLibrary.memoryReplaceSection,
+          values: (profile.memory ?? AgentMemory(profile: "", pages: "")).promptValues)
+        // The whole memory goes instead only when it is the shorter note.
+        if whole.count < update.count {
+          turn.append(.text(AI.TextPart(whole)))
+          conversation.memorySeen = AgentMemorySeen(from: 0, to: changes.end)
+        } else {
+          turn.append(.text(AI.TextPart(update)))
+          conversation.memorySeen = changes.seen(after: seen)
+        }
+      }
     }
     if !userText.isEmpty || attachments.isEmpty { turn.append(.text(AI.TextPart(userText))) }
     for attachment in attachments { turn.append(try attachment.input(prompts: promptLibrary)) }
@@ -581,6 +601,9 @@ public actor AgentHarness {
     let kept = Array(conversation.messages[splitIndex...])
     conversation.messages = continuing ? [.user(text: Self.continuingNote)] + kept : kept
     conversation.contextTokens = nil
+    // The summary may have dropped memory updates; the next turn tells
+    // again what the instructions do not hold.
+    conversation.memorySeen = nil
     estimatedContextTokens = nil
     conversation.updatedAt = .now
     try await sessionStore.save(conversation)

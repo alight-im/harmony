@@ -145,7 +145,7 @@ enum HarmonyColumns {
         name: HarmonyTable.promptCaches.name,
         columns: [
           text("owner"), text("model"), text("instructions"), text("profile"), text("pages"), list("tools"),
-          number("expires"), number("updated"),
+          number("expires"), number("updated"), number("memoryEntries", optional: true),
         ],
         primaryKey: ["owner", "model"]
       )
