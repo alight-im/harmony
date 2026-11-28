@@ -202,29 +202,6 @@ public struct HSRPageStore: Sendable {
   }
 }
 
-public struct HSRPageChildrenRequest: Codable, Sendable {
-  public var pages: [HSRPage]
-  public var parent: String?
-  public init(pages: [HSRPage], parent: String?) { self.pages = pages; self.parent = parent }
-}
-
-public struct HSRPageCreateRequest: Codable, Sendable {
-  public var pages: [HSRPage]
-  public var title: String
-  public var parent: String?
-  public init(pages: [HSRPage], title: String, parent: String?) {
-    self.pages = pages
-    self.title = title
-    self.parent = parent
-  }
-}
-
-public struct HSRPageDeleteRequest: Codable, Sendable {
-  public var pages: [HSRPage]
-  public var id: String
-  public init(pages: [HSRPage], id: String) { self.pages = pages; self.id = id }
-}
-
 struct HSRNoArguments: Codable, Sendable {}
 public struct HSRPageID: Codable, Sendable {
   public var id: String

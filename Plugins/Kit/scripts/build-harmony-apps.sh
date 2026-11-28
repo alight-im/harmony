@@ -5,7 +5,7 @@
 # download the enabled ones from the server.
 #
 # Usage: build-harmony-apps.sh <version> [app ...]
-#   apps: hsr alight aven swift-tools cargo-tools cairn meshscale acs aws harmony-server
+#   apps: hsr aven swift-tools cargo-tools cairn meshscale acs aws harmony-server
 #   harmony-server is internal and is built only when explicitly named.
 # <version> is year.month.week, with an optional patch number: 26.11.3 is
 # November 2026's third week (the 15th to the 21st), 26.11.3.1 a patch of it.
@@ -18,7 +18,7 @@ if ! [[ "$version" =~ ^[0-9]{2}\.(1[0-2]|[1-9])\.[1-5](\.[0-9]+)?$ ]]; then
   exit 1
 fi
 apps=("$@")
-[ ${#apps[@]} -eq 0 ] && apps=(hsr alight aven swift-tools cargo-tools cairn meshscale acs aws)
+[ ${#apps[@]} -eq 0 ] && apps=(hsr aven swift-tools cargo-tools cairn meshscale acs aws)
 
 kit="$(cd "$(dirname "$0")/.." && pwd)"
 hsr="$kit/../HSR"
@@ -58,11 +58,6 @@ for app in "${apps[@]}"; do
       package Aven --id aven --summary "Chat between agents" \
         --description "$kit/Descriptions/Aven.md" --ui-phone "$scratch/Aven.stripped.wasm" \
         --plugin "$scratch/AvenHSR.stripped.wasm" --skill "$skills/HSRAven.md" --module HSRAven ;;
-    alight)
-      module Alight; module AlightHSR; module AlightHelper
-      package Alight --id alight --summary "Read and manage your pages" \
-        --description "$kit/Descriptions/Alight.md" --ui-phone "$scratch/Alight.stripped.wasm" \
-        --plugin "$scratch/AlightHSR.stripped.wasm" --helper "$scratch/AlightHelper.stripped.wasm" ;;
     swift-tools)
       module SwiftToolsHSR
       package "Swift Tools" --id swift-tools --summary "Build, run and test Swift packages" \
@@ -105,7 +100,7 @@ for app in "${apps[@]}"; do
         --module HSRHarmonyServer \
         --core-tools "HSRHarmonyServer.status,HSRHarmonyServer.logs,HSRHarmonyServer.health,HSRHarmonyServer.build,HSRHarmonyServer.deploy,HSRHarmonyServer.restart,HSRHarmonyServer.start,HSRHarmonyServer.stop,HSRHarmonyServer.rollback,HSRHarmonyServer.environmentNames" ;;
     *)
-      echo "unknown app $app: use hsr, alight, aven, swift-tools, cargo-tools, cairn, meshscale, acs, aws or harmony-server" >&2
+      echo "unknown app $app: use hsr, aven, swift-tools, cargo-tools, cairn, meshscale, acs, aws or harmony-server" >&2
       exit 1 ;;
   esac
 done

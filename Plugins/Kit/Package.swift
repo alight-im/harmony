@@ -10,7 +10,7 @@ let version: String = "26.10.4"
 /// Plugins build for Wasm with the swift-6.4.2 toolchain and its wasm SDK:
 ///
 ///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product HarmonyPluginSample -c release
-///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product Alight -c release
+///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product Aven -c release
 ///
 /// The kit also builds for macOS, where its tests run. See docs/PLUGINS.md.
 ///
@@ -32,9 +32,6 @@ let package = Package(
   products: [
     .library(name: "HarmonyPluginKit", targets: ["HarmonyPluginKit"]),
     .executable(name: "HarmonyPluginSample", targets: ["HarmonyPluginSample"]),
-    .executable(name: "Alight", targets: ["Alight"]),
-    .executable(name: "AlightHSR", targets: ["AlightHSR"]),
-    .executable(name: "AlightHelper", targets: ["AlightHelper"]),
     .executable(name: "SwiftToolsHSR", targets: ["SwiftToolsHSR"]),
     .executable(name: "CargoHSR", targets: ["CargoHSR"]),
     .executable(name: "CairnHSR", targets: ["CairnHSR"]),
@@ -72,29 +69,6 @@ let package = Package(
         "HarmonyPluginKit",
         .product(name: "KwiftUI", package: "KwiftUI"),
       ],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    // Alight, the account's pages, read through the host.
-    .executableTarget(
-      name: "Alight",
-      dependencies: [
-        "HarmonyPluginKit",
-        .product(name: "HarmonyPluginWire", package: "Wire"),
-        .product(name: "KwiftUI", package: "KwiftUI"),
-      ],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    .executableTarget(
-      name: "AlightHSR",
-      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    .executableTarget(
-      name: "AlightHelper",
-      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),

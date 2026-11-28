@@ -1576,6 +1576,7 @@ while `harmonyd` has the database open.
 | 4 | `memory-change-origins` | Gives `memory_history` its optional `page` and `conversation` columns and `prompt_caches` its optional `memoryEntries` (Memory in prompts): each table is remade with the current schema and every row is carried across unchanged. |
 | 6 | `conversation-work-upgrades` | Gives `conversations` its optional `upgrade` column (Chats that switch to Work): the table is remade with the current schema and every row is carried across unchanged. |
 | 7 | `code-review-sessions` | Gives `conversations` its optional `review` column (REVIEW.md, Review sessions): the table is remade with the current schema and every row is carried across unchanged. |
+| 8 | `remove-alight-app` | Removes the `alight` App, which became Paper, native in the app (PAPER.md), from every account: its `apps`, `app_versions` and `app_catalog` rows, its `plugin_hooks`, the `timers` it created and its `scheduled_runs`, as `harmony-app-remove` would. Pages are untouched; a `changedBy` of `alight` keeps naming who last changed a page. |
 
 ## Tool calls as the person sees them
 

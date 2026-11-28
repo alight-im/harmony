@@ -64,11 +64,6 @@ struct WasmAppScreen: View {
         }
         loadFailure = nil
         let created = WasmAppHost(app: app, connection: model.connection)
-        let mention = name
-        created.onAsk = { [model] _ in
-          // ALIGHT.md, Ask AI: back to Harmony's home with a new chat mentioning the App.
-          model.startNewConversation(draft: "@\(mention) ")
-        }
         host = created
         await created.run()
       } catch is CancellationError {
@@ -90,30 +85,10 @@ struct WasmAppScreen: View {
       if let tree = host.tree {
         WasmNodeView(node: tree, host: host)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-          .safeAreaInset(edge: .bottom, spacing: 0) { keyboardAccessories(tree, host: host) }
       } else {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
-  }
-
-  /// The App's keyboard toolbar while one of its editors has the keyboard,
-  /// and its keyboard replacement while it shows one (ALIGHT.md, Editing).
-  @ViewBuilder
-  private func keyboardAccessories(_ tree: PluginNode, host: WasmAppHost) -> some View {
-    let replacement = tree.first { $0.kind == .keyboardReplacement }
-    let toolbar = tree.first { $0.kind == .keyboardToolbar }
-    VStack(spacing: 8) {
-      if let toolbar, host.focusedEditor != nil || replacement != nil {
-        ForEach(toolbar.children, id: \.key) { WasmNodeView(node: $0, host: host) }
-          .padding(.horizontal, 12)
-      }
-      if let replacement {
-        ForEach(replacement.children, id: \.key) { WasmNodeView(node: $0, host: host) }
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-      }
-    }
-    .animation(.smooth, value: replacement?.key)
   }
 
   private func environment(_ size: CGSize) -> PluginEnvironment {

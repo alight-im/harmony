@@ -824,5 +824,5 @@ exact `text` from one memory page (or `profile`, `work-profile`) and that
    published with `harmony app publish --built-in`; devices download them
    like any App and the app carries none. Pages left the App model: Alight,
    their first App, became Paper, native in the Harmony app (PAPER.md), and
-   migration 6 removed its App from every account (docs/DATA.md, Database
+   migration 8 removed its App from every account (docs/DATA.md, Database
    migrations).

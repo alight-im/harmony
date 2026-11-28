@@ -41,13 +41,6 @@ public enum PluginOutbound: Codable, Hashable, Sendable {
   case saveAppData(PluginAppData)
   /// Deletes one durable value in this App's KwiftDB namespace.
   case deleteAppData(key: String)
-  /// Ask AI: the host closes the App, starts a new chat mentioning it and,
-  /// with `attachPage`, attaches that Alight page (ALIGHT.md, Ask AI).
-  case ask(attachPage: String?)
-  /// Toggles `style` on the selection of the editor named `editor`.
-  case applyTextStyle(editor: String, style: PluginTextStyle)
-  /// Dismisses the keyboard.
-  case dismissKeyboard
   /// Asks for the account's machines, now and on every change.
   case watchMachines
   /// Runs one HSR host request (an operation of this App's own HSR plugin)

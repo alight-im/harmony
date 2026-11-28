@@ -21,10 +21,6 @@ struct WasmControlView: View {
       if let fraction { ProgressView(value: fraction) } else { ProgressView() }
     case .textField(let text, let prompt, let isSecure):
       WasmTextField(text: text, prompt: prompt, isSecure: isSecure) { set(.string($0)) }
-    case .richText(let text, let prompt, let editor, let size, let weight):
-      WasmRichTextEditor(
-        markdown: text, prompt: prompt, editor: editor, size: size, weight: weight, host: host
-      ) { set(.string($0)) }
     }
   }
 
