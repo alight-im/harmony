@@ -910,7 +910,9 @@ counted them (Anthropic: input plus cache reads and writes; the others:
 input, which holds their cached part), `contextLimit`, the model's context
 capacity, and `compactionTarget`, the separate threshold for summarizing
 history (`harmony-conversation-context`). The apps' context ring shows
-`contextTokens` over `contextLimit` and names the compaction target separately.
+`contextTokens` over `compactionTarget`, so it is full when the history
+compacts, and names `contextLimit` separately; without a target it shows
+`contextTokens` over `contextLimit`.
 
 **Compaction.** Once a request's context reaches the compaction target, the
 history compacts before the next request: 350,000 tokens generally, 256,000

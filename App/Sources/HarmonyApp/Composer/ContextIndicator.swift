@@ -3,8 +3,8 @@ import HarmonyCore
 import SwiftUI
 
 /// How full the conversation's context is: the last request's token count
-/// against the model capacity, with the compaction target shown separately
-/// (docs/DATA.md, Context).
+/// against the compaction target, the point the history compacts at, with
+/// the model capacity named separately (docs/DATA.md, Context).
 struct ContextIndicator: View {
   let conversation: ConversationRecord?
   @State private var isPresented = false
@@ -25,9 +25,13 @@ struct ContextIndicator: View {
       ?? Int64(AgentContextPolicy.compactAtTokens(for: conversation.modelRoute))
   }
 
+  /// What the ring fills toward: the compaction target, where the history
+  /// is summarized, or the model capacity when there is no target.
+  private var scale: Int64? { compactionTarget ?? limit }
+
   private var fraction: Double {
-    guard let tokens, let limit, limit > 0 else { return 0 }
-    return min(1, Double(tokens) / Double(limit))
+    guard let tokens, let scale, scale > 0 else { return 0 }
+    return min(1, Double(tokens) / Double(scale))
   }
 
   var body: some View {
@@ -70,7 +74,7 @@ struct ContextIndicator: View {
     guard let compactionTarget else {
       return "\(Self.compact(tokens)) of \(Self.compact(limit)) tokens (\(percent)%)."
     }
-    return "\(Self.compact(tokens)) of \(Self.compact(limit)) tokens (\(percent)%). The history compacts at \(Self.compact(compactionTarget))."
+    return "\(Self.compact(tokens)) of \(Self.compact(compactionTarget)) tokens (\(percent)%), when the history compacts. The model holds \(Self.compact(limit))."
   }
 
   /// "12.4k", "256k".
