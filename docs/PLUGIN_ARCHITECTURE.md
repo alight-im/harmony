@@ -230,55 +230,138 @@ The host ABI is version 1. A script imports `hsr.call` with a JSON request and
 bounded response buffer. An App HSR plugin and Helper export `hsr_alloc`,
 `hsr_free` and `hsr_receive`; the host creates a fresh Wasm instance for the
 operation and releases it afterwards. The UI loads its Helper when its WebKit
-runtime starts and drops it when that runtime closes. HarmonyHSR uses WasmKit
-with a 256 MiB memory limit, instruction fuel, a bounded output buffer and
-only the selected `/work` folder preopened to scripts.
+runtime starts and drops it when that runtime closes. HarmonyHSR runs modules
+in Wasmtime, or WasmKit where Wasmtime is not available (Engines), with a
+256 MiB memory limit, instruction fuel, a bounded output buffer and only the
+selected `/work` folder preopened to scripts.
 
 ### Loading modules
 
 A script's module and an App's plugin or Helper are each a whole Swift
 program: the Swift runtime, Foundation and ICU's code, about 84,000
-functions and 27 MB, of which one call runs a small part. WasmKit parses
-the whole module and, when it instantiates it, sets up every function, so
-both scale with the module's size, not with what the call runs. The host
-therefore parses each module once and keeps it parsed; only the
-instantiation is per call:
+functions and 27 MB, of which one call runs a small part. The engine
+compiles (Wasmtime) or parses (WasmKit) the whole module, which scales with
+the module's size, not with what the call runs. The host therefore compiles
+each module once and keeps it compiled; only the instantiation is per call:
 
-- A script's module is parsed when it is first compiled or read from the
+- A script's module is compiled when it is first built or read from the
   module cache, and kept with its source by the tunnel's script compiler
   (`HSRScriptCompiler.module(for:)`, the four most recently used). The same
-  script sent again runs without reading or parsing its module.
-- An App's plugin or Helper module is parsed the first time an operation
+  script sent again runs without reading or compiling its module.
+- An App's plugin or Helper module is compiled the first time an operation
   needs it and kept with the size and modification time of its `.hsr`
   file. Later operations, in the same script run and in later runs of the
   same process, use it while the file is unchanged; a new version of the file
-  is read and parsed again. The process keeps the eight most recently stored.
-- Every call still instantiates the parsed module in a fresh WasmKit store
-  with its own memory, fuel, WASI bridge and `hsr.call` import, and releases
-  it when the call ends. Keeping the parsed module shares no state between
+  is read and compiled again. The process keeps the eight most recently stored.
+- Every call still instantiates the compiled module in a fresh store with
+  its own memory, fuel, WASI context and `hsr.call` import, and releases it
+  when the call ends. Keeping the compiled module shares no state between
   calls; memory, fuel, output and cancellation limits are as above.
+
+### Engines
+
+HarmonyHSR has one small engine abstraction (`HSRWasmEngine`) with two
+backends that run the same modules with the same host ABI:
+
+- **Wasmtime** compiles modules to machine code. It is the engine on macOS
+  (arm64 and x86_64) and on glibc Linux (x86_64 and aarch64), from
+  Wasmtime's official prebuilt C API, pinned and checksummed in
+  `third-party/wasmtime` (no Rust toolchain in any build).
+- **WasmKit**, a pure-Swift interpreter, is the fallback wherever Wasmtime's
+  library does not exist, so Windows, Android and the web stay reachable.
+
+`harmonyd` does not run modules: the server links only the tool list
+(`HSRToolList`), not the runtime, so its static musl build has neither engine.
+
+Both engines keep the same contract:
+
+- WASI with only `/work` preopened, no environment, an empty standard input
+  and standard output and error captured together;
+- `hsr.call` with the same buffer rules: a request of at most 256 KiB, a
+  response buffer of at most 1 MiB, `UInt32.max` for a call outside them, and
+  an answer too big for the buffer replaced by an HSR error naming its size
+  and the limit;
+- the App plugin ABI: `_start`, then `hsr_alloc`, `hsr_receive` and `hsr_free`;
+- the 256 MiB memory limit, where a `memory.grow` past it fails with -1;
+- instruction fuel, with the budget scaled to the engine, so the cap is about
+  50 seconds of computing in either: 2.5 billion units a second in Wasmtime,
+  200 million in WasmKit (`HSRWasmEngine.fuelPerSecond`); a script's budget
+  is its timeout times that rate, up to the cap;
+- cancellation: a stop is seen at every `hsr.call`, and in Wasmtime also
+  inside code that never calls the host, through its epoch, which advances
+  every 10 ms while a run is under way;
+- errors with the engine's own message (a trap, fuel running out), after
+  everything the script printed.
+
+Wasmtime compiles in two tiers. A module seen for the first time is compiled
+by Winch, its baseline compiler, and runs at once. Cranelift, its optimizing
+compiler, then compiles the same module in the background, at low priority
+on one thread (about 100 s for a script's module on an M1), and writes the
+machine code to a disk cache under the module's SHA-256
+(`~/Library/Caches/Harmony/HSR/Wasmtime/<version>-cranelift`,
+`$XDG_CACHE_HOME/Harmony/HSR/…` on Linux). The next load of that module, in
+this process or after a restart, maps Cranelift's build from disk instead of
+compiling, and a module the host keeps compiled (Loading modules) switches
+to Cranelift's build at its next run once the build is there. The cache
+holds at most 512 MiB, least recently used first, and writes nothing while
+the disk would be left with less than 2 GiB free; a build Wasmtime cannot
+load (another version or configuration) is dropped and made again.
 
 ### Script speed
 
 A script the computer has never run answers within 3 seconds of the tunnel
 picking up its call. Its time goes to:
 
-- **Compiling**: one `swiftc` call that compiles only the script, at
-  `-Onone`, and links it against the prebuilt HSR modules (Tool discovery).
-  About 0.6 s on an M1 once the compiler's caches are warm: the frontend
-  about 0.2 s, the link about 0.3 s, the driver about 0.1 s.
-- **Parsing, instantiating and running** the module in WasmKit: about 0.1 s
-  together for a small script.
+- **Compiling the Swift**: one `swiftc` call that compiles only the script,
+  at `-Onone`, and links it against the prebuilt HSR modules (Tool
+  discovery). About 0.5 s on an M1 once the compiler's caches are warm.
+  `-O` would make a loop-heavy script about three times faster but adds
+  about 0.45 s to every new script, so scripts stay at `-Onone`.
+- **Compiling the module** in Wasmtime: Winch takes about 1.4 s for the
+  27 MB module on a quiet M1 (Cranelift about 4.5 s with all cores, which is
+  why it only runs in the background).
+- **Instantiating and running** it: about 0.01 s for a small script.
 
-WasmKit runs over ten times slower unoptimized (about 1.3 s for the same
-small script), so the tunnel (`harmony-tunnel`) is always built in the
-release configuration: `harmony install mac` and `harmony build mac` build
-it optimized whatever configuration the app is built in.
+A module run before (the same script again, or an App's plugin after its
+first call) loads Cranelift's build from the disk cache in a few
+hundredths of a second instead (Engines).
+
+Measured on an M1 under load (`HSRWasmEngineTimingTests`, release builds),
+loading the module, then instantiating and running it:
+
+| Script | WasmKit | Wasmtime, Winch (new module) | Wasmtime, Cranelift (from disk) |
+| --- | --- | --- | --- |
+| `print("hello")` | 0.03 s + 0.04 s | about 1.5 s + 0.01 s | 0.03 s + 0.001 s |
+| 20,000 strings built, split, counted and sorted | 0.02 s + 1.66 s | 1.60 s + 0.75 s | 0.06 s + 0.34 s |
+
+Winch's compile is the price of a new module: a script that computes for
+less than about two seconds in WasmKit finishes sooner there, and one that
+computes longer, or runs again, finishes sooner in Wasmtime, up to about
+five times sooner once Cranelift's build is on disk.
+
+The prebuilt modules a script links against (the script SDK and the
+plugins) are built in SwiftPM's release configuration, optimized
+whole-module, once per program build; `-Osize` made the module no smaller.
+A script's module is linked with `--gc-sections` and `--strip-all`; what
+remains, about 84,000 functions and 16 MB of code, is the Swift runtime,
+Foundation and ICU, which a script may import, kept alive by their type
+metadata and witness tables, so no linker setting shrinks it further without
+narrowing what scripts may import. That size is what every new script's
+module compile pays for.
+
+WasmKit, the fallback, runs over ten times slower unoptimized, so the tunnel
+(`harmony-tunnel`) is always built in the release configuration:
+`harmony install mac` and `harmony build mac` build it optimized whatever
+configuration the app is built in. Wasmtime is a prebuilt release library
+in either.
 
 The tunnel logs where each call's time went in `~/Library/Logs/Harmony/tunnel.log`:
-`script timing` with `module` (compiling or finding the parsed module) and
-`run` (instantiating and running it), and `call finished` with `took`, from
-picking the call up to its answer reaching the server.
+`script timing` with `module` (compiling or finding the compiled module),
+`run` (instantiating and running it) and `engine` (`Wasmtime/Winch`,
+`Wasmtime/Cranelift` or `WasmKit`), and `call finished` with `took`, from
+picking the call up to its answer reaching the server. Cranelift's
+background builds log a line each (`hsr wasmtime: kept the Cranelift build
+of …`).
 
 ### Tool discovery
 
@@ -675,7 +758,8 @@ exact `text` from one memory page (or `profile`, `work-profile`) and that
    Harmony cloud server. GPT-family models also receive `apply_patch_v4a`,
    which applies through the scoped tunnel file system.
 3. **Implemented.** The macOS and Linux tunnel hosts compile Swift with
-   `-Onone`, run WASM through WasmKit, scope file access to Work, validate
+   `-Onone`, run WASM through Wasmtime (WasmKit where it is not available),
+   scope file access to Work, validate
    replacement batches before writes, bound memory/output/fuel and propagate
    cancellation to tool operations. The host builds on Linux, and Alight HSR
    plugin/Helper targets build for WASI.
