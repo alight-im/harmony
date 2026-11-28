@@ -1,0 +1,29 @@
+// Part of the `HSRACS` script module: in a Work script its folder is one
+// module, imported once its tools are loaded (PLUGIN_ARCHITECTURE.md,
+// Tool discovery).
+
+/// An authoritative DNS zone the ACS DNS server serves.
+public struct HSRACSZone: Codable, Sendable, Equatable {
+  /// The zone id.
+  public var id: String
+  /// The zone's domain.
+  public var name: String
+  /// Its project.
+  public var project: String?
+  /// Its serial, bumped on every change.
+  public var serial: Int?
+  /// When it was created (ISO 8601).
+  public var createdAt: String?
+
+  /// A Zone from its parts.
+  public init(
+    id: String, name: String, project: String? = nil, serial: Int? = nil, createdAt: String? =
+    nil
+  ) {
+    self.id = id
+    self.name = name
+    self.project = project
+    self.serial = serial
+    self.createdAt = createdAt
+  }
+}

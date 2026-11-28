@@ -15,7 +15,7 @@ let package = Package(
     .library(name: "HSRToolList", targets: ["HSRToolList"]),
     .executable(name: "hsr-package", targets: ["hsr-package"]),
     .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
-    // The TCS and AWS Apps' plugin logic, for their HSR plugins in the Kit.
+    // The ACS and AWS Apps' plugin logic, for their HSR plugins in the Kit.
     .library(name: "HSRCloudPlugins", targets: ["HSRCloudPlugins"]),
     // The AWS generator (AWSModels/ → Swift modules and tools).
     .executable(name: "hsr-aws-codegen", targets: ["hsr-aws-codegen"]),
@@ -72,8 +72,8 @@ let package = Package(
       dependencies: ["HSRAppPackage", .product(name: "Kten", package: "kten")],
       plugins: errorHandling
     ),
-    // The TCS and AWS Apps' HSR plugins' logic: `tcs` and `aws` argument
-    // arrays and the parsing of their output into the `HSRTCS` and `HSRAWS`
+    // The ACS and AWS Apps' HSR plugins' logic: `acs` and `aws` argument
+    // arrays and the parsing of their output into the `HSRACS` and `HSRAWS`
     // records. It lives here rather than in the Kit so its tests need no
     // Kios (PLUGIN_ARCHITECTURE.md, Harmony's Apps).
     .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog"], plugins: errorHandling),

@@ -1,0 +1,17 @@
+status 200
+{
+  "items" : [
+    {
+      "accounts" : "https://acs.us-east-1.control-plane.ab3k9.mesh:8443",
+      "controlPlane" : "https://acs.us-east-1.control-plane.ab3k9.mesh:8090",
+      "name" : "us-east-1",
+      "updatedAt" : "2026-11-27T18:02:11Z"
+    },
+    {
+      "controlPlane" : "https://[fd7a:115c:a1e0::2]:8090",
+      "name" : "us-west-2",
+      "updatedAt" : "2026-11-27T18:02:09Z"
+    }
+  ],
+  "total" : 2
+}

@@ -5,7 +5,7 @@
 # download the enabled ones from the server.
 #
 # Usage: build-harmony-apps.sh <version> [app ...]
-#   apps: hsr alight aven swift-tools cargo-tools cairn meshscale tcs aws harmony-server
+#   apps: hsr alight aven swift-tools cargo-tools cairn meshscale acs aws harmony-server
 #   harmony-server is internal and is built only when explicitly named.
 # <version> is year.month.week, with an optional patch number: 26.11.3 is
 # November 2026's third week (the 15th to the 21st), 26.11.3.1 a patch of it.
@@ -18,7 +18,7 @@ if ! [[ "$version" =~ ^[0-9]{2}\.(1[0-2]|[1-9])\.[1-5](\.[0-9]+)?$ ]]; then
   exit 1
 fi
 apps=("$@")
-[ ${#apps[@]} -eq 0 ] && apps=(hsr alight aven swift-tools cargo-tools cairn meshscale tcs aws)
+[ ${#apps[@]} -eq 0 ] && apps=(hsr alight aven swift-tools cargo-tools cairn meshscale acs aws)
 
 kit="$(cd "$(dirname "$0")/.." && pwd)"
 hsr="$kit/../HSR"
@@ -84,12 +84,12 @@ for app in "${apps[@]}"; do
         --description "$kit/Descriptions/MeshScale.md" --plugin "$scratch/MeshScaleHSR.stripped.wasm" \
         --skill "$skills/HSRMeshScale.md" --module HSRMeshScale \
         --core-tools "HSRMeshScale.status,HSRMeshScale.peers,HSRMeshScale.up,HSRMeshScale.down,HSRMeshScale.enroll" ;;
-    tcs)
-      module TCSHSR
-      package TCS --id tcs --summary "Run Tessera Cloud Services in every region" \
-        --description "$kit/Descriptions/TCS.md" --plugin "$scratch/TCSHSR.stripped.wasm" \
-        --skill "$skills/HSRTCS.md" --module HSRTCS \
-        --core-tools "HSRTCS.whoami,HSRTCS.regions,HSRTCS.instances,HSRTCS.launchInstance,HSRTCS.functions,HSRTCS.invokeFunction,HSRTCS.files,HSRTCS.upload,HSRTCS.secrets,HSRTCS.apply" ;;
+    acs)
+      module ACSHSR
+      package ACS --id acs --summary "Run Alight Cloud Services in every region" \
+        --description "$kit/Descriptions/ACS.md" --plugin "$scratch/ACSHSR.stripped.wasm" \
+        --skill "$skills/HSRACS.md" --module HSRACS \
+        --core-tools "HSRACS.whoami,HSRACS.regions,HSRACS.instances,HSRACS.launchInstance,HSRACS.functions,HSRACS.invokeFunction,HSRACS.files,HSRACS.upload,HSRACS.secrets,HSRACS.apply" ;;
     aws)
       module AWSHSR
       package AWS --id aws --summary "All of AWS, as typed Swift, through the AWS CLI" \
@@ -105,7 +105,7 @@ for app in "${apps[@]}"; do
         --module HSRHarmonyServer \
         --core-tools "HSRHarmonyServer.status,HSRHarmonyServer.logs,HSRHarmonyServer.health,HSRHarmonyServer.build,HSRHarmonyServer.deploy,HSRHarmonyServer.restart,HSRHarmonyServer.start,HSRHarmonyServer.stop,HSRHarmonyServer.rollback,HSRHarmonyServer.environmentNames" ;;
     *)
-      echo "unknown app $app: use hsr, alight, aven, swift-tools, cargo-tools, cairn, meshscale, tcs, aws or harmony-server" >&2
+      echo "unknown app $app: use hsr, alight, aven, swift-tools, cargo-tools, cairn, meshscale, acs, aws or harmony-server" >&2
       exit 1 ;;
   esac
 done

@@ -518,7 +518,7 @@ public actor HSRScriptCompiler {
 
   /// The plugins a script can import, each its own module in the script
   /// package.
-  static let plugins = ["HSRSwift", "HSRCargo", "HSRCairn", "HSRAven", "HSRMeshScale", "HSRTCS", "HSRAWS"]
+  static let plugins = ["HSRSwift", "HSRCargo", "HSRCairn", "HSRAven", "HSRMeshScale", "HSRACS", "HSRAWS"]
 
   /// The source files of `plugin`'s module, relative to `sourceRoot`: the
   /// Swift files of its folder (`HSRTCS/`) when it has one, else its file

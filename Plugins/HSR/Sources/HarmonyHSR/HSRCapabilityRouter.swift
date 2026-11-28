@@ -361,7 +361,7 @@ public struct HSRCapabilityRouter: Sendable {
   /// passes a credential and none ever shows in a process's arguments.
   /// Every other App's processes get only the safe environment.
   private static let inheritedCredentials: [String: [String]] = [
-    "tcs": ["TCS_ADDRESS", "TCS_TOKEN"],
+    "acs": [HSRACSCommandLine.addressVariable, HSRACSCommandLine.tokenVariable],
     "aws": [
       "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
       "AWS_SESSION_TOKEN", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CA_BUNDLE",
