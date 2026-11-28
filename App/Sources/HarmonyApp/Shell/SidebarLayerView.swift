@@ -131,6 +131,7 @@ struct SidebarLayerView: View {
         navButton(title: "Projects", icon: "folder", route: .projects)
         navButton(title: "Library", icon: "books.vertical", route: .library)
       }
+      navButton(title: "Paper", icon: "doc.richtext", route: .paper)
       navButton(title: "Apps", icon: "square.grid.2x2", route: .apps)
       navButton(title: "Images", icon: "photo.on.rectangle", route: .images)
     }

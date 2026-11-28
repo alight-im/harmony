@@ -1,0 +1,71 @@
+import Foundation
+import HarmonyClient
+import HarmonyCore
+import HarmonyUI
+import SwiftUI
+
+/// Harmony Paper (PAPER.md): Home and the pages opened from it, as a stack
+/// in a compact width and two columns in a regular one, on the main surface
+/// or in a chat's sheet.
+struct PaperScreen: View {
+  let navigation: PaperNavigation
+  /// Whether Paper is in a chat's sheet (PAPER.md, Paper in chats).
+  var isInSheet = false
+  @Environment(AppModel.self) private var app
+  @Environment(\.horizontalSizeClass) private var sizeClass
+
+  private var library: PaperLibrary { app.paper }
+  private var isCompact: Bool { isInSheet || sizeClass == .compact }
+
+  var body: some View {
+    Group {
+      if isCompact { stack } else { columns }
+    }
+    .task { await library.model.run() }
+    .onChange(of: library.pages.first?.owner, initial: true) { library.loadPreferences() }
+    .onChange(of: isCompact, initial: true) { _, compact in navigation.adapt(toCompact: compact) }
+    .onChange(of: library.failure) { _, failure in
+      guard let failure else { return }
+      toastCenter.show(failure)
+      library.failure = nil
+    }
+  }
+
+  @Environment(ToastCenter.self) private var toastCenter
+
+  private var stack: some View {
+    NavigationStack(path: Bindable(navigation).path) {
+      home
+        .navigationDestination(for: String.self) { page in
+          PaperPageView(pageID: page, navigation: navigation, library: library, onAskAI: askAI)
+        }
+    }
+  }
+
+  private var columns: some View {
+    HStack(spacing: 0) {
+      NavigationStack { home }
+        .frame(width: 320)
+      Divider().ignoresSafeArea()
+      NavigationStack {
+        if let page = navigation.selection {
+          PaperPageView(pageID: page, navigation: navigation, library: library, onAskAI: askAI)
+            .id(page)
+        } else {
+          ContentUnavailableView("No Page Open", systemImage: "doc.text", description: Text("Pick a page or make one."))
+        }
+      }
+      .frame(maxWidth: .infinity)
+    }
+  }
+
+  private var home: some View {
+    PaperHomeView(navigation: navigation, library: library, isInSheet: isInSheet, onAskAI: askAI)
+  }
+
+  /// Ask AI (PAPER.md, Ask AI): a new chat mentioning Paper, with the page
+  /// attached as its XML when asked from one.
+  private func askAI(_ page: PageRecord?) {
+    app.startNewConversation(draft: "@Paper ", attaching: page.map(PaperAskAI.attachment(for:)) ?? [])
+  }
+}

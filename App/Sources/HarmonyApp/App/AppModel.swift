@@ -31,6 +31,10 @@ final class AppModel {
   /// The memory profile, facts, pages and edit history, kept synced for the
   /// whole session so Memory and its history show at once, never loading.
   let memory: MemoryModel
+  /// The account's pages as Paper shows them (docs/PAPER.md).
+  let paper: PaperLibrary
+  /// Where Paper on the main surface is, kept while other pages show.
+  let paperNavigation = PaperNavigation()
   /// The folders Work conversations can act in.
   let workFolders: WorkFoldersModel
   /// The computers set up to run Work's tools.
@@ -75,6 +79,9 @@ final class AppModel {
   /// Text the next new-chat composer starts with, set by "Try in chat";
   /// the composer takes it once.
   var pendingDraft: String?
+  /// Files the next new-chat composer starts with, set by Paper's Ask AI;
+  /// the composer takes them once.
+  var pendingAttachments: [PendingAttachment] = []
   /// Where the connection is, for the offline and syncing banner.
   private(set) var connectionState: ConnectionState = .idle
   /// What the main surface shows.
@@ -102,6 +109,7 @@ final class AppModel {
     tunnelDevices = TunnelDevicesModel(connection: connection)
     library = LibraryModel(connection: connection)
     memory = MemoryModel(connection: connection, minter: minter)
+    paper = PaperLibrary(connection: connection, minter: minter)
   }
 
   /// Opens `user`'s replica and dials `endpoint` with the Alight Account
@@ -275,6 +283,13 @@ final class AppModel {
     startNewConversation()
   }
 
+  /// Shows the new-chat screen with `draft` in its composer and
+  /// `attachments` attached (PAPER.md, Ask AI).
+  func startNewConversation(draft: String, attaching attachments: [PendingAttachment]) {
+    pendingAttachments = attachments
+    startNewConversation(draft: draft)
+  }
+
   /// Shows an existing conversation.
   func open(_ conversation: ConversationRecord) {
     sectionTab = conversation.kind == .work ? .work : .chat
@@ -301,7 +316,7 @@ final class AppModel {
         ?? (temporaryConversation?.conversation == id ? temporaryConversation : nil)
       guard let record else { return sectionTab }
       return record.kind == .work ? .work : .chat
-    case .apps, .images, nil:
+    case .apps, .images, .paper, nil:
       return sectionTab
     }
   }

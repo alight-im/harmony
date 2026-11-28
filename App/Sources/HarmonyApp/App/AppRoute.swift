@@ -14,4 +14,6 @@ enum AppRoute: Hashable {
   case images
   /// The Apps page: plugins and skills.
   case apps
+  /// Paper, the account's pages (docs/PAPER.md).
+  case paper
 }

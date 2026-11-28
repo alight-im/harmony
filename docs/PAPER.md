@@ -44,17 +44,19 @@ Top to bottom:
 - **Recents**: the ten pages opened last on this device, newest first, as a
   horizontal row of cards (icon, title, "Edited <relative time>"). Hidden
   while there are none.
-- **Pages**: the page tree. Each top-level page is a row (icon, title); a
-  page with children has a disclosure chevron and its children indented
-  under it. An expanded page without children shows "No pages inside" in
-  secondary text. Tapping a row opens the page. Each row has a context menu:
+- **Pages**: the page tree. Each top-level page is a row (a disclosure
+  chevron, icon, title), its children indented under it while expanded;
+  the chevron is dimmed for a page without children. An expanded page
+  without children shows "No pages inside" in secondary text. Tapping a row opens the page. Each row has a context menu:
   Open, Add page inside, Add to Favorites (or Remove from Favorites),
   Rename, Change icon, Duplicate, Move to…, Delete. A page is dragged onto
   another page to move it inside, or between two rows to put it there among
   those siblings (Reordering, below).
-- **Bottom bar** floating over the content, glass: a circular **search**
-  button, an **Ask AI** capsule, and a circular **new page** button (creates
-  "Untitled" at the top level and opens it with its title in editing).
+- **Bottom bar** floating over the content in a compact width, glass: a
+  circular **search** button, an **Ask AI** capsule, and a circular **new
+  page** button (creates "Untitled" at the top level and opens it). In two
+  columns Home's toolbar has **New page** and the search field is at its
+  top.
 
 A page whose `parent` names a page that no longer exists shows at the top
 (PAGES.md, Operations). The empty account shows "No pages yet" with a
@@ -88,7 +90,8 @@ An empty query shows Recents.
   title saves as "Untitled".
 - **Blocks**, then an empty area: tapping below the last block focuses it
   if it is an empty text block, else adds a text block and focuses it.
-- **Bottom bar**: the same glass bar as Home while no block is being edited.
+- **Bottom bar**: in a compact width, the same glass bar as Home while no
+  block is being edited.
 - **Footer**: "Edited <relative time>" and, when the last change came from
   an App's plugin, "by <App>".
 
@@ -163,7 +166,8 @@ block is edited):
   underline, strikethrough, code, math, link, and dismiss. A style already
   on the whole selection shows selected and is removed when tapped.
 
-**+** replaces the keyboard with the **block menu** (on the Mac, a popover):
+**+** replaces the keyboard with the **block menu**, a glass panel at the
+page's bottom (on the Mac too):
 "Basic blocks" as a two-column grid of tiles (icon and name): Text, Heading
 1, Heading 2, Heading 3, Heading 4, Bulleted list, Numbered list, To-do
 list, Toggle list, Quote, Divider, Page. Choosing one turns the current
@@ -179,23 +183,26 @@ toolbar shows an **Open** button for it.
 
 ### Selecting and moving blocks
 
-- Each block has a **handle** (⋮⋮) at its leading edge, shown on hover on
-  the Mac and while the page is in selection mode on touch. Dragging the
+- Each block has a **handle** (☰) at its leading edge, shown on hover on
+  the Mac, and on touch while the block is edited or the page is in
+  selection mode. Dragging the
   handle moves the block (with its children) between other blocks; the drop
   line shows where it lands, at the depth it will take.
-- Tapping the handle (or long-pressing a block on touch) opens its
-  **block menu**: Turn into, Duplicate, Move up, Move down, Indent, Outdent,
-  Copy as Markdown, Delete.
-- **Select** (in the page's "…" menu, or ⌘A twice on the Mac) enters
-  selection mode: each block shows a selection circle; the glass bar at the
+- Tapping the handle opens its **block menu**: Turn into, and the actions
+  Duplicate, Move up, Move down, Indent, Outdent, Copy as Markdown, Delete.
+  The same actions are the context menu (long press on touch, secondary
+  click on the Mac) of a block's bullet, number, checkbox, disclosure
+  triangle, divider or page link.
+- **Select Blocks** (in the page's "…" menu) enters selection mode: each block shows a selection circle; the glass bar at the
   bottom then offers Turn into, Duplicate, Indent, Outdent, Copy, Delete
   for the selected blocks, and Done.
 
 ### Reordering pages
 
 Dragging a page row onto another page row in the tree moves it inside that
-page, after its children; dropping it between rows puts it among those
-siblings, with an `order` between its neighbours'. A page cannot move
+page, after its children; while Home sorts manually, dropping it between
+rows puts it among those siblings, with an `order` between its
+neighbours'. A page cannot move
 inside itself or a page inside it. **Move to…** offers the same as a list:
 "Top level" and every page that is not the page itself or inside it,
 searchable.

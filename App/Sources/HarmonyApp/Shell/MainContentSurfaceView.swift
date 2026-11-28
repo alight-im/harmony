@@ -62,6 +62,8 @@ struct RoutedSurfaceContent: View {
       ImagesScreen()
     case .apps:
       AppsScreen()
+    case .paper:
+      PaperScreen(navigation: model.paperNavigation)
     case nil:
       ChatLoadingView()
     }

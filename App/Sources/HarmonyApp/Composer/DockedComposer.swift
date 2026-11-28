@@ -67,6 +67,10 @@ struct DockedComposer: View {
   /// for the next new chat, which the composer takes once.
   private func takeDraft() {
     if text.isEmpty { text = ComposerDrafts.text(for: model.id) }
+    if !app.pendingAttachments.isEmpty {
+      attachments.add(app.pendingAttachments)
+      app.pendingAttachments = []
+    }
     guard let draft = app.pendingDraft else { return }
     app.pendingDraft = nil
     if text.isEmpty { text = draft }
