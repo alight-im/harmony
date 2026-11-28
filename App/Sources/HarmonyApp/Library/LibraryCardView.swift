@@ -1,4 +1,5 @@
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// A masonry card: image files render a square tile; other files render a

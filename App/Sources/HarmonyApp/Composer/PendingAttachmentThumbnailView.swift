@@ -1,4 +1,5 @@
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// A waiting file as a square tile with a remove button: the picture for a

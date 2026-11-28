@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 #if os(iOS)

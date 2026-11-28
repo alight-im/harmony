@@ -1,4 +1,5 @@
 import ClerkKit
+import HarmonyUI
 import SwiftUI
 
 /// Signs in with Google or Apple through Clerk's web flow, or with a code sent

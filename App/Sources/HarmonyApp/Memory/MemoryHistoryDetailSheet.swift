@@ -1,4 +1,5 @@
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// One memory edit in full, laid out like a tool call: what it touched, the

@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// One conversation in the sidebar: a pin for a pinned one, a hammer for a

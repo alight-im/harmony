@@ -1,9 +1,10 @@
+import HarmonyUI
 import SwiftUI
 
 /// The touch-device navigation: a native tab bar over the four sections —
-/// Chat, Projects, Work and Library — icon-only. Drawn inside the main
-/// surface, bar and all, it slides away with the page when the sidebar
-/// opens.
+/// Chat, Projects, Work and Library — icon-only (HarmonyUI's
+/// ``HarmonyTabView``). Drawn inside the main surface, bar and all, it
+/// slides away with the page when the sidebar opens.
 ///
 /// The route still decides what the live tab shows — a page, a conversation
 /// or the new-chat screen — just as on the Mac; Catalyst keeps the sidebar.
@@ -14,27 +15,8 @@ struct TouchTabView: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    TabView(selection: selection) {
-      Tab(value: HarmonyTab.chat) {
-        content(.chat)
-      } label: {
-        label(.chat)
-      }
-      Tab(value: HarmonyTab.projects) {
-        content(.projects)
-      } label: {
-        label(.projects)
-      }
-      Tab(value: HarmonyTab.work) {
-        content(.work)
-      } label: {
-        label(.work)
-      }
-      Tab(value: HarmonyTab.library) {
-        content(.library)
-      } label: {
-        label(.library)
-      }
+    HarmonyTabView(HarmonyTab.allCases, selection: selection, iconStyle: .system) { tab in
+      content(tab)
     }
   }
 
@@ -42,11 +24,6 @@ struct TouchTabView: View {
   /// to set, so a tap does exactly what tapping the section meant before.
   private var selection: Binding<HarmonyTab> {
     Binding(get: { model.selectedTab }, set: { model.select($0) })
-  }
-
-  private func label(_ tab: HarmonyTab) -> some View {
-    Label(tab.title, systemImage: tab.systemImage(selected: model.selectedTab == tab))
-      .labelStyle(.iconOnly)
   }
 
   /// What a tab shows: the live tab — the one ``AppModel/selectedTab``

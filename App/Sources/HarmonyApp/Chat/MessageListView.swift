@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// The conversation's messages in a scroll view that stays at the bottom while

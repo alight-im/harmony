@@ -1,4 +1,5 @@
 import HarmonyCore
+import HarmonyUI
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers

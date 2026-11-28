@@ -1,4 +1,5 @@
 import HarmonyClient
+import HarmonyUI
 import SwiftUI
 
 /// A stored file shown whole: a picture fitted to the screen, text in full,

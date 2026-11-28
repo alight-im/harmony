@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// Every memory page, for when the Memory screen shows only the first few.

@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// Settings, shown as a sheet: who is signed in, what shapes Harmony's

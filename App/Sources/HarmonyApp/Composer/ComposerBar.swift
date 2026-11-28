@@ -1,4 +1,5 @@
 import HarmonyClient
+import HarmonyUI
 import SwiftUI
 
 /// The glass composer surface: text field and the plus, model and

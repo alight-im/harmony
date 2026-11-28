@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// Lets someone pick a provider to link: a subscription to sign in to, or an

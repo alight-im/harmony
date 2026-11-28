@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// The full reasoning text of a reply.

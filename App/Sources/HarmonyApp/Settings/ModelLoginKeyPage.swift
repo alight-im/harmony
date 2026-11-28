@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// Adds an API key for an API-key provider (NVIDIA NIM, OpenRouter): an

@@ -1,4 +1,5 @@
 #if os(iOS)
+  import HarmonyUI
   import SwiftUI
   import UIKit
 

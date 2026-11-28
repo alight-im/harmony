@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// Shown on top of the whole page while an existing conversation has not

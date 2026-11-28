@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// The wide capsule button floating at the bottom of a plugin's page.
