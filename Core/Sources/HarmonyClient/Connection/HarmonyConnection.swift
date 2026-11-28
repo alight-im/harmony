@@ -80,7 +80,7 @@ public actor HarmonyConnection {
   ///   - replica: The local replica, opened with ``HarmonyFunctions/make()``.
   ///   - transport: Carries the replica to the server.
   ///   - credentials: Called before every session for a fresh token; the app
-  ///     passes its Clerk session token getter.
+  ///     passes its Alight Account access token getter.
   ///   - backoff: The wait between sessions.
   ///   - clock: Sleeps between sessions; tests pass a fast or manual clock.
   ///   - jitter: A value in 0...1 for each wait; random by default.

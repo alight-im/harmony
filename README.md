@@ -7,7 +7,7 @@ that keep a replica of it in sync.
 | Folder | What it is |
 | --- | --- |
 | `Core/` | Shared by the server and the apps: the data model and its functions (`HarmonyCore`), the agent harness, and the apps' data layer (`HarmonyClient`) |
-| `Server/` | `harmonyd`: the database of record (KwiftDB, replicated across instances), sync to the apps over QUIC, the reply worker, Clerk sign-in, Hummingbird for HTTP. `Server/Dockerfile` builds its container image |
+| `Server/` | `harmonyd`: the database of record (KwiftDB, replicated across instances), sync to the apps over QUIC, the reply worker, Alight Account sign-in (Clerk until it is switched off), Hummingbird for HTTP. `Server/Dockerfile` builds its container image |
 | `App/` | The SwiftUI app for iOS and macOS, and the `harmony-tunnel` launch agent that runs Work tools on a Mac |
 | `Tools/` | `harmony-server`, which builds, deploys and runs everything |
 | `Plugins/` | Plugin apps: logic compiled to WebAssembly, drawn with native components |

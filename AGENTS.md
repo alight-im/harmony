@@ -3,7 +3,7 @@ DO NOT create any "smoke test", "probe" and anything that isn't meant to either:
 Scope: the AI assistant only. Harmony is Swift end to end (Swift 6.4):
 
 - `Core/` — shared by the server and the apps: the data model and its functions (`HarmonyCore`), the agent harness, and the apps' data layer (`HarmonyClient`).
-- `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Clerk sign-in, Hummingbird for HTTP.
+- `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Alight Account sign-in (Clerk until it is switched off), Hummingbird for HTTP.
 - `App/` — the SwiftUI app for iOS and macOS, on `HarmonyClient`.
 
 Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (docs/DATA.md, Model requests through the tunnel). No JSON except at the AI provider boundary (the AI SDK). Prompts live in Markdown files.
