@@ -10,7 +10,7 @@
     /// The + button's frame in the window: the card starts as it.
     let anchor: CGRect
     /// The composer's frame in the window, when known: the open card lines
-    /// up with its leading edge and stays above its bottom edge.
+    /// up with its leading edge.
     let composer: CGRect?
     /// When set, the menu leads with Camera and Photos, which expand the
     /// card into an inline camera or photo grid instead of closing it.
@@ -56,7 +56,7 @@
         // menu, the rows growing with it, while the + slides out to the
         // right under it. Closing collapses it back to the circle around
         // the + at home, then the circle goes and the + shows again.
-        let frame = shown || panel != .menu || landing != nil ? target : seedFrame
+        let frame = shown || panel != .menu || landing != nil ? target : seedFrame(for: target)
         ZStack(alignment: .topLeading) {
           Color.black.opacity(0.001)
             .onTapGesture { close(nil) }
@@ -186,24 +186,24 @@
     private func cardFrame(in size: CGSize) -> CGRect {
       if let landing { return landing }
       if panel != .menu { return panelFrame(in: size) }
-      // On the composer's leading edge, its middle 4 points below the +
-      // button's (as ChatGPT's), but never below the composer's bottom edge
-      // or off the screen.
+      // As ChatGPT's: on the composer's leading edge, centered on the +
+      // button (its middle 4 points below the button's), reaching well past
+      // the composer's top and bottom, over the keyboard or the tab bar; held
+      // in only by the screen's edges.
       let margin: CGFloat = 16
       let x = composer?.minX ?? anchor.minX - 8
-      let bottom = min(composer?.maxY ?? size.height - margin, size.height - margin)
-      let y = min(max(anchor.midY + 4 - cardHeight / 2, margin + 50), bottom - cardHeight)
+      let y = min(max(anchor.midY + 4 - cardHeight / 2, margin + 50), size.height - cardHeight - margin)
       return CGRect(x: x, y: y, width: AddMenuCard.width, height: cardHeight)
     }
 
-    /// The closed glass: a circle this wide around the + button, which the
-    /// menu grows out of and collapses back into (measured off ChatGPT's).
-    static let seedSide: CGFloat = 48
+    /// The closed glass, measured off ChatGPT's: a 64-point blob on the
+    /// card's leading edge, level with the + button. The card's leading edge
+    /// never moves, so the menu grows, and overshoots, to the right and down.
+    static let seedSide: CGFloat = 64
 
-    private var seedFrame: CGRect {
+    private func seedFrame(for target: CGRect) -> CGRect {
       CGRect(
-        x: anchor.midX - Self.seedSide / 2, y: anchor.midY - Self.seedSide / 2, width: Self.seedSide,
-        height: Self.seedSide)
+        x: target.minX, y: anchor.midY - Self.seedSide / 2, width: Self.seedSide, height: Self.seedSide)
     }
 
     /// How far right the + slides under the glass as the menu opens

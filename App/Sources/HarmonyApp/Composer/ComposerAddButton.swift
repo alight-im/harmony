@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import _PhotosUI_SwiftUI
 
 /// The composer's +: on iOS the floating add menu (Camera, Photos, Files,
-/// Library) over the held keyboard; on macOS a menu. What is picked waits in
+/// Apps, Developer) over the held keyboard; on macOS a menu. What is picked waits in
 /// `attachments` until the message is sent. Without `attachments` the
 /// button shows disabled.
 struct ComposerAddButton: View {
@@ -14,7 +14,6 @@ struct ComposerAddButton: View {
   var composerFrame: CGRect?
   @State private var importingFiles = false
   @State private var pickingPhotos = false
-  @State private var pickingLibrary = false
   @State private var showingApps = false
   @State private var showingDeveloper = false
   @AppStorage(AddMenuStyle.nativeKey) private var nativeAddMenu = false
@@ -32,11 +31,6 @@ struct ComposerAddButton: View {
         }
       }
       .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: nil, matching: .images)
-      .sheet(isPresented: $pickingLibrary) {
-        LibraryPickerSheet(onUpload: { importingFiles = true }) { files in
-          attachments?.add(files.map { PendingAttachment(stored: $0.attachmentRecord) })
-        }
-      }
       .sheet(isPresented: $showingApps) {
         AppsScreen(close: { showingApps = false })
       }
@@ -66,7 +60,6 @@ struct ComposerAddButton: View {
       AddMenuButton(
         items: [
           AddMenuItem(title: "Files", icon: "paperclip") { importingFiles = true },
-          AddMenuItem(title: "Library", icon: "books.vertical") { pickingLibrary = true },
           AddMenuItem(title: "Apps", icon: "square.grid.2x2") { showingApps = true },
           AddMenuItem(title: "Developer", icon: "hammer") { showingDeveloper = true },
         ],
@@ -87,7 +80,6 @@ struct ComposerAddButton: View {
       Group {
         Button("Photos", systemImage: "photo") { pickingPhotos = true }
         Button("Files", systemImage: "paperclip") { importingFiles = true }
-        Button("Library", systemImage: "books.vertical") { pickingLibrary = true }
         Button("Apps", systemImage: "square.grid.2x2") { showingApps = true }
         Button("Developer", systemImage: "hammer") { showingDeveloper = true }
       }
