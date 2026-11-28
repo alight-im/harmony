@@ -202,10 +202,9 @@ struct WorkScreen: View {
     return groups
   }
 
-  /// Cloud and every computer, for the Machines menu.
+  /// Every computer, for the Machines menu.
   private var machines: [(id: String, name: String)] {
-    [(WorkListFilter.cloudMachine, "Cloud")]
-      + app.tunnelDevices.devices.map { ($0.device, $0.name) }.sorted { $0.1 < $1.1 }
+    app.tunnelDevices.devices.map { ($0.device, $0.name) }.sorted { $0.1 < $1.1 }
   }
 
   /// Every folder a Work conversation works in, for the Folders menu.
