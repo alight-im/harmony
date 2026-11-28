@@ -417,3 +417,25 @@ extension HarmonyConnection {
     throw CancellationError()
   }
 }
+
+extension HarmonyConnection {
+  /// Starts a context export session, answering its id (docs/DATA.md,
+  /// Context export). Needs the `context_export` entitlement.
+  public func startRecording(now: @Sendable () -> Int64 = HarmonyConnection.millisecondsNow) async throws -> String {
+    let session = UUID().uuidString.lowercased()
+    guard case .text(let answer) = try await perform(.recordingStart, RecordingStart(session: session, at: now())) else {
+      return session
+    }
+    return answer
+  }
+
+  /// Ends the account's context export session.
+  public func stopRecording(now: @Sendable () -> Int64 = HarmonyConnection.millisecondsNow) async throws {
+    _ = try await perform(.recordingStop, RecordingStop(at: now()))
+  }
+
+  /// The time now, in milliseconds since 1970.
+  @Sendable public static func millisecondsNow() -> Int64 {
+    Int64((Date().timeIntervalSince1970 * 1000).rounded())
+  }
+}
