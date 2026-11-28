@@ -17,6 +17,9 @@ let package = Package(
     .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
     // The TCS and AWS Apps' plugin logic, for their HSR plugins in the Kit.
     .library(name: "HSRCloudPlugins", targets: ["HSRCloudPlugins"]),
+    // The AWS generator (AWSModels/ → Swift modules and tools).
+    .executable(name: "hsr-aws-codegen", targets: ["hsr-aws-codegen"]),
+    .library(name: "HSRAWSCodegen", targets: ["HSRAWSCodegen"]),
   ],
   dependencies: [
     .package(url: "https://github.com/swiftwasm/WasmKit.git", from: "0.4.2"),
@@ -35,6 +38,9 @@ let package = Package(
     .target(name: "HarmonyHSR", dependencies: [
       "HSRToolList",
       "HSRAppPackage",
+      "HSRAWSCatalog",
+      // Scripts' AWS service modules are generated where they compile.
+      .target(name: "HSRAWSCodegen", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Kten", package: "kten"),
       .product(name: "WasmKit", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "WasmKitWASI", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
@@ -46,6 +52,7 @@ let package = Package(
     // description and skill.
     .target(
       name: "HSRToolList",
+      dependencies: ["HSRAWSCatalog", .product(name: "Kten", package: "kten")],
       resources: [.process("Skills")],
       plugins: ["HSRToolListGenerator"] + errorHandling
     ),
@@ -69,13 +76,23 @@ let package = Package(
     // arrays and the parsing of their output into the `HSRTCS` and `HSRAWS`
     // records. It lives here rather than in the Kit so its tests need no
     // Kios (PLUGIN_ARCHITECTURE.md, Harmony's Apps).
-    .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR"], plugins: errorHandling),
+    .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog"], plugins: errorHandling),
+    // What the AWS generator, the tool list and the AWS App's plugin share:
+    // the tool entries and which operations are destructive.
+    .target(name: "HSRAWSCatalog", plugins: errorHandling),
+    // Generates the AWS API from botocore's models pinned in AWSModels/:
+    // one Swift module per service and one tool per operation.
+    .target(name: "HSRAWSCodegen", dependencies: ["HSRAWSCatalog"], plugins: errorHandling),
+    .executableTarget(
+      name: "hsr-aws-codegen",
+      dependencies: ["HSRAWSCodegen", "HSRAWSCatalog", .product(name: "Kten", package: "kten")],
+      plugins: errorHandling),
     // Makes the English-only ICU data scripts link (ScriptSupport/HSRICUData).
     .executableTarget(name: "hsr-icu-data", plugins: errorHandling),
     .plugin(
       name: "HSRToolListGenerator",
       capability: .buildTool(),
-      dependencies: ["hsr-tool-list"]
+      dependencies: ["hsr-tool-list", "hsr-aws-codegen"]
     ),
     .testTarget(
       name: "HarmonyHSRTests",
@@ -83,6 +100,8 @@ let package = Package(
         "HarmonyHSR", "HSRAppPackage", .product(name: "WAT", package: "WasmKit"), .product(name: "Kten", package: "kten"),
       ],
       plugins: errorHandling),
+    .testTarget(
+      name: "HSRAWSCodegenTests", dependencies: ["HSRAWSCodegen", "HSRAWSCatalog"], plugins: errorHandling),
     .testTarget(
       name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR"],
       resources: [.copy("Fixtures")], plugins: errorHandling),

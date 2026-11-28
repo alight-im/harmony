@@ -7,7 +7,7 @@ import Foundation
 public actor HSRScriptCompiler {
   private static let wasmSDK = "swift-6.4.2-RELEASE_wasm"
   private let packageDirectory: URL
-  private let buildDirectory: URL
+  let buildDirectory: URL
   private let swiftExecutable: URL?
   private let setupError: HSRScriptCompilerError?
   private var building = false
@@ -102,6 +102,36 @@ public actor HSRScriptCompiler {
     let wasm = store.appending(path: "\(key).wasm")
     let swift = store.appending(path: "\(key).swift")
     if let cached = Self.cachedModule(wasm: wasm, swift: swift, source: source) { return cached }
+
+    // A script importing AWS service modules (`import HSRAWSEC2`) links
+    // them, each generated and compiled the first time a script needs it.
+    let awsModules = Self.awsServiceModules(importedBy: source)
+    if !awsModules.isEmpty {
+      if !Self.stampIsReady(buildDirectory.appending(path: "base-ready")) {
+        _ = try await compile(Self.placeholderSource, timeoutSeconds: timeoutSeconds)
+      }
+      // Under the build slot: two scripts needing the same module build it once.
+      var extra = HSRScriptExtraModules()
+      await acquireBuildSlot()
+      do {
+        for module in awsModules {
+          extra.add(try await awsServiceModule(module.name, model: module.model, timeoutSeconds: timeoutSeconds))
+        }
+      } catch {
+        releaseBuildSlot()
+        throw error
+      }
+      releaseBuildSlot()
+      guard let direct = try directBuild(source: source, extra: extra) else { throw HSRScriptCompilerError.awsModulesNeedSDK }
+      let work = store.appending(path: "\(key).\(UUID().uuidString).work", directoryHint: .isDirectory)
+      let main = work.appending(path: "main.swift")
+      try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+      try source.write(to: main, atomically: true, encoding: .utf8)
+      try await run(
+        direct.executable, direct.arguments(main, work.appending(path: "HarmonyScript.wasm")),
+        timeoutSeconds: timeoutSeconds, log: work.appending(path: "compiler.log"))
+      return try publish(work: work, wasm: wasm, swift: swift, source: source)
+    }
 
     // The prebuilt HSR modules stay as built for this program (its
     // ``buildStamp``): while `base-ready` holds the stamp, scripts link
@@ -306,8 +336,11 @@ public actor HSRScriptCompiler {
   /// missing or stale (a new SDK or runtime), so the first script a person
   /// sends takes the fast path instead of waiting for SwiftPM's whole build.
   public func warmUp() async throws {
-    _ = try await compile("// The tunnel prepares the script package.\n")
+    _ = try await compile(Self.placeholderSource)
   }
+
+  /// The script that prepares the script package without doing anything.
+  static let placeholderSource = "// The tunnel prepares the script package.\n"
 
   public static let maximumSourceBytes = 512 * 1024
 
@@ -355,7 +388,7 @@ public actor HSRScriptCompiler {
   /// prebuilt modules or the WebAssembly SDK are not where SwiftPM put them.
   /// The script's `main.swift` and the module it links to are the caller's,
   /// so direct builds of different scripts share nothing.
-  private func directBuild(source: String) throws -> (
+  private func directBuild(source: String, extra: HSRScriptExtraModules = HSRScriptExtraModules()) throws -> (
     executable: URL?, arguments: (_ main: URL, _ output: URL) -> [String]
   )? {
     let products = buildDirectory.appending(path: Self.productsFolder, directoryHint: .isDirectory)
@@ -368,20 +401,9 @@ public actor HSRScriptCompiler {
       let swiftc = swiftExecutable?.deletingLastPathComponent().appending(path: "swiftc"),
       FileManager.default.isExecutableFile(atPath: swiftc.path(percentEncoded: false))
     else { return nil }
-    let lines = source.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-    // `import HSRSwift`, `@_exported import HSRSwift`, `import HSRSwift.Foo`,
-    // `import struct HSRSwift.Foo`: the first identifier after `import` and
-    // a possible kind is the module the line pulls in.
-    let kinds: Set<Substring> = ["class", "struct", "enum", "protocol", "typealias", "func", "var", "let"]
-    let imported = Self.plugins.filter { plugin in
-      lines.contains { line in
-        let words = line.split(separator: " ")
-        guard let index = words.firstIndex(of: "import"),
-          let module = words.dropFirst(index + 1).first(where: { !kinds.contains($0) })
-        else { return false }
-        return module == plugin[...] || module.hasPrefix("\(plugin).")
-      }
-    }
+    let modules = Self.importedModules(source)
+    // A generated AWS module builds on the AWS runtime, `HSRAWS`.
+    let imported = Self.plugins.filter { modules.contains($0) || (!extra.objects.isEmpty && $0 == "HSRAWS") }
     guard imported.allSatisfy({ FileManager.default.fileExists(atPath: responseFile($0)) }) else { return nil }
     let wasi = sdk.appending(path: "WASI.sdk").path(percentEncoded: false)
     let resources = sdk.appending(path: "swift.xctoolchain/usr/lib/swift_static").path(percentEncoded: false)
@@ -403,10 +425,40 @@ public actor HSRScriptCompiler {
           "-Xlinker", "-lwasi-emulated-signal", "-Xlinker", "-lwasi-emulated-mman",
         ]
         arguments += objects.map { "@\(responseFile($0))" }
+        arguments += extra.includes.flatMap { ["-I", $0.path(percentEncoded: false)] }
+        arguments += extra.objects.map { $0.path(percentEncoded: false) }
         arguments += Self.codeSettings + Self.scriptSettings
         arguments += ["-o", output.path(percentEncoded: false)]
         return arguments
       })
+  }
+
+  /// This program build's stamp as a short name, for cache folders.
+  static func hashStamp() -> String { hash(buildStamp) }
+
+  /// The `swiftc` call that compiles a generated AWS service module (its
+  /// sources appended) to one object file and its module, for WebAssembly,
+  /// against the prebuilt modules; nil without them or the SDK.
+  func serviceModuleBuild(name: String, folder: URL, object: URL) throws -> (executable: URL, arguments: [String])? {
+    let products = buildDirectory.appending(path: "out/Products/Debug-webassembly-wasm32", directoryHint: .isDirectory)
+    guard FileManager.default.fileExists(atPath: products.appending(path: "HSRAWS.swiftmodule").path(percentEncoded: false)),
+      let sdk = Self.wasmSDKRoot(),
+      let swiftc = swiftExecutable?.deletingLastPathComponent().appending(path: "swiftc"),
+      FileManager.default.isExecutableFile(atPath: swiftc.path(percentEncoded: false))
+    else { return nil }
+    let wasi = sdk.appending(path: "WASI.sdk").path(percentEncoded: false)
+    let resources = sdk.appending(path: "swift.xctoolchain/usr/lib/swift_static").path(percentEncoded: false)
+    return (
+      swiftc,
+      [
+        "-target", "wasm32-unknown-wasip1", "-sdk", wasi, "-sysroot", wasi, "-resource-dir", resources,
+        "-I", products.path(percentEncoded: false), "-module-name", name, "-parse-as-library",
+        "-D", "HSR_PLUGIN_MODULE", "-swift-version", "6", "-no-color-diagnostics",
+        "-Xcc", "-D_WASI_EMULATED_SIGNAL", "-Xcc", "-D_WASI_EMULATED_MMAN",
+        "-emit-module", "-emit-module-path", folder.appending(path: "\(name).swiftmodule").path(percentEncoded: false),
+        "-wmo", "-c", "-o", object.path(percentEncoded: false),
+      ] + Self.codeSettings
+    )
   }
 
   /// The WebAssembly Swift SDK's target folder, where SwiftPM installed it.
@@ -425,7 +477,7 @@ public actor HSRScriptCompiler {
   ///
   /// - Throws: ``HSRScriptCompilerError/buildFailed`` with the log's end on
   ///   a non-zero exit, ``HSRScriptCompilerError/timedOut``, cancellation.
-  private func run(_ executable: URL?, _ arguments: [String], timeoutSeconds: Int64, log logURL: URL) async throws {
+  func run(_ executable: URL?, _ arguments: [String], timeoutSeconds: Int64, log logURL: URL) async throws {
     try Data().write(to: logURL)
     let log = try FileHandle(forWritingTo: logURL)
     let process = Process()
@@ -654,6 +706,7 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
   case moduleMissing
   case moduleTooLarge(Int)
   case swiftLookupFailed(String)
+  case awsModulesNeedSDK
 
   public var errorDescription: String? {
     switch self {
@@ -665,7 +718,9 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
     case .buildFailed(let status, let output): "Swift script build failed (status \(status)).\n\(output)"
     case .moduleMissing: "SwiftPM built successfully but did not produce a WebAssembly script."
     case .moduleTooLarge(let size): "The compiled Swift module is too large (\(size) bytes)."
-    case .swiftLookupFailed(let reason): "Harmony could not look for the Swift toolchain: \(reason)"    }
+    case .swiftLookupFailed(let reason): "Harmony could not look for the Swift toolchain: \(reason)"
+    case .awsModulesNeedSDK: "AWS service modules need the swift-6.4.2-RELEASE_wasm SDK and the prepared script package."
+    }
   }
 }
 #endif

@@ -89,6 +89,10 @@ public struct HSRCapabilityRouter: Sendable {
         let apps = try JSONDecoder().decode([String].self, from: request.payload)
         return try JSONEncoder().encode(HSRHostResponse.success(try appTools(apps.first ?? "")))
       }
+      if request.plugin == "HSR", request.operation.hasPrefix("tools.aws") {
+        let arguments = try JSONDecoder().decode([String].self, from: request.payload)
+        return try JSONEncoder().encode(HSRHostResponse(payload: try HSRAWSDiscovery.answer(request.operation, arguments), error: nil))
+      }
       if request.plugin == "HSR", request.operation.hasPrefix("tools.") {
         return try JSONEncoder().encode(HSRHostResponse.success(try Self.tools(request.operation, request.payload)))
       }

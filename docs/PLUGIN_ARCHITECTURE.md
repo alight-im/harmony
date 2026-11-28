@@ -454,7 +454,7 @@ app or the HSR runtime.
 | Aven | `aven` | UI, HSR plugin | A chat app for agents: agents send messages to each other through its HSR plugin, and Harmony shows the conversations in Aven's chat UI |
 | MeshScale | `meshscale` | HSR plugin | Controls the machine's MeshScale mesh through its `meshscale` CLI: status, peers, up, down, enroll, setup keys and control-plane federation; script module `HSRMeshScale`. Credentials ride in the host process's environment, never in its arguments |
 | TCS | `tcs` | HSR plugin | Runs Tessera Cloud Services through the `tcs` CLI, in any region (each its own control plane, named by `region:`): identity, regions, instances, hosts, workers and invocations, logs, vaults and share links, databases, secrets, DNS, alarms, IAM, audit and `apply`; script module `HSRTCS`. Signs in with the computer's `TCS_ADDRESS`/`TCS_TOKEN` or `~/.tcs/config.json`; bodies go on standard input |
-| AWS | `aws` | HSR plugin | Drives the AWS CLI v2 with JSON output and answers typed values: STS identity, EC2, S3, CloudWatch Logs, Lambda, Route 53, Cognito, Lightsail, SSM and Cost Explorer; script module `HSRAWS`. Signs in with the computer's `AWS_*` environment, profiles and SSO cache; destructive operations are functions of their own |
+| AWS | `aws` | HSR plugin | All of AWS: every service and operation the AWS CLI knows (437 services, 19,420 operations and 385 waiters generated from the pinned models: 19,805 tools), generated as one script module per service (`HSRAWSEC2`, …) and one tool per operation (AWS, below); script modules `HSRAWS` (runtime, discovery, transfers) and `HSRAWS<Service>`. Signs in with the computer's `AWS_*` environment, profiles and SSO cache; destructive operations need `confirmed: true` |
 
 The maker-only **Harmony Server** App (`harmony-server`) is separate from the
 public `HSRHarmony` access gate. Its `HSRHarmonyServer` plugin exposes named
@@ -495,6 +495,38 @@ appears in a process's arguments: values that may be secret (secret and
 parameter values, payloads, user data) go on standard input. The TCS and
 AWS plugins' operations and output parsing are the HSR package's
 `HSRCloudPlugins` library, tested against recorded CLI output.
+
+#### AWS
+
+AWS's own service models are the source of truth for what exists and how
+it is called; the Swift API is ours.
+
+- **Models.** `Plugins/HSR/AWSModels/` pins botocore's `service-2.json`,
+  `paginators-1.json` and `waiters-2.json` of every service the installed
+  AWS CLI knows, xz-compressed as AWS ships them, with `cli.tsv` (the CLI's
+  own command names, read from its command table) and `VERSION` (the CLI
+  they came from). `Plugins/HSR/scripts/pin-aws-models.sh` re-pins them in
+  one command; nothing generated is checked in.
+- **Generator.** `HSRAWSCodegen` (CLI: `hsr-aws-codegen generate|tools|stats`)
+  turns a service's models into a Swift module: Swift API Design Guidelines
+  names (`Describe`/`Get`/`List` dropped, `instanceIDs`), typed identifiers
+  (`InstanceID`), open enumerations, `Date`, `Data`, tags as
+  `[String: String]`, filters as `[String: [String]]`, unions as enums,
+  pagination as `AWSPaginated` (an `AsyncSequence` with `collect()`),
+  waiters, resource handles (`ec2.instance(id).stop()`,
+  `s3.bucket(name).objects()`), and an override table for the most used
+  services (`AWSOverrides`). Destructive operations take `confirmed: Bool`.
+- **Tools.** The tool list's build plugin runs `hsr-aws-codegen tools` into
+  `AWSTools.kten`, one tool per operation and waiter, all listed. Discovery
+  (`HSRAWS.services`, `operations`, `describe`) answers from it on the host.
+- **Script modules.** A script that imports `HSRAWS<Service>` gets the module
+  generated from the pinned models and compiled for WebAssembly the first
+  time, then kept with the prebuilt modules for that build of the tunnel.
+- **Calls.** Every generated call is `aws <service> <operation>
+  --cli-input-json file:///dev/stdin --output json` run by the AWS App's
+  plugin, the input on standard input; the plugin refuses destructive
+  operations without confirmation and answers failures as `AWSError` with
+  AWS's error code.
 
 #### Aven
 

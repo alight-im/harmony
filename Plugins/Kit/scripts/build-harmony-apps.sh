@@ -92,10 +92,10 @@ for app in "${apps[@]}"; do
         --core-tools "HSRTCS.whoami,HSRTCS.regions,HSRTCS.instances,HSRTCS.launchInstance,HSRTCS.functions,HSRTCS.invokeFunction,HSRTCS.files,HSRTCS.upload,HSRTCS.secrets,HSRTCS.apply" ;;
     aws)
       module AWSHSR
-      package AWS --id aws --summary "Work in your AWS account through the AWS CLI" \
+      package AWS --id aws --summary "All of AWS, as typed Swift, through the AWS CLI" \
         --description "$kit/Descriptions/AWS.md" --plugin "$scratch/AWSHSR.stripped.wasm" \
         --skill "$skills/HSRAWS.md" --module HSRAWS \
-        --core-tools "HSRAWS.identity,HSRAWS.instances,HSRAWS.runInstances,HSRAWS.objects,HSRAWS.s3Copy,HSRAWS.logEvents,HSRAWS.invokeLambda,HSRAWS.recordSets,HSRAWS.parameters,HSRAWS.costSummary" ;;
+        --core-tools "HSRAWS.services,HSRAWS.operations,HSRAWS.describe,HSRAWS.call,HSRAWS.copy,HSRAWS.costSummary,EC2.instances,S3.objects,Lambda.invoke,CloudWatchLogs.events" ;;
     harmony-server)
       module HarmonyServerHSR
       package "Harmony Server" --id harmony-server \
