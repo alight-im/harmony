@@ -33,6 +33,8 @@ private struct ChatContent: View {
   @State private var artifact: ArtifactView?
   @State private var flight = SendFlight()
   @State private var dock = ComposerDockLink()
+  /// Paper in this chat's sheet, while an agent here used the pages.
+  @State private var paper = PaperChatSession()
   @State private var scrollTrigger = 0
   /// The navigation bar's bottom edge from the top of the screen, as laid
   /// out by the system.
@@ -85,6 +87,9 @@ private struct ChatContent: View {
       if let conversation = model.conversation, conversation.temporary == nil {
         ToolbarItemGroup(placement: .primaryAction) {
           Button("New chat", systemImage: "square.and.pencil") { app.startNewConversation() }
+          if let paperActivity {
+            PaperChatButton(activity: paperActivity, isPresented: $paper.isPresented)
+          }
           ChatOptionsMenu(conversation: conversation)
         }
       } else if model.project == nil {
@@ -129,6 +134,28 @@ private struct ChatContent: View {
     }
     .task { await model.run() }
     .task(id: action?.id) { await action?.perform(on: model) }
+    // PAPER.md, Paper in chats: the pages are only read once an agent used them.
+    .task(id: paperActivity != nil) {
+      if paperActivity != nil { await app.paper.model.run() }
+    }
+    .onChange(of: paperActivity) { _, activity in
+      if let activity { paper.follow(activity, library: app.paper) }
+    }
+    .onChange(of: paper.isPresented) { _, presented in
+      if presented, let paperActivity { paper.follow(paperActivity, library: app.paper) }
+    }
+    .sheet(isPresented: $paper.isPresented) {
+      PaperScreen(navigation: paper.navigation, isInSheet: true)
+        .presentationDetents([.medium, .large])
+        #if os(macOS)
+          .frame(minWidth: 560, minHeight: 640)
+        #endif
+    }
+  }
+
+  /// Whether an agent in this conversation used the pages, and where.
+  private var paperActivity: PaperChatActivity? {
+    PaperChatActivity.of(model.messages, pages: Set(app.paper.pages.map(\.page)))
   }
 
   private var composer: some View {
