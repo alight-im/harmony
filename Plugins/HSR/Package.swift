@@ -76,7 +76,10 @@ let package = Package(
     .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog"], plugins: errorHandling),
     // What the AWS generator, the tool list and the AWS App's plugin share:
     // the tool entries and which operations are destructive.
-    .target(name: "HSRAWSCatalog", plugins: errorHandling),
+    // No error-check plugin: hsr-aws-codegen builds this target for the host
+    // too, and both builds would write one plugin output, failing iOS builds;
+    // it has no `catch` to check.
+    .target(name: "HSRAWSCatalog"),
     // Generates the AWS API from botocore's models pinned in AWSModels/:
     // one Swift module per service and one tool per operation.
     .target(name: "HSRAWSCodegen", dependencies: ["HSRAWSCatalog"], plugins: errorHandling),
