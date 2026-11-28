@@ -39,17 +39,25 @@ final class AppModel {
   let workFolders: WorkFoldersModel
   /// The computers set up to run Work's tools.
   let tunnelDevices: TunnelDevicesModel
-  /// The computer new Work conversations act on: a tunnel device, or `nil`
-  /// for the server (Cloud). Picked in the work context bar and kept on this
-  /// device, so the next Work chat starts where the last one was.
+  /// The computer every new conversation, chat or Work, works on: a tunnel
+  /// device, or `nil` for the server (Cloud). Picked in the Work controls
+  /// and kept on this device, so the next conversation starts where the last
+  /// one was (docs/DATA.md, Where a conversation works).
   var workDevice: String? = UserDefaults.standard.string(forKey: "work.device") {
     didSet { UserDefaults.standard.set(workDevice, forKey: "work.device") }
   }
-  /// The Work folder new Work conversations start in, or `nil` for a plain chat.
-  /// Picked in the work context bar, kept on this device; the new
-  /// conversation's `folder` takes it.
+  /// The Work folder last picked in the Work controls, kept on this device.
   var workFolder: String? = UserDefaults.standard.string(forKey: "work.folder") {
     didSet { UserDefaults.standard.set(workFolder, forKey: "work.folder") }
+  }
+  /// The folder a new conversation, chat or Work, is made with: the last
+  /// picked while it is on ``workDevice``, else that computer's first
+  /// folder, so a person who never picks one still gets one; nil when the
+  /// computer has none (docs/DATA.md, Where a conversation works).
+  var newConversationFolder: String? {
+    let folders = workFolders.folders(on: workDevice)
+    if let workFolder, folders.contains(where: { $0.path == workFolder }) { return workFolder }
+    return folders.first?.path
   }
   /// What the next new conversation is, picked from the new-chat title:
   /// a chat, or Work in ``workFolder``.

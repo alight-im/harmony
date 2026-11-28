@@ -250,7 +250,7 @@ Replace a page with new XML, in the form `page_read` gives: read it first, chang
 
 ## tool.switch_to_work
 
-Switch this chat to Work when the request needs real work: reading or changing files, running code or commands, building or testing something on a computer, or a long task with many steps. Not for questions, writing or advice you can answer here. Give `reason`, one short line the person sees, such as `Needs to edit the project's files`. Leave out `folder` to work where the person last worked; give it only to pick another of their Work folders by its path. The conversation and its history stay; from the next step on you work in the folder, with Work's tools and memory, and carry on with the same request.
+Switch this chat to Work when the request needs real work: reading or changing files, running code or commands, building or testing something on a computer, or a long task with many steps. Not for questions, writing or advice you can answer here. Give `reason`, one short line the person sees, such as `Needs to edit the project's files`. The conversation keeps its history and the folder and computer it was made with; from the next step on you work there, with Work's tools and memory, and carry on with the same request.
 
 ## tool.web_search
 

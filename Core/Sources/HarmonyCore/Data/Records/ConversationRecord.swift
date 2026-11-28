@@ -39,9 +39,13 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   public var thinking: String?
   /// The last message of the branch being shown.
   public var activeLeaf: String?
-  /// The Work folder's path this conversation acts in; on a chat, the one it
-  /// would act in if it switched to Work.
+  /// The Work folder's path the conversation works in, picked with its
+  /// computer when it was made; nil when that computer had no Work folder
+  /// (docs/DATA.md, Where a conversation works).
   public var folder: String?
+  /// The computer the conversation works on: a tunnel device id, or nil for
+  /// Cloud (docs/DATA.md, Where a conversation works).
+  public var device: String?
   /// Whether experimental bash mode is on (docs/BASH_MODE.md); nil when off.
   public var bashMode: Bool?
   /// Why the last reply failed, shown in the composer on every device until
@@ -79,7 +83,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// when none (docs/DATA.md, Sub-agents, Steering).
   public var steering: [String]?
   /// How this chat became Work; nil for every conversation that did not
-  /// (docs/DATA.md, Chats that switch to Work).
+  /// (docs/DATA.md, Where a conversation works).
   public var upgrade: WorkUpgrade?
   /// The code review this conversation is a session of; nil for every other
   /// (docs/REVIEW.md, Review sessions).
@@ -111,6 +115,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
     thinking: String? = nil,
     activeLeaf: String? = nil,
     folder: String? = nil,
+    device: String? = nil,
     bashMode: Bool? = nil,
     failure: String? = nil,
     unsent: UnsentMessage? = nil,
@@ -136,6 +141,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
     self.thinking = thinking
     self.activeLeaf = activeLeaf
     self.folder = folder
+    self.device = device
     self.bashMode = bashMode
     self.failure = failure
     self.unsent = unsent

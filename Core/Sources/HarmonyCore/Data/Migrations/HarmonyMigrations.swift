@@ -20,8 +20,9 @@ public enum HarmonyMigrations {
     // Work memory: the work profile beside the profile, and work pages
     // (docs/DATA.md, Work memory).
     TableColumnsMigration(id: 5, name: "work-memory", tables: [.memoryDocuments, .memoryPages]),
-    // How a chat became Work (docs/DATA.md, Chats that switch to Work).
-    TableColumnsMigration(id: 6, name: "conversation-work-upgrades", tables: [.conversations]),
+    // Every conversation's computer and folder, and how a chat became Work
+    // (docs/DATA.md, Where a conversation works).
+    ConversationWorkPlacesMigration(),
     // Code review sessions name their review (docs/REVIEW.md, Review
     // sessions).
     TableColumnsMigration(id: 7, name: "code-review-sessions", tables: [.conversations]),

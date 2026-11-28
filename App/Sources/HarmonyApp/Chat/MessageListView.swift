@@ -158,9 +158,6 @@ struct MessageListView: View {
 
   private var rows: some View {
     VStack(spacing: messageDensity.messageSpacing) {
-      if let workSwitch, workSwitch.upgrade.after == nil {
-        WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)
-      }
       ForEach(shown, id: \.rowIdentity) { message in
         row(message)
         if let workSwitch, workSwitch.upgrade.after == message.id {

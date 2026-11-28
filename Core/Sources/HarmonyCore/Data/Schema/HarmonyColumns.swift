@@ -46,7 +46,7 @@ enum HarmonyColumns {
           number("contextTokens", optional: true), number("contextLimit", optional: true),
           number("compactionTarget", optional: true),
           text("parent", optional: true), list("steering", optional: true),
-          document("upgrade"),
+          document("upgrade"), text("device", optional: true),
           text("review", optional: true),
         ],
         primaryKey: ["owner", "conversation"],

@@ -27,9 +27,13 @@ public final class ConversationModel {
   public var thinking: String?
   /// The kind the conversation is created with by its first message.
   public var newKind: ConversationKind = .chat
-  /// The Work folder a new conversation acts in, or for a chat the one it
-  /// switches into (docs/DATA.md, Chats that switch to Work); nil for none.
+  /// The Work folder's path a new conversation works in, chat or Work;
+  /// nil when its computer has none (docs/DATA.md, Where a conversation
+  /// works).
   public var newFolder: String?
+  /// The computer a new conversation works on: a tunnel device id, or nil
+  /// for Cloud.
+  public var newDevice: String?
   /// Set to start the new conversation as a temporary one.
   public var newTemporary: TemporaryChat?
   /// The experimental bash-mode choice for a conversation that does not exist
@@ -262,15 +266,6 @@ public final class ConversationModel {
     }
   }
 
-  /// Switches this chat to Work in the Work folder at `folder` (nil for
-  /// Cloud). The conversation keeps its history; its next reply is Work's
-  /// (docs/DATA.md, Chats that switch to Work).
-  public func upgradeToWork(folder: String?) async {
-    guard conversation?.kind == .chat else { return }
-    let upgrade = ConversationUpgrade(conversation: id, folder: folder, at: minter.now())
-    do { try await connection.upgradeConversation(upgrade) } catch { record(error) }
-  }
-
   /// Shows another version of a message: the branch that goes through the
   /// sibling `version` (one of ``BranchPosition/versions``).
   public func show(version: String) async {
@@ -306,7 +301,7 @@ public final class ConversationModel {
     let title = String(text.prefix(60)).trimmingCharacters(in: .whitespacesAndNewlines)
     return NewConversation(
       project: project, title: title.isEmpty ? "New conversation" : title, kind: newKind,
-      folder: newFolder, bashMode: newBashMode,
+      folder: newFolder, device: newDevice, bashMode: newBashMode,
       temporary: project == nil ? newTemporary : nil)
   }
 

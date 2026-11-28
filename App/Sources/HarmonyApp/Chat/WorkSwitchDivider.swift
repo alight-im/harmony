@@ -2,7 +2,7 @@ import HarmonyCore
 import SwiftUI
 
 /// Where a chat switched to Work, shown in its transcript under the message
-/// the switch follows (docs/DATA.md, Chats that switch to Work).
+/// the switch follows (docs/DATA.md, Where a conversation works).
 struct WorkSwitchDivider: View {
   /// The switch, from the conversation's `upgrade`.
   var upgrade: WorkUpgrade
@@ -28,10 +28,9 @@ struct WorkSwitchDivider: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// The place, and why the model switched when it did.
+  /// The place, and why the model switched.
   private var detail: String {
-    guard let reason = upgrade.reason, !reason.isEmpty else { return place }
-    return "\(place) · \(reason)"
+    upgrade.reason.isEmpty ? place : "\(place) · \(upgrade.reason)"
   }
 
   private var line: some View {

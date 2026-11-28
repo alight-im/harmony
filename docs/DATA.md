@@ -529,7 +529,7 @@ and one way, when the model decides the request needs real work.
   there.
 - **Picking them.** Chat's home page shows Work's own controls, the same
   computer and folder controls, in the same place above the new-chat
-  composer, as Work's new-chat page. Both pages share the pick, kept on
+  composer and only while the composer is up, as Work's new-chat page. Both pages share the pick, kept on
   each device: the computer last picked, and the folder last picked while it
   is on that computer, else that computer's first folder. A person who never
   touches them still gets both. An existing conversation shows no picker: its

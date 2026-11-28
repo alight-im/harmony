@@ -31,14 +31,16 @@ struct TunnelTools: Sendable {
     for conversation: ConversationRecord?, database: Database, server: SyncServer,
     offersV4APatch: Bool, now: @escaping @Sendable () -> Int64
   ) async throws -> TunnelTools? {
-    // A conversation's folder is the Work folder's path (docs/DATA.md).
-    guard let conversation, conversation.kind == .work, let path = conversation.folder else { return nil }
+    // A conversation's folder is the Work folder's path, on its own computer
+    // (docs/DATA.md, Where a conversation works); Cloud has no tunnel.
+    guard let conversation, conversation.kind == .work, let path = conversation.folder,
+      let device = conversation.device
+    else { return nil }
     let owner = conversation.owner
     let folders = try await WorkerReads.read(database) { rows in
       try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
     }
-    guard let folder = folders.first(where: { $0.path == path && $0.device != nil }),
-          let device = folder.device else { return nil }
+    guard let folder = folders.first(where: { $0.path == path && $0.device == device }) else { return nil }
     return TunnelTools(
       owner: conversation.owner, conversation: conversation.conversation, device: device, folder: folder.path,
       offersV4APatch: offersV4APatch, database: database, server: server, now: now)

@@ -137,6 +137,18 @@ public enum SendMutations {
     }
   }
 
+  /// The computer a new conversation works on (docs/DATA.md, Where a
+  /// conversation works): the one it names, else, from an app that names
+  /// none (or Cloud), the computer of the owner's first Work folder at its
+  /// `folder`, unless Cloud has a folder there.
+  private static func device(of new: NewConversation, owner: String, rows: HarmonyRows) async throws -> String? {
+    if let device = new.device { return device }
+    guard let path = new.folder else { return nil }
+    let folders = try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)]).filter { $0.path == path }
+    guard !folders.contains(where: { $0.device == nil }) else { return nil }
+    return folders.first?.device
+  }
+
   /// The conversation `send` goes to, made from `newConversation` when it is new.
   private static func conversation(_ send: SendMessage, owner: String, rows: HarmonyRows) async throws -> ConversationRecord {
     if let existing = try await rows.find(ConversationRecord.Key(owner: owner, conversation: send.conversation)) {
@@ -148,6 +160,7 @@ public enum SendMutations {
       owner: owner, conversation: send.conversation, project: try await rows.project(new.project, owner: owner),
       title: new.title,
       kind: new.kind, modelRoute: send.modelRoute, thinking: send.thinking, folder: new.folder,
+      device: try await device(of: new, owner: owner, rows: rows),
       bashMode: new.bashMode == true ? true : nil,
       temporary: new.project == nil ? new.temporary : nil,
       created: send.at, updated: send.at
@@ -161,6 +174,7 @@ public enum SendMutations {
       record.parent = parent
       record.kind = .work
       record.folder = main.folder
+      record.device = main.device
       record.temporary = nil
     }
     return record

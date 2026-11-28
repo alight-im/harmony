@@ -142,7 +142,10 @@ private struct ChatContent: View {
       .sheet(item: $artifact) { ArtifactViewerView(artifact: $0).frame(minWidth: 640, minHeight: 480) }
     #endif
     .onChange(of: app.newChatKind, initial: true) { _, kind in model.newKind = pinnedKind ?? kind }
-    .onChange(of: app.workFolder, initial: true) { _, folder in model.newFolder = folder }
+    // Every new conversation is made with its computer and folder
+    // (docs/DATA.md, Where a conversation works).
+    .onChange(of: app.newConversationFolder, initial: true) { _, folder in model.newFolder = folder }
+    .onChange(of: app.workDevice, initial: true) { _, device in model.newDevice = device }
     .onChange(of: app.newTemporary, initial: true) { _, temporary in model.newTemporary = temporary }
     .onChange(of: model.conversation) { _, record in
       if let record, record.temporary != nil {
@@ -185,7 +188,9 @@ private struct ChatContent: View {
   }
 
   private var composer: some View {
-    DockedComposer(model: model, dock: dock, onSend: { scrollTrigger += 1 })
+    // Work's controls show on the home page only while the composer is up,
+    // as on Work's (docs/DATA.md, Where a conversation works).
+    DockedComposer(model: model, dock: dock, workControlsWhileComposing: true, onSend: { scrollTrigger += 1 })
       .environment(flight)
   }
 
@@ -218,8 +223,7 @@ private struct ChatContent: View {
         scrollTrigger: scrollTrigger,
         dock: dock,
         topInset: barBottom,
-        workSwitch: WorkSwitchMarker.make(
-          for: model.conversation, folders: app.workFolders, devices: app.tunnelDevices)
+        workSwitch: WorkSwitchMarker.make(for: model.conversation, devices: app.tunnelDevices)
       )
     }
   }

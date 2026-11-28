@@ -14,14 +14,9 @@ struct WorkSwitchTool: Sendable {
   struct Input: KtenSchemaProviding {
     /// One short line the person sees.
     var reason: String
-    /// A Work folder's path; nil for where the person last worked.
-    var folder: String?
 
     static var ktenSchema: KtenSchema {
-      .object(fields: [
-        KtenField("reason", schema: .string),
-        KtenField("folder", schema: .optional(.string), required: false),
-      ])
+      .object(fields: [KtenField("reason", schema: .string)])
     }
   }
 
@@ -53,50 +48,39 @@ struct WorkSwitchTool: Sendable {
     AgentTool(name: Self.name) { input in try await switchToWork(input) }
   }
 
-  /// Switches the chat, and answers where it now works; a refused switch is
-  /// answered with the person's folders and changes nothing.
+  /// Switches the chat, and answers where it now works; a refused switch
+  /// is answered with why and changes nothing.
   private func switchToWork(_ input: Input) async throws -> String {
     let record: ConversationRecord
     do {
       record = try await server.call(
         .workSwitch,
-        WorkSwitchArguments(
-          owner: owner, conversation: conversation, reply: reply, folder: input.folder,
-          reason: input.reason, at: now()),
+        WorkSwitchArguments(owner: owner, conversation: conversation, reply: reply, reason: input.reason, at: now()),
         answer: ConversationRecord.self)
     } catch is CancellationError {
       throw CancellationError()
     } catch {
       logger.notice(
         "switch_to_work refused", metadata: ["conversation": "\(conversation)", "error": "\(error)"])
-      return "Not switched: \(error)\n\n\(try await folderList())"
+      return "Not switched: \(error)"
     }
     await handoff.request()
     return try await place(of: record)
   }
 
-  /// Where `record` now works, as the tool answers it.
+  /// Where `record` now works, as the tool answers it: its folder on its
+  /// computer.
   private func place(of record: ConversationRecord) async throws -> String {
-    guard let path = record.folder else { return "Switched to Work on Cloud, with no computer tools." }
-    let owner = owner
-    let (folders, devices) = try await WorkerReads.read(database) { rows in
-      (
-        try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)]),
-        try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)])
-      )
+    guard let device = record.device else {
+      return record.folder.map { "Switched to Work in `\($0)` on Cloud, with no computer tools." }
+        ?? "Switched to Work on Cloud, with no computer tools."
     }
-    let device = folders.first { $0.path == path }?.device
-    let computer = device.flatMap { id in devices.first { $0.device == id }?.name } ?? "Cloud"
-    return "Switched to Work in `\(path)` on \(computer)."
-  }
-
-  /// The person's Work folders, one line each, for a refused switch.
-  private func folderList() async throws -> String {
     let owner = owner
-    let folders = try await WorkerReads.read(database) { rows in
-      try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
+    let name = try await WorkerReads.read(database) { rows in
+      try await rows.find(TunnelDeviceRecord.Key(owner: owner, device: device))?.name
     }
-    guard !folders.isEmpty else { return "The person has no Work folders; leave out `folder` to work on Cloud." }
-    return "The person's Work folders:\n" + folders.map { "- `\($0.path)`" }.sorted().joined(separator: "\n")
+    let computer = name ?? "a computer that is no longer set up"
+    return record.folder.map { "Switched to Work in `\($0)` on \(computer)." }
+      ?? "Switched to Work on \(computer), with no Work folder there."
   }
 }
