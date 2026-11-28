@@ -72,15 +72,22 @@ struct DockedComposer: View {
     if text.isEmpty { text = draft }
   }
 
-  /// The composer, with the Work bar (computer and folder) above it while
-  /// the next new conversation is Work. Both composer layouts show the
-  /// controls, and on iOS they move with the keyboard.
+  /// The composer, with the Work bar (computer and folder) above it: on the
+  /// new-chat screen it picks where the conversation works, and over an
+  /// existing chat a folder pick switches it to Work (docs/DATA.md, Chats
+  /// that switch to Work). Both composer layouts show the controls, and on
+  /// iOS they move with the keyboard.
   private var composerWithWorkContext: some View {
     VStack(spacing: 0) {
-      if model.conversation == nil, model.project == nil, app.newChatKind == .work {
+      if model.conversation == nil, model.project == nil {
         WorkContextBar()
           .readableColumn()
           .padding(.bottom, 14)
+      }
+      if let conversation = model.conversation, conversation.kind == .chat, conversation.parent == nil {
+        WorkContextBar(upgrading: model)
+          .readableColumn()
+          .padding(.bottom, 8)
       }
       if let conversation = model.conversation, conversation.kind == .work {
         RunningTasksLink(conversation: conversation.conversation, messages: model.messages)

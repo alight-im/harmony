@@ -26,6 +26,9 @@ struct MessageListView: View {
   var dock: ComposerDockLink?
   /// Room kept above the first message, when the list runs under something.
   var topInset: CGFloat = 0
+  /// Where the chat switched to Work, shown under the message it follows;
+  /// nil for a conversation that did not switch.
+  var workSwitch: WorkSwitchMarker?
 
   static let bottomID = "message-list-bottom"
 
@@ -155,8 +158,14 @@ struct MessageListView: View {
 
   private var rows: some View {
     VStack(spacing: messageDensity.messageSpacing) {
+      if let workSwitch, workSwitch.upgrade.after == nil {
+        WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)
+      }
       ForEach(shown) { message in
         row(message)
+        if let workSwitch, workSwitch.upgrade.after == message.id {
+          WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)
+        }
       }
       if let notice {
         ComposerNoticeBanner(text: notice, onDismiss: onDismissNotice)

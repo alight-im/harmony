@@ -124,112 +124,37 @@ struct ReplyRun: Sendable {
     let claimed = configuration.now()
     do {
       let key = start.conversationKey
-      let conversation = try await WorkerReads.read(database) { rows in try await rows.find(key) }
+      var conversation = try await WorkerReads.read(database) { rows in try await rows.find(key) }
       // Refused before any model call when Harmony serves it and the plan is
       // spent (docs/DATA.md, Accounts).
       let accounting = try await ReplyAccounting.prepare(
         owner: start.command.owner, route: start.command.modelRoute ?? conversation?.modelRoute,
         harmonyServes: configuration.harmonyServes, database: database, now: configuration.now())
-      var profile = try await configuration.profile(start.command, conversation)
-      // The voice everything is written in (docs/DATA.md, Personality).
-      let preferences: PreferencesRecord? = try await WorkerReads.read(database) { rows in
-        try await rows.find(PreferencesRecord.Key(owner: start.command.owner))
+      var prepared = try await prepare(for: conversation)
+      var run = try await stream(
+        prepared.profile, userText: start.userText, continuing: start.base, attachments: start.attachments,
+        into: &writer, claimed: claimed)
+      var pins = [prepared.pin].compactMap { $0 }
+      if run.handedOff {
+        // The chat switched to Work (docs/DATA.md, Chats that switch to
+        // Work): the same transcript goes on as a Work reply, in the same
+        // message.
+        conversation = try await WorkerReads.read(database) { rows in try await rows.find(key) }
+        writer.continueAfterHandoff()
+        prepared = try await prepare(for: conversation)
+        if let pin = prepared.pin { pins.append(pin) }
+        let note = try harness.prompt(section: AgentPromptLibrary.workSwitchContinueSection)
+        run = try await stream(
+          prepared.profile, userText: note, continuing: nil, attachments: [], into: &writer, claimed: claimed)
       }
-      profile.promptSection = (preferences?.personality ?? .standard).promptSection
-      if conversation?.kind == .work { profile.maximumToolRounds = nil }
-      profile.projectDescription = try await projectDescription(of: conversation)
-      // one million tokens before the history compacts; the background model
-      // summarizes it.
-      profile.contextPolicy = .forModel(profile.model.identity)
-      profile.contextPolicy.summaryModels = await summaryModels(owner: start.command.owner)
-      // Sub-agents (docs/DATA.md, Sub-agents): their prompt, and the
-      // messages steering any reply between its steps.
-      profile.isSubagent = conversation?.parent != nil
-      let steeringTake = ConversationSteeringTake(owner: start.command.owner, conversation: start.command.conversation)
-      let server = server
-      profile.steering = { try await server.call(.steeringTake, steeringTake, answer: [String].self) }
-      if let web = configuration.web {
-        profile.tools += web.tools(model: start.command.modelRoute?.model ?? "")
-      }
-      // A stale conversation row never outlives the plan's machine access
-      // (docs/BASH_MODE.md).
-      let bashMode: Bool
-      if conversation?.bashMode == true {
-        bashMode = try await WorkerReads.read(database) { rows in
-          let account = try await rows.find(AccountRecord.Key(owner: start.command.owner))
-          let plans = try await rows.all(PlanRecord.self, where: [])
-          return AccountStanding(account: account, custom: plans).allows(.hostMachine)
-        }
-      } else {
-        bashMode = false
-      }
-      let tunnel = try await TunnelTools.make(
-        for: conversation, database: database, server: server,
-        offersV4APatch: profile.model.identity.family == .gpt, now: configuration.now)
-      if let tunnel {
-        profile.tools += tunnel.tools
-        let catalog = try await WorkerReads.read(database) { rows in try await rows.all(AppCatalogRecord.self) }
-        let owner = start.command.owner
-        let (devices, folders) = try await WorkerReads.read(database) { rows in
-          (
-            try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)]),
-            try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
-          )
-        }
-        profile.work = try Self.workTools(
-          loaded: conversation?.loadedTools ?? [],
-          coreTools: Self.coreTools(catalog.map(\.details)),
-          machines: Self.machineLines(
-            devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
-      }
-      if bashMode {
-        // Commands run on the conversation's computer, never here
-        // (docs/BASH_MODE.md).
-        profile.tools.append(BashTools.bash(on: tunnel))
-        profile.bashMode = true
-      }
-      // A Work conversation's prefix holds Work memory (docs/DATA.md, Work
-      // memory), and its tunnel tools when it has a computer.
-      let isWork = conversation?.kind == .work
-      let cacheScope = PromptCachePins.Scope.make(work: isWork, computer: tunnel != nil, bash: bashMode)
-      profile.cacheKey = PromptCachePins.cacheKey(profile.cacheKey, scope: cacheScope)
-      // Context export (docs/DATA.md): read once here, as the reply starts.
-      profile.requestObserver = await ContextExport.attach(
-        owner: start.command.owner, conversation: start.command.conversation,
-        exports: configuration.exportsDirectory, database: database,
-        logger: configuration.logger, now: configuration.now)
-      var pin: PromptCacheRecord?
-      // A temporary conversation never changes memory; an unpersonalized one
-      // does not see it either.
-      // The person's pages, as XML (docs/PAGES.md, Operations).
-      if let conversation {
-        profile.tools += PageTools(owner: conversation.owner, database: database, server: server, now: configuration.now).tools
-      }
-      if let conversation, conversation.temporary != .unpersonalized {
-        let saved = conversation.temporary == nil
-        let memory = MemoryTools(
-          owner: conversation.owner, database: database, server: saved ? server : nil,
-          librarian: saved ? configuration.librarian : nil,
-          conversation: conversation.conversation, work: isWork, now: configuration.now)
-        profile.tools += memory.tools
-        if saved {
-          pin = try await PromptCachePins.pin(
-            memory, into: &profile, harness: harness, on: server, database: database, at: configuration.now(),
-            scope: cacheScope)
-        } else {
-          // Off the pin: a temporary run's smaller tool set must not become
-          // the prefix every other conversation is fitted to.
-          let current = try await memory.memory()
-          profile.memory = current.isEmpty ? nil : current
-        }
-      }
-      let answer = try await stream(profile, into: &writer, claimed: claimed)
+      let profile = prepared.profile
+      let answer = run.answer
       let charge = await accounting.charge(for: writer.rounds, prices: configuration.prices)
       var outcome = ReplyOutcome(
         ending: .completed(text: answer, usage: writer.usage, model: start.command.modelRoute, charge: charge),
         writer: writer)
       // Every request reads or writes the cache, so its lifetime starts over.
-      if let pin {
+      for pin in pins {
         do { try await PromptCachePins.touch(pin, model: profile.model, on: server, at: configuration.now()) } catch {
           // The answer is complete; only the cache pin's lifetime is not
           // extended.
@@ -268,6 +193,121 @@ struct ReplyRun: Sendable {
         metadata: ["reply": "\(start.reply)", "model": "\(start.command.modelRoute.map { "\($0.provider)/\($0.model)" } ?? "default")", "error": "\(error)"])
       return ReplyOutcome(ending: .failed(Self.describe(error)), writer: writer)
     }
+  }
+
+  /// A reply's prompt, tools and memory, and the prompt-cache pin it
+  /// holds, for `conversation` as it is now.
+  private struct PreparedReply {
+    var profile: AgentProfile
+    var pin: PromptCacheRecord?
+  }
+
+  /// Builds the reply's profile for `conversation`: its prompt, tools and
+  /// memory. A chat's profile offers `switch_to_work` and hands off once it
+  /// is called (docs/DATA.md, Chats that switch to Work).
+  private func prepare(for conversation: ConversationRecord?) async throws -> PreparedReply {
+    var profile = try await configuration.profile(start.command, conversation)
+    // The voice everything is written in (docs/DATA.md, Personality).
+    let preferences: PreferencesRecord? = try await WorkerReads.read(database) { rows in
+      try await rows.find(PreferencesRecord.Key(owner: start.command.owner))
+    }
+    profile.promptSection = (preferences?.personality ?? .standard).promptSection
+    if conversation?.kind == .work { profile.maximumToolRounds = nil }
+    profile.projectDescription = try await projectDescription(of: conversation)
+    // one million tokens before the history compacts; the background model
+    // summarizes it.
+    profile.contextPolicy = .forModel(profile.model.identity)
+    profile.contextPolicy.summaryModels = await summaryModels(owner: start.command.owner)
+    // Sub-agents (docs/DATA.md, Sub-agents): their prompt, and the
+    // messages steering any reply between its steps.
+    profile.isSubagent = conversation?.parent != nil
+    let steeringTake = ConversationSteeringTake(owner: start.command.owner, conversation: start.command.conversation)
+    let server = server
+    profile.steering = { try await server.call(.steeringTake, steeringTake, answer: [String].self) }
+    if let web = configuration.web {
+      profile.tools += web.tools(model: start.command.modelRoute?.model ?? "")
+    }
+    if let conversation, WorkSwitchTool.offered(to: conversation) {
+      let workSwitch = WorkSwitchTool(
+        owner: conversation.owner, conversation: conversation.conversation, reply: start.reply,
+        database: database, server: server, logger: configuration.logger, now: configuration.now)
+      profile.tools.append(workSwitch.tool)
+      let handoff = workSwitch.handoff
+      profile.handoff = { await handoff.isRequested }
+    }
+    // A stale conversation row never outlives the plan's machine access
+    // (docs/BASH_MODE.md).
+    let bashMode: Bool
+    if conversation?.bashMode == true {
+      bashMode = try await WorkerReads.read(database) { rows in
+        let account = try await rows.find(AccountRecord.Key(owner: start.command.owner))
+        let plans = try await rows.all(PlanRecord.self, where: [])
+        return AccountStanding(account: account, custom: plans).allows(.hostMachine)
+      }
+    } else {
+      bashMode = false
+    }
+    let tunnel = try await TunnelTools.make(
+      for: conversation, database: database, server: server,
+      offersV4APatch: profile.model.identity.family == .gpt, now: configuration.now)
+    if let tunnel {
+      profile.tools += tunnel.tools
+      let catalog = try await WorkerReads.read(database) { rows in try await rows.all(AppCatalogRecord.self) }
+      let owner = start.command.owner
+      let (devices, folders) = try await WorkerReads.read(database) { rows in
+        (
+          try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)]),
+          try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
+        )
+      }
+      profile.work = try Self.workTools(
+        loaded: conversation?.loadedTools ?? [],
+        coreTools: Self.coreTools(catalog.map(\.details)),
+        machines: Self.machineLines(
+          devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
+    }
+    if bashMode {
+      // Commands run on the conversation's computer, never here
+      // (docs/BASH_MODE.md).
+      profile.tools.append(BashTools.bash(on: tunnel))
+      profile.bashMode = true
+    }
+    // A Work conversation's prefix holds Work memory (docs/DATA.md, Work
+    // memory), and its tunnel tools when it has a computer.
+    let isWork = conversation?.kind == .work
+    let cacheScope = PromptCachePins.Scope.make(work: isWork, computer: tunnel != nil, bash: bashMode)
+    profile.cacheKey = PromptCachePins.cacheKey(profile.cacheKey, scope: cacheScope)
+    // Context export (docs/DATA.md): read once here, as the reply starts.
+    profile.requestObserver = await ContextExport.attach(
+      owner: start.command.owner, conversation: start.command.conversation,
+      exports: configuration.exportsDirectory, database: database,
+      logger: configuration.logger, now: configuration.now)
+    var pin: PromptCacheRecord?
+    // The person's pages, as XML (docs/PAGES.md, Operations).
+    if let conversation {
+      profile.tools += PageTools(owner: conversation.owner, database: database, server: server, now: configuration.now).tools
+    }
+    // A temporary conversation never changes memory; an unpersonalized one
+    // does not see it either.
+    if let conversation, conversation.temporary != .unpersonalized {
+      let saved = conversation.temporary == nil
+      let memory = MemoryTools(
+        owner: conversation.owner, database: database, server: saved ? server : nil,
+        librarian: saved ? configuration.librarian : nil,
+        conversation: conversation.conversation, work: isWork, now: configuration.now)
+      profile.tools += memory.tools
+      if saved {
+        pin = try await PromptCachePins.pin(
+          memory, into: &profile, harness: harness, on: server, database: database, at: configuration.now(),
+          scope: cacheScope)
+      } else {
+        // Off the pin: a temporary run's smaller tool set must not become
+        // the prefix every other conversation is fitted to.
+        let current = try await memory.memory()
+        profile.memory = current.isEmpty ? nil : current
+      }
+    }
+    return PreparedReply(profile: profile, pin: pin)
   }
 
   /// The HSR base runtime's plugin name, whose functions every Work reply has.
@@ -384,20 +424,22 @@ struct ReplyRun: Sendable {
   }
 
   /// Runs the harness and writes its events, flushing gathered text every
-  /// flush interval. Returns the model's final answer.
+  /// flush interval. Returns how the run ended.
   ///
   /// - Throws: `CancellationError` when the run was cancelled, or what the
   ///   harness or the database throws.
   private func stream(
-    _ profile: AgentProfile, into writer: inout ReplyStreamWriter, claimed: Int64
-  ) async throws -> String? {
+    _ profile: AgentProfile, userText: String, continuing base: String?, attachments records: [AttachmentRecord],
+    into writer: inout ReplyStreamWriter, claimed: Int64
+  ) async throws -> StreamedRun {
     let attachments = await AttachmentLoader(store: configuration.files, logger: configuration.logger)
-      .load(start.attachments)
+      .load(records)
     let events = harness.run(
-      sessionID: start.reply, continuing: start.base, userText: start.userText, attachments: attachments,
+      sessionID: start.reply, continuing: base, userText: userText, attachments: attachments,
       profile: profile)
     let interval = configuration.flushInterval
     var answer: String?
+    var handedOff = false
     let began = configuration.now()
     var requested: Int64?
     var firstOutput: Int64?
@@ -439,7 +481,10 @@ struct ReplyRun: Sendable {
             ])
           }
           try await writer.record(event)
-          if case .completed(let result) = event { answer = result.text }
+          if case .completed(let result) = event {
+            answer = result.text
+            handedOff = result.handedOff
+          }
         case .flush:
           try await writer.flush()
         }
@@ -448,7 +493,14 @@ struct ReplyRun: Sendable {
       try Task.checkCancellation()
       try await writer.flush()
     }
-    return answer
+    return StreamedRun(answer: answer, handedOff: handedOff)
+  }
+
+  /// How one harness run of the reply ended: the model's final answer, and
+  /// whether it handed the reply off instead (``AgentRunResult/handedOff``).
+  private struct StreamedRun {
+    var answer: String?
+    var handedOff: Bool
   }
 
   static func describe(_ error: any Error) -> String {

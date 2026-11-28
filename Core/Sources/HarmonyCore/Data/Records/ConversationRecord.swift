@@ -39,7 +39,8 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   public var thinking: String?
   /// The last message of the branch being shown.
   public var activeLeaf: String?
-  /// The Work folder this conversation acts in.
+  /// The Work folder's path this conversation acts in; on a chat, the one it
+  /// would act in if it switched to Work.
   public var folder: String?
   /// Whether experimental bash mode is on (docs/BASH_MODE.md); nil when off.
   public var bashMode: Bool?
@@ -77,6 +78,9 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// Messages waiting for a working reply's next step, oldest first; nil
   /// when none (docs/DATA.md, Sub-agents, Steering).
   public var steering: [String]?
+  /// How this chat became Work; nil for every conversation that did not
+  /// (docs/DATA.md, Chats that switch to Work).
+  public var upgrade: WorkUpgrade?
 
   public var id: String { conversation }
 

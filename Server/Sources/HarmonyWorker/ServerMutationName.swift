@@ -68,6 +68,8 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case steeringTake = "harmony-steering-take"
   /// Reports a sub-agent's ended reply to its parent.
   case agentReport = "harmony-agent-report"
+  /// Switches a chat to Work for its reply's `switch_to_work` call.
+  case workSwitch = "harmony-work-switch"
   /// Marks the server's owner account.
   case accountOwner = "harmony-account-owner"
   /// Links an outside sign-in identity to its Harmony account, once.

@@ -31,6 +31,9 @@ struct ReplyStreamWriter: Sendable {
   /// usage events each repeat what the earlier ones said, so they replace
   /// one another rather than add up.
   private var roundUsage: [Int: AI.Usage] = [:]
+  /// Added to each event's round, so a run continuing the reply after a
+  /// handoff numbers its rounds after the earlier run's.
+  private var roundBase = 0
 
   init(start: ReplyStart, server: SyncServer, now: @escaping @Sendable () -> Int64) {
     self.start = start
@@ -52,6 +55,13 @@ struct ReplyStreamWriter: Sendable {
 
   /// Each model round's usage as the provider reported it, for pricing.
   var rounds: [AI.Usage] { Array(roundUsage.values) }
+
+  /// Starts numbering rounds after the ones recorded so far: the reply goes
+  /// on in another harness run, which counts its rounds from 1 again
+  /// (docs/DATA.md, Chats that switch to Work).
+  mutating func continueAfterHandoff() {
+    roundBase = roundUsage.keys.max() ?? roundBase
+  }
 
   /// Records one harness event.
   mutating func record(_ event: AgentEvent) async throws {
@@ -76,7 +86,7 @@ struct ReplyStreamWriter: Sendable {
     case .toolFailed(_, let id, let message):
       try await settle(id) { $0.error = message; $0.state = .failed }
     case .usage(let round, let value):
-      roundUsage[round] = value
+      roundUsage[roundBase + round] = value
     case .contextUsed(let tokens, let contextLimit, let compactionTarget):
       try await server.call(.conversationContext, ConversationContextUse(
         owner: start.command.owner, conversation: start.command.conversation,

@@ -36,6 +36,12 @@ extension HarmonyConnection {
     _ = try await perform(.conversationSave, conversation)
   }
 
+  /// Switches one of the caller's chats to Work (docs/DATA.md, Chats that
+  /// switch to Work).
+  public func upgradeConversation(_ upgrade: ConversationUpgrade) async throws {
+    _ = try await perform(.conversationUpgrade, upgrade)
+  }
+
   /// Deletes a conversation and its messages.
   public func deleteConversation(_ target: ConversationTarget) async throws {
     _ = try await perform(.conversationDelete, target)

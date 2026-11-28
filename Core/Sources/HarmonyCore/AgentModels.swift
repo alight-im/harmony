@@ -49,6 +49,11 @@ public struct AgentProfile: Sendable {
   /// Takes the messages sent to the conversation while its reply works,
   /// clearing them; nil when nothing can be (docs/DATA.md, Steering).
   public var steering: (@Sendable () async throws -> [String])?
+  /// Asked after each round's tools have answered: true ends the run there,
+  /// with ``AgentRunResult/handedOff`` set, instead of another model request,
+  /// so the caller can continue the same transcript with another profile.
+  /// Nil never hands off (docs/DATA.md, Chats that switch to Work).
+  public var handoff: (@Sendable () async -> Bool)?
 
   /// The memory changes made after the memory `instructions` hold, given
   /// with the user's turn through the `agent.memory-update` section instead
@@ -305,19 +310,25 @@ public struct AgentRunResult: Codable, Sendable {
   /// Provider usage values, one for each completed model response.
   public var usage: [AI.Usage]
 
+  /// Whether the run ended because ``AgentProfile/handoff`` asked it to,
+  /// after a round's tools, rather than with a final answer.
+  public var handedOff: Bool
+
   /// Creates a successful run result.
   public init(
     sessionID: String,
     text: String,
     model: ModelBoard.ModelIdentity,
     rounds: Int,
-    usage: [AI.Usage]
+    usage: [AI.Usage],
+    handedOff: Bool = false
   ) {
     self.sessionID = sessionID
     self.text = text
     self.model = model
     self.rounds = rounds
     self.usage = usage
+    self.handedOff = handedOff
   }
 }
 

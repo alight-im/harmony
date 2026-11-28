@@ -22,6 +22,9 @@ public struct AgentPromptLibrary: Sendable {
   public static let machinesSection = "agent.machines"
   public static let compactedSummarySection = "agent.compacted-summary"
   public static let subagentSection = "agent.subagent"
+  /// The user turn a reply continues with once its chat has switched to
+  /// Work (docs/DATA.md, Chats that switch to Work).
+  public static let workSwitchContinueSection = "agent.work-switch-continue"
 
   /// Markdown heading of the memory instructions, the profile and the index of
   /// memory pages; the agent prompt takes it as `{{memory}}`.

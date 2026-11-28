@@ -34,6 +34,14 @@ public actor AgentHarness {
     self.retryPolicy = retryPolicy
   }
 
+  /// The prompt library's section `section`, rendered without values, such
+  /// as a note a caller sends as a user turn.
+  ///
+  /// - Throws: When the section does not exist or still needs values.
+  public nonisolated func prompt(section: String) throws -> String {
+    try promptLibrary.render(section: section, values: [:])
+  }
+
   /// Starts a user turn and returns its lifecycle as an asynchronous event stream.
   ///
   /// The turn starts from the transcript saved as `base`, or from the one
@@ -280,6 +288,17 @@ public actor AgentHarness {
       conversation.messages.append(.toolResults(results))
       conversation.updatedAt = .now
       try await sessionStore.save(conversation)
+      // A tool asked for the rest of the turn to run with another profile
+      // (docs/DATA.md, Chats that switch to Work): the caller continues this
+      // saved transcript.
+      if let handoff = profile.handoff, await handoff() {
+        continuation.yield(
+          .completed(
+            AgentRunResult(
+              sessionID: sessionID, text: "", model: profile.model.identity, rounds: round, usage: usage,
+              handedOff: true)))
+        return
+      }
       // The next step reads what was sent while the tools ran.
       _ = try await takeSteering(into: &conversation, profile: profile)
       estimatedContextTokens = try estimateContextAfterAppend(

@@ -164,7 +164,9 @@ private struct ChatContent: View {
         onOpenArtifact: { artifact = $0 },
         scrollTrigger: scrollTrigger,
         dock: dock,
-        topInset: barBottom
+        topInset: barBottom,
+        workSwitch: WorkSwitchMarker.make(
+          for: model.conversation, folders: app.workFolders, devices: app.tunnelDevices)
       )
     }
   }

@@ -20,6 +20,8 @@ public enum HarmonyMigrations {
     // Work memory: the work profile beside the profile, and work pages
     // (docs/DATA.md, Work memory).
     TableColumnsMigration(id: 5, name: "work-memory", tables: [.memoryDocuments, .memoryPages]),
+    // How a chat became Work (docs/DATA.md, Chats that switch to Work).
+    TableColumnsMigration(id: 6, name: "conversation-work-upgrades", tables: [.conversations]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

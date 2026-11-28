@@ -50,6 +50,7 @@ public enum ServerFunctions {
       function(.conversationContext, TunnelWorkerMutations.useContext),
       function(.steeringTake, SubagentWorkerMutations.takeSteering),
       function(.agentReport, SubagentWorkerMutations.report),
+      function(.workSwitch, WorkSwitchWorkerMutations.switchToWork),
       function(.accountOwner, AccountWorkerMutations.markOwner),
       function(.accountIdentityLink, AccountWorkerMutations.linkIdentity),
       function(.appCatalogPublish, AppWorkerMutations.publishCatalog),
