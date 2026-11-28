@@ -54,10 +54,10 @@ struct PagesTypedBlocksMigrationTests {
     try await body(directory)
   }
 
-  @Test func alightV1AndEmptyBlocksBecomeTyped() async throws {
-    let alight = #"[{"id":"a","type":"todo","text":"Buy","checked":true},{"id":"b","type":"toggle","text":"More","open":false,"children":[{"id":"c","type":"text","text":"Inside"}]},{"id":"d","type":"divider","text":"x"}]"#
+  @Test func typedJSONV1AndEmptyBlocksBecomeTyped() async throws {
+    let typedJSON = #"[{"id":"a","type":"todo","text":"Buy","checked":true},{"id":"b","type":"toggle","text":"More","open":false,"children":[{"id":"c","type":"text","text":"Inside"}]},{"id":"d","type":"divider","text":"x"}]"#
     let v1 = #"[{"type":"p","content":[{"text":"Hello "},{"text":"world"}]},{"type":"image"},{"type":"p","text":"Second"}]"#
-    try await Self.withOldDatabase([try Self.row("alight", alight), try Self.row("v1", v1), try Self.row("empty", "")]) { directory in
+    try await Self.withOldDatabase([try Self.row("typed", typedJSON), try Self.row("v1", v1), try Self.row("empty", "")]) { directory in
       let migrated = try await Self.migrator(directory).open { _ in }
       let read = try await migrated.runRecorded { run in try await HarmonyRows(run).all(PageRecord.self) }
       let pages: [PageRecord]
@@ -66,12 +66,12 @@ struct PagesTypedBlocksMigrationTests {
       case .failure(let error): throw error
       }
       let byID = Dictionary(uniqueKeysWithValues: pages.map { ($0.page, $0) })
-      #expect(byID["alight"]?.blocks == [
+      #expect(byID["typed"]?.blocks == [
         PageBlock(id: "a", kind: .todo, text: "Buy", checked: true),
         PageBlock(id: "b", kind: .toggle, text: "More", open: false, children: [PageBlock(id: "c", kind: .text, text: "Inside")]),
         PageBlock(id: "d", kind: .divider),
       ])
-      #expect(byID["alight"]?.legacyBlocks == nil)
+      #expect(byID["typed"]?.legacyBlocks == nil)
       #expect(byID["v1"]?.blocks == [
         PageBlock(id: "v1-1", kind: .text, text: "Hello world"), PageBlock(id: "v1-2", kind: .text, text: "Second"),
       ])

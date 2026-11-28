@@ -1,0 +1,231 @@
+# Paper
+
+Status: agreed with the owner on 2026-11-28. Paper was Alight, a Wasm App;
+it is now a native Harmony feature.
+
+Harmony Paper shows and edits the account's pages (PAGES.md), Notion-like.
+It is part of Harmony, not an App (PLUGIN_ARCHITECTURE.md, Harmony's Apps):
+a native SwiftUI feature of the Harmony app (`App/Sources/HarmonyApp/Paper`)
+on iPhone, iPad and the Mac, reading and writing the pages directly through
+`HarmonyClient` (`PagesModel`). Agents reach the same pages through
+Harmony's own page access (PAGES.md, Operations): the chat page tools and
+`HSR.pages` in Work. Paper keeps no page format or page rule of its own: it
+shows and edits the typed blocks of `pages.blocks` (PAGES.md, The typed form)
+and saves every change through `harmony-page-save` and `harmony-page-delete`.
+
+Every surface uses Liquid Glass as Apple's guidelines use it: glass for the
+controls that float over content (bars, toolbars, the keyboard toolbar, the
+block menu, buttons over the page), never for the content itself (the page,
+its blocks, the tree, search results).
+
+## Where Paper lives
+
+- **The sidebar** lists **Paper** (on the Mac, iPad and iPhone) among the
+  page links (Apps, Images); it opens Paper on the main surface.
+- **A chat** shows Paper's icon in its toolbar once an agent in it used the
+  pages (Paper in chats, below).
+- **Ask AI** in Paper goes back to Harmony's chats (Ask AI, below).
+
+## Layout
+
+In a compact width (iPhone, a narrow iPad window, the chat sheet) Paper is a
+navigation stack: Home, then the pages opened from it. In a regular width
+(iPad, the Mac) it is two columns: Home on the leading side, about 320
+points wide, and the open page beside it; Home's tree highlights that page.
+
+## Home
+
+Top to bottom:
+
+- **Title** "Paper", with a **"…" menu**: Expand all, Collapse all, and
+  Sort (Manual, which is the pages' `order`; Title; Last edited).
+- **Favorites**: the pages the person starred, in the order starred, as
+  rows (icon, title). Hidden while there are none.
+- **Recents**: the ten pages opened last on this device, newest first, as a
+  horizontal row of cards (icon, title, "Edited <relative time>"). Hidden
+  while there are none.
+- **Pages**: the page tree. Each top-level page is a row (icon, title); a
+  page with children has a disclosure chevron and its children indented
+  under it. An expanded page without children shows "No pages inside" in
+  secondary text. Tapping a row opens the page. Each row has a context menu:
+  Open, Add page inside, Add to Favorites (or Remove from Favorites),
+  Rename, Change icon, Duplicate, Move to…, Delete. A page is dragged onto
+  another page to move it inside, or between two rows to put it there among
+  those siblings (Reordering, below).
+- **Bottom bar** floating over the content, glass: a circular **search**
+  button, an **Ask AI** capsule, and a circular **new page** button (creates
+  "Untitled" at the top level and opens it with its title in editing).
+
+A page whose `parent` names a page that no longer exists shows at the top
+(PAGES.md, Operations). The empty account shows "No pages yet" with a
+**New page** button.
+
+Favorites and recents are this device's (kept in its preferences, keyed by
+the account); they do not sync.
+
+## Search
+
+The search button opens search over every page: its field takes the
+keyboard, and results update as the person types. A page matches when every
+word of the query is in its title or in its blocks' text (case and
+diacritics ignored). Results list title matches first, then content
+matches, each newest edit first; a result shows the page's icon, title, its
+parent's title, and for a content match the matching block's text with the
+words highlighted. Choosing a result opens the page scrolled to that block.
+An empty query shows Recents.
+
+## A page
+
+- **Navigation bar**: back (compact width), the page's title with its
+  parent's title under it, **undo** and **redo**, a **favorite** star, and a
+  "…" menu: Rename, Change icon, Move to…, Duplicate, Copy as Markdown, Ask
+  AI about this page, Delete. Delete asks first ("Delete "<title>"? Its
+  pages inside are kept and move to the top.").
+- **Breadcrumbs** above the title: each ancestor's icon and title, tappable,
+  root first; hidden for a top-level page.
+- **Icon and title**: the icon large (tap: change it; "Add icon" when it has
+  none), then the title as a large heading, editable in place. An empty
+  title saves as "Untitled".
+- **Blocks**, then an empty area: tapping below the last block focuses it
+  if it is an empty text block, else adds a text block and focuses it.
+- **Bottom bar**: the same glass bar as Home while no block is being edited.
+- **Footer**: "Edited <relative time>" and, when the last change came from
+  an App's plugin, "by <App>".
+
+The page saves itself: an edit is saved half a second after the last
+keystroke, when the page closes and when the app goes to the background.
+Each save carries the version it was made on (`expectedVersion`). When the
+page changed elsewhere first (an agent, another device), Paper keeps the
+person's edits and shows a glass banner over the page: "This page changed
+elsewhere." with **Keep mine** (saves without the version check) and **Show
+theirs** (drops the unsaved edits and shows the stored page). A change from
+elsewhere while nothing is unsaved shows at once.
+
+### Blocks
+
+Each kind of PAGES.md shows as:
+
+| Kind | Shows |
+| --- | --- |
+| `text` | Body text |
+| `heading1` … `heading4` | Title 1, Title 2, Title 3, Headline sizes, bold |
+| `bulleted` | A bullet (•, ◦, ▪ by depth) and the text |
+| `numbered` | Its number (consecutive numbered blocks at the same depth count up from 1; 1., a., i. by depth) and the text |
+| `todo` | A checkbox (tap toggles `checked`); checked text is struck through and secondary |
+| `toggle` | A disclosure triangle (tap toggles `open`) and the text; its children show only while open; an open toggle without children shows "Empty toggle" in secondary text |
+| `quote` | A bar at the leading edge and the text |
+| `divider` | A hairline |
+| `page` | The linked page's icon and title, underlined, as a row; tapping opens it. A link to a page that no longer exists shows "Deleted page" |
+
+Children indent under their block, 24 points per level.
+
+### Editing
+
+Tapping a block's text edits it in place with a native rich-text editor (a
+text view, `UITextView` on iOS and `NSTextView` on the Mac, under the
+SwiftUI page). Inline styles are those of PAGES.md (bold, italic,
+underline, strikethrough, code, link, math) and are shown as they look,
+never as Markdown marks; the block's `text` is the Markdown Harmony stores.
+
+- **Return** splits the block at the cursor: the text after it moves to a
+  new block below, of the same kind for lists, to-dos and toggles, `text`
+  otherwise. Return in an empty list item, to-do or toggle turns it into
+  `text` (outdenting it first when nested).
+- **Backspace at the start** of a block turns a styled block (heading,
+  list, to-do, toggle, quote) into `text`; a `text` block at the start
+  merges into the block above (its text appended, the cursor at the join),
+  and an empty one is deleted and the cursor goes to the end of the block
+  above.
+- **Tab** and **Shift-Tab** (hardware keyboard; the keyboard toolbar's
+  indent buttons on touch) indent the block under the one above, when that
+  one takes children (PAGES.md), and outdent it.
+- **Markdown shortcuts** at the start of a block, followed by a space: `#`,
+  `##`, `###`, `####` (headings), `-` or `*` (bulleted), `1.` (numbered),
+  `[]` (to-do), `>` (toggle), `"` (quote); `---` makes a divider.
+- **Slash commands**: typing `/` opens the block menu, filtered by what is
+  typed after it; Return picks the first match, Escape or a space closes it.
+- **Up and down arrows** at the first or last line move to the block above
+  or below.
+- **Undo and redo** (the toolbar, the keyboard toolbar, ⌘Z and ⇧⌘Z) step
+  through the page's changes: text typed in one block is one step until
+  the person moves to another block; every structural change (split, merge,
+  turn into, move, indent, delete) is a step. The history lasts while the
+  page is open.
+
+The keyboard carries a glass toolbar, a capsule with two modes (on the Mac
+the same controls float in a glass capsule over the page's bottom while a
+block is edited):
+
+- **Actions**: Ask AI, **+** (block menu), **Aa** (formatting mode), turn
+  into (the block menu, turning the current block), indent, outdent,
+  mention (@ a page), undo, and dismiss the keyboard.
+- **Formatting** (from **Aa**): back to actions («), bold, italic,
+  underline, strikethrough, code, math, link, and dismiss. A style already
+  on the whole selection shows selected and is removed when tapped.
+
+**+** replaces the keyboard with the **block menu** (on the Mac, a popover):
+"Basic blocks" as a two-column grid of tiles (icon and name): Text, Heading
+1, Heading 2, Heading 3, Heading 4, Bulleted list, Numbered list, To-do
+list, Toggle list, Quote, Divider, Page. Choosing one turns the current
+block into it when it is an empty `text` block (or for "turn into"), and
+adds it below otherwise; Page creates a child page "Untitled" and inserts a
+link to it. The menu also has "Actions": Duplicate, Move up, Move down,
+Delete.
+
+**Link** asks for a URL for the selection. **Mention** opens a page picker
+(search over titles) and inserts the chosen page's title as a link to
+`paper://<page id>`; while the cursor is in such a mention, the keyboard
+toolbar shows an **Open** button for it.
+
+### Selecting and moving blocks
+
+- Each block has a **handle** (⋮⋮) at its leading edge, shown on hover on
+  the Mac and while the page is in selection mode on touch. Dragging the
+  handle moves the block (with its children) between other blocks; the drop
+  line shows where it lands, at the depth it will take.
+- Tapping the handle (or long-pressing a block on touch) opens its
+  **block menu**: Turn into, Duplicate, Move up, Move down, Indent, Outdent,
+  Copy as Markdown, Delete.
+- **Select** (in the page's "…" menu, or ⌘A twice on the Mac) enters
+  selection mode: each block shows a selection circle; the glass bar at the
+  bottom then offers Turn into, Duplicate, Indent, Outdent, Copy, Delete
+  for the selected blocks, and Done.
+
+### Reordering pages
+
+Dragging a page row onto another page row in the tree moves it inside that
+page, after its children; dropping it between rows puts it among those
+siblings, with an `order` between its neighbours'. A page cannot move
+inside itself or a page inside it. **Move to…** offers the same as a list:
+"Top level" and every page that is not the page itself or inside it,
+searchable.
+
+### Ask AI
+
+**Ask AI** (Home, a page, the keyboard toolbar) starts a new chat: Harmony
+leaves Paper (closing the sheet when Paper is in one), shows its new-chat
+screen and puts `@Paper ` in the composer, the cursor after it, the
+keyboard up. From a page it also attaches the page as its XML (PAGES.md,
+The XML form), a text file named after the page's title, so the chat has it
+in context.
+
+## Paper in chats
+
+When an agent reads or writes pages in a chat or a Work conversation, the
+chat's toolbar shows Paper's icon, small and circular, between the new-chat
+button and "…". An agent used the pages when one of the conversation's
+messages has a call to a page tool (`page_list`, `page_read`,
+`page_create`, `page_update`) or a Work script call (`run_script`,
+`patch_and_run_script`) whose script uses `HSR.pages`.
+
+Tapping the icon shows Paper in a sheet (medium and large detents), at the
+page the agent last touched: the page of the conversation's last
+`page_read`, `page_create` (its answer) or `page_update` call, or for a
+Work script the last page id of the account named in the script, or Home
+when there is none. Paper in the sheet is the whole of Paper, used as
+normal. Closing the sheet keeps where it was for the next tap while the
+chat is on screen; when the agent touches another page later, the next tap
+opens that page. Leaving the chat forgets it.
+
+The icon is derived from the messages the app already has: nothing about
+it is stored.

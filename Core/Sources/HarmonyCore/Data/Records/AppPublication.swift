@@ -12,7 +12,7 @@ public struct AppPublication: Codable, Sendable, Equatable {
   public var details: AppDetails
   /// The Plugins page sections it is shown in.
   public var sections: [AppCatalogRecord.Section]
-  /// Whether every account gets it, enabled the first time (Alight).
+  /// Whether every account gets it, enabled the first time (Swift Tools, Cairn, …).
   public var builtIn: Bool
 
   public init(

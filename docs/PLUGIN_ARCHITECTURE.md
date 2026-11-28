@@ -48,9 +48,9 @@ read and update pages through KwiftDB, and store the App's own durable data.
 ### The `.hsr` file
 
 An App is sent and installed as one file, `<AppName>.hsr` (for example
-`Alight.hsr`): a Kten document (no JSON, no folder) holding
+`Aven.hsr`): a Kten document (no JSON, no folder) holding
 
-- `id` (the App id, such as `alight`: letters, digits, `-`, `_`, `.`),
+- `id` (the App id, such as `aven`: letters, digits, `-`, `_`, `.`),
   `name`, `version`, `abiVersion` (1);
 - `summary`: one line saying what it does ("Read and manage pages"),
   `description`: a paragraph or more (Markdown), `developer`: who made it,
@@ -88,7 +88,7 @@ device is in a state another cannot reproduce.
   `enabled`, `current` (its current version), `builtIn`, `updated`. The
   person enables or disables an App (`harmony-app-enable`) and can make an
   older kept version current again (`harmony-app-current`). Harmony's
-  built-in Apps (Alight) are uploaded into every account by the server at
+  built-in Apps (Swift Tools, Cairn, …) are uploaded into every account by the server at
   start, at the version it carries, enabled the first time.
 - Every device of the account (the apps, each tunnel agent) follows its
   `apps` rows and keeps `~/.harmony/plugins/` (on iOS, the app container's
@@ -213,7 +213,7 @@ let files = HSR.files
 let result = try HSRSwift.build(package: "Sources/Widget", triple: "arm64-apple-macosx27.0", configuration: .debug)
 let cargo = try HSRCargo.test(package: "Tools/Indexer", profile: .release)
 let changes = try HSRCairn.push(title: "Fix page order", paths: ["Sources/Pages.swift"])
-let pages: [HSRPage] = try HSR.app("alight").call("pages.list", request: Empty(), as: [HSRPage].self)
+let rooms: [String] = try HSR.app("aven").call("rooms", request: Empty(), as: [String].self)
 ```
 
 `HSRSwift` supports resolve, build, run, test, clean, describe and dependency
@@ -225,10 +225,9 @@ shell API and cannot supply command strings.
 
 An App HSR plugin can call `HSR.app(id).callHelper(...)` to reach its own
 Helper. The UI's `HarmonyHelper.call(...)` uses the same Helper module through
-the WebAssembly host. Alight is the reference package: its UI and its HSR
-plugin both use `AlightHelper` for page sorting, child lookup, creation and
-subtree deletion. The HSR plugin reads and mutates the same pages through
-KwiftDB; `HSR.appData` provides its private durable key/value namespace.
+the WebAssembly host. Every App reaches the account's pages through
+Harmony (`HSR.pages`, PAGES.md), never through another App;
+`HSR.appData` provides its private durable key/value namespace.
 
 The host ABI is version 1. A script imports `hsr.call` with a JSON request and
 bounded response buffer. An App HSR plugin and Helper export `hsr_alloc`,
@@ -451,7 +450,10 @@ header and description and the skill of every plugin one of them belongs to.
 Harmony's own capabilities are Apps like any other: each is one `.hsr`,
 published to the server as built-in (`harmony app publish --built-in`) and
 downloaded by every device that has it enabled. None is compiled into the
-app or the HSR runtime.
+app or the HSR runtime. Pages are the exception: they are Harmony's own
+data (PAGES.md), Paper (PAPER.md) is a native part of the Harmony app, and
+agents reach pages through the chat page tools and `HSR.pages`, which the
+HSR runtime serves.
 
 | App | Id | Has | What it is |
 | --- | --- | --- | --- |
@@ -459,7 +461,6 @@ app or the HSR runtime.
 | Swift Tools | `swift-tools` | HSR plugin | Swift without a UI: SwiftPM resolve, build, run (target triple, configuration), test, clean, describe packages, list dependencies; script module `HSRSwift` |
 | Cargo Tools | `cargo-tools` | HSR plugin | Cargo build, run, test and clean over package folders, targets, profiles and test filters; script module `HSRCargo` |
 | Cairn | `cairn` | HSR plugin | Controls Cairn: status, diff, changesets, review, approve, land, push; script module `HSRCairn`. Harmony uses Cairn for source control, not Git |
-| Alight | `alight` | UI, HSR plugin, Helper | The account's pages, Notion-like (docs/ALIGHT.md, which also specifies the App UI wire's glass, symbols, rich text, keyboard toolbar and host calls, and App UIs in chats) |
 | Aven | `aven` | UI, HSR plugin | A chat app for agents: agents send messages to each other through its HSR plugin, and Harmony shows the conversations in Aven's chat UI |
 | MeshScale | `meshscale` | HSR plugin | Controls the machine's MeshScale mesh through its `meshscale` CLI: status, peers, up, down, enroll, setup keys and control-plane federation; script module `HSRMeshScale`. Credentials ride in the host process's environment, never in its arguments |
 | ACS | `acs` | HSR plugin | Runs Alight Cloud Services through the `acs` CLI, in any region (each its own control plane, named by `region:`): identity, regions, instances, hosts, workers and invocations, logs, vaults and share links, databases, secrets, DNS, alarms, IAM, audit and `apply`; script module `HSRACS`. Signs in with the computer's `ACS_ADDRESS`/`ACS_TOKEN` or `~/.acs/config.json`; bodies go on standard input |
@@ -478,7 +479,7 @@ as the `.hsr`'s icon. The apps download an App's icon from the server
 (`apps/<app>/<version>.png`) and show the indigo box until it arrives.
 
 An App is in exactly one section of the Apps page (`--section popular` or
-`--section new`, once). Harmony's: **Popular** holds Alight, Swift Tools
+`--section new`, once). Harmony's: **Popular** holds Swift Tools
 and Cairn; **New & Noteworthy** holds Aven, Cargo Tools, HSR, MeshScale, ACS and AWS.
 
 A script imports an App's module (`import HSRSwift`) after loading its
@@ -805,7 +806,7 @@ exact `text` from one memory page (or `profile`, `work-profile`) and that
 3. **Implemented.** The macOS and Linux tunnel hosts compile Swift with
    `-Onone`, run WASM through Wasmtime, scope file access to Work, validate
    replacement batches before writes, bound memory/output/fuel and propagate
-   cancellation to tool operations. The host builds on Linux, and Alight HSR
+   cancellation to tool operations. The host builds on Linux, and App HSR
    plugin/Helper targets build for WASI.
 4. **Implemented.** The UI and the HSR plugin call the same prebuilt App
    Helper; app data and shared pages use the signed-in account's KwiftDB
@@ -813,9 +814,10 @@ exact `text` from one memory page (or `profile`, `work-profile`) and that
 5. **Implemented.** Typed HSRSwift, HSRCargo and HSRCairn host services are
    available to scripts; App HSR plugins and Helpers load as prebuilt WASM
    binaries from manifests.
-6. **Packaged.** The Alight UI, HSR plugin and Helper compile as WASI modules
-   into one `Alight.hsr` (`Plugins/Kit/scripts/build-harmony-apps.sh <version> [app ...]`, which
-   also packs Swift Tools, Cargo and Cairn),
-   published with `harmony app publish --built-in`; devices download it like
-   any App and the app carries none. Runtime verification that UI and Work call
-   the same Helper and KwiftDB page records remains in progress.
+6. **Packaged.** Harmony's Apps compile as WASI modules into one `.hsr`
+   each (`Plugins/Kit/scripts/build-harmony-apps.sh <version> [app ...]`),
+   published with `harmony app publish --built-in`; devices download them
+   like any App and the app carries none. Pages left the App model: Alight,
+   their first App, became Paper, native in the Harmony app (PAPER.md), and
+   migration 6 removed its App from every account (docs/DATA.md, Database
+   migrations).

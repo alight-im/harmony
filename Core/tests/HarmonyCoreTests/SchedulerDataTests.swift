@@ -24,22 +24,22 @@ struct SchedulerDataTests {
     _ = try await Self.mutate(replica, .pluginHookSave, PluginHookSave(
       app: "indexer", hook: "pages", event: .pageUpdated, operation: "pages.changed", at: Self.at))
     _ = try await Self.mutate(replica, .pluginHookSave, PluginHookSave(
-      app: "alight", hook: "mine", event: .pageUpdated, operation: "pages.changed", at: Self.at))
+      app: "notes", hook: "mine", event: .pageUpdated, operation: "pages.changed", at: Self.at))
     _ = try await Self.mutate(replica, .pluginHookSave, PluginHookSave(
       app: "other", hook: "one", event: .pageUpdated, operation: "p", page: "elsewhere", at: Self.at))
-    _ = try await Self.mutate(replica, .pageSave, PageSave(page: "p", title: "One", app: "alight", at: Self.at + 1))
+    _ = try await Self.mutate(replica, .pageSave, PageSave(page: "p", title: "One", app: "notes", at: Self.at + 1))
     _ = try await Self.mutate(replica, .pageSave, PageSave(page: "p", title: "Two", at: Self.at + 2))
     try await harness.sync(replica)
 
     let runs = try await Self.runs(harness)
-    // Alight made the first change, so only the indexer hears of it; the
+    // Notes made the first change, so only the indexer hears of it; the
     // second change folds into the indexer's run that has not been sent.
     #expect(runs.count == 2)
     let indexer = try #require(runs.first { $0.app == "indexer" })
     #expect(indexer.kind == .hook && indexer.page == "p" && indexer.version == 2 && indexer.change == "updated")
     #expect(indexer.payload == nil && indexer.state == .queued && indexer.due == Self.at + 1)
-    let alight = try #require(runs.first { $0.app == "alight" })
-    #expect(alight.version == 2)
+    let notes = try #require(runs.first { $0.app == "notes" })
+    #expect(notes.version == 2)
 
     _ = try await Self.mutate(replica, .pageDelete, PageTarget(page: "p", at: Self.at + 3))
     try await harness.sync(replica)
@@ -68,7 +68,7 @@ struct SchedulerDataTests {
     }
     #expect(timer?.nextRun == Self.at + 300_000 && timer?.schedule.kind == .once && timer?.createdBy == "indexer")
 
-    let wrongApp = try await Self.mutate(replica, .pluginRunCancel, PluginRunCancel(app: "alight", timer: "t1"))
+    let wrongApp = try await Self.mutate(replica, .pluginRunCancel, PluginRunCancel(app: "notes", timer: "t1"))
     let cancelled = try await Self.mutate(replica, .pluginRunCancel, PluginRunCancel(app: "indexer", timer: "t1"))
     events = try await harness.sync(replica)
     #expect(SyncHarness.outcome(wrongApp, in: events) == .value(.bool(false)))

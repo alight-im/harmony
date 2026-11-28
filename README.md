@@ -40,9 +40,10 @@ harmony server status | logs | env        # the box's harmonyd
 harmony app publish <App>.hsr [--built-in] [--section popular|new]   # one section
 ```
 
-Harmony's own Apps (HSR, Swift Tools, Cargo Tools, Cairn, Alight, Aven)
-build with `Plugins/Kit/scripts/build-harmony-apps.sh <version>`; the app
-carries none, every device downloads the enabled ones from the server.
+Harmony's own Apps (HSR, Swift Tools, Cargo Tools, Cairn, Aven) build with
+`Plugins/Kit/scripts/build-harmony-apps.sh <version>`; the app carries none,
+every device downloads the enabled ones from the server. Paper, the pages
+editor (docs/PAPER.md), is not an App: it is native in the Harmony app.
 
 The server builds in release, the apps in debug. Run only the tests a change
 touches, `swift test --filter <Test>` in the package; CI runs every suite on

@@ -40,14 +40,14 @@ struct PageWritesTests {
     #expect(stored?.legacyBlocks != nil)
 
     let edited = try await Self.save(replica, PageSave(
-      page: "p", title: "Renamed", blocks: [PageBlock(id: "n", kind: .text, text: "new")], app: "alight", at: Self.at + 4))
+      page: "p", title: "Renamed", blocks: [PageBlock(id: "n", kind: .text, text: "new")], app: "notes", at: Self.at + 4))
     events = try await harness.sync(replica)
     guard case .value? = SyncHarness.outcome(edited, in: events) else {
       Issue.record("the edit was refused")
       return
     }
     stored = try await harness.server.change { run in try await HarmonyRows(run).find(PageRecord.Key(owner: "ada", page: "p")) }
-    #expect(stored?.version == 3 && stored?.changedBy == "alight" && stored?.legacyBlocks == nil)
+    #expect(stored?.version == 3 && stored?.changedBy == "notes" && stored?.legacyBlocks == nil)
     #expect(stored?.created == Self.at && stored?.updated == Self.at + 4)
     await harness.close()
   }

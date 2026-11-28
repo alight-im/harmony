@@ -5,8 +5,10 @@ end, without Canvas or gestures (see "What runs today"). The iPhone benchmark
 ships in the app, and its results may still change the transport details.
 
 Apps can ship a SwiftUI UI, an on-demand Helper and a prebuilt HSR plugin for
-Work. Alight now packages all three: its UI and Work plugin call the same page
-Helper, and both use KwiftDB for durable page data. Lifecycle, manifests and
+Work; the UI and the Work plugin can call the same Helper, and both use
+KwiftDB for durable data. Pages are Harmony's (PAGES.md), shown by Paper,
+Harmony's native page editor (PAPER.md); an App reaches them through
+`HarmonyPages` in its UI and `HSR.pages` in its plugin. Lifecycle, manifests and
 typed tool APIs are specified in [`PLUGIN_ARCHITECTURE.md`](PLUGIN_ARCHITECTURE.md);
 this document covers the SwiftUI UI plugin and its rendering host.
 
@@ -16,10 +18,8 @@ this document covers the SwiftUI UI plugin and its rendering host.
 | --- | --- |
 | Wire format: `PluginNode` trees, `PluginPatch` keyed by identity, `PluginInbound`/`PluginOutbound`, Kten bytes | `Plugins/Wire` (`HarmonyPluginWire`) |
 | Plugin SDK: `HarmonyPlugin.run(View)`, Kios archive → wire tree, patches, handles, `HarmonyPages` | `Plugins/Kit` (`HarmonyPluginKit`) |
-| Apps: `HarmonyPluginSample` (counter, toggle, text field, list) and `Alight` (pages) | `Plugins/Kit/Sources` |
+| Apps: `HarmonyPluginSample` (counter, toggle, text field, list) and `Aven` (agent chats) | `Plugins/Kit/Sources` |
 | Host: hidden `WKWebView`, WASI shim, SwiftUI rebuild of the tree, events back, benchmark | `App/Sources/HarmonyApp/WasmApps`, `Resources/host.html` |
-| Shared Alight Helper: sort, find children, create pages and delete page subtrees; prebuilt and loaded by both UI and Work | `Plugins/Kit/Sources/AlightHelper`, `HarmonyHelper` |
-| Alight Work HSR plugin: page operations over the signed-in KwiftDB connection; calls the same Helper | `Plugins/Kit/Sources/AlightHSR`, `Plugins/HSR` |
 
 Decisions made while building it:
 
@@ -36,7 +36,6 @@ Known gaps, until Kios adds them (asked of `kios-a9`):
 - Slider, stepper and progress specs carry no values; the toggle's does.
 - `Animation.spring` (the static property) is missing; `.spring()` works.
 - Canvas, gesture worklets and hit-testing are not built. `GeometryReader` arrives as unsupported.
-- Alight shows page bodies read only: it reads Harmony's typed blocks (PAGES.md) and does not edit them yet. It doesn't delete pages.
 
 ## What a Harmony app is
 
@@ -189,5 +188,35 @@ test.
 
 ## Open questions
 
-- Do downloadable third-party apps matter soon, or do first-party apps (Alight first) come first? A first-party app could be native Swift against the same placement and tools contract before the Wasm path exists.
+- Do downloadable third-party apps matter soon, or do first-party apps come first? Paper answered it for pages: it became native Swift inside Harmony (PAPER.md).
 - Does plugin Wasm also run on the server, for example for tools while no device is open?
+
+## Host pieces
+
+Beyond the SwiftUI views Kios archives, an App UI draws two of the host's
+own pieces, each a node kind written by hand on both ends
+(`HarmonyPluginWire`, the host's renderer, `HarmonyPluginKit`'s views) until
+Harmony runs on Kios, when the App's KwiftUI archive will reach the host's
+KwiftUI as it is:
+
+- **Glass**: a look `glass(shape:, interactive:)` (capsule, circle or
+  rounded rectangle; `harmonyGlass` in the Kit); the host draws it with its
+  platform's Liquid Glass.
+- **Symbols**: a node `symbol(name:, size:, color:)` drawing one of the
+  platform's symbols by name (`Image(systemName:)`); a missing name draws
+  nothing and is logged.
+
+## App UIs in chats
+
+A chat keeps the App UIs opened from it (`conversations.openedApps`, the App
+ids in the order first opened): opening an App's UI from a chat (Try on its
+page, an `@App` mention, or a model's call to an App with a UI) adds it.
+
+- The chat's header shows each such App's icon, small and circular, between
+  the new-chat button and "…".
+- Its UI stays loaded while the chat is on screen: tapping the icon shows it
+  in a sheet (medium and large detents), live, used as normal; closing the
+  sheet keeps it running for the next tap. Leaving the chat unloads it.
+
+Paper, which is not an App, shows in a chat's header the same way when an
+agent used the pages (PAPER.md, Paper in chats).

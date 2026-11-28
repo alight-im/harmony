@@ -1,8 +1,8 @@
 import HarmonyPluginWire
 import SwiftUI
 
-/// Draws a node over a pane of the platform's Liquid Glass (ALIGHT.md, What
-/// the App UI wire gains).
+/// Draws a node over a pane of the platform's Liquid Glass (PLUGINS.md, Host
+/// pieces).
 struct WasmGlassEffect: ViewModifier {
   let glass: PluginGlass
 

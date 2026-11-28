@@ -31,7 +31,7 @@ struct HSRWasmtimeContractTests {
   func pluginAnswer() throws {
     let module = try HSRWasmModule(bytes: Data(try wat2wasm(Self.forwardingPlugin)))
     var requests: [Data] = []
-    let answer = try module.invokeHSRPlugin(appID: "alight", operation: "pages.list", payload: Data("{}".utf8)) {
+    let answer = try module.invokeHSRPlugin(appID: "notes", operation: "pages.list", payload: Data("{}".utf8)) {
       requests.append($0)
       return Data("pong".utf8)
     }
@@ -43,7 +43,7 @@ struct HSRWasmtimeContractTests {
   @Test("an answer over the buffer becomes a readable error")
   func oversizedAnswer() throws {
     let module = try HSRWasmModule(bytes: Data(try wat2wasm(Self.forwardingPlugin)))
-    let answer = try module.invokeHSRPlugin(appID: "alight", operation: "pages.list", payload: Data()) { _ in
+    let answer = try module.invokeHSRPlugin(appID: "notes", operation: "pages.list", payload: Data()) { _ in
       Data(repeating: 0x61, count: 1000)
     }
     let text = String(decoding: answer, as: UTF8.self)

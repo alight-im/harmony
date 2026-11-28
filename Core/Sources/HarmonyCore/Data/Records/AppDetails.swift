@@ -4,7 +4,7 @@
 public struct AppDetails: Codable, Sendable, Equatable {
   /// One function of the App's HSR plugin.
   public struct Function: Codable, Sendable, Hashable, Identifiable {
-    /// As a script calls it: `Alight.pages.list`.
+    /// As a script calls it: `Aven.rooms`.
     public var name: String
     public var header: String
     public var description: String

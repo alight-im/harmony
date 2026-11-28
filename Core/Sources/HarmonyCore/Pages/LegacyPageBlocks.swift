@@ -28,7 +28,7 @@ public enum LegacyPageBlocks {
     } catch {
       throw Failure(description: "blocks are not valid JSON: \(error.localizedDescription)")
     }
-    if let array = value as? [Any], let blocks = alightBlocks(array) {
+    if let array = value as? [Any], let blocks = typedJSONBlocks(array) {
       return Conversion(blocks: blocks, legacy: nil)
     }
     let elements = value as? [Any] ?? [value]
@@ -41,10 +41,10 @@ public enum LegacyPageBlocks {
     return Conversion(blocks: blocks, legacy: text)
   }
 
-  /// The blocks of Alight's format, `{ "id", "type", "text", "checked"?,
+  /// The blocks of the typed JSON the pages' first App wrote, `{ "id", "type", "text", "checked"?,
   /// "open"?, "children"? }`, or nil when any element is not one. Fields a
   /// kind does not use are not carried.
-  private static func alightBlocks(_ array: [Any]) -> [PageBlock]? {
+  private static func typedJSONBlocks(_ array: [Any]) -> [PageBlock]? {
     var blocks: [PageBlock] = []
     for element in array {
       guard let object = element as? [String: Any], let id = object["id"] as? String,
@@ -54,7 +54,7 @@ public enum LegacyPageBlocks {
       if kind == .todo { block.checked = object["checked"] as? Bool }
       if kind == .toggle { block.open = object["open"] as? Bool }
       if let children = object["children"] {
-        guard let list = children as? [Any], let nested = alightBlocks(list) else { return nil }
+        guard let list = children as? [Any], let nested = typedJSONBlocks(list) else { return nil }
         if kind.holdsChildren, !nested.isEmpty { block.children = nested }
       }
       blocks.append(block)
@@ -62,7 +62,7 @@ public enum LegacyPageBlocks {
     return blocks
   }
 
-  /// The text of a V1 editor element, as Alight showed it.
+  /// The text of a V1 editor element, as V1's editor showed it.
   private static func text(of value: Any) -> String {
     switch value {
     case let object as [String: Any]:

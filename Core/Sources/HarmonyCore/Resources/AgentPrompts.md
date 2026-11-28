@@ -234,7 +234,7 @@ File what this Work exchange adds to Work memory: short facts for the work profi
 
 ## tool.page_list
 
-List the person's pages (their documents, the ones Alight shows), without their content: one `<page>` element each, in tree order, with its id, version, title, icon, parent and order.
+List the person's pages (their documents, the ones Paper shows), without their content: one `<page>` element each, in tree order, with its id, version, title, icon, parent and order.
 
 ## tool.page_read
 

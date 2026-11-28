@@ -5,7 +5,7 @@ import HarmonyCore
 /// page), made from its synced ``AppListing``.
 struct Plugin: Identifiable, Hashable, Sendable {
   let id: String
-  /// The App's name, such as "Alight".
+  /// The App's name, such as "Aven".
   var name: String
   /// One line under the name in lists.
   var tagline: String

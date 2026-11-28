@@ -7,9 +7,10 @@ storage, their format, the operations on them and the notifications that
 follow a change. Apps never own pages, because Apps cannot call each other
 (PLUGIN_ARCHITECTURE.md, Isolation and lifetime): when more than one App
 needs the same data, the harness keeps it and every App reaches it through
-Harmony. Alight (ALIGHT.md) is the first App that shows and edits pages;
-any other App reads and changes the same pages through the same operations,
-and learns of changes through hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+Harmony. Paper (PAPER.md), Harmony's own native page editor, shows and
+edits them; any App reads and changes the same pages through the same
+operations, and learns of changes through hooks (PLUGIN_ARCHITECTURE.md,
+Hooks).
 
 Pages have two forms:
 
@@ -151,8 +152,9 @@ update) or `harmony-page-delete`, or their server-only twins the worker uses
 for chat tools (`harmony-page-write`, `harmony-page-remove`), so the rules
 above, `version`, `changedBy` and hook delivery hold whoever writes.
 
-- **Apps** (the Harmony apps and App UIs through their host) use the
-  `harmony-pages` query and the two mutations, with typed blocks.
+- **Apps** (the Harmony apps, Paper among them, and App UIs through their
+  host) use the `harmony-pages` query and the two mutations, with typed
+  blocks.
 - **App plugins and Work scripts** use `HSR.pages` (HarmonyHSR):
   `list()` answers `[HSRPage]` (fields without blocks), `outline()` the
   page list XML, `read(id)` the page XML, `create(xml)` the new page's id,
@@ -163,8 +165,9 @@ above, `version`, `changedBy` and hook delivery hold whoever writes.
 - **Chats** get four model tools, in every reply: `page_list` (the page list
   XML), `page_read` (`page`: an id; the page XML), `page_create` (`xml`;
   answers the new id) and `page_update` (`xml`; answers the new version).
-  A refused write answers the model with why, and the reply goes on. Alight's
-  Ask AI attaches a page as its XML.
+  A refused write answers the model with why, and the reply goes on. Paper's
+  Ask AI attaches a page as its XML, and a chat whose agent used the pages
+  shows Paper in its toolbar (PAPER.md, Paper in chats).
 
 ## Hooks on pages
 
@@ -192,8 +195,8 @@ with the typed schema and carries every row across:
   carried;
 - any other valid JSON is V1's editor format: each top-level element with
   text becomes one `text` block of that text (the text of `text` fields, else
-  of `content`, `children`, `inlineContent` and `runs`, joined, as Alight
-  showed it), with ids `v1-1`, `v1-2`, …; the original JSON is kept in
+  of `content`, `children`, `inlineContent` and `runs`, joined, as V1's
+  editor showed it), with ids `v1-1`, `v1-2`, …; the original JSON is kept in
   `legacyBlocks` until its blocks next change, so nothing is lost;
 - JSON that does not parse, or a converted page that breaks a rule, fails
   the migration, which lists the pages and rolls back.

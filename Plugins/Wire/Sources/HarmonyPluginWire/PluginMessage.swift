@@ -12,7 +12,7 @@ public enum PluginInbound: Codable, Hashable, Sendable {
   case write(handle: PluginHandle, value: PluginValue)
   /// Measures the transport: the plugin answers `pong` with `payload` bytes.
   case ping(id: Int, payload: Data, replyBytes: Int)
-  /// The account's Alight pages, after `watchPages` and on every change.
+  /// The account's pages (PAGES.md), after `watchPages` and on every change.
   case pages([PluginPage])
   /// One App's durable values, after `watchAppData` and on every change.
   case appData([PluginAppData])
@@ -30,7 +30,7 @@ public enum PluginOutbound: Codable, Hashable, Sendable {
   case patch(PluginPatch)
   case log(String)
   case pong(id: Int, payload: Data)
-  /// Asks for the account's Alight pages, now and on every change.
+  /// Asks for the account's pages, now and on every change.
   case watchPages
   /// Asks for this App's KwiftDB values, now and on every change.
   case watchAppData

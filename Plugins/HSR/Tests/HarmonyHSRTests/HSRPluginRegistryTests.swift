@@ -41,8 +41,8 @@ struct HSRPluginRegistryTests {
         Issue.record("could not remove \(root.path): \(error)")
       }
     }
-    #expect(throws: HSRAppPackageError.notInstalled("alight")) {
-      try HSRPluginRegistry.package("alight", in: root)
+    #expect(throws: HSRAppPackageError.notInstalled("notes")) {
+      try HSRPluginRegistry.package("notes", in: root)
     }
   }
 }

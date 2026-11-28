@@ -5,13 +5,13 @@ import Kten
 /// `hsr-package`: writes an App's `.hsr` file from its modules
 /// (PLUGIN_ARCHITECTURE.md, The `.hsr` file).
 ///
-///     hsr-package --id alight --name Alight --version 26.10.4 \
-///       --summary "Read and manage pages" --description Alight.md \
-///       --developer Sunday [--icon Alight.png] \
-///       [--plugin AlightHSR.wasm] [--helper AlightHelper.wasm] \
-///       [--ui-phone AlightPhone.wasm] [--ui-desktop AlightDesktop.wasm] \
-///       [--skill Alight.md] [--module HSRAlight] \
-///       [--core-tools Alight.pages.list,Alight.pages.create] --output Alight.hsr
+///     hsr-package --id aven --name Aven --version 26.10.4 \
+///       --summary "Chat between agents" --description Aven.md \
+///       --developer Sunday [--icon Aven.png] \
+///       [--plugin AvenHSR.wasm] [--helper AvenHelper.wasm] \
+///       [--ui-phone AvenPhone.wasm] [--ui-desktop AvenDesktop.wasm] \
+///       [--skill Aven.md] [--module HSRAven] \
+///       [--core-tools Aven.send,Aven.read] --output Aven.hsr
 enum PackageCommand {
   static func run(_ arguments: [String]) throws {
     var options: [String: String] = [:]

@@ -1,5 +1,5 @@
 /// One row of the `pages` table: one of the account's documents, which
-/// Harmony owns and Alight shows (docs/PAGES.md, The typed form).
+/// Harmony owns and Paper shows (docs/PAGES.md, The typed form).
 public struct PageRecord: Codable, Sendable, Equatable, Identifiable {
   public var owner: String
   /// The page id.
