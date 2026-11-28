@@ -569,12 +569,12 @@ and one way, when the model decides the request needs real work.
 
 ### The Work list
 
-The apps' Work list sorts and narrows its conversations with a filter
+The apps' Work list, most recently active first (`updated`), narrows its
+conversations with a filter
 button at the top right of its navigation bar, in the manner of Photos,
 from what the `conversations` rows already hold; the choices are kept on
 each device. The button fills while anything is left out.
 
-- **Sort:** Recent Activity (`updated`) or Created (`created`).
 - **Filter:** All Conversations, Pinned (`pinned`), Running Now (`runState`
   not `idle`), Needs Attention (`failure`) or Unread (`unread`).
 - **Machines:** Cloud and every computer (`device`), each on or off.

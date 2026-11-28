@@ -6,7 +6,6 @@ import SwiftUI
 /// members one per line. The review switch keeps the key it had before the
 /// filter menu, so the choice carries over.
 struct WorkListPreferences: DynamicProperty {
-  @AppStorage("work.list.sort") private var sort = WorkListSort.recentActivity
   @AppStorage("work.list.scope") private var scope = WorkListScope.all
   @AppStorage("work.list.hiddenMachines") private var hiddenMachines = ""
   @AppStorage("work.list.hiddenFolders") private var hiddenFolders = ""
@@ -24,12 +23,11 @@ struct WorkListPreferences: DynamicProperty {
       if showsReviews { types.insert(.review) }
       if showsSwitched { types.insert(.switchedFromChat) }
       return WorkListFilter(
-        sort: sort, scope: scope, hiddenMachines: Self.set(hiddenMachines),
+        scope: scope, hiddenMachines: Self.set(hiddenMachines),
         hiddenFolders: Self.set(hiddenFolders), shownTypes: types, showsArchived: showsArchived,
         grouping: grouping, compactRows: compactRows)
     }
     nonmutating set {
-      sort = newValue.sort
       scope = newValue.scope
       hiddenMachines = Self.text(newValue.hiddenMachines)
       hiddenFolders = Self.text(newValue.hiddenFolders)

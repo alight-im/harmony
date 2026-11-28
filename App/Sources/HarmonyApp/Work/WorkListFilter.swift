@@ -1,29 +1,5 @@
 import HarmonyCore
 
-/// How the Work list orders its conversations.
-enum WorkListSort: String, CaseIterable, Identifiable {
-  /// The most recently updated first.
-  case recentActivity
-  /// The most recently created first.
-  case created
-
-  var id: Self { self }
-
-  var title: String {
-    switch self {
-    case .recentActivity: "Recent Activity"
-    case .created: "Created"
-    }
-  }
-
-  var systemImage: String {
-    switch self {
-    case .recentActivity: "clock"
-    case .created: "calendar"
-    }
-  }
-}
-
 /// Which conversations the Work list shows, by their state.
 enum WorkListScope: String, CaseIterable, Identifiable {
   case all
@@ -124,10 +100,9 @@ enum WorkConversationType: String, CaseIterable, Identifiable {
   }
 }
 
-/// The Work list's sort, filters and view options, all from what the
+/// The Work list's filters and view options, all from what the
 /// conversations' rows already hold.
 struct WorkListFilter: Equatable {
-  var sort = WorkListSort.recentActivity
   var scope = WorkListScope.all
   /// The machines left out, by ``machine(of:)``; new computers show.
   var hiddenMachines: Set<String> = []
@@ -166,10 +141,8 @@ struct WorkListFilter: Equatable {
       && shownTypes.contains(WorkConversationType(conversation))
   }
 
+  /// The most recently active first.
   func sorted(_ conversations: [ConversationRecord]) -> [ConversationRecord] {
-    switch sort {
-    case .recentActivity: conversations.sorted { $0.updated > $1.updated }
-    case .created: conversations.sorted { $0.created > $1.created }
-    }
+    conversations.sorted { $0.updated > $1.updated }
   }
 }

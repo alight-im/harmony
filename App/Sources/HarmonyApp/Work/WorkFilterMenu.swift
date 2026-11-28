@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Work list's filter button and menu, in the manner of Photos: sort
-/// on top, the state filter, then Machines, Folders, Types and View Options
+/// The Work list's filter button and menu, in the manner of Photos: the
+/// state filter, then Machines, Folders, Types and View Options
 /// submenus. The button fills while anything is left out.
 struct WorkFilterMenu: View {
   @Binding var filter: WorkListFilter
@@ -13,15 +13,6 @@ struct WorkFilterMenu: View {
 
   var body: some View {
     Menu {
-      ControlGroup {
-        ForEach(WorkListSort.allCases) { sort in
-          Button {
-            filter.sort = sort
-          } label: {
-            Label(sort.title, systemImage: filter.sort == sort ? "checkmark" : sort.systemImage)
-          }
-        }
-      }
       Picker("Filter", selection: $filter.scope) {
         ForEach(WorkListScope.allCases) { scope in
           Label(scope.title, systemImage: scope.systemImage).tag(scope)

@@ -13,7 +13,7 @@ import SwiftUI
 /// as it rises with the keyboard, and once the server takes the first
 /// message the tab moves on to the new conversation.
 ///
-/// The filter button at the top right sorts and narrows the list in the
+/// The filter button at the top right narrows the list in the
 /// manner of Photos (``WorkFilterMenu``); code review sessions list only
 /// when its Reviews type is on (docs/REVIEW.md, Review sessions).
 struct WorkScreen: View {
@@ -22,7 +22,7 @@ struct WorkScreen: View {
   /// Whether the search field is active: the composer steps aside for it.
   @State private var isSearching = false
   @State private var presentedChat: PushedChat?
-  /// The list's sort, filters and view options; kept on the device.
+  /// The list's filters and view options; kept on the device.
   private var preferences = WorkListPreferences()
   /// The next Work chat, whose composer is the page's.
   @State private var nextChat: ConversationModel?
