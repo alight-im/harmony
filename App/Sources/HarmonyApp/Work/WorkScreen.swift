@@ -13,16 +13,17 @@ import SwiftUI
 /// as it rises with the keyboard, and once the server takes the first
 /// message the tab moves on to the new conversation.
 ///
-/// Code review sessions list only when **Show reviews** is on
-/// (docs/REVIEW.md, Review sessions).
+/// The filter button at the top right sorts and narrows the list in the
+/// manner of Photos (``WorkFilterMenu``); code review sessions list only
+/// when its Reviews type is on (docs/REVIEW.md, Review sessions).
 struct WorkScreen: View {
   @Environment(AppModel.self) private var app
   @State private var searchText = ""
   /// Whether the search field is active: the composer steps aside for it.
   @State private var isSearching = false
   @State private var presentedChat: PushedChat?
-  /// Whether code review sessions list with the rest; kept on the device.
-  @AppStorage("work.showsReviewSessions") private var showsReviewSessions = false
+  /// The list's sort, filters and view options; kept on the device.
+  private var preferences = WorkListPreferences()
   /// The next Work chat, whose composer is the page's.
   @State private var nextChat: ConversationModel?
   @State private var dock = ComposerDockLink()
@@ -60,12 +61,8 @@ struct WorkScreen: View {
       #endif
       .harmonyPageSearchable(text: $searchText, isPresented: $isSearching, prompt: "Search work conversations")
       .toolbar {
-        ToolbarItem(placement: .secondaryAction) {
-          Menu {
-            Toggle("Show reviews", isOn: $showsReviewSessions)
-          } label: {
-            Label("Filter", systemImage: "line.3.horizontal.decrease")
-          }
+        ToolbarItem(placement: .primaryAction) {
+          WorkFilterMenu(filter: preferences.binding, machines: machines, folders: folders)
         }
       }
       .navigationDestination(item: $presentedChat) { chat in
@@ -108,7 +105,8 @@ struct WorkScreen: View {
       if chat == nil, nextChat?.conversation != nil { nextChat = nil; prepareNextChat() }
     }
     .task(id: nextChat?.id) { await nextChat?.run() }
-    .onChange(of: app.workFolder, initial: true) { _, folder in nextChat?.newFolder = folder }
+    .onChange(of: app.newConversationFolder, initial: true) { _, folder in nextChat?.newFolder = folder }
+    .onChange(of: app.workDevice, initial: true) { _, device in nextChat?.newDevice = device }
   }
 
   /// The next Work chat's composer, the page's only one.
@@ -130,7 +128,8 @@ struct WorkScreen: View {
     guard nextChat == nil else { return }
     let model = ConversationModel(id: app.minter.id(), connection: app.connection, minter: app.minter)
     model.newKind = .work
-    model.newFolder = app.workFolder
+    model.newFolder = app.newConversationFolder
+    model.newDevice = app.workDevice
     nextChat = model
   }
 
@@ -140,49 +139,104 @@ struct WorkScreen: View {
     presentedChat = PushedChat(conversation: next.id)
   }
 
-  /// The conversations, in pinned and recent groups when any is pinned.
+  /// The conversations the filter and search leave, in its groups: pinned
+  /// and recent (and archived when shown), or by machine or folder.
   @ViewBuilder private var rows: some View {
-    if sections.pinned.isEmpty {
-      ForEach(filtered(sections.recent)) { row($0) }
-    } else {
-      // Labels as ordinary rows, not section headers: a plain list pins
-      // its headers to the top, which starts the large title collapsed.
-      groupLabel("Pinned")
-      ForEach(filtered(sections.pinned)) { row($0) }
-      groupLabel("Recent")
-      ForEach(filtered(sections.recent)) { row($0) }
+    ForEach(groups, id: \.title) { group in
+      if groups.count > 1 { groupLabel(group.title) }
+      ForEach(group.conversations) { row($0) }
     }
   }
 
-  /// Every work conversation — in a project or not — in pinned/recent/
-  /// archived sections. Archived ones are not listed, as in the sidebar.
-  private var sections: ConversationSections {
-    ConversationSections(app.list.conversations.filter {
-      $0.kind == .work && (showsReviewSessions || !$0.isReviewSession)
-    })
+  /// One labelled group of rows.
+  private struct RowGroup {
+    var title: String
+    var conversations: [ConversationRecord]
   }
 
-  private var workCount: Int {
-    sections.pinned.count + sections.recent.count
+  private var filter: WorkListFilter { preferences.filter }
+
+  /// Every Work conversation, whatever the filter.
+  private var work: [ConversationRecord] {
+    app.list.conversations.filter { $0.kind == .work }
+  }
+
+  /// What the filter and search leave, in the filter's order.
+  private var shown: [ConversationRecord] {
+    let query = SearchQuery(searchText)
+    return filter.sorted(work.filter { filter.includes($0) && (query.isEmpty || query.matches($0.title)) })
+  }
+
+  private var groups: [RowGroup] {
+    let shown = shown
+    switch filter.grouping {
+    case .none:
+      let active = shown.filter { $0.archived == nil }
+      let pinned = active.filter { $0.pinned != nil }
+      let archived = shown.filter { $0.archived != nil }
+      return [
+        RowGroup(title: "Pinned", conversations: pinned),
+        RowGroup(title: "Recent", conversations: active.filter { $0.pinned == nil }),
+        RowGroup(title: "Archived", conversations: archived),
+      ].filter { !$0.conversations.isEmpty }
+    case .machine:
+      return grouped(shown) { machineName(WorkListFilter.machine(of: $0)) }
+    case .folder:
+      return grouped(shown) { folderName(WorkListFilter.folder(of: $0)) }
+    }
+  }
+
+  /// `conversations` in groups titled by `title`, in order of first appearance.
+  private func grouped(
+    _ conversations: [ConversationRecord], by title: (ConversationRecord) -> String
+  ) -> [RowGroup] {
+    var groups: [RowGroup] = []
+    for conversation in conversations {
+      let name = title(conversation)
+      if let index = groups.firstIndex(where: { $0.title == name }) {
+        groups[index].conversations.append(conversation)
+      } else {
+        groups.append(RowGroup(title: name, conversations: [conversation]))
+      }
+    }
+    return groups
+  }
+
+  /// Cloud and every computer, for the Machines menu.
+  private var machines: [(id: String, name: String)] {
+    [(WorkListFilter.cloudMachine, "Cloud")]
+      + app.tunnelDevices.devices.map { ($0.device, $0.name) }.sorted { $0.1 < $1.1 }
+  }
+
+  /// Every folder a Work conversation works in, for the Folders menu.
+  private var folders: [String] {
+    Set(work.map(WorkListFilter.folder(of:))).sorted { folderName($0) < folderName($1) }
+  }
+
+  private func machineName(_ machine: String) -> String {
+    machine == WorkListFilter.cloudMachine
+      ? "Cloud" : app.tunnelDevices.device(machine)?.name ?? "Removed Computer"
+  }
+
+  private func folderName(_ folder: String) -> String {
+    folder.isEmpty ? "No Folder" : (folder as NSString).lastPathComponent
   }
 
   @ViewBuilder
   private var emptyState: some View {
     if !app.list.isSynced && app.list.conversations.isEmpty {
       ProgressView("Loading conversations")
-    } else if workCount == 0 && searchText.isEmpty {
+    } else if work.isEmpty {
       ContentUnavailableView(
         "No Work Conversations", systemImage: "hammer",
         description: Text("Work chats run in a folder on a computer and can use tools."))
-    } else if filtered(sections.pinned).isEmpty && filtered(sections.recent).isEmpty {
+    } else if shown.isEmpty, !searchText.isEmpty {
       ContentUnavailableView.search(text: searchText)
+    } else if shown.isEmpty {
+      ContentUnavailableView(
+        "No Matches", systemImage: "line.3.horizontal.decrease",
+        description: Text("No Work conversations match the filter."))
     }
-  }
-
-  private func filtered(_ conversations: [ConversationRecord]) -> [ConversationRecord] {
-    let query = SearchQuery(searchText)
-    guard !query.isEmpty else { return conversations }
-    return conversations.filter { query.matches($0.title) }
   }
 
   /// A group's label, styled as a list section header.
@@ -195,15 +249,11 @@ struct WorkScreen: View {
   }
 
   private func row(_ conversation: ConversationRecord) -> some View {
-    HStack {
-      ProjectConversationRow(conversation: conversation)
-      if conversation.isReviewSession {
-        Text("Review")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-      }
-    }
-      .rowAction { presentedChat = PushedChat(conversation: conversation.conversation, project: conversation.project) }
+    WorkConversationRow(
+      conversation: conversation, machine: machineName(WorkListFilter.machine(of: conversation)),
+      isCompact: filter.compactRows
+    )
+    .rowAction { presentedChat = PushedChat(conversation: conversation.conversation, project: conversation.project) }
   }
 }
 

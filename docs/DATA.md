@@ -567,6 +567,27 @@ and one way, when the model decides the request needs real work.
 - **Conversations made before places** get them from migration 6
   (Database migrations).
 
+### The Work list
+
+The apps' Work list sorts and narrows its conversations with a filter
+button at the top right of its navigation bar, in the manner of Photos,
+from what the `conversations` rows already hold; the choices are kept on
+each device. The button fills while anything is left out.
+
+- **Sort:** Recent Activity (`updated`) or Created (`created`).
+- **Filter:** All Conversations, Pinned (`pinned`), Running Now (`runState`
+  not `idle`), Needs Attention (`failure`) or Unread (`unread`).
+- **Machines:** Cloud and every computer (`device`), each on or off.
+- **Folders:** every folder Work conversations use (`folder`), and No
+  Folder, each on or off.
+- **Types:** Work, Reviews (`review`; off by default, REVIEW.md) and
+  Switched from Chat (`upgrade`).
+- **View Options:** Show Archived (`archived`), Group By (pinned and
+  recent, machine or folder) and Compact Rows.
+
+Rows show the title with a pin, spinner, warning or unread dot, and below
+it the machine, folder, type and when it last changed.
+
 ### Projects
 
 A project holds no content of its own: it is a title, a description and the

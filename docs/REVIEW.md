@@ -269,9 +269,9 @@ scripts can be opened and read, and the person can write to one after it
 ended.
 
 - **Work lists them under a flag.** The Work list hides conversations with a
-  `review` by default. Its toolbar's filter menu has **Show reviews**; on,
-  they list with the rest, each with a "Review" tag. The choice is kept on
-  the device.
+  `review` by default. Its filter menu's Types submenu has **Reviews**; on,
+  they list with the rest, each marked "Review". The choice is kept on the
+  device (DATA.md, The Work list).
 - **From a review to its sessions, and back.** The review row lists its
   sessions (conversation, role, reviewer number, model); a session's
   `review` names its review. A review session's header shows the change
