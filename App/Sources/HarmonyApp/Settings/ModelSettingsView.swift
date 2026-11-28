@@ -19,7 +19,7 @@ struct ModelSettingsView: View {
         preferences.preferences?.titleModel, preferences.preferences?.fallbackModel,
         preferences.preferences?.backgroundModel,
       ])
-    Form {
+    SettingsPage {
       Section {
         Picker("Fallback model", selection: selection(preferences.preferences?.fallbackModel, groups) {
           edit = PreferenceEdit(.fallback($0))
@@ -45,7 +45,6 @@ struct ModelSettingsView: View {
             : "Waiting to sync with the server.")
       }
     }
-    .formStyle(.grouped)
     .navigationTitle("Models")
     .task(id: edit) {
       guard let edit else { return }

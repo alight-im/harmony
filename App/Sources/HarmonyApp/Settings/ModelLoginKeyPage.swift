@@ -17,7 +17,7 @@ struct ModelLoginKeyPage: View {
   @State private var isSaving = false
 
   var body: some View {
-    Form {
+    SheetForm {
       Section {
         HStack(spacing: 14) {
           ProviderLoginMark(provider: provider)
@@ -50,9 +50,7 @@ struct ModelLoginKeyPage: View {
         }
       }
     }
-    .formStyle(.grouped)
     .navigationTitle(provider.title)
-    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

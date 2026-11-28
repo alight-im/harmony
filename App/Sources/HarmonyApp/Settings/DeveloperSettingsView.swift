@@ -17,6 +17,7 @@ struct DeveloperSettingsView: View {
   @State private var tokenFailure: String?
   @State private var turnTiming = false
   @State private var accountChangeFailure: String?
+  @State private var recordingChangeFailure: String?
   @AppStorage("developer.diagnostics") private var diagnostics = false
   @AppStorage(AddMenuStyle.nativeKey) private var nativeAddMenu = false
 
@@ -28,7 +29,6 @@ struct DeveloperSettingsView: View {
 
   var body: some View {
     SettingsPage {
-      uiSection
       DevSection {
         DevNavRow(title: "Endpoint", detail: "\(settings.serverHost):\(settings.serverPort)") {
           ServerSettingsView()
@@ -41,6 +41,7 @@ struct DeveloperSettingsView: View {
           DeveloperEntitlementsView()
         }
       }
+      exportSection
       DevSection(title: "Server") {
         DevValueRow(title: "Active runs", value: "—")
         DevButtonRow(title: "Refresh") {}
@@ -69,18 +70,6 @@ struct DeveloperSettingsView: View {
         token = try await session.token()
       } catch {
         tokenFailure = "\(error)"
-      }
-    }
-  }
-
-  private var uiSection: some View {
-    DevSection(title: "UI", footer: "Harmony uses the system's colors. Foreign uses neutral greys.") {
-      DevRow(title: "Colors") {
-        Picker("Colors", selection: Bindable(settings).palette) {
-          ForEach(ColorPalette.allCases) { Text($0.title).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .fixedSize()
       }
     }
   }
@@ -143,6 +132,58 @@ struct DeveloperSettingsView: View {
         accountChangeFailure = "\(error)"
       }
     }
+  }
+
+  /// Context export (docs/DATA.md): recording every model request out as
+  /// Markdown on the server, for accounts entitled to it.
+  private var exportSection: some View {
+    DevSection(
+      title: "Context export",
+      footer: recordingFooter
+    ) {
+      DevToggleRow(
+        title: "Record requests",
+        detail: "Every request a reply sends to a provider, as Markdown files on the server",
+        isOn: recordingBinding
+      )
+      .disabled(!entitledToExport)
+      if let session = app.recording?.session, app.recording?.recording == true {
+        DevCopyRow(title: "Session", value: session)
+      }
+    }
+  }
+
+  private var entitledToExport: Bool {
+    app.account?.allows(.contextExport) ?? false
+  }
+
+  private var recordingFooter: String {
+    if let failure = recordingChangeFailure { return "Couldn't change it: \(failure)" }
+    if let failure = app.recordingFailure { return "Couldn't follow it: \(failure)" }
+    if !entitledToExport { return "Your plan doesn't include context export." }
+    if app.recording?.recording == true {
+      return "Recording. Files land in the server's exports directory, under your account and this session."
+    }
+    return "While recording, every model request of your replies, reasoning included, is written out as Markdown on the server."
+  }
+
+  private var recordingBinding: Binding<Bool> {
+    Binding(
+      get: { app.recording?.recording ?? false },
+      set: { recording in
+        Task {
+          do {
+            if recording {
+              _ = try await app.connection.startRecording()
+            } else {
+              try await app.connection.stopRecording()
+            }
+            recordingChangeFailure = nil
+          } catch {
+            recordingChangeFailure = "\(error)"
+          }
+        }
+      })
   }
 
   private var toolsSection: some View {

@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 #if os(iOS)
@@ -19,15 +20,65 @@ final class DockedComposerMetrics {
   /// the keyboard is down.
   static let dockGap: CGFloat = 8
 
-  /// How far the native tab bar lifts the composer on touch devices: the
-  /// floating capsule's top sits about 57pt above the home indicator — a
-  /// 49pt capsule floating 8pt off it — so the composer keeps ``dockGap``
-  /// clear of it. Nothing where the bar does not show. The dock's resting
-  /// place rises by this; the keyboard still takes the composer with only
-  /// ``dockGap`` above it.
+  /// The space between the composer's bottom edge and the tab bar
+  /// platter's top edge, as HarmonyUI's ``FloatingTabBarGeometry`` measures
+  /// the platter.
+  static let tabBarSpacing: CGFloat = 10
+
+  /// How far the composer rises before the platter has been measured once:
+  /// the lift that cleared the native 62-point platter, which clears the
+  /// shorter tuned one too.
+  static let fallbackTabBarLift: CGFloat = 34
+
+  /// How far the native tab bar lifts the composer on touch devices: enough
+  /// for the composer to end ``tabBarSpacing`` above the platter's top edge
+  /// as UIKit actually laid it out (``FloatingTabBarGeometry``). Nothing
+  /// where the bar does not show. The dock's resting place rises by this;
+  /// the keyboard still takes the composer with only ``dockGap`` above it.
   var tabBarLift: CGFloat {
-    Platform.isTouchDevice ? 57 : 0
+    guard Platform.isTouchDevice else { return 0 }
+    guard let platterTop = FloatingTabBarGeometry.shared.platterTopFromBottom else {
+      return Self.fallbackTabBarLift
+    }
+    // The dock rests its composer `max(inset, gap) + gap + lift` above the
+    // window's bottom; solve for the composer ending the spacing above the
+    // platter's measured top.
+    let resting = max(resolvedBottomInset, Self.dockGap) + Self.dockGap
+    return max(0, platterTop + Self.tabBarSpacing - resting)
   }
+
+  /// The latest middle of a toolbar button's label, from the window's top,
+  /// as ``View/reportsToolbarButtonRow()`` measured it, whatever it was.
+  /// Kept raw: whether it is the button row depends on the top safe area,
+  /// which can settle after the reading, so ``toolbarRowCenter`` judges it
+  /// when it is read, never once when it is written.
+  var reportedToolbarRowCenter: CGFloat?
+
+  /// The middle of the navigation bar's button row, from the window's top:
+  /// the toolbar's latest reading while it lies in the row under the
+  /// window's current top safe area, else nil.
+  ///
+  /// Judged here, against the inset as it is now, because a reading taken
+  /// while the inset was still unknown or zero (a launch before the scene
+  /// is active, a bar laid out before the status bar) must neither be
+  /// accepted for good nor shut out the right one that follows.
+  var toolbarRowCenter: CGFloat? {
+    guard let reported = reportedToolbarRowCenter,
+      Self.toolbarRow(below: resolvedTopInset).contains(reported)
+    else { return nil }
+    return reported
+  }
+
+  /// Where the middle of the navigation bar's button row can be, from the
+  /// window's top. On iOS 27 the 44-point buttons center about 2 points
+  /// under the top safe area (measured on iPhone), so a little either side.
+  static func toolbarRow(below topInset: CGFloat) -> ClosedRange<CGFloat> {
+    (topInset - 16)...(topInset + 30)
+  }
+
+  /// The button row's usual middle below the top safe area, used until a
+  /// toolbar button has reported the real one.
+  static let toolbarRowOffset: CGFloat = 2
 
   /// The current window's height and safe-area insets.
   var windowHeight: CGFloat?
@@ -52,13 +103,18 @@ final class DockedComposerMetrics {
     topInset ?? Self.keyWindowInsets.top
   }
 
+  /// The safe area of the app's window, for before the dock reports it.
+  /// An active scene's window first, but a scene still coming to the
+  /// foreground counts too: at launch none is active yet, and zero there
+  /// would put the toasts under the status bar.
   private static var keyWindowInsets: (top: CGFloat, bottom: CGFloat) {
     #if os(iOS)
+      let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
       let scene =
-        UIApplication.shared.connectedScenes
-        .compactMap { $0 as? UIWindowScene }
-        .first { $0.activationState == .foregroundActive }
-      let insets = scene?.keyWindow?.safeAreaInsets ?? .zero
+        scenes.first { $0.activationState == .foregroundActive }
+        ?? scenes.first { $0.activationState == .foregroundInactive }
+      let window = scene?.keyWindow ?? scene?.windows.first
+      let insets = window?.safeAreaInsets ?? .zero
       return (insets.top, insets.bottom)
     #else
       return (0, 0)

@@ -10,6 +10,12 @@ struct ContextIndicator: View {
   @State private var isPresented = false
 
   private var tokens: Int64? { conversation?.contextTokens }
+
+  /// Whether `conversation` has a measured context to show: a reply has
+  /// recorded its token count.
+  static func isAvailable(for conversation: ConversationRecord?) -> Bool {
+    conversation?.contextTokens != nil
+  }
   private var limit: Int64? {
     guard let conversation else { return nil }
     // Older rows stored the compaction threshold in contextLimit. Until a

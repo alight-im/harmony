@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// One memory page: its summary and Markdown content, with edit and delete.
@@ -47,7 +48,7 @@ struct MemoryPageView: View {
       }
     }
     // A page of the settings stack: the grouped page color every settings
-    // page shows, not the sheet's own.
+    // page shows (``SheetForm``), though it holds no form of its own.
     #if os(iOS)
       .background(Color(.systemGroupedBackground))
     #endif

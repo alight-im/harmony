@@ -12,7 +12,7 @@ struct MemoryHistoryDetailSheet: View {
     NavigationStack {
       // A system list, so the sheet stays glass at the medium detent and
       // turns opaque at large on its own.
-      List {
+      SheetList {
         // The date is the last section's footer, right under it.
         let sections = self.sections
         ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
@@ -22,7 +22,6 @@ struct MemoryHistoryDetailSheet: View {
         }
       }
       .navigationTitle(entry.kind == "page" ? "Page edit" : "Profile edit")
-      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

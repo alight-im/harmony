@@ -16,7 +16,9 @@ struct HomeView: View {
   var body: some View {
     Group {
       if !conversation.isEmpty {
-        ChatScreen(conversation: conversation, isNew: true)
+        // On touch devices the new-chat screen is the Chat tab's (new Work
+        // chats start from the Work list's composer), so it is always Chat.
+        ChatScreen(conversation: conversation, isNew: true, pinnedKind: Platform.isTouchDevice ? .chat : nil)
       } else {
         ChatLoadingView()
       }

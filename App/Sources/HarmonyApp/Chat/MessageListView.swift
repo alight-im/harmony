@@ -81,7 +81,7 @@ struct MessageListView: View {
       onSelectVersion: onSelectVersion,
       onOpenArtifact: onOpenArtifact
     )
-    .id(message.id)
+    .id(message.rowIdentity)
     .onGeometryChange(for: CGFloat.self) {
       $0.frame(in: .named(Self.space)).minY
     } action: { top in
@@ -161,7 +161,7 @@ struct MessageListView: View {
       if let workSwitch, workSwitch.upgrade.after == nil {
         WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)
       }
-      ForEach(shown) { message in
+      ForEach(shown, id: \.rowIdentity) { message in
         row(message)
         if let workSwitch, workSwitch.upgrade.after == message.id {
           WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)

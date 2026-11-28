@@ -9,7 +9,7 @@ struct ToolCallDetailView: View {
   var call: MessagePart
 
   var body: some View {
-    List {
+    SheetList {
       Group {
         if let diff = EditDiff.parse(toolName: call.tool, input: call.input) {
           Section("Requested changes") {
@@ -36,7 +36,6 @@ struct ToolCallDetailView: View {
     }
     .transaction { $0.animation = nil }
     .navigationTitle(call.toolLabel)
-    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

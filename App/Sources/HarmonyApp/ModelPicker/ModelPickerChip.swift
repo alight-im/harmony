@@ -3,8 +3,9 @@ import HarmonyCore
 import HarmonyUI
 import SwiftUI
 
-/// The composer's model chip: the model in effect and its thinking level.
-/// Tapping it opens ``ModelPickerSheet``.
+/// The composer's model chip: the model in effect, by name only (its
+/// thinking level is chosen and shown in the picker). Tapping it opens
+/// ``ModelPickerSheet``.
 ///
 /// It also saves the favorite changes the picker sheets ask for, since the
 /// sheets are dismissed before a save finishes.
@@ -28,17 +29,10 @@ struct ModelPickerChip: View {
       editor?.blur()
       showPicker = true
     } label: {
-      HStack(alignment: .lastTextBaseline, spacing: 5) {
-        Text(choice.modelName)
-          .font(.subheadline.weight(.medium))
-          .foregroundStyle(Color.harmonySurfaceForeground)
-        if let effort = choice.chipEffortLabel {
-          Text(effort)
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-        }
-      }
-      .frame(height: 38)
+      Text(choice.modelName)
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(Color.harmonySurfaceForeground)
+        .frame(height: 38)
       .padding(.horizontal, 4)
     }
     .buttonStyle(.plain)

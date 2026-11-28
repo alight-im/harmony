@@ -21,7 +21,7 @@ struct RootView: View {
         AccountLinkingView(profile: profile)
       case .signedIn(let user):
         // A new palette redraws the window: the color tokens resolve it when drawn.
-        SignedInRoot(user: user).id("\(user.id)-\(settings.palette.rawValue)")
+        SignedInRoot(user: user).id(user.id)
       }
     }
     // After a password sign-in or a new Alight Account, offer a passkey once.

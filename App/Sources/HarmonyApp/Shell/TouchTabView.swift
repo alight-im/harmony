@@ -1,10 +1,11 @@
 import HarmonyUI
 import SwiftUI
 
-/// The touch-device navigation: a native tab bar over the four sections —
-/// Chat, Projects, Work and Library — icon-only (HarmonyUI's
-/// ``HarmonyTabView``). Drawn inside the main surface, bar and all, it
-/// slides away with the page when the sidebar opens.
+/// The touch-device navigation: a native tab bar over the five sections —
+/// Chat, Projects, Work, Apps and Library — icon-only (HarmonyUI's
+/// ``HarmonyTabView``, its outline icons drawn small). Drawn inside the main
+/// surface, bar and all, it slides away with the page when the sidebar
+/// opens.
 ///
 /// The route still decides what the live tab shows — a page, a conversation
 /// or the new-chat screen — just as on the Mac; Catalyst keeps the sidebar.
@@ -15,9 +16,11 @@ struct TouchTabView: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    HarmonyTabView(HarmonyTab.allCases, selection: selection, iconStyle: .system) { tab in
+    HarmonyTabView(HarmonyTab.allCases, selection: selection, iconStyle: .compact) { tab in
       content(tab)
     }
+    // The selected tab reads in the primary colour, not the accent blue.
+    .tint(.primary)
   }
 
   /// The bar's selection: the route's tab to read, ``AppModel/select(_:)``
@@ -26,14 +29,12 @@ struct TouchTabView: View {
     Binding(get: { model.selectedTab }, set: { model.select($0) })
   }
 
-  /// What a tab shows: the live tab — the one ``AppModel/selectedTab``
-  /// names — carries the routed surface content. The rest stay empty so no
-  /// second copy of a screen (its composer dock included) mounts under the
-  /// live one.
-  @ViewBuilder
+  /// What a tab shows: its own route (``AppModel/route(for:)``), kept
+  /// loaded while another tab is up, so coming back finds the page,
+  /// conversation, scroll position and draft as they were. The bar shows
+  /// only the selected tab's page, so its composer is the only one in the
+  /// window.
   private func content(_ tab: HarmonyTab) -> some View {
-    if model.selectedTab == tab {
-      RoutedSurfaceContent()
-    }
+    RoutedSurfaceContent(route: model.route(for: tab))
   }
 }

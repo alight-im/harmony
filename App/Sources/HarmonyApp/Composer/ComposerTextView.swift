@@ -112,7 +112,9 @@ import SwiftUI
       let label = UILabel()
       label.text = placeholder
       label.font = textView.font
-      label.textColor = .secondaryLabel
+      // Stronger than the system's secondary label (60%) so it reads clearly
+      // on the glass, still plainly a placeholder.
+      label.textColor = UIColor.label.withAlphaComponent(0.72)
       label.translatesAutoresizingMaskIntoConstraints = false
       textView.addSubview(label)
       NSLayoutConstraint.activate([
@@ -172,6 +174,17 @@ import SwiftUI
       var parent: ComposerTextEditor
 
       init(_ parent: ComposerTextEditor) { self.parent = parent }
+
+      func textViewDidBeginEditing(_ textView: UITextView) {
+        #if DEBUG
+          FrameTimingLog.shared.begin("composer opening")
+        #endif
+        parent.proxy?.focusChanged(true)
+      }
+
+      func textViewDidEndEditing(_ textView: UITextView) {
+        parent.proxy?.focusChanged(false)
+      }
 
       func textViewDidChange(_ textView: UITextView) {
         if parent.text != textView.text { parent.text = textView.text }

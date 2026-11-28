@@ -15,7 +15,7 @@ struct MoreModelsView: View {
   private var groups: [ModelGroup] { ModelGroup.make(from: app.usableProviders) }
 
   var body: some View {
-    List {
+    SheetList {
       if groups.isEmpty {
         if app.catalog.isSynced {
           ContentUnavailableView("No Models Available", systemImage: "cpu")
@@ -48,7 +48,6 @@ struct MoreModelsView: View {
     }
     .searchable(text: $searchText, prompt: "Search models")
     .navigationTitle("Providers")
-    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

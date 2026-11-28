@@ -3,48 +3,140 @@ import HarmonyCore
 import HarmonyUI
 import SwiftUI
 
-/// The Work page: every work conversation, newest first, with search and a
-/// toolbar button that starts a new one. It is the Work tab's root on touch
-/// devices; on the Mac it opens from the sidebar like the other pages.
+/// The Work page: every work conversation, newest first, with search. It is
+/// the Work tab's root on touch devices; on the Mac it opens from the
+/// sidebar like the other pages, with a toolbar button for a new one.
+///
+/// On touch devices the page's composer is the next Work chat's own docked
+/// composer, resting where every chat's does. There is only ever that one:
+/// focusing it fades the list away and brings the Work controls in above it
+/// as it rises with the keyboard, and once the server takes the first
+/// message the tab moves on to the new conversation.
 struct WorkScreen: View {
   @Environment(AppModel.self) private var app
   @State private var searchText = ""
+  /// Whether the search field is active: the composer steps aside for it.
+  @State private var isSearching = false
   @State private var presentedChat: PushedChat?
+  /// The next Work chat, whose composer is the page's.
+  @State private var nextChat: ConversationModel?
+  @State private var dock = ComposerDockLink()
+  /// Whether the person is writing the next Work chat: the list steps aside.
+  @State private var composing = false
 
   var body: some View {
     NavigationStack {
-      List {
-        if sections.pinned.isEmpty {
-          ForEach(filtered(sections.recent)) { row($0) }
-        } else {
-          Section("Pinned") {
-            ForEach(filtered(sections.pinned)) { row($0) }
-          }
-          Section("Recent") {
-            ForEach(filtered(sections.recent)) { row($0) }
-          }
-        }
-      }
+      List { rows }
       .listStyle(.plain)
       .overlay { emptyState }
+      #if os(iOS)
+        // The last rows scroll clear of the composer.
+        .contentMargins(.bottom, 96, for: .scrollContent)
+        .scrollDisabled(composing)
+        // The keyboard is the composer's to follow: the list and its search
+        // field stay where they are under it.
+        .ignoresSafeArea(.keyboard)
+      #endif
       .navigationTitle("Work")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
       #endif
       .pageSidebarToolbar()
-      .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Button {
-            presentedChat = PushedChat(conversation: app.minter.id(), isNew: true)
-          } label: {
-            Label("New Work Chat", systemImage: "square.and.pencil")
+      #if os(macOS)
+        .toolbar {
+          ToolbarItem(placement: .primaryAction) {
+            Button {
+              presentedChat = PushedChat(conversation: app.minter.id(), isNew: true)
+            } label: {
+              Label("New Work Chat", systemImage: "square.and.pencil")
+            }
           }
         }
-      }
-      .harmonyPageSearchable(text: $searchText, prompt: "Search work conversations")
+      #endif
+      .harmonyPageSearchable(text: $searchText, isPresented: $isSearching, prompt: "Search work conversations")
       .navigationDestination(item: $presentedChat) { chat in
         PushedChatDestination(chat: chat)
       }
+    }
+    #if os(iOS)
+      // While composing the page is the new chat's: the page background
+      // covers the whole page, bar included, leaving the composer and its
+      // Work controls. Nothing under it changes (hiding the bar would slide
+      // the page up), so the list comes back exactly as it was.
+      .overlay {
+        if composing, presentedChat == nil {
+          Color.harmonySystemBackground
+            .ignoresSafeArea()
+            .transition(.opacity)
+        }
+      }
+      // The list's composer, over the page and the cover; a chat opened from
+      // the list brings its own.
+      .overlay {
+        if presentedChat == nil, !isSearching {
+          composer
+            // Leaves and comes back at once: the search field's own
+            // animation must not fade it.
+            .transition(.identity)
+        }
+      }
+      .ignoresSafeArea(.keyboard)
+    #endif
+    .onAppear(perform: prepareNextChat)
+    // A Work conversation picked elsewhere (the sidebar, search) opens on
+    // this stack, over the list.
+    .onChange(of: app.workOpenRequest, initial: true) {
+      guard let request = app.takeWorkOpenRequest() else { return }
+      presentedChat = PushedChat(conversation: request.conversation, project: request.project)
+    }
+    // Back on the list after a new chat became real: a fresh next chat.
+    .onChange(of: presentedChat) { _, chat in
+      if chat == nil, nextChat?.conversation != nil { nextChat = nil; prepareNextChat() }
+    }
+    .task(id: nextChat?.id) { await nextChat?.run() }
+    .onChange(of: app.workFolder, initial: true) { _, folder in nextChat?.newFolder = folder }
+  }
+
+  /// The next Work chat's composer, the page's only one.
+  @ViewBuilder private var composer: some View {
+    #if os(iOS)
+      if let nextChat {
+        DockedComposer(
+          model: nextChat, dock: dock, workControlsWhileComposing: true,
+          focusRequests: app.workComposeRequests,
+          onAccepted: { openSent(nextChat) },
+          onComposingChange: { value in withAnimation(ComposerBar.morph) { composing = value } }
+        )
+      }
+    #endif
+  }
+
+  /// A next Work chat to write, made once per page.
+  private func prepareNextChat() {
+    guard nextChat == nil else { return }
+    let model = ConversationModel(id: app.minter.id(), connection: app.connection, minter: app.minter)
+    model.newKind = .work
+    model.newFolder = app.workFolder
+    nextChat = model
+  }
+
+  /// The server took the first message: the new conversation opens on this
+  /// stack over the list, so its back button returns to Work.
+  private func openSent(_ next: ConversationModel) {
+    presentedChat = PushedChat(conversation: next.id)
+  }
+
+  /// The conversations, in pinned and recent groups when any is pinned.
+  @ViewBuilder private var rows: some View {
+    if sections.pinned.isEmpty {
+      ForEach(filtered(sections.recent)) { row($0) }
+    } else {
+      // Labels as ordinary rows, not section headers: a plain list pins
+      // its headers to the top, which starts the large title collapsed.
+      groupLabel("Pinned")
+      ForEach(filtered(sections.pinned)) { row($0) }
+      groupLabel("Recent")
+      ForEach(filtered(sections.recent)) { row($0) }
     }
   }
 
@@ -75,6 +167,15 @@ struct WorkScreen: View {
     let query = SearchQuery(searchText)
     guard !query.isEmpty else { return conversations }
     return conversations.filter { query.matches($0.title) }
+  }
+
+  /// A group's label, styled as a list section header.
+  private func groupLabel(_ title: String) -> some View {
+    Text(title)
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(.secondary)
+      .listRowSeparator(.hidden)
+      .padding(.top, 8)
   }
 
   private func row(_ conversation: ConversationRecord) -> some View {

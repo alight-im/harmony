@@ -16,7 +16,7 @@ struct EffortPickerView: View {
   private var canToggle: Bool { levels.contains { $0.isInstant } && levels.contains { !$0.isInstant } }
 
   var body: some View {
-    List {
+    SheetList {
       Section {
         ForEach(levels) { level in
           Button {
@@ -55,7 +55,6 @@ struct EffortPickerView: View {
       }
     }
     .navigationTitle("Effort")
-    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

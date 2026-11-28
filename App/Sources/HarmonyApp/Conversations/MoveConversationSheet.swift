@@ -17,14 +17,13 @@ struct MoveConversationSheet: View {
     NavigationStack {
       // A system list, so the sheet stays glass at the medium detent and
       // turns opaque at large on its own.
-      List {
+      SheetList {
         row(title: "No Project", description: nil, project: nil)
         ForEach(projects) { project in
           row(title: project.title, description: project.description, project: project.project)
         }
       }
       .navigationTitle("Move to Project")
-      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

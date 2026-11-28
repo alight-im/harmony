@@ -10,7 +10,7 @@ struct MemoryPagesSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      SheetForm {
         Section {
           ForEach(model.pages) { page in
             MemoryPageLink(model: model, page: page)
@@ -18,7 +18,6 @@ struct MemoryPagesSheet: View {
         }
       }
       .navigationTitle("Pages (\(model.pages.count))")
-      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

@@ -4,6 +4,10 @@ import SwiftUI
 
 /// The glass composer surface: text field and the plus, model and
 /// send/stop row. It holds no state of its own; ``DockedComposer`` wires it.
+///
+/// Resting, it is one compact row (the plus, the field, the voice and send
+/// buttons); once the person starts composing it grows into the field over
+/// the full row (``ComposerBarLayout``).
 struct ComposerBar: View {
   let model: ConversationModel
   @Binding var text: String
@@ -23,12 +27,63 @@ struct ComposerBar: View {
   /// The glass's frame in the window, for the add menu to line up with.
   @State private var glassFrame: CGRect?
 
-  /// Inside the glass, around everything.
+  /// Inside the glass, around everything, while composing.
   static let padding: CGFloat = 8
-  /// The plus, model and send row's height: its 44pt buttons.
+  /// The plus, model and send row's height while composing: its 44pt buttons.
   static let rowHeight: CGFloat = 44
-  /// From the composer's bottom edge to the middle of its button row.
-  static let rowCenterFromBottom: CGFloat = padding + rowHeight / 2
+  /// Inside the glass at rest: the compact bar, 48 points tall, that sits
+  /// with the small tab bar as ChatGPT's does.
+  static let restingPadding: CGFloat = 4
+  /// The row's height at rest.
+  static let restingRowHeight: CGFloat = 40
+  /// From the resting composer's bottom edge to the middle of its row,
+  /// where the sidebar lines up its buttons (the sidebar only opens over a
+  /// resting composer).
+  static let rowCenterFromBottom: CGFloat = restingPadding + restingRowHeight / 2
+
+  /// The resting bar's corners: half its height (the row and the padding
+  /// around it), so it is a true capsule.
+  static let restingCornerRadius: CGFloat = restingPadding + restingRowHeight / 2
+  /// How far the composer sits in from each side of the screen: narrower at
+  /// rest, the screen's width while composing. Measured off ChatGPT's
+  /// composer on a 428-point iPhone: 360 points wide at rest (34 a side),
+  /// 403 points open (12.5 a side).
+  static let restingSideInset: CGFloat = 34
+  static let composingSideInset: CGFloat = 12.5
+  /// The composing bar's corners.
+  static let composingCornerRadius: CGFloat = 24
+
+  /// The bar opening out into its composing shape and closing back: a
+  /// critically damped spring that is done by about 250 ms, inside the
+  /// keyboard's rise, so the bar never keeps growing after the keyboard has
+  /// stopped (ChatGPT's is open by about 135 ms). It runs inside the
+  /// keyboard dock's own view tree (``ComposerOpenReader``).
+  static let morph = Animation.spring(response: 0.2, dampingFraction: 1)
+
+  /// How long after the field takes the keyboard the bar opens out: it
+  /// rides the keyboard up compact first and opens about two thirds of the
+  /// way up (ChatGPT's opens 90 ms in), then rides the rest of the way
+  /// open.
+  static let openDelay: Duration = .milliseconds(60)
+
+  /// Whether the composer the bar is in has settled into composing (the
+  /// keyboard up, ``openDelay`` after focus); nil follows the field's focus
+  /// directly, for a bar no dock drives.
+  var isExpanded: Bool?
+
+  private var cornerRadius: CGFloat {
+    isComposing ? Self.composingCornerRadius : Self.restingCornerRadius
+  }
+
+  /// Whether the bar takes its composing shape (the field on top, the
+  /// model chip in the row): while the field has the keyboard, or there is
+  /// text, a file or a notice in it. Resting, it is one compact row.
+  /// The Mac keeps the composing shape: its field does not report focus,
+  /// and the model chip must stay reachable before anything is typed.
+  private var isComposing: Bool {
+    Platform.isMac || (isExpanded ?? editorProxy.isFocused) || !text.isEmpty || !(attachments?.isEmpty ?? true)
+      || notice != nil
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -41,37 +96,44 @@ struct ComposerBar: View {
         ComposerAttachmentStripView(attachments: attachments)
           .padding(.bottom, attachments.isEmpty ? 0 : 8)
       }
-      ComposerTextView(
-        text: $text, proxy: editorProxy, placeholder: placeholder,
-        onSend: canSend ? onSend : nil
-      )
-      .onGeometryChange(for: CGRect.self) {
-        $0.frame(in: .global)
-      } action: { frame in
-        flight?.source = frame
-      }
-      HStack(spacing: 0) {
+      ComposerBarLayout(isComposing: isComposing, rowHeight: isComposing ? Self.rowHeight : Self.restingRowHeight) {
+        ComposerTextView(
+          text: $text, proxy: editorProxy, placeholder: placeholder,
+          onSend: canSend ? onSend : nil
+        )
+        .onGeometryChange(for: CGRect.self) {
+          $0.frame(in: .global)
+        } action: { frame in
+          flight?.source = frame
+        }
         ComposerAddButton(attachments: attachments, composerFrame: glassFrame)
+        // Under the field while resting; it comes out with the row.
         ModelPickerChip(model: model, editor: editorProxy)
-        Spacer()
-        ContextIndicator(conversation: model.conversation)
-        voiceButton
-        actionButton
+          .opacity(isComposing ? 1 : 0)
+          .allowsHitTesting(isComposing)
+        HStack(spacing: 0) {
+          // Only once a reply has measured the context: before that there
+          // is nothing to show (a new chat, or one no reply has finished in).
+          if ContextIndicator.isAvailable(for: model.conversation) {
+            ContextIndicator(conversation: model.conversation)
+          }
+          voiceButton
+          actionButton
+        }
       }
-      // Fixed, and the bar's last item: its middle sits exactly
-      // `rowCenterFromBottom` above the bar's bottom edge, which is where
-      // the sidebar puts its buttons.
-      .frame(height: Self.rowHeight)
     }
-    .padding(Self.padding)
+    .padding(isComposing ? Self.padding : Self.restingPadding)
     .background(
       Color.clear
         .contentShape(Rectangle())
         .onTapGesture { editorProxy.focus() }
     )
-    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     // The glass's frame, which the add menu lines up with.
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glassFrame = $0 }
+    // The change of shape rides the keyboard's own spring, so the bar grows
+    // as the keyboard rises and settles with it.
+    .animation(Self.morph, value: isComposing)
     // After the glass so the composer grows with the banner instead of
     // jumping first and letting the banner catch up.
     .animation(.snappy(duration: 0.25), value: notice)

@@ -7,6 +7,8 @@ enum HarmonyTab: String, CaseIterable, Hashable {
   case projects
   /// The Work page and work conversations.
   case work
+  /// The Apps page: plugins and skills.
+  case apps
   /// The library page.
   case library
 
@@ -15,17 +17,20 @@ enum HarmonyTab: String, CaseIterable, Hashable {
     case .chat: "Chat"
     case .projects: "Projects"
     case .work: "Work"
+    case .apps: "Apps"
     case .library: "Library"
     }
   }
 
-  /// The tab's icon, filled while it is selected.
+  /// The tab's icon: always the outline symbol, selected or not, so the
+  /// bar never fills it.
   func systemImage(selected: Bool) -> String {
     switch self {
-    case .chat: selected ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right"
-    case .projects: selected ? "folder.fill" : "folder"
-    case .work: selected ? "hammer.fill" : "hammer"
-    case .library: selected ? "books.vertical.fill" : "books.vertical"
+    case .chat: "bubble.left.and.bubble.right"
+    case .projects: "folder"
+    case .work: "hammer"
+    case .apps: "square.grid.2x2"
+    case .library: "books.vertical"
     }
   }
 }

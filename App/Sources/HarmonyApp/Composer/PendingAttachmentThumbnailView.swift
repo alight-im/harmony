@@ -3,11 +3,16 @@ import HarmonyUI
 import SwiftUI
 
 /// A waiting file as a square tile with a remove button: the picture for a
-/// photo, the opening lines for text, else its icon and name.
+/// photo, the opening lines for text, else its icon and name. While the file
+/// uploads the tile is dimmed under a spinner; a failed upload shows a retry
+/// button instead.
 struct PendingAttachmentThumbnailView: View {
   let attachment: PendingAttachment
   var side: CGFloat = 72
   var cornerRadius: CGFloat = 12
+  /// The file's upload; nil for a stored file or one not started yet.
+  var upload: AttachmentUploadState?
+  var retry: () -> Void = {}
   let remove: () -> Void
   @State private var image: CGImage?
 
@@ -15,7 +20,9 @@ struct PendingAttachmentThumbnailView: View {
     ZStack(alignment: .topTrailing) {
       tile
         .frame(width: attachment.isText ? side * 1.6 : side, height: side)
+        .overlay { uploadOverlay }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .animation(.easeOut(duration: 0.2), value: upload)
       Button(action: remove) {
         Image(systemName: "xmark.circle.fill")
           .font(.body)
@@ -29,6 +36,40 @@ struct PendingAttachmentThumbnailView: View {
     .task(id: attachment.id) {
       guard attachment.isImage, attachment.stored == nil else { return }
       image = await AttachmentImageDecoder.image(from: attachment.data, maxPixels: side * 3)
+    }
+  }
+
+  /// The upload's state over the tile: a spinner until it is stored, a
+  /// retry button when it failed, nothing once it is in.
+  @ViewBuilder private var uploadOverlay: some View {
+    switch upload {
+    case .failed(let error):
+      ZStack {
+        Color.black.opacity(0.45)
+        Button(action: retry) {
+          Image(systemName: "arrow.clockwise")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: 36, height: 36)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Retry uploading \(attachment.filename)")
+        .accessibilityHint(error)
+      }
+    case .uploaded:
+      EmptyView()
+    case .uploading:
+      ZStack {
+        Color.black.opacity(0.3)
+        ProgressView()
+          .tint(.white)
+          .accessibilityLabel("Uploading \(attachment.filename)")
+      }
+    case nil:
+      if attachment.stored == nil {
+        Color.black.opacity(0.3)
+      }
     }
   }
 

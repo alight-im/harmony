@@ -36,7 +36,7 @@ struct ModelDetailSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      SheetForm {
         Section("Model") {
           Text(target.model.displayName)
             .font(.headline)
@@ -97,7 +97,6 @@ struct ModelDetailSheet: View {
         }
       }
       .navigationTitle(isEditing ? "Edit Favorite" : "Add Favorite")
-      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

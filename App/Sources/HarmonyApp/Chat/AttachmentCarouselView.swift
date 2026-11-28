@@ -48,11 +48,23 @@ private struct AttachmentTile: View {
   var attachment: AttachmentRecord
   var side: CGFloat
   @State private var previewing = false
+  @Environment(SendFlight.self) private var flight: SendFlight?
 
   var body: some View {
     AttachmentImageView(file: attachment.location == nil ? nil : attachment.attachment, maxPixels: side * 3)
     .frame(width: side, height: side)
     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    // A just-sent picture flies in from the composer; its tile waits for it.
+    .opacity(flight?.hidesImage(attachment.attachment) == true ? 0 : 1)
+    .onGeometryChange(for: CGRect.self) {
+      #if os(iOS)
+        $0.frame(in: .named(SendFlight.contentSpaceName))
+      #else
+        $0.frame(in: .global)
+      #endif
+    } action: { tile in
+      flight?.reportImage(attachment.attachment, tile)
+    }
     .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     .accessibilityLabel(attachment.filename)
     .onTapGesture { if attachment.location != nil { previewing = true } }

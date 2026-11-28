@@ -7,8 +7,9 @@ import SwiftUI
   import UIKit
 #endif
 
-/// The sidebar: the header, the page rows (Projects, Library, Apps, Images), the conversations in no project in Pinned and Recents, and the
-/// profile and New Chat buttons.
+/// The sidebar: the header, the page rows (Projects, Library, Apps, Images),
+/// the conversations in a folding Pinned group and in Recents, and the bottom
+/// bar with the profile picture, the search field and the compose button.
 struct SidebarLayerView: View {
   /// Asks the shell to show something once the sidebar has closed.
   var navigate: (PendingNavigation) -> Void
@@ -19,6 +20,12 @@ struct SidebarLayerView: View {
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   @State private var showSettings = false
   @State private var showSearch = false
+  /// Whether the Pinned group is open.
+  @State private var pinnedExpanded = true
+  /// Whether every pinned conversation shows, not only the first few.
+  @State private var showsAllPinned = false
+  /// How many pinned conversations show before "Show more".
+  private static let pinnedShown = 5
   /// How many locally loaded rows are drawn; the server pages separately.
   @State private var recentsShown = 40
 
@@ -28,8 +35,7 @@ struct SidebarLayerView: View {
         SidebarHeaderView(
           // Switching between Chat and Work keeps the sidebar open, so the
           // new mode's conversations can be picked straight away.
-          onSwitch: { show(.newConversation) },
-          onSearch: { showSearch = true })
+          onSwitch: { show(.newConversation) })
         pages
         conversations
       }
@@ -67,26 +73,39 @@ struct SidebarLayerView: View {
 
   // MARK: Conversations
 
-  /// On the Work tab the sidebar lists only work conversations; elsewhere it
-  /// lists them mixed, with a hammer on the work ones.
-  private var workOnly: Bool { model.selectedTab == .work }
+  /// On touch devices the sidebar lists the regular chats only, whatever the
+  /// tab: Work conversations have their own list on the Work tab. The Mac's
+  /// sidebar is its navigation, so it lists both, marking the work ones.
+  private var chatsOnly: Bool { Platform.isTouchDevice }
 
   @ViewBuilder
   private var conversations: some View {
     let sections = model.list.sections
-    let pinned = workOnly ? sections.pinned.filter { $0.kind == .work } : sections.pinned
-    let recent = workOnly ? sections.recent.filter { $0.kind == .work } : sections.recent
+    let pinned = chatsOnly ? sections.pinned.filter { $0.kind != .work } : sections.pinned
+    let recent = chatsOnly ? sections.recent.filter { $0.kind != .work } : sections.recent
     LazyVStack(alignment: .leading, spacing: 4) {
-      if let temporary = model.temporaryConversation, !workOnly || temporary.kind == .work {
-        SidebarSectionTitle(title: "TEMPORARY")
+      if let temporary = model.temporaryConversation, !chatsOnly || temporary.kind != .work {
+        SidebarSectionTitle(title: "Temporary")
         row(temporary)
       }
       if !pinned.isEmpty {
-        SidebarSectionTitle(title: "PINNED")
-        ForEach(pinned) { row($0) }
+        SidebarSectionTitle(title: "Pinned", isExpanded: $pinnedExpanded)
+        if pinnedExpanded {
+          ForEach(showsAllPinned ? pinned : Array(pinned.prefix(Self.pinnedShown))) { row($0, pinned: true) }
+          if pinned.count > Self.pinnedShown {
+            Text(showsAllPinned ? "Show less" : "Show more")
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+              .padding(.horizontal, 8)
+              .frame(maxWidth: .infinity, minHeight: Constants.minimumTapTarget, alignment: .leading)
+              .contentShape(Rectangle())
+              .onTapGesture { withAnimation(.snappy(duration: 0.25)) { showsAllPinned.toggle() } }
+              .accessibilityAddTraits(.isButton)
+          }
+        }
       }
       if !recent.isEmpty {
-        // No title and no gap: recents run straight on from pinned chats.
+        SidebarSectionTitle(title: "Recents")
         let shown = Array(recent.prefix(recentsShown))
         ForEach(shown) { conversation in
           row(conversation)
@@ -111,28 +130,31 @@ struct SidebarLayerView: View {
     }
   }
 
-  private func row(_ conversation: ConversationRecord) -> some View {
+  private func row(_ conversation: ConversationRecord, pinned: Bool = false) -> some View {
     SidebarConversationRow(
       conversation: conversation,
       isSelected: model.route == .conversation(id: conversation.conversation, project: conversation.project),
-      marksWork: !workOnly,
-      onSelect: { navigate(.conversation(id: conversation.conversation, project: conversation.project)) }
+      marksWork: !chatsOnly,
+      showsKindIcon: pinned,
+      onSelect: {
+        navigate(.conversation(id: conversation.conversation, project: conversation.project, kind: conversation.kind))
+      }
     )
   }
 
   // MARK: Pages
 
-  /// Page links. On touch the tab bar already covers Projects, Work and
-  /// Library, so only the pages without a tab stay here; the Mac's sidebar
-  /// is the navigation, so it lists all of them.
+  /// Page links. On touch the tab bar already covers Projects, Work, Apps
+  /// and Library, so only the pages without a tab stay here; the Mac's
+  /// sidebar is the navigation, so it lists all of them.
   private var pages: some View {
     LazyVStack(alignment: .leading, spacing: 4) {
       if !Platform.isTouchDevice {
         navButton(title: "Projects", icon: "folder", route: .projects)
         navButton(title: "Library", icon: "books.vertical", route: .library)
+        navButton(title: "Apps", icon: "square.grid.2x2", route: .apps)
       }
       navButton(title: "Paper", icon: "doc.richtext", route: .paper)
-      navButton(title: "Apps", icon: "square.grid.2x2", route: .apps)
       navButton(title: "Images", icon: "photo.on.rectangle", route: .images)
     }
   }
@@ -156,12 +178,13 @@ struct SidebarLayerView: View {
 
   // MARK: Bottom bar
 
-  /// The buttons in the bottom bar, over the system's soft edge, pinned to
-  /// the window's bottom.
+  /// The bottom bar, over the system's soft edge, pinned to the window's
+  /// bottom: the profile picture (settings), the search field and the
+  /// compose button.
   private var bottomArea: some View {
-    HStack {
+    HStack(spacing: 10) {
       SidebarProfileButton(user: currentUser, action: { showSettings = true })
-      Spacer()
+      searchButton
       newChatButton
     }
     .padding(.horizontal, 12)
@@ -209,19 +232,42 @@ struct SidebarLayerView: View {
     if case .signedIn(let user) = session.state { user } else { nil }
   }
 
+  /// A search field between the buttons; tapping it opens search.
+  private var searchButton: some View {
+    Button {
+      showSearch = true
+    } label: {
+      HStack(spacing: 8) {
+        Image(systemName: "magnifyingglass")
+        Text("Search")
+        Spacer(minLength: 0)
+      }
+      .font(.body)
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 16)
+      .frame(maxWidth: .infinity)
+      .frame(height: Constants.floatingButtonSize)
+      .glassEffect(.regular.interactive(), in: Capsule())
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Search chats")
+  }
+
+  /// The compose button: a new chat.
   private var newChatButton: some View {
     Button {
       navigate(.newConversation)
     } label: {
-      Label("New Chat", systemImage: "plus")
-        .font(.callout.weight(.semibold))
+      Image(systemName: "square.and.pencil")
+        .font(.body.weight(.semibold))
         .foregroundStyle(Color.harmonyPrimaryButtonForeground)
-        .padding(.horizontal, 16)
-        .frame(height: Constants.floatingButtonSize)
-        .glassEffect(.regular.tint(Color.harmonyPrimaryButtonBackground).interactive(), in: Capsule())
+        .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
+        .glassEffect(.regular.tint(Color.harmonyPrimaryButtonBackground).interactive(), in: Circle())
         .expandedTapArea(Constants.floatingButtonTapOutset)
     }
     .buttonStyle(.plain)
+    .accessibilityLabel("New chat")
   }
 
   private var topInset: CGFloat {

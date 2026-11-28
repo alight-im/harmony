@@ -26,7 +26,7 @@ struct SearchResult: Identifiable {
     title = conversation.title
     detail = "Updated \(DateFormattingService().relative(Date(milliseconds: conversation.updated)))"
     systemImage = conversation.kind == .work ? "hammer" : "bubble.left"
-    destination = .conversation(id: conversation.conversation, project: conversation.project)
+    destination = .conversation(id: conversation.conversation, project: conversation.project, kind: conversation.kind)
   }
 
   /// A message whose text matched, shown with its conversation's title.

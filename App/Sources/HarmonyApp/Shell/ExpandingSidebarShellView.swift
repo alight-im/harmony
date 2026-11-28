@@ -238,14 +238,20 @@ struct ExpandingSidebarShellView: View {
     guard !Task.isCancelled else { return }
     var transaction = Transaction()
     transaction.disablesAnimations = true
+    #if os(iOS) && DEBUG
+      FrameTimingLog.shared.mark("navigate")
+    #endif
     withTransaction(transaction) { apply(navigation) }
+    #if os(iOS) && DEBUG
+      FrameTimingLog.shared.mark("navigated")
+    #endif
     pendingNavigation = nil
   }
 
   private func apply(_ navigation: PendingNavigation) {
     switch navigation {
-    case .conversation(let id, let project):
-      model.route = .conversation(id: id, project: project)
+    case .conversation(let id, let project, let kind):
+      model.show(conversation: id, project: project, kind: kind)
     case .newConversation:
       model.startNewConversation()
     case .page(let route):
@@ -366,6 +372,9 @@ struct ExpandingSidebarShellView: View {
   }
 
   private func closeSidebar() {
+    #if os(iOS) && DEBUG
+      FrameTimingLog.shared.begin("sidebar closing")
+    #endif
     // A held keyboard comes back once the sidebar has closed.
     if !keyboardCapture.isHolding { dismissKeyboard() }
     withAnimation(Constants.sidebarAnimation) {
@@ -383,8 +392,12 @@ struct ExpandingSidebarShellView: View {
     let shouldOpen = controller.shouldOpenSidebar(
       translationWidth: translationWidth,
       predictedEndTranslationWidth: predictedEndTranslationWidth,
-      currentProgress: clampedRenderedSidebarProgress
+      currentProgress: clampedRenderedSidebarProgress,
+      startedOpen: dragStartProgress >= 0.5
     )
+    #if os(iOS) && DEBUG
+      if !shouldOpen { FrameTimingLog.shared.begin("sidebar closing") }
+    #endif
     withAnimation(Constants.sidebarAnimation) {
       renderedSidebarProgress = shouldOpen ? 1 : 0
       sidebarStore.snap(open: shouldOpen)

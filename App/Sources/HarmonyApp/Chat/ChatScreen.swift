@@ -16,10 +16,14 @@ struct ChatScreen: View {
   /// the greeting; any other id is an existing conversation, which shows
   /// the loading screen until it has synced.
   var isNew = false
+  /// The kind a new conversation here is made as, whatever the app's new-chat
+  /// kind is; nil follows it. A tab's new-chat screen stays loaded while
+  /// another tab shows, so the Chat tab's must not turn Work behind it.
+  var pinnedKind: ConversationKind? = nil
   @Environment(AppModel.self) private var app
 
   var body: some View {
-    ChatContent(conversation: conversation, project: project, isNew: isNew, app: app)
+    ChatContent(conversation: conversation, project: project, isNew: isNew, pinnedKind: pinnedKind, app: app)
       // A different conversation gets fresh state: model, scroll and drafts.
       .id(conversation)
   }
@@ -46,9 +50,11 @@ private struct ChatContent: View {
   @Environment(\.isPresented) private var isPushed
   @Environment(AppModel.self) private var app
   private let isNew: Bool
+  private let pinnedKind: ConversationKind?
 
-  init(conversation: String, project: String?, isNew: Bool, app: AppModel) {
+  init(conversation: String, project: String?, isNew: Bool, pinnedKind: ConversationKind?, app: AppModel) {
     self.isNew = isNew
+    self.pinnedKind = pinnedKind
     _model = State(
       initialValue: ConversationModel(
         id: conversation, project: project, connection: app.connection, minter: app.minter))
@@ -70,7 +76,7 @@ private struct ChatContent: View {
     .toolbar {
       if Platform.isTouchDevice, model.project == nil, !isPushed {
         ToolbarItem(placement: .navigation) {
-          Button { openSidebar() } label: { SidebarGlyph() }
+          Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
             .accessibilityLabel("Open sidebar")
         }
       }
@@ -80,17 +86,31 @@ private struct ChatContent: View {
       }
       // Bash mode is a Work control (docs/BASH_MODE.md): an existing
       // conversation's kind, or the pending kind on the new-chat screen.
-      let isWork = model.conversation.map { $0.kind == .work } ?? (model.newKind == .work)
+      let isWork = knownConversation.map { $0.kind == .work } ?? (model.newKind == .work)
       if app.account?.allows(.hostMachine) == true, isWork {
         ToolbarItem(placement: .primaryAction) { BashModeButton(model: model) }
       }
-      if let conversation = model.conversation, conversation.temporary == nil {
+      if let conversation = knownConversation, conversation.temporary == nil {
         ToolbarItemGroup(placement: .primaryAction) {
-          Button("New chat", systemImage: "square.and.pencil") { app.startNewConversation() }
+          Button { app.startNewConversation() } label: {
+            // A pushed chat has no sidebar button: this one reports the
+            // bar's row for toasts instead.
+            Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
+          }
           if let paperActivity {
             PaperChatButton(activity: paperActivity, isPresented: $paper.isPresented)
           }
           ChatOptionsMenu(conversation: conversation)
+        }
+      } else if !isNew {
+        // An existing conversation not loaded yet: its buttons from the
+        // start, options waiting for its row, so none snaps in later.
+        ToolbarItemGroup(placement: .primaryAction) {
+          Button { app.startNewConversation() } label: {
+            Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
+          }
+          Button {} label: { Label("Chat options", systemImage: "ellipsis") }
+            .disabled(true)
         }
       } else if model.project == nil {
         ToolbarItem(placement: .primaryAction) { TemporaryChatButton(model: model) }
@@ -121,7 +141,7 @@ private struct ChatContent: View {
       .sheet(item: $editing) { message in editSheet(message).frame(minWidth: 520, minHeight: 420) }
       .sheet(item: $artifact) { ArtifactViewerView(artifact: $0).frame(minWidth: 640, minHeight: 480) }
     #endif
-    .onChange(of: app.newChatKind, initial: true) { _, kind in model.newKind = kind }
+    .onChange(of: app.newChatKind, initial: true) { _, kind in model.newKind = pinnedKind ?? kind }
     .onChange(of: app.workFolder, initial: true) { _, folder in model.newFolder = folder }
     .onChange(of: app.newTemporary, initial: true) { _, temporary in model.newTemporary = temporary }
     .onChange(of: model.conversation) { _, record in
@@ -158,6 +178,12 @@ private struct ChatContent: View {
     PaperChatActivity.of(model.messages, pages: Set(app.paper.pages.map(\.page)))
   }
 
+  /// The conversation's row: the model's once it has loaded, the synced
+  /// list's before that, so the toolbar is laid out for it from the start.
+  private var knownConversation: ConversationRecord? {
+    model.conversation ?? (isNew ? nil : app.list.conversations.first { $0.conversation == model.id })
+  }
+
   private var composer: some View {
     DockedComposer(model: model, dock: dock, onSend: { scrollTrigger += 1 })
       .environment(flight)
@@ -176,7 +202,7 @@ private struct ChatContent: View {
       // Only a temporary chat has anything to say above the composer; Work
       // leaves it no room either way (its bar sits over the composer).
       if isNew, model.conversation == nil, app.newTemporary != nil, model.project == nil,
-        app.newChatKind != .work
+        model.newKind != .work
       {
         ChatGreetingArea(dock: dock) { TemporaryChatGreeting() }
       }

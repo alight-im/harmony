@@ -17,7 +17,7 @@ struct ModelGroupSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      SheetList {
           ForEach(group.entries.filter { $0.matches(searchText) }) { entry in
             Button {
               tapped = target(for: entry)
@@ -60,7 +60,6 @@ struct ModelGroupSheet: View {
       }
       .searchable(text: $searchText, prompt: "Search")
       .navigationTitle(group.label)
-      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

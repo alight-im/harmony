@@ -13,8 +13,9 @@ struct ShellView: View {
 
   var body: some View {
     ExpandingSidebarShellView()
+      // The toasts read the window's insets, so they sit inside it.
+      .toolbarRowToastOverlay()
       .environment(composerMetrics)
-      .toastOverlay()
       // With no route yet, the shell opens on a new chat.
       .task {
         if model.route == nil { model.startNewConversation() }

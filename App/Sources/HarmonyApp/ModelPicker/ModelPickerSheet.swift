@@ -35,7 +35,7 @@ struct ModelPickerSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      SheetList {
         Section {
           if app.preferences.favorites.isEmpty {
             emptyState
@@ -103,7 +103,6 @@ struct ModelPickerSheet: View {
         MoreModelsView(model: model, onDone: { dismiss() })
       }
       .navigationTitle("Select model")
-      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

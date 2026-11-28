@@ -71,7 +71,7 @@ struct MessageActivitySheet: View {
   }
 
   private var list: some View {
-    List {
+    SheetList {
       if !activity.thinking.isEmpty {
         NavigationLink(value: MessageActivityPage.thinking) {
           label(
@@ -93,7 +93,6 @@ struct MessageActivitySheet: View {
       }
     }
     .navigationTitle(activity.title)
-    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
