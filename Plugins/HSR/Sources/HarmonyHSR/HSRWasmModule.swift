@@ -227,13 +227,21 @@ public struct HSRWasmModule: Sendable {
   }
 
   /// The answer an `hsr.call` gets in place of one too big for its buffer:
-  /// an HSR error naming the size and the limit, so the script can ask for
-  /// less instead of failing with a bare code.
-  static func oversizedAnswer(size: Int, capacity: Int) -> Data {
+  /// an HSR error naming the size, so a module can ask for less instead of
+  /// failing with a bare code. With `pending` the host kept the answer, and
+  /// the error carries its size for the module to collect it
+  /// (``HSRHostResponse/pending``).
+  static func oversizedAnswer(size: Int, capacity: Int, pending: Bool) -> Data {
+    guard pending else {
+      let message =
+        "The answer is \(size) bytes, over the \(HSRWasmHostCall.maximumPendingBytes) bytes one HSR call can "
+        + "return. Ask for less at once: a narrower folder, fewer files, or a page of the results."
+      return Data("{\"error\":\"\(message)\"}".utf8)
+    }
     let message =
-      "The answer is \(size) bytes, over the \(capacity) bytes one HSR call can return. "
-      + "Ask for less at once: a narrower folder, fewer files, or a page of the results."
-    return Data("{\"error\":\"\(message)\"}".utf8)
+      "The answer is \(size) bytes, over the \(capacity) bytes this module's buffer holds; "
+      + "the host kept it to be collected."
+    return Data("{\"error\":\"\(message)\",\"pending\":\(size)}".utf8)
   }
 }
 #endif

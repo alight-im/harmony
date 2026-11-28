@@ -60,11 +60,21 @@ public enum HSRPluginComponent: String, Codable, Sendable {
 public struct HSRHostResponse: Codable, Sendable {
   public var payload: Data?
   public var error: String?
+  /// Set when the real answer was too big for the buffer the module
+  /// offered: its size in bytes. The host keeps it, and the module collects
+  /// it by calling again with ``collectPendingRequest`` and a buffer that
+  /// size.
+  public var pending: Int?
 
-  public init(payload: Data?, error: String?) {
+  public init(payload: Data?, error: String?, pending: Int? = nil) {
     self.payload = payload
     self.error = error
+    self.pending = pending
   }
+
+  /// The request bytes that collect the answer the host kept for this
+  /// module (``pending``). It is not JSON, so no real request matches it.
+  public static let collectPendingRequest = Data("hsr:collect-pending-answer".utf8)
 
   static func success(_ value: some Encodable) throws -> Self {
     Self(payload: try JSONEncoder().encode(value), error: nil)
@@ -427,14 +437,51 @@ public enum HSRRemoteCall {
       }
       guard count >= 0 else { throw HSRPluginCallError.hostCallFailed(count) }
       guard count <= response.count else { throw HSRPluginCallError.hostCallFailed(-1) }
-      return Data(response.prefix(Int(count)))
+      let answer = Data(response.prefix(Int(count)))
+      // A small answer may say the real one was too big and is kept: fetch it.
+      guard answer.count <= Self.pendingNoticeBytes else { return answer }
+      let notice: HSRHostResponse
+      do {
+        notice = try JSONDecoder().decode(HSRHostResponse.self, from: answer)
+      } catch {
+        // Not an HSR answer at all: hand it on unchanged, and decoding it
+        // for its payload (`payload(of:)`) reports this same error.
+        return answer
+      }
+      guard let size = notice.pending else { return answer }
+      return try collectPending(size: size)
     #else
       throw HSRPluginCallError.hostOnlyInWASM
     #endif
   }
 
+  #if os(WASI)
+    /// Collects the answer the host kept because it was too big for the
+    /// first buffer, into a buffer of exactly its `size`.
+    private static func collectPending(size: Int) throws -> Data {
+      guard size > 0, size <= maximumCollectedBytes else { throw HSRPluginCallError.hostCallFailed(-1) }
+      var response = [UInt8](repeating: 0, count: size)
+      let request = HSRHostResponse.collectPendingRequest
+      let count = request.withUnsafeBytes { requestBuffer in
+        response.withUnsafeMutableBytes { responseBuffer in
+          hsrHostCall(
+            requestBuffer.baseAddress!, Int32(requestBuffer.count),
+            responseBuffer.baseAddress!, Int32(responseBuffer.count))
+        }
+      }
+      guard count >= 0 else { throw HSRPluginCallError.hostCallFailed(count) }
+      guard count <= response.count else { throw HSRPluginCallError.hostCallFailed(-1) }
+      return Data(response.prefix(Int(count)))
+    }
+  #endif
+
   private static let maximumRequestBytes = 256 * 1024
   private static let maximumResponseBytes = 1024 * 1024
+  /// The largest answer the host keeps for collecting.
+  private static let maximumCollectedBytes = 64 * 1024 * 1024
+  /// Answers this small are checked for a `pending` notice; real answers
+  /// are seldom this small, and decoding them twice would cost little.
+  private static let pendingNoticeBytes = 1024
 }
 
 #if os(WASI)

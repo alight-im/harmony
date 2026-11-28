@@ -289,9 +289,14 @@ The runtime keeps this contract:
 - WASI with only `/work` preopened, no environment, an empty standard input
   and standard output and error captured together;
 - `hsr.call` with its buffer rules: a request of at most 256 KiB, a response
-  buffer of at most 1 MiB, `UInt32.max` for a call outside them, and an
-  answer too big for the buffer replaced by an HSR error naming its size and
-  the limit;
+  buffer of at most 64 MiB, and `UInt32.max` for a call outside them. A
+  script offers a 1 MiB buffer first. An answer too big for the buffer
+  offered, up to 64 MiB, is kept for the run, and the call gets an HSR error
+  naming its size with `pending` set to it; the script then calls again with
+  the request `hsr:collect-pending-answer` and a buffer that size, and gets
+  the kept answer, without the work being done twice. A module that does not
+  know `pending`, such as an App plugin built before it, reports the error.
+  An answer over 64 MiB is an HSR error asking for less;
 - the App plugin ABI: `_start`, then `hsr_alloc`, `hsr_receive` and `hsr_free`;
 - the 256 MiB memory limit, where a `memory.grow` past it fails with -1;
 - instruction fuel: 2.5 billion units a second of the timeout, about what
