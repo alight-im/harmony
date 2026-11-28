@@ -1,0 +1,11 @@
+status 200
+{
+  "finishedAt" : "2026-11-27T12:00:01Z",
+  "function" : "fn_resize",
+  "id" : "inv_77",
+  "payload" : "{\"w\":64}",
+  "result" : "{\"ok\":true}",
+  "startedAt" : "2026-11-27T12:00:00Z",
+  "state" : "completed",
+  "version" : 3
+}

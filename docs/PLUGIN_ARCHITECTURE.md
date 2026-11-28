@@ -366,6 +366,8 @@ app or the HSR runtime.
 | Alight | `alight` | UI, HSR plugin, Helper | The account's pages, Notion-like (docs/ALIGHT.md, which also specifies the App UI wire's glass, symbols, rich text, keyboard toolbar and host calls, and App UIs in chats) |
 | Aven | `aven` | UI, HSR plugin | A chat app for agents: agents send messages to each other through its HSR plugin, and Harmony shows the conversations in Aven's chat UI |
 | MeshScale | `meshscale` | HSR plugin | Controls the machine's MeshScale mesh through its `meshscale` CLI: status, peers, up, down, enroll, setup keys and control-plane federation; script module `HSRMeshScale`. Credentials ride in the host process's environment, never in its arguments |
+| TCS | `tcs` | HSR plugin | Runs Tessera Cloud Services through the `tcs` CLI, in any region (each its own control plane, named by `region:`): identity, regions, instances, hosts, workers and invocations, logs, vaults and share links, databases, secrets, DNS, alarms, IAM, audit and `apply`; script module `HSRTCS`. Signs in with the computer's `TCS_ADDRESS`/`TCS_TOKEN` or `~/.tcs/config.json`; bodies go on standard input |
+| AWS | `aws` | HSR plugin | Drives the AWS CLI v2 with JSON output and answers typed values: STS identity, EC2, S3, CloudWatch Logs, Lambda, Route 53, Cognito, Lightsail, SSM and Cost Explorer; script module `HSRAWS`. Signs in with the computer's `AWS_*` environment, profiles and SSO cache; destructive operations are functions of their own |
 
 The maker-only **Harmony Server** App (`harmony-server`) is separate from the
 public `HSRHarmony` access gate. Its `HSRHarmonyServer` plugin exposes named
@@ -381,7 +383,7 @@ as the `.hsr`'s icon. The apps download an App's icon from the server
 
 An App is in exactly one section of the Apps page (`--section popular` or
 `--section new`, once). Harmony's: **Popular** holds Alight, Swift Tools
-and Cairn; **New & Noteworthy** holds Aven, Cargo Tools, HSR and MeshScale.
+and Cairn; **New & Noteworthy** holds Aven, Cargo Tools, HSR, MeshScale, TCS and AWS.
 
 A script imports an App's module (`import HSRSwift`) after loading its
 tools; the call fails with "<App> is not enabled on this device." when the
@@ -396,6 +398,16 @@ argument array (never a shell string), a working directory inside the Work
 folder, environment additions and a timeout; the host answers the exit
 status and the output, bounded and with the end kept. The script itself
 still has no `Process` or shell API: only App plugins do.
+
+A host process gets `HOME`, `PATH`, `TMPDIR` and `LANG`, the variables its
+plugin adds, and nothing else of the computer's environment, except the
+credentials of a cloud CLI, which only that App's processes inherit: `tcs`
+gets `TCS_ADDRESS` and `TCS_TOKEN`, `aws` the `AWS_*` profile, region and
+key variables. A script therefore never passes a credential, and none
+appears in a process's arguments: values that may be secret (secret and
+parameter values, payloads, user data) go on standard input. The TCS and
+AWS plugins' operations and output parsing are the HSR package's
+`HSRCloudPlugins` library, tested against recorded CLI output.
 
 #### Aven
 

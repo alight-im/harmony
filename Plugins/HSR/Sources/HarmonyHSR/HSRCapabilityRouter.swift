@@ -178,6 +178,9 @@ public struct HSRCapabilityRouter: Sendable {
     default: executable = try Self.executable(named: try safeName(request.executable))
     }
     var environment = Self.safeEnvironment
+    for name in Self.inheritedCredentials[app] ?? [] {
+      if let value = ProcessInfo.processInfo.environment[name] { environment[name] = value }
+    }
     for (name, value) in request.environment ?? [:] { environment[try safeName(name)] = value }
     let seconds = min(timeoutSeconds, max(1, request.timeoutSeconds ?? timeoutSeconds))
     return try execute(
@@ -349,6 +352,18 @@ public struct HSRCapabilityRouter: Sendable {
       .appending(path: ".harmony/plugins", directoryHint: .isDirectory)
   ]
 
+  /// The computer's own credential variables an App's host processes
+  /// inherit, by App id: a cloud CLI signs in from them, so a script never
+  /// passes a credential and none ever shows in a process's arguments.
+  /// Every other App's processes get only the safe environment.
+  private static let inheritedCredentials: [String: [String]] = [
+    "tcs": ["TCS_ADDRESS", "TCS_TOKEN"],
+    "aws": [
+      "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
+      "AWS_SESSION_TOKEN", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CA_BUNDLE",
+    ],
+  ]
+
   private static var safeEnvironment: [String: String] {
     var environment: [String: String] = [:]
     if let home = ProcessInfo.processInfo.environment["HOME"] { environment["HOME"] = home }
@@ -363,9 +378,14 @@ public struct HSRCapabilityRouter: Sendable {
     return found
   }
 
-  /// The first executable called `name` in a `PATH` folder, or nil when there is none.
+  /// The first executable called `name` in a `PATH` folder or, for a
+  /// launch agent whose `PATH` is the system's alone, in a usual install
+  /// folder (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`); nil
+  /// when there is none.
   private static func executableOnPath(named name: String) -> URL? {
-    for path in (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":") {
+    let installFolders = ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"]
+    let folders = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init) + installFolders
+    for path in folders {
       let candidate = URL(filePath: String(path)).appending(path: name)
       if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) { return candidate }
     }

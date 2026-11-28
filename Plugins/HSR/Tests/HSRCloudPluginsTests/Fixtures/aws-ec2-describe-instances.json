@@ -1,0 +1,37 @@
+{
+    "Reservations": [
+        {
+            "Groups": [],
+            "Instances": [
+                {
+                    "AmiLaunchIndex": 0,
+                    "ImageId": "ami-0abcdef1234567890",
+                    "InstanceId": "i-0123456789abcdef0",
+                    "InstanceType": "t4g.small",
+                    "KeyName": "ops",
+                    "LaunchTime": "2026-11-20T10:15:31+00:00",
+                    "Monitoring": {"State": "disabled"},
+                    "Placement": {"AvailabilityZone": "us-east-1a", "GroupName": "", "Tenancy": "default"},
+                    "PrivateDnsName": "ip-10-0-1-12.ec2.internal",
+                    "PrivateIpAddress": "10.0.1.12",
+                    "ProductCodes": [],
+                    "PublicDnsName": "",
+                    "State": {"Code": 16, "Name": "running"},
+                    "SubnetId": "subnet-0aa11bb22cc33dd44",
+                    "VpcId": "vpc-0123abcd",
+                    "Architecture": "arm64",
+                    "NetworkInterfaces": [
+                        {
+                            "Ipv6Addresses": [{"Ipv6Address": "2600:1f18:abc:de00::12"}],
+                            "NetworkInterfaceId": "eni-0abc"
+                        }
+                    ],
+                    "SecurityGroups": [{"GroupName": "tcs", "GroupId": "sg-0f00ba5"}],
+                    "Tags": [{"Key": "Name", "Value": "tcs.us-east-1.control-plane"}, {"Key": "role", "Value": "control-plane"}]
+                }
+            ],
+            "OwnerId": "123456789012",
+            "ReservationId": "r-0abc"
+        }
+    ]
+}

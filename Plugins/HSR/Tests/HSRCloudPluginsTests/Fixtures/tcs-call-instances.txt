@@ -1,0 +1,52 @@
+status 200
+{
+  "items" : [
+    {
+      "bootVolume" : "vol-7d1",
+      "createdAt" : "2026-11-26T09:14:02Z",
+      "env" : {
+        "DB" : "secret://db-pw"
+      },
+      "host" : "h-01",
+      "id" : "i-9f2c",
+      "image" : "img-ubuntu-26",
+      "name" : "web",
+      "privateIp" : "10.0.1.4",
+      "project" : "prj_web",
+      "region" : "us-east-1",
+      "reported" : "running",
+      "size" : {
+        "cpus" : 2,
+        "memoryMib" : 2048,
+        "storageGib" : 20
+      },
+      "state" : "running",
+      "tags" : {
+        "team" : "web"
+      },
+      "volumes" : [
+
+      ]
+    },
+    {
+      "bootVolume" : "vol-7d2",
+      "createdAt" : "2026-11-25T10:00:00Z",
+      "host" : "h-02",
+      "id" : "i-a113",
+      "image" : "img-ubuntu-26",
+      "name" : "batch",
+      "project" : "prj_data",
+      "region" : "us-east-1",
+      "size" : {
+        "cpus" : 4,
+        "memoryMib" : 8192,
+        "storageGib" : 40
+      },
+      "state" : "stopped",
+      "volumes" : [
+
+      ]
+    }
+  ],
+  "total" : 2
+}

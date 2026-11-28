@@ -1,0 +1,15 @@
+{
+    "GroupDefinitions": [{"Type": "DIMENSION", "Key": "SERVICE"}],
+    "ResultsByTime": [
+        {
+            "TimePeriod": {"Start": "2026-11-01", "End": "2026-11-28"},
+            "Total": {},
+            "Groups": [
+                {"Keys": ["Amazon Elastic Compute Cloud - Compute"], "Metrics": {"UnblendedCost": {"Amount": "41.2034567", "Unit": "USD"}}},
+                {"Keys": ["Amazon Simple Storage Service"], "Metrics": {"UnblendedCost": {"Amount": "1.5", "Unit": "USD"}}}
+            ],
+            "Estimated": true
+        }
+    ],
+    "DimensionValueAttributes": []
+}

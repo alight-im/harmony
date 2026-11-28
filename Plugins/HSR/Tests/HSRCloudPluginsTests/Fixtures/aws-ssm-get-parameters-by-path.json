@@ -1,0 +1,6 @@
+{
+    "Parameters": [
+        {"Name": "/tcs/region", "Type": "String", "Value": "us-east-1", "Version": 2, "LastModifiedDate": "2026-11-21T09:00:00.000000+00:00", "ARN": "arn:aws:ssm:us-east-1:123456789012:parameter/tcs/region", "DataType": "text"},
+        {"Name": "/tcs/token", "Type": "SecureString", "Value": "AQICAHh-ciphertext", "Version": 5, "LastModifiedDate": "2026-11-22T09:00:00.000000+00:00", "ARN": "arn:aws:ssm:us-east-1:123456789012:parameter/tcs/token", "DataType": "text"}
+    ]
+}

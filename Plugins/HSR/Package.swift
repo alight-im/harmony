@@ -15,6 +15,8 @@ let package = Package(
     .library(name: "HSRToolList", targets: ["HSRToolList"]),
     .executable(name: "hsr-package", targets: ["hsr-package"]),
     .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
+    // The TCS and AWS Apps' plugin logic, for their HSR plugins in the Kit.
+    .library(name: "HSRCloudPlugins", targets: ["HSRCloudPlugins"]),
   ],
   dependencies: [
     .package(url: "https://github.com/swiftwasm/WasmKit.git", from: "0.4.2"),
@@ -57,6 +59,11 @@ let package = Package(
       dependencies: ["HSRAppPackage", .product(name: "Kten", package: "kten")],
       plugins: errorHandling
     ),
+    // The TCS and AWS Apps' HSR plugins' logic: `tcs` and `aws` argument
+    // arrays and the parsing of their output into the `HSRTCS` and `HSRAWS`
+    // records. It lives here rather than in the Kit so its tests need no
+    // Kios (PLUGIN_ARCHITECTURE.md, Harmony's Apps).
+    .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR"], plugins: errorHandling),
     // Makes the English-only ICU data scripts link (ScriptSupport/HSRICUData).
     .executableTarget(name: "hsr-icu-data", plugins: errorHandling),
     .plugin(
@@ -70,6 +77,9 @@ let package = Package(
         "HarmonyHSR", "HSRAppPackage", .product(name: "WAT", package: "WasmKit"), .product(name: "Kten", package: "kten"),
       ],
       plugins: errorHandling),
+    .testTarget(
+      name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR"],
+      resources: [.copy("Fixtures")], plugins: errorHandling),
   ],
   swiftLanguageModes: [.v6]
 )

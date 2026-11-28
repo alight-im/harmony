@@ -436,7 +436,20 @@ public actor HSRScriptCompiler {
 
   /// The plugins a script can import, each its own module in the script
   /// package.
-  static let plugins = ["HSRSwift", "HSRCargo", "HSRCairn", "HSRAven"]
+  static let plugins = ["HSRSwift", "HSRCargo", "HSRCairn", "HSRAven", "HSRMeshScale", "HSRTCS", "HSRAWS"]
+
+  /// The source files of `plugin`'s module, relative to `sourceRoot`: the
+  /// Swift files of its folder (`HSRTCS/`) when it has one, else its file
+  /// (`HSRCairn.swift`).
+  static func pluginFiles(_ plugin: String, in sourceRoot: URL) throws -> [String] {
+    let folder = sourceRoot.appending(path: plugin, directoryHint: .isDirectory)
+    var isDirectory: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false), isDirectory: &isDirectory),
+      isDirectory.boolValue
+    else { return ["\(plugin).swift"] }
+    return try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
+      .filter { $0.hasSuffix(".swift") }.sorted().map { "\(plugin)/\($0)" }
+  }
 
   static func locateSwift() throws -> URL {
     guard let swift = try findSwift() else { throw HSRScriptCompilerError.swiftUnavailable }
@@ -464,7 +477,7 @@ public actor HSRScriptCompiler {
       ),
       // ICU's data, empty: scripts keep Foundation without 34 MB of locales.
       ("HSRICUData", supportRoot.appending(path: "HSRICUData"), ["HSRICUData.c", "include/HSRICUData.h"]),
-    ] + Self.plugins.map { ($0, sourceRoot, ["\($0).swift"]) }
+    ] + (try Self.plugins.map { ($0, sourceRoot, try Self.pluginFiles($0, in: sourceRoot)) })
     for module in modules {
       let directory = sources.appending(path: module.name)
       for name in module.files {

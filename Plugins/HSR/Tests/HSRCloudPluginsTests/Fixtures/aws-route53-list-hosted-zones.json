@@ -1,0 +1,11 @@
+{
+    "HostedZones": [
+        {
+            "Id": "/hostedzone/Z0123456789ABCDEFGHIJ",
+            "Name": "example.com.",
+            "CallerReference": "2026-01-01",
+            "Config": {"PrivateZone": false},
+            "ResourceRecordSetCount": 12
+        }
+    ]
+}

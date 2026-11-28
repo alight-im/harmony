@@ -1,0 +1,31 @@
+{
+    "SecurityGroups": [
+        {
+            "Description": "TCS control plane",
+            "GroupName": "tcs",
+            "IpPermissions": [
+                {
+                    "FromPort": 8090,
+                    "IpProtocol": "tcp",
+                    "IpRanges": [],
+                    "Ipv6Ranges": [{"CidrIpv6": "2001:db8::/32", "Description": "operator"}],
+                    "PrefixListIds": [],
+                    "ToPort": 8090,
+                    "UserIdGroupPairs": [{"GroupId": "sg-0worker", "UserId": "123456789012"}]
+                }
+            ],
+            "OwnerId": "123456789012",
+            "GroupId": "sg-0f00ba5",
+            "IpPermissionsEgress": [
+                {
+                    "IpProtocol": "-1",
+                    "IpRanges": [{"CidrIp": "0.0.0.0/0"}],
+                    "Ipv6Ranges": [{"CidrIpv6": "::/0"}],
+                    "PrefixListIds": [],
+                    "UserIdGroupPairs": []
+                }
+            ],
+            "VpcId": "vpc-0123abcd"
+        }
+    ]
+}

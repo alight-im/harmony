@@ -1,0 +1,4 @@
+{"statusCode": 200, "body": "resized"}{
+    "StatusCode": 200,
+    "ExecutedVersion": "$LATEST"
+}

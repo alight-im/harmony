@@ -1,0 +1,25 @@
+import Foundation
+
+/// One CLI process a cloud App's HSR plugin asks the host to run
+/// (PLUGIN_ARCHITECTURE.md, Host processes): a fixed argument array, never a
+/// shell string, bytes for standard input in place of anything secret, and
+/// a bound on how long it may run.
+public struct CloudCommand: Sendable, Equatable {
+  /// The arguments after the executable's name.
+  public var arguments: [String]
+  /// Variables added to the process's environment; never credentials.
+  public var environment: [String: String]
+  /// Bytes for standard input, for bodies and values that must not show in
+  /// the host's process list.
+  public var input: Data?
+  /// The longest the process may run before the host stops it.
+  public var timeoutSeconds: Int64
+
+  /// A command from its parts.
+  public init(arguments: [String], environment: [String: String] = [:], input: Data? = nil, timeoutSeconds: Int64) {
+    self.arguments = arguments
+    self.environment = environment
+    self.input = input
+    self.timeoutSeconds = timeoutSeconds
+  }
+}

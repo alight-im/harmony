@@ -42,6 +42,8 @@ let package = Package(
     .executable(name: "Aven", targets: ["Aven"]),
     .executable(name: "AvenHSR", targets: ["AvenHSR"]),
     .executable(name: "MeshScaleHSR", targets: ["MeshScaleHSR"]),
+    .executable(name: "TCSHSR", targets: ["TCSHSR"]),
+    .executable(name: "AWSHSR", targets: ["AWSHSR"]),
   ],
   dependencies: [
     .package(path: "../Wire"),
@@ -151,6 +153,20 @@ let package = Package(
     .executableTarget(
       name: "MeshScaleHSR",
       dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // Tessera Cloud Services and AWS: their HSR plugins run the `tcs` and
+    // `aws` CLIs; the operations and parsing live in HSR's HSRCloudPlugins.
+    .executableTarget(
+      name: "TCSHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR"), .product(name: "HSRCloudPlugins", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "AWSHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR"), .product(name: "HSRCloudPlugins", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),
