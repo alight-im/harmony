@@ -17,7 +17,7 @@ struct DeveloperSettingsView: View {
   @State private var turnTiming = false
   @State private var accountChangeFailure: String?
   @AppStorage("developer.diagnostics") private var diagnostics = false
-  @AppStorage(AddMenuStyle.nativeKey) private var nativeAddMenu = false
+  @AppStorage(AddMenuStyle.cardKey) private var cardAddMenu = false
 
   /// How many entitlements are forced on or off.
   private var overrideCount: Int {
@@ -154,7 +154,8 @@ struct DeveloperSettingsView: View {
         .disabled(true)
       DevToggleRow(title: "Diagnostics", isOn: $diagnostics)
       DevToggleRow(
-        title: "Native + menu", detail: "iOS's own menu instead of Harmony's card", isOn: $nativeAddMenu)
+        title: "Card + menu", detail: "Harmony's card, with the inline camera, instead of iOS's menu",
+        isOn: $cardAddMenu)
     }
   }
 

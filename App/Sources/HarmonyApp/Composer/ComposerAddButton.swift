@@ -17,7 +17,7 @@ struct ComposerAddButton: View {
   @State private var pickingLibrary = false
   @State private var showingApps = false
   @State private var showingDeveloper = false
-  @AppStorage(AddMenuStyle.nativeKey) private var nativeAddMenu = false
+  @AppStorage(AddMenuStyle.cardKey) private var cardAddMenu = false
   @State private var photoItems: [PhotosPickerItem] = []
   /// Files picked in the importer; `.task(id:)` below reads them.
   @State private var pickedFiles: [URL] = []
@@ -49,10 +49,10 @@ struct ComposerAddButton: View {
 
   @ViewBuilder private var menu: some View {
     #if os(iOS)
-      if nativeAddMenu {
-        nativeMenu
-      } else {
+      if cardAddMenu {
         cardMenu
+      } else {
+        nativeMenu
       }
     #else
       nativeMenu
@@ -61,7 +61,7 @@ struct ComposerAddButton: View {
 
   #if os(iOS)
     /// Harmony's card over the keyboard, which expands into the inline
-    /// camera and photos.
+    /// camera and photos: the developer setting's alternative to iOS's menu.
     private var cardMenu: some View {
       AddMenuButton(
         items: [
@@ -80,8 +80,8 @@ struct ComposerAddButton: View {
     }
   #endif
 
-  /// The system's own menu: the macOS +, and on iOS the developer setting's
-  /// alternative to the card.
+  /// The system's own menu, the + everywhere unless the developer setting
+  /// picks the card on iOS.
   private var nativeMenu: some View {
     Menu {
       Group {
