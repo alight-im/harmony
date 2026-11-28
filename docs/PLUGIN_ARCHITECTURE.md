@@ -192,7 +192,11 @@ matches a basename at any depth. Search totals count matching lines (not occurre
 `filesOnly` mode, even when `maxResults` truncates the returned matches. Each
 `filesOnly` entry describes that file's first matching line.
 Literal matching is the default, with smart case when `caseSensitive` is nil;
-regular expressions are evaluated one line at a time. Results include clipped
+regular expressions are evaluated one line at a time. Search skips binary
+files (a NUL byte in their first 8 KB), files that are not valid UTF-8, and
+placeholders whose content is not on this disk (a size but no allocated
+blocks, such as a file a sparse Cairn workspace has not downloaded), so a
+search never starts a download. Results include clipped
 context lines and report truncation explicitly.
 
 Scripts should use small, high-level calls. For example, `StringReplace`
