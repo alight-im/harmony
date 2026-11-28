@@ -1,0 +1,1 @@
+Git lets Harmony's Code Review review a branch of a plain git repository in your Work folder against its main branch. Git has no review server, so the review is written as a git note on the reviewed commit, in `refs/notes/harmony-review`. It has no screen of its own.

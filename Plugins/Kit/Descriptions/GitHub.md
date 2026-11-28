@@ -1,0 +1,1 @@
+GitHub lets Harmony's Code Review review GitHub pull requests through `gh`, signed in on your computer: it reads a pull request and its diff, and posts the review back as one pull request review with comments on the lines, approving or requesting changes, and marks the reviewed files viewed. It has no screen of its own.

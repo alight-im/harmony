@@ -5,7 +5,7 @@
 # download the enabled ones from the server.
 #
 # Usage: build-harmony-apps.sh <version> [app ...]
-#   apps: hsr aven swift-tools cargo-tools cairn meshscale acs aws harmony-server
+#   apps: hsr aven swift-tools cargo-tools cairn github git meshscale acs aws harmony-server
 #   harmony-server is internal and is built only when explicitly named.
 # <version> is year.month.week, with an optional patch number: 26.11.3 is
 # November 2026's third week (the 15th to the 21st), 26.11.3.1 a patch of it.
@@ -18,7 +18,7 @@ if ! [[ "$version" =~ ^[0-9]{2}\.(1[0-2]|[1-9])\.[1-5](\.[0-9]+)?$ ]]; then
   exit 1
 fi
 apps=("$@")
-[ ${#apps[@]} -eq 0 ] && apps=(hsr aven swift-tools cargo-tools cairn meshscale acs aws)
+[ ${#apps[@]} -eq 0 ] && apps=(hsr aven swift-tools cargo-tools cairn github git meshscale acs aws)
 
 kit="$(cd "$(dirname "$0")/.." && pwd)"
 hsr="$kit/../HSR"
@@ -72,7 +72,17 @@ for app in "${apps[@]}"; do
       module CairnHSR
       package Cairn --id cairn --summary "Control Cairn source control" \
         --description "$kit/Descriptions/Cairn.md" --plugin "$scratch/CairnHSR.stripped.wasm" \
-        --skill "$skills/HSRCairn.md" --module HSRCairn ;;
+        --skill "$skills/HSRCairn.md" --module HSRCairn --version-control cairn:Cairn ;;
+    github)
+      module GitHubHSR
+      package GitHub --id github --summary "Code review for GitHub pull requests" \
+        --description "$kit/Descriptions/GitHub.md" --plugin "$scratch/GitHubHSR.stripped.wasm" \
+        --version-control github:GitHub ;;
+    git)
+      module GitHSR
+      package Git --id git --summary "Code review for plain git branches" \
+        --description "$kit/Descriptions/Git.md" --plugin "$scratch/GitHSR.stripped.wasm" \
+        --version-control git:Git ;;
     meshscale)
       module MeshScaleHSR
       package MeshScale --id meshscale --summary "Control the WireGuard mesh on your computers" \
@@ -100,7 +110,7 @@ for app in "${apps[@]}"; do
         --module HSRHarmonyServer \
         --core-tools "HSRHarmonyServer.status,HSRHarmonyServer.logs,HSRHarmonyServer.health,HSRHarmonyServer.build,HSRHarmonyServer.deploy,HSRHarmonyServer.restart,HSRHarmonyServer.start,HSRHarmonyServer.stop,HSRHarmonyServer.rollback,HSRHarmonyServer.environmentNames" ;;
     *)
-      echo "unknown app $app: use hsr, aven, swift-tools, cargo-tools, cairn, meshscale, acs, aws or harmony-server" >&2
+      echo "unknown app $app: use hsr, aven, swift-tools, cargo-tools, cairn, github, git, meshscale, acs, aws or harmony-server" >&2
       exit 1 ;;
   esac
 done

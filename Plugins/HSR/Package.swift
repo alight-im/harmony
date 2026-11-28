@@ -17,6 +17,8 @@ let package = Package(
     .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
     // The ACS and AWS Apps' plugin logic, for their HSR plugins in the Kit.
     .library(name: "HSRCloudPlugins", targets: ["HSRCloudPlugins"]),
+    // The code review adapters' logic (docs/REVIEW.md, Adapters).
+    .library(name: "HSRVersionControlAdapters", targets: ["HSRVersionControlAdapters"]),
     // The AWS generator (AWSModels/ → Swift modules and tools).
     .executable(name: "hsr-aws-codegen", targets: ["hsr-aws-codegen"]),
     .library(name: "HSRAWSCodegen", targets: ["HSRAWSCodegen"]),
@@ -74,6 +76,11 @@ let package = Package(
     // records. It lives here rather than in the Kit so its tests need no
     // Kios (PLUGIN_ARCHITECTURE.md, Harmony's Apps).
     .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog"], plugins: errorHandling),
+    // The Cairn, GitHub and Git Apps' code review adapters (docs/REVIEW.md,
+    // Adapters): their command lines' arguments and the reading of their
+    // answers into Harmony's model. Here rather than in the Kit, like the
+    // cloud plugins, so their tests need no Kios.
+    .target(name: "HSRVersionControlAdapters", dependencies: ["HarmonyHSR"], plugins: errorHandling),
     // What the AWS generator, the tool list and the AWS App's plugin share:
     // the tool entries and which operations are destructive.
     // No error-check plugin: hsr-aws-codegen builds this target for the host
@@ -104,6 +111,9 @@ let package = Package(
       plugins: errorHandling),
     .testTarget(
       name: "HSRAWSCodegenTests", dependencies: ["HSRAWSCodegen", "HSRAWSCatalog"], plugins: errorHandling),
+    .testTarget(
+      name: "HSRVersionControlAdaptersTests", dependencies: ["HSRVersionControlAdapters", "HarmonyHSR"],
+      plugins: errorHandling),
     .testTarget(
       name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR"],
       resources: [.copy("Fixtures")], plugins: errorHandling),

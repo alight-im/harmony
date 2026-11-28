@@ -35,6 +35,8 @@ let package = Package(
     .executable(name: "SwiftToolsHSR", targets: ["SwiftToolsHSR"]),
     .executable(name: "CargoHSR", targets: ["CargoHSR"]),
     .executable(name: "CairnHSR", targets: ["CairnHSR"]),
+    .executable(name: "GitHubHSR", targets: ["GitHubHSR"]),
+    .executable(name: "GitHSR", targets: ["GitHSR"]),
     .executable(name: "HarmonyServerHSR", targets: ["HarmonyServerHSR"]),
     .executable(name: "Aven", targets: ["Aven"]),
     .executable(name: "AvenHSR", targets: ["AvenHSR"]),
@@ -88,7 +90,30 @@ let package = Package(
     ),
     .executableTarget(
       name: "CairnHSR",
-      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      dependencies: [
+        .product(name: "HarmonyHSR", package: "HSR"),
+        .product(name: "HSRVersionControlAdapters", package: "HSR"),
+      ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // The GitHub and Git Apps' HSR plugins: code review adapters only
+    // (docs/REVIEW.md, GitHub, Git).
+    .executableTarget(
+      name: "GitHubHSR",
+      dependencies: [
+        .product(name: "HarmonyHSR", package: "HSR"),
+        .product(name: "HSRVersionControlAdapters", package: "HSR"),
+      ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "GitHSR",
+      dependencies: [
+        .product(name: "HarmonyHSR", package: "HSR"),
+        .product(name: "HSRVersionControlAdapters", package: "HSR"),
+      ],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),
