@@ -1,3 +1,4 @@
+import AlightAccountUI
 import HarmonyUI
 import SwiftUI
 
@@ -23,6 +24,8 @@ struct RootView: View {
         SignedInRoot(user: user).id("\(user.id)-\(settings.palette.rawValue)")
       }
     }
+    // After a password sign-in or a new Alight Account, offer a passkey once.
+    .alightAccountPasskeyOffer(account: DeviceAccount.device.client)
     .onChange(of: session.state, initial: true) { session.remember() }
     .task { await session.followAccount() }
     .task(id: session.linkRequest(base: ServerEndpoint(settings).filesBase)) {

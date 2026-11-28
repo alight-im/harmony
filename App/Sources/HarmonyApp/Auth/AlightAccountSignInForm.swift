@@ -41,6 +41,12 @@ struct AlightAccountSignInForm: View {
     .onAppear {
       if model.email.isEmpty, let suggestedEmail { model.email = suggestedEmail }
     }
+    // The last passkey email, and (iOS) its passkey in the AutoFill bar.
+    // "Sign in" with an empty password uses the passkey.
+    .task {
+      await model.prepare()
+      await model.offerPasskeyAutoFill()
+    }
     .task(id: request) {
       guard let request else { return }
       switch request.action {
@@ -56,6 +62,7 @@ struct AlightAccountSignInForm: View {
 
   private var subtitle: String {
     switch model.screen {
+    case .signIn where model.passkeysAvailable: "Sign in with your Alight Account, the one account for every Alight app. With a passkey, leave the password empty."
     case .signIn: "Sign in with your Alight Account, the one account for every Alight app."
     case .code(let challenge) where challenge.kind == .emailCode: "Enter the code we emailed to \(challenge.email)."
     case .code: "Enter the code from your authenticator app."
@@ -100,9 +107,10 @@ struct AlightAccountSignInForm: View {
     }
   }
 
+  /// `.username` lets AutoFill suggest the account's passkeys.
   private var emailField: some View {
     TextField("Email", text: $model.email)
-      .textContentType(.emailAddress)
+      .textContentType(model.screen == .signUp ? .emailAddress : .username)
       #if os(iOS)
         .keyboardType(.emailAddress)
         .textInputAutocapitalization(.never)

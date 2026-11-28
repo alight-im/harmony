@@ -1,3 +1,4 @@
+import AlightAccountUI
 import HarmonyUI
 import SwiftUI
 
@@ -46,6 +47,12 @@ struct SettingsView: View {
             ConnectionRow()
             SettingsRow(systemImage: "person.crop.circle", title: "Alight Account") {
               Text(user.displayName)
+            }
+            SettingsNavRow(systemImage: "person.badge.key", title: "Passkeys") {
+              SettingsPage {
+                AlightAccountPasskeysSection(account: DeviceAccount.device.client)
+              }
+              .navigationTitle("Passkeys")
             }
           }
           SettingsNavRow(systemImage: "plus.app", title: "Plan") {
