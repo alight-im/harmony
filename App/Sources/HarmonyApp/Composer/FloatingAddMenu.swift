@@ -47,6 +47,7 @@
       window.rootViewController = container
       window.isHidden = false
       self.window = window
+      AddMenuPresence.shared.isOpen = true
       self.facade = facade
       if let facade {
         // Once the snapshot is on screen, so there is never a frame with neither.
@@ -59,6 +60,7 @@
     func dismiss() {
       guard let window else { return }
       self.window = nil
+      AddMenuPresence.shared.isOpen = false
       guard let facade else {
         window.isHidden = true
         return

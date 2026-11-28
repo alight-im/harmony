@@ -108,6 +108,8 @@ struct ComposerAddButton: View {
       .font(.callout)
       .frame(width: 38, height: 38)
       .foregroundStyle(Color.harmonySurfaceForeground.opacity(attachments == nil ? 0.35 : 0.8))
+      // The open add menu draws its own + that rides out under the glass.
+      .opacity(AddMenuPresence.shared.isOpen ? 0 : 1)
       .frame(width: 44, height: 44)
       .contentShape(Circle())
   }
