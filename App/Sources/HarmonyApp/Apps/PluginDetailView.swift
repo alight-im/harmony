@@ -58,15 +58,13 @@ struct PluginDetailView: View {
       .padding(.bottom, 32)
     }
     .scrollIndicators(.hidden)
+    // The hero already names the App: the bar shows it once the hero scrolls away.
+    .scrollRevealedNavigationTitle(plugin.name)
     .background(AppsStyle.page.ignoresSafeArea())
     .safeAreaBar(edge: .bottom) {
       // An enabled App only offers Try; enabling is the one-time step.
       AppsActionButton(title: plugin.isEnabled ? "Try" : "Enable and try", action: tryIt)
     }
-    .navigationTitle(plugin.name)
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
     .toolbar {
       ToolbarItem(placement: .primaryAction) { settings }
     }

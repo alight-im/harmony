@@ -63,11 +63,13 @@ struct WorkFilterMenu: View, Equatable {
           Label("View Options", systemImage: "eye")
         }
       }
-      // Always there, so the menu keeps its shape while choices change.
-      Section {
-        Button("Reset", systemImage: "arrow.counterclockwise") { filter = WorkListFilter() }
-          .disabled(filter == WorkListFilter())
-          .menuActionDismissBehavior(.disabled)
+      // Only when there is something to reset: a native menu leaves out an
+      // action that cannot apply rather than showing it disabled.
+      if filter != WorkListFilter() {
+        Section {
+          Button("Reset", systemImage: "arrow.counterclockwise") { filter = WorkListFilter() }
+            .menuActionDismissBehavior(.disabled)
+        }
       }
     } label: {
       Label(
