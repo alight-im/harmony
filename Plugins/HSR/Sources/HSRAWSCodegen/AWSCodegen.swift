@@ -1,8 +1,9 @@
 import Foundation
+import HSRAppPackage
 
 /// The AWS generator: every AWS service the pinned CLI knows, as one group
-/// of the AWS App's declared script API (PLUGIN_ARCHITECTURE.md, Harmony's
-/// Apps, AWS), which `hsr-package` turns into the App's interface.
+/// of the AWS App's script interface (PLUGIN_ARCHITECTURE.md, Harmony's
+/// Apps, AWS), written as interface data that `hsr-package` takes as is.
 public struct AWSCodegen: Sendable {
   public let store: AWSModelStore
 
@@ -10,24 +11,30 @@ public struct AWSCodegen: Sendable {
     self.store = store
   }
 
-  /// One service's generated script API.
+  /// One service's part of the interface.
   public struct Service: Sendable {
-    /// The service's Swift type and group: `EC2`.
-    public var typeName: String
-    /// Its file: name and Swift source.
-    public var file: (name: String, source: String)
+    public var group: HSRScriptInterface.Group
+    public var functions: [HSRScriptInterface.Function]
+    public var types: [HSRScriptInterface.DataType]
     public var operationCount: Int
     public var waiterCount: Int
   }
 
   /// The service `name` (the model's name: `ec2`, `s3`).
   public func service(_ name: String) throws -> Service {
-    let models = try store.load(name)
-    var planner = AWSServicePlanner(models)
+    var planner = AWSServicePlanner(try store.load(name))
     let plan = planner.plan()
-    let emitter = AWSStubEmitter(plan: plan, version: try store.version())
+    let part = AWSInterfaceEmitter(plan: plan).part()
     return Service(
-      typeName: plan.typeName, file: emitter.file(), operationCount: plan.operations.count,
+      group: part.group, functions: part.functions, types: part.types, operationCount: plan.operations.count,
       waiterCount: plan.waiters.count)
+  }
+
+  /// The interface part of `services`, for the module `module`: their
+  /// groups, functions and types, in order.
+  public static func interface(module: String, services: [Service]) -> HSRScriptInterface {
+    HSRScriptInterface(
+      module: module, groups: services.map(\.group), functions: services.flatMap(\.functions),
+      types: services.flatMap(\.types))
   }
 }

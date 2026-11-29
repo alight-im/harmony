@@ -122,8 +122,8 @@ list, read by `HSRAppManifest`.
 
 It never names a publisher. `hsr-package <App folder> [--output <file.hsr>]`
 packages the folder: files are looked for in the App folder, then in
-`--built <folder>` (where a build put its modules and any generated script
-API); it adds the build number, the time of packaging, by itself.
+`--built <folder>` (where a build put its modules, and any part of the
+interface it generated as data, `<Module>.interface`); it adds the build number, the time of packaging, by itself.
 `--from <old.hsr>` takes modules not given from an existing package.
 Harmony's own Apps are `Plugins/Kit/Apps/<App>/`, and
 `build-harmony-apps.sh` is a loop over them: it builds the modules each
@@ -237,7 +237,7 @@ running.
 
 ## HSR and Work
 
-A computer-backed Work conversation offers three model-facing tools:
+A computer-backed Work conversation offers two model-facing tools:
 
 - `run_script`: compile and run a Swift script in the local HSR runtime.
 - `patch_and_run_script`: edit the conversation's previous script with exact
@@ -245,17 +245,21 @@ A computer-backed Work conversation offers three model-facing tools:
   resending it. The server applies the edits to the latest script call's
   script (all must match, or nothing runs) and keeps the patched script on
   the new call, so patches chain. It never edits files: files change through
-  a script's HSR calls (`StringReplace`, `StringReplaceBatch`, `HSR.files`)
-  or, for GPT-family models, `apply_patch_v4a`.
-- `apply_patch_v4a`: for GPT-family models, validate and apply a V4A
-  Add/Delete/Update/Move patch directly inside the selected Work folder.
+  a script's HSR calls.
+
+Scripts edit files with the base runtime's editing functions: GPT-family
+models with `ApplyPatchV4A.apply(patch)` (a V4A Add/Delete/Update/Move
+patch, checked whole before any file changes, served on the host like
+`text.replace`), every other model with `StringReplace` and
+`StringReplaceBatch`. Each model's Work prompt names only its own
+(`agent.work-editing`, `agent.work-editing-v4a`). There is no patch tool:
+the former `apply_patch_v4a` tool is never offered, and conversations keep
+its stored calls.
 
 There are no separate shell, `Process`, `read_file` or `write_file` tools.
 Scripts cannot start arbitrary processes or use a shell. They use HSR's typed
 capabilities for files, packages, app data and version control. File APIs can
 read, write, create and delete files inside the selected Work folder.
-The direct V4A patch uses the same Work-folder boundary and audited tunnel call
-as the script tools.
 
 The HSR App is always available to an HSR script. Enabled Apps add their own
 HSR plugins; Swift Tools (`HSRSwift`), Cargo (`HSRCargo`) and Cairn
@@ -721,15 +725,18 @@ it is called; the Swift API is ours.
   waiters, resource handles (`ec2.instance(id).stop()`,
   `s3.bucket(name).objects()`), and an override table for the most used
   services (`AWSOverrides`). Destructive operations take `confirmed: Bool`.
-- **Script API.** `hsr-aws-codegen sources <models> <folder>` writes the
-  AWS App's declared script API for every service, at packaging time: the
-  service as a group (`public enum EC2: HSRToolGroup`), one static function
-  per operation and waiter, each one `HSRRemoteCall.call` whose request is
-  the operation's input in AWS's member names, and the service's shapes as
+- **Script interface.** `hsr-aws-codegen interface <models> <file>` writes
+  the AWS App's services, at packaging time, straight as script interface
+  data (the generator knows every function and type already, so nothing
+  parses generated Swift): the service as a group (`EC2`), one function per
+  operation and waiter, each one plugin call whose request is the
+  operation's input in AWS's member names, and the service's shapes as
   data types (identifiers and enumerations as string values, timestamps as
   ISO 8601 strings, documents as `HSRJSONValue`, tags and filters as AWS's
-  own lists). `hsr-package` extracts the interface from it like
-  any App's; Harmony has nothing AWS-specific.
+  own lists). The App folder's `generate-script-api.sh` writes it to
+  `<built>/HSRAWS.interface`, and `hsr-package` merges that part as is with
+  the hand-written `HSRAWS` API it extracts. Harmony has nothing
+  AWS-specific.
 - **Settings.** A call's settings that are not AWS input ride in the request
   under `hsr.` keys (`AWSCallSettings`: region, profile, confirmed,
   maxItems, download, upload, timeoutSeconds).
@@ -1005,8 +1012,8 @@ exact `text` from one memory page (or `profile`, `work-profile`) and that
 1. **Done.** Ordinary Chat and eligible Work prompts have separate cache
    scopes.
 2. **Implemented.** Work exposes `run_script` and `patch_and_run_script` on the
-   Harmony cloud server. GPT-family models also receive `apply_patch_v4a`,
-   which applies through the scoped tunnel file system.
+   Harmony cloud server. GPT-family models edit files from scripts with
+   `ApplyPatchV4A`, through the scoped tunnel file system.
 3. **Implemented.** The macOS and Linux tunnel hosts compile Swift with
    `-Onone`, run WASM through Wasmtime, scope file access to Work, validate
    replacement batches before writes, bound memory/output/fuel and propagate

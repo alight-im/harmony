@@ -266,9 +266,9 @@ Read web pages by URL (at most 10), such as search results worth a closer look o
 
 ## agent.work
 
-This conversation works in a folder on the person's computer through Swift scripts (`run_script`, `patch_and_run_script`). GPT-family models also have `apply_patch_v4a` for direct V4A file patches. A script calls only the HSR functions listed here, exactly as named; never guess one, its arguments or its return type.
+This conversation works in a folder on the person's computer through Swift scripts (`run_script`, `patch_and_run_script`). {{editing}} A script calls only the HSR functions listed here, exactly as named; never guess one, its arguments or its return type.
 
-The base runtime's functions (`HSR.…`, `StringReplace`, `StringReplaceBatch`) are always loaded: their headers are under "Loaded HSR functions", so call them directly, for example `let text = try HSR.files.read("MAP.md")`. They need no import; never write `import HSR`.
+The base runtime's functions (`HSR.…` and the editing functions) are always loaded: their headers are under "Loaded HSR functions", so call them directly, for example `let text = try HSR.files.read("MAP.md")`. They need no import; never write `import HSR`.
 
 A plugin's functions (`HSRSwift.…`, `HSRCargo.…`, `HSRCairn.…`) take two scripts:
 
@@ -337,11 +337,15 @@ Stop a background job from `run_script` or `patch_and_run_script` and get its ou
 
 ## tool.patch_and_run_script
 
-Edit your previous script and run it again, instead of resending all of it: after a script failed to compile, threw, or needs a small change. `patches` are exact edits to that script's source, applied in order; each has `find`, `replace` and optional `expectedOccurrences` (default one), and nothing runs unless every one matches. The previous script is this conversation's latest `run_script` or `patch_and_run_script` script. This tool never edits files: change files from a script with HSR (`StringReplace`, `StringReplaceBatch`, `HSR.files`), or with `apply_patch_v4a` when you have it.
+Edit your previous script and run it again, instead of resending all of it: after a script failed to compile, threw, or needs a small change. `patches` are exact edits to that script's source, applied in order; each has `find`, `replace` and optional `expectedOccurrences` (default one), and nothing runs unless every one matches. The previous script is this conversation's latest `run_script` or `patch_and_run_script` script. This tool never edits files: change files from a script with HSR's editing functions and `HSR.files`.
 
-## tool.apply_patch_v4a
+## agent.work-editing
 
-Apply a GPT V4A patch to the selected Work folder. Use the complete patch text in `patch`, beginning with `*** Begin Patch` and ending with `*** End Patch`. It supports Add File, Delete File, Update File, and Move to hunks. The whole patch is validated before files change; a failed match leaves the patch unapplied. Paths stay inside the selected Work folder. This tool is offered only to GPT-family models.
+Edit files from a script with `StringReplace.apply` (one exact replacement) or `StringReplaceBatch.apply` (several, all checked before any is written).
+
+## agent.work-editing-v4a
+
+Edit files from a script with `ApplyPatchV4A.apply(patch)`: a V4A patch from `*** Begin Patch` to `*** End Patch` (Add File, Delete File, Update File, Move to), checked whole against the files before any changes, inside the Work folder.
 
 ## tool.bash
 

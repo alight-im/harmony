@@ -251,8 +251,7 @@ struct ReplyRun: Sendable {
       bashMode = false
     }
     let tunnel = try await TunnelTools.make(
-      for: conversation, database: database, server: server,
-      offersV4APatch: profile.model.identity.family == .gpt, now: configuration.now)
+      for: conversation, database: database, server: server, now: configuration.now)
     if let tunnel {
       profile.tools += tunnel.tools
       let owner = start.command.owner
@@ -273,6 +272,7 @@ struct ReplyRun: Sendable {
       }
       profile.work = try Self.workTools(
         loaded: conversation?.loadedTools ?? [], apps: apps,
+        editsWithV4A: profile.model.identity.family == .gpt,
         machines: Self.machineLines(
           devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
     }
@@ -339,9 +339,16 @@ struct ReplyRun: Sendable {
   /// machines `on:` reaches. The base runtime's functions are always loaded.
   ///
   /// - Throws: When the base runtime's skill cannot be read.
-  static func workTools(loaded names: [String], apps: [AppDetails], machines: [String] = []) throws -> AgentWorkTools {
+  ///   - editsWithV4A: Whether the model edits files with `ApplyPatchV4A`
+  ///     (GPT-family) rather than `StringReplace`: each sees only its own.
+  static func workTools(
+    loaded names: [String], apps: [AppDetails], editsWithV4A: Bool = false, machines: [String] = []
+  ) throws -> AgentWorkTools {
     let base = try HSRToolList.plugins()
-    let baseTools = HSRToolList.all.filter { $0.plugin == Self.basePlugin }
+    let otherEditing = editsWithV4A ? ["StringReplace.", "StringReplaceBatch."] : ["ApplyPatchV4A."]
+    let baseTools = HSRToolList.all.filter { tool in
+      tool.plugin == Self.basePlugin && !otherEditing.contains { tool.name.hasPrefix($0) }
+    }
     let scripted = apps.filter { $0.module != nil && $0.module != Self.basePlugin }
     let coreBase = apps.first { $0.module == Self.basePlugin }?.coreTools
 
@@ -380,7 +387,8 @@ struct ReplyRun: Sendable {
     for app in scripted where loadedApps.contains(app.name) {
       if let skill = Self.split(app.skill).skill, !skill.isEmpty { skills.append(skill) }
     }
-    return AgentWorkTools(names: named, plugins: plugins, loaded: loaded, skills: skills, machines: machines)
+    return AgentWorkTools(
+      names: named, plugins: plugins, loaded: loaded, skills: skills, machines: machines, editsWithV4A: editsWithV4A)
   }
 
   /// An App's core tools among `functions`: the ones it names, else its

@@ -167,6 +167,9 @@ public actor AgentHarness {
       shared += "\n\n" + (try promptLibrary.render(section: AgentPromptLibrary.workSection, values: [
         "tools": work.names.map { "- `\($0)`" }.joined(separator: "\n"),
         "plugins": work.plugins.map { "- \($0)" }.joined(separator: "\n"),
+        "editing": try promptLibrary.render(
+          section: work.editsWithV4A ? AgentPromptLibrary.workEditingV4ASection : AgentPromptLibrary.workEditingSection,
+          values: [:]),
       ]))
     }
     if profile.isSubagent {

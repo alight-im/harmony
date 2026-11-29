@@ -55,13 +55,8 @@ struct TunnelCallRunner: Sendable {
         return try await run(script, patches: [], timeout: input.allowedSeconds)
 
       case .applyPatchV4A:
-        guard hasFolder else {
-          throw HSRRunnerError.workFolderUnavailable(folder.path(percentEncoded: false))
-        }
-        guard let patch = input.patch, !patch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-          return "Give a V4A patch."
-        }
-        return try HSRApplyPatchV4A.apply(patch, in: HSRFileSystem(root: folder))
+        // No model is offered the tool any more; scripts call ApplyPatchV4A.apply.
+        return "apply_patch_v4a is gone: apply a V4A patch from a script with ApplyPatchV4A.apply(patch)."
 
       case .hostCall:
         guard let request = input.request else { throw HSRRunnerError.requestMissing }

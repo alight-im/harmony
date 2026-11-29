@@ -81,6 +81,10 @@ public struct HSRCapabilityRouter: Sendable {
       if request.plugin == "HSR", request.operation.hasPrefix("files.") {
         return try JSONEncoder().encode(HSRHostResponse(payload: try files.serve(request.operation, request.payload), error: nil))
       }
+      if request.plugin == "HSR", request.operation == "text.applyPatchV4A" {
+        let patch = try JSONDecoder().decode([String].self, from: request.payload).first ?? ""
+        return try JSONEncoder().encode(HSRHostResponse.success(try HSRApplyPatchV4A.apply(patch, in: files)))
+      }
       if request.plugin == "HSR", request.operation == "text.replace" {
         let replacements = try JSONDecoder().decode([HSRTextReplacement].self, from: request.payload)
         return try JSONEncoder().encode(HSRHostResponse.success(try StringReplaceBatch.apply(replacements, in: files)))

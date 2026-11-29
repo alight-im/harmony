@@ -100,12 +100,12 @@ let package = Package(
     // too, and both builds would write one plugin output, failing iOS builds;
     // it has no `catch` to check.
     .target(name: "HSRAWSCatalog"),
-    // Generates the AWS App's declared script API from botocore's models
-    // pinned in AWSModels/: one group per service, one function per operation.
-    .target(name: "HSRAWSCodegen", dependencies: ["HSRAWSCatalog"], plugins: errorHandling),
+    // Generates the AWS App's script interface from botocore's models pinned
+    // in AWSModels/: one group per service, one function per operation.
+    .target(name: "HSRAWSCodegen", dependencies: ["HSRAWSCatalog", "HSRAppPackage"], plugins: errorHandling),
     .executableTarget(
       name: "hsr-aws-codegen",
-      dependencies: ["HSRAWSCodegen"],
+      dependencies: ["HSRAWSCodegen", "HSRAppPackage", .product(name: "Kten", package: "kten")],
       plugins: errorHandling),
     // Makes the English-only ICU data scripts link (ScriptSupport/HSRICUData).
     .executableTarget(name: "hsr-icu-data", plugins: errorHandling),

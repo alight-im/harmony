@@ -4,7 +4,8 @@ public enum TunnelTool: String, Codable, Sendable {
   case runScript = "run_script"
   /// Validates every replacement, applies them together, then runs a Swift script.
   case patchAndRunScript = "patch_and_run_script"
-  /// Applies an OpenAI V4A patch to files inside the selected Work folder.
+  /// The former V4A patch tool: no model is offered it any more (scripts
+  /// call `ApplyPatchV4A.apply`), but conversations keep its calls.
   case applyPatchV4A = "apply_patch_v4a"
   /// A call forwarded from another machine or an App's UI: one HSR host
   /// request, run as is (PLUGIN_ARCHITECTURE.md, Calls on another machine).

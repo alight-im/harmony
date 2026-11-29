@@ -19,8 +19,6 @@ struct TunnelTools: Sendable {
   let device: String
   /// The Work folder's path on the computer.
   let folder: String
-  /// GPT-family Work replies can use the native V4A patch syntax.
-  let offersV4APatch: Bool
   let database: Database
   let server: SyncServer
   var now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
@@ -29,7 +27,7 @@ struct TunnelTools: Sendable {
   /// Work folders on a computer has its folder's path; nil otherwise.
   static func make(
     for conversation: ConversationRecord?, database: Database, server: SyncServer,
-    offersV4APatch: Bool, now: @escaping @Sendable () -> Int64
+    now: @escaping @Sendable () -> Int64
   ) async throws -> TunnelTools? {
     // A conversation's folder is the Work folder's path, on its own computer
     // (docs/DATA.md, Where a conversation works); Cloud has no tunnel.
@@ -43,20 +41,21 @@ struct TunnelTools: Sendable {
     guard let folder = folders.first(where: { $0.path == path && $0.device == device }) else { return nil }
     return TunnelTools(
       owner: conversation.owner, conversation: conversation.conversation, device: device, folder: folder.path,
-      offersV4APatch: offersV4APatch, database: database, server: server, now: now)
+      database: database, server: server, now: now)
   }
 
   var tools: [any AnyAgentTool] {
-    var available: [any AnyAgentTool] = [
+    let available: [any AnyAgentTool] = [
       AgentTool<TunnelScriptInput, String>(name: TunnelTool.runScript.rawValue) { input in
         try await run(TunnelCallInput(tool: .runScript, script: input.script, timeout: input.timeout))
       },
       AgentTool<TunnelPatchAndRunInput, String>(name: TunnelTool.patchAndRunScript.rawValue) { input in
         guard let previous = try await previousScript() else { return Self.noPreviousScript }
         let script: String
-        do {
+        do throws(PreviousScriptPatch.Failure) {
           script = try PreviousScriptPatch.apply(input.patches, to: previous)
         } catch {
+          // The model reads why its edits did not apply, and patches again.
           return error.description
         }
         // The call keeps the patched script, so the next patch edits it.
@@ -69,12 +68,6 @@ struct TunnelTools: Sendable {
         try await stop(job: input.job)
       },
     ]
-    if offersV4APatch {
-      available.append(
-        AgentTool<TunnelApplyPatchInput, String>(name: TunnelTool.applyPatchV4A.rawValue) { input in
-          try await run(TunnelCallInput(tool: .applyPatchV4A, patch: input.patch))
-        })
-    }
     return available
   }
 

@@ -991,7 +991,7 @@ conversation works):
 | --- | --- |
 | `run_script` | Compiles a Swift script without optimizations and runs it in the local WASM runtime with the selected Work folder as its only filesystem capability |
 | `patch_and_run_script` | Applies exact find/replace edits to the conversation's previous script (its latest script call's, which keeps the patched script) and runs it again; never edits files |
-| `apply_patch_v4a` | For GPT-family models, validates and applies a V4A Add/Delete/Update/Move patch inside the selected Work folder |
+| `apply_patch_v4a` | No longer offered (scripts call `ApplyPatchV4A.apply`); stored calls keep it, and the tunnel answers one that still arrives with where V4A went |
 
 A conversation with experimental bash mode on also gets the `bash` tool,
 whose commands are tunnel calls with tool `bash` run by the agent with

@@ -30,6 +30,7 @@ rebuild=" ${HARMONY_APPS_REBUILD:-} "
 # The emulation libraries are linked by Package.swift, for WASI only.
 wasm_flags=(-Xcc -D_WASI_EMULATED_SIGNAL -Xcc -D_WASI_EMULATED_MMAN)
 
+# Debug: a packaging tool needs no optimized swift-syntax build.
 "$toolchain/swift" build --package-path "$hsr" --product hsr-package
 package="$hsr/.build/debug/hsr-package"
 mkdir -p "$built"

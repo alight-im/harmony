@@ -30,7 +30,9 @@ for path in arguments.dropFirst() {
 }
 
 /// The root types scripts call statics on, and the plugin each belongs to.
-let roots: [(type: String, plugin: String)] = [("HSR", "HSR"), ("StringReplace", "HSR"), ("StringReplaceBatch", "HSR")]
+let roots: [(type: String, plugin: String)] = [
+  ("HSR", "HSR"), ("StringReplace", "HSR"), ("StringReplaceBatch", "HSR"), ("ApplyPatchV4A", "HSR"),
+]
 
 struct Tool {
   let name: String

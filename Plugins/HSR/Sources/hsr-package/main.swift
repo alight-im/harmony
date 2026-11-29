@@ -12,8 +12,8 @@ import Kten
 ///
 /// The folder's `App.klist` says everything about the App. Its script
 /// interface is extracted from the folder named after its `Module` (in the
-/// App folder, and in `--built` for a generated part, such as AWS's
-/// services). Its modules' files are looked for in the App folder, then in
+/// App folder, and in `--built`), plus any part the build generated as data,
+/// `<built>/<Module>.interface` (AWS's services), taken as is. Its modules' files are looked for in the App folder, then in
 /// `--built`; `--from` takes any module still missing from an existing
 /// `.hsr`, so an App gains a new interface or version without rebuilding.
 /// The version is the klist's, or Harmony's release version for Harmony's
@@ -73,10 +73,27 @@ enum PackageCommand {
     var interface: HSRScriptInterface?
     if let name = manifest.module {
       let sources = try Self.scriptAPI(module: name, roots: [folder] + [built].compactMap { $0 })
-      if !sources.isEmpty {
-        let result = try ScriptInterfaceExtractor(app: manifest.identifier, module: name).extract(sources: sources)
-        for warning in result.warnings { FileHandle.standardError.write(Data("hsr-package: note: \(warning)\n".utf8)) }
-        var extracted = result.interface
+      // A part of the interface the build generated as data (AWS's
+      // services): taken as is, never parsed from Swift.
+      let generatedFile = built?.appending(path: "\(name).interface")
+      let generated = try generatedFile.flatMap { file -> HSRScriptInterface? in
+        guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+        return try KtenDecoder().decode(HSRScriptInterface.self, from: Data(contentsOf: file))
+      }
+      if !sources.isEmpty || generated != nil {
+        var extracted = HSRScriptInterface(module: name, functions: [])
+        if !sources.isEmpty {
+          let result = try ScriptInterfaceExtractor(app: manifest.identifier, module: name).extract(sources: sources)
+          for warning in result.warnings { FileHandle.standardError.write(Data("hsr-package: note: \(warning)\n".utf8)) }
+          extracted = result.interface
+        }
+        if let generated {
+          guard generated.module == name else { throw PackageCommandError.generatedModule(generated.module, name) }
+          extracted.groups += generated.groups
+          extracted.functions += generated.functions
+          extracted.types += generated.types
+          try HSRScriptInterfaceRules.validate(extracted)
+        }
         for (group, summary) in manifest.toolGroups ?? [:] {
           guard let index = extracted.groups.firstIndex(where: { $0.name == group }) else {
             throw PackageCommandError.unknownGroup(group)
@@ -158,6 +175,7 @@ enum PackageCommandError: Error, CustomStringConvertible {
   case extensionNeeded(String)
   case noVersion
   case unknownGroup(String)
+  case generatedModule(String, String)
 
   var description: String {
     switch self {
@@ -167,6 +185,7 @@ enum PackageCommandError: Error, CustomStringConvertible {
     case .extensionNeeded(let path): "\(path) must end in .hsr."
     case .noVersion: "App.klist needs a Version, or HarmonyRelease for one of Harmony's own Apps."
     case .unknownGroup(let name): "App.klist's ToolGroups names \(name), which the script API does not declare."
+    case .generatedModule(let found, let wanted): "The generated interface is for \(found), not the App's module \(wanted)."
     }
   }
 }
