@@ -18,11 +18,20 @@
 # instead of building modules: each App keeps its modules and gains its new
 # interface and version. Modules named in HARMONY_APPS_REBUILD
 # (space-separated files, such as "AvenHSR.wasm") are still built.
+# HARMONY_SWIFT_EXECUTABLE and HARMONY_HSR_SCRATCH select the host Swift
+# and its build scratch; HARMONY_WASM_SCRATCH holds the WebAssembly builds.
+# HARMONY_LLVM_OBJCOPY_EXECUTABLE overrides the tool used to strip them.
 set -euo pipefail
 
 kit="$(cd "$(dirname "$0")/.." && pwd)"
 hsr="$kit/../HSR"
-toolchain="$HOME/Library/Developer/Toolchains/swift-6.4.2-RELEASE.xctoolchain/usr/bin"
+if [ -n "${HARMONY_SWIFT_EXECUTABLE:-}" ]; then
+  swift="$HARMONY_SWIFT_EXECUTABLE"
+else
+  swift="$(command -v swift)" || { echo "Swift is not on PATH" >&2; exit 1; }
+fi
+hsr_scratch="${HARMONY_HSR_SCRATCH:-$hsr/.build}"
+export HARMONY_SWIFT_EXECUTABLE="$swift" HARMONY_HSR_SCRATCH="$hsr_scratch"
 scratch="${HARMONY_WASM_SCRATCH:-$kit/.build-wasm}"
 built="$scratch/built"
 from="${HARMONY_APPS_FROM:-}"
@@ -31,8 +40,8 @@ rebuild=" ${HARMONY_APPS_REBUILD:-} "
 wasm_flags=(-Xcc -D_WASI_EMULATED_SIGNAL -Xcc -D_WASI_EMULATED_MMAN)
 
 # Debug: a packaging tool needs no optimized swift-syntax build.
-"$toolchain/swift" build --package-path "$hsr" --product hsr-package
-package="$hsr/.build/debug/hsr-package"
+nice -n 19 "$swift" build --package-path "$hsr" --scratch-path "$hsr_scratch" --product hsr-package
+package="$("$swift" build --package-path "$hsr" --scratch-path "$hsr_scratch" --show-bin-path)/hsr-package"
 mkdir -p "$built"
 
 folders=("$@")
@@ -58,9 +67,23 @@ for name in "${folders[@]}"; do
       continue
     fi
     product="${file%.wasm}"
-    "$toolchain/swift" build --package-path "$kit" --swift-sdk swift-6.4.2-RELEASE_wasm \
+    version="$("$swift" --version)"
+    if ! [[ "$version" =~ (^|[[:space:]])Swift[[:space:]]version[[:space:]]6\.4\.2([[:space:]]|$) ]]; then
+      echo "The Swift 6.4.2 WebAssembly SDK needs Swift 6.4.2; selected compiler reports: $version" >&2
+      exit 1
+    fi
+    if [ -n "${HARMONY_LLVM_OBJCOPY_EXECUTABLE:-}" ]; then
+      objcopy="$HARMONY_LLVM_OBJCOPY_EXECUTABLE"
+      [ -x "$objcopy" ] || { echo "Configured llvm-objcopy is not executable: $objcopy" >&2; exit 1; }
+    else
+      objcopy="$(dirname "$swift")/llvm-objcopy"
+      if [ ! -x "$objcopy" ]; then
+        objcopy="$(command -v llvm-objcopy)" || { echo "llvm-objcopy is not on PATH" >&2; exit 1; }
+      fi
+    fi
+    nice -n 19 "$swift" build --package-path "$kit" --swift-sdk swift-6.4.2-RELEASE_wasm \
       "${wasm_flags[@]}" --product "$product" -c release --scratch-path "$scratch"
-    "$toolchain/llvm-objcopy" --strip-all "$scratch/release/$product.wasm" "$built/$file"
+    "$objcopy" --strip-all "$scratch/release/$product.wasm" "$built/$file"
   done <<< "$plan"
   if [ -x "$folder/generate-script-api.sh" ]; then "$folder/generate-script-api.sh" "$built"; fi
   "$package" "$folder" "${options[@]}"

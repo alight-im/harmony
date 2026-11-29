@@ -10,6 +10,12 @@ set -euo pipefail
 built="${1:?usage: generate-script-api.sh <built folder> [service ...]}"
 shift
 hsr="$(cd "$(dirname "$0")/../../../HSR" && pwd)"
-toolchain="$HOME/Library/Developer/Toolchains/swift-6.4.2-RELEASE.xctoolchain/usr/bin"
-"$toolchain/swift" build --package-path "$hsr" --product hsr-aws-codegen
-"$hsr/.build/debug/hsr-aws-codegen" interface "$hsr/AWSModels" "$built/HSRAWS.interface" "$@"
+if [ -n "${HARMONY_SWIFT_EXECUTABLE:-}" ]; then
+  swift="$HARMONY_SWIFT_EXECUTABLE"
+else
+  swift="$(command -v swift)" || { echo "Swift is not on PATH" >&2; exit 1; }
+fi
+scratch="${HARMONY_HSR_SCRATCH:-$hsr/.build}"
+nice -n 19 "$swift" build --package-path "$hsr" --scratch-path "$scratch" --product hsr-aws-codegen
+bin="$("$swift" build --package-path "$hsr" --scratch-path "$scratch" --show-bin-path)"
+"$bin/hsr-aws-codegen" interface "$hsr/AWSModels" "$built/HSRAWS.interface" "$@"
