@@ -23,6 +23,10 @@ Always use `harmony-server` to manage Harmony: building, starting, stopping, res
 
 No signing is required. Never ask for an Apple ID or password, and never run `xtool auth`, `harmony install ios` or anything else that signs. Build the unsigned IPA with `harmony build ios --ipa` (the binary is `Tools/.build/debug/harmony`; build it with `swift build --package-path Tools --product harmony`). It lands in iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`, and the user installs it from there.
 
+## UX first
+
+Before building or changing anything a person sees, think it through as a product designer: what the person is trying to do, what they see and touch at each step, and how the best popular apps (Apple's own apps first, then ChatGPT, Notion, Linear, Slack and the like) handle the same moment. Follow the platform's conventions and those apps' patterns unless there is a clear reason not to, and say so when deviating. Never pick an implementation because it is the quickest to write: if a shortcut looks or behaves worse than what people expect (a banner drawn inside a sheet, an error printed inline, a control in an odd place), it is wrong.
+
 ## Fixing bugs
 
 - A bug the user reports on one screen is rarely about that screen. Before changing anything, find where it actually comes from (the shared modifier, color, component or system the screen uses), then find every other place that shares that cause, and fix it there, once.
