@@ -37,9 +37,18 @@ enum HarmonyQueries {
     let mine = try await rows.all(AppRecord.self, where: [.equals("owner", owner)])
     let versions = try await rows.all(AppVersionRecord.self, where: [.equals("owner", owner)])
     let catalog = try await rows.all(AppCatalogRecord.self)
-    // Each App shows its publisher's name, kept once per publisher.
+    // Each App shows its publisher's name, kept once per publisher. A
+    // database from before publishers (a server not yet updated, and the
+    // app's replica of it) has no such table: the Apps still list, under
+    // their publisher's id.
+    let publisherRows: [PublisherRecord]
+    do {
+      publisherRows = try await rows.all(PublisherRecord.self)
+    } catch FunctionFailure.missingTable(HarmonyTable.publishers.name) {
+      publisherRows = []
+    }
     var publishers: [String: (name: String, mayRename: Bool)] = [:]
-    for publisher in try await rows.all(PublisherRecord.self) {
+    for publisher in publisherRows {
       publishers[publisher.publisher] = (publisher.name, try await PublisherMutations.mayRename(publisher, owner, rows))
     }
     var listings: [AppListing] = []
