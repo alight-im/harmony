@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 /// for a Library picture, a "…" menu with Find in Chat. Presented with
 /// ``SwiftUI/View/imageViewer(_:in:findInChat:)``, it zooms out of the
 /// thumbnail and back into it with the system's zoom transition, whose swipe
-/// closes it (``ImageViewerPresenter``). Pinch or double-tap to zoom in.
+/// closes it. Pinch or double-tap to zoom in.
 struct ImageViewer: View {
   let image: ViewedImage
   /// Opens the conversation the picture was shared in; nil hides the menu.
