@@ -1235,10 +1235,9 @@ first, the worker takes the conversation's `steering` and adds it to the
 history as a user message after the last tool results, then clears it. Steering
 an idle conversation is sending it a message.
 
-The apps' "N running tasks" over a Work composer, a glass pill with a
-spinner, counts its running scripts and its sub-agents that are not idle
-(`harmony-subagents`), and opens **Background tasks** as a half sheet that
-pulls up to full height: running sub-agents and scripts over the finished
+The apps' "N running tasks" over a Work composer counts its running scripts
+and its sub-agents that are not idle (`harmony-subagents`), and opens
+**Background tasks** as a blurred half sheet that pulls up to full height: running sub-agents and scripts over the finished
 ones.
 A sub-agent opens as its conversation, history and composer, inside the
 sheet; the person can write to it there like to any conversation.

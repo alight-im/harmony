@@ -23,20 +23,15 @@ struct RunningTasksLink: View {
   var body: some View {
     Group {
       if runningCount > 0 || isShowingSheet {
-        // A glass pill over the composer, as the app's other floating
-        // controls; it opens the half sheet.
         Button { isShowingSheet = true } label: {
-          HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(runningCount == 1 ? "1 running task" : "\(runningCount) running tasks")
-              .font(.subheadline.weight(.medium))
-              .contentTransition(.numericText())
-            Image(systemName: "chevron.up").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-          }
-          .padding(.horizontal, 4)
+          Text(runningCount == 1 ? "1 running task" : "\(runningCount) running tasks")
+            .font(.subheadline.weight(.medium))
+            // Blue, as a link: Harmony's own tint is neutral grey.
+            .foregroundStyle(.blue)
+            .contentTransition(.numericText())
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(.glass)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.plain)
         .animation(.snappy, value: runningCount)
         .accessibilityHint("Shows the scripts and sub-agents running in the background")
       }

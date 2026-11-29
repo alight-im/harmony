@@ -40,6 +40,7 @@ struct BackgroundTasksSheet: View {
           }
         }
       }
+      .scrollContentBackground(.hidden)
       .navigationTitle("Background tasks")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -53,9 +54,11 @@ struct BackgroundTasksSheet: View {
     #if os(macOS)
       .frame(minWidth: 520, minHeight: 520)
     #else
-      // A half sheet that pulls up, as every sheet in Harmony.
+      // A blurred half sheet over the conversation that pulls up, as every
+      // sheet in Harmony: the list draws no background of its own.
       .presentationDetents([.medium, .large])
       .presentationDragIndicator(.visible)
+      .presentationBackground(.ultraThinMaterial)
     #endif
     .errorBanner(failure)
   }
