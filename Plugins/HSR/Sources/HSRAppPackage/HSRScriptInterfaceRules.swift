@@ -7,6 +7,8 @@ public enum HSRScriptInterfaceRules {
   /// The protocols a data type may declare beyond `Codable` and `Sendable`:
   /// the ones Swift derives without code.
   public static let conformances: Set<String> = ["Equatable", "Hashable", "Identifiable", "CaseIterable"]
+  /// The most optional parameters a function takes besides its machine one.
+  public static let maximumOptionalParameters = 2
 
   /// Checks every name, type and expression of `interface`.
   ///
@@ -37,6 +39,19 @@ public enum HSRScriptInterfaceRules {
         try identifier(parameter.name, place)
         try type(parameter.type, place)
         if let value = parameter.defaultValue { try expression(value, place) }
+      }
+      // Order-free calls: Swift requires labeled arguments in declaration
+      // order, and models do not keep long orders, so a function takes at
+      // most `maximumOptionalParameters` optional ones (its machine aside);
+      // more options are modifiers on a returned value or `var`s of a
+      // request type (PLUGIN_ARCHITECTURE.md, Script interfaces).
+      let optional = function.parameters.filter { $0.defaultValue != nil && $0.name != function.machine }
+      guard optional.count <= maximumOptionalParameters else {
+        throw HSRScriptInterfaceError.invalid(
+          place,
+          "it has \(optional.count) optional parameters (\(optional.map { $0.label ?? $0.name }.joined(separator: ", "))); "
+            + "at most \(maximumOptionalParameters) are allowed, since their order must be kept: "
+            + "make the rest modifiers on a returned value, or vars of a request type")
       }
       if let machine = function.machine, !function.parameters.contains(where: { $0.name == machine }) {
         throw HSRScriptInterfaceError.invalid(place, "its machine parameter \(machine) is not one of its parameters")

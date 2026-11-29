@@ -20,8 +20,8 @@ struct HSRFileSystemTests {
 
     #expect(throws: HSRReplacementError.matchCount(path: "Second.swift", expected: 1, found: 0)) {
       try StringReplaceBatch.apply([
-        HSRTextReplacement(path: "First.swift", find: "1", replaceWith: "10"),
-        HSRTextReplacement(path: "Second.swift", find: "missing", replaceWith: "3"),
+        HSRTextReplacement(path: "First.swift", find: "1", replace: "10"),
+        HSRTextReplacement(path: "Second.swift", find: "missing", replace: "3"),
       ], in: files)
     }
     #expect(try files.read("First.swift") == "let first = 1\n")
@@ -42,8 +42,8 @@ struct HSRFileSystemTests {
     try files.write("let value = 1\nprint(value)\n", to: "main.swift")
 
     let result = try StringReplaceBatch.apply([
-      HSRTextReplacement(path: "main.swift", find: "value", replaceWith: "answer", expectedOccurrences: 2),
-      HSRTextReplacement(path: "main.swift", find: "1", replaceWith: "42"),
+      HSRTextReplacement(path: "main.swift", find: "value", replace: "answer", expectedOccurrences: 2),
+      HSRTextReplacement(path: "main.swift", find: "1", replace: "42"),
     ], in: files)
 
     #expect(result == [HSRReplacementResult(path: "main.swift", replacements: 3)])
@@ -82,7 +82,7 @@ struct HSRFileSystemTests {
     try files.write("NEEDLE\n", to: "Sources/Second.swift")
     try files.write("needle outside filter\n", to: "Sources/Notes.txt")
 
-    let result = try files.search("needle", in: "Sources", glob: ["*.swift"], context: 1, maxResults: 2)
+    let result = try files.search("needle").in("Sources").glob("*.swift").context(1).limit(2).run()
     #expect(result.total == 3)
     #expect(result.truncated)
     #expect(result.matches.map(\.path) == ["Sources/First.swift", "Sources/First.swift"])
@@ -90,12 +90,12 @@ struct HSRFileSystemTests {
     #expect(result.matches[0].before == ["first context"])
     #expect(result.matches[0].after == ["needle second"])
 
-    let filesOnly = try files.search("needle", in: "Sources", glob: ["*.swift"], filesOnly: true)
+    let filesOnly = try files.search("needle").in("Sources").glob("*.swift").filesOnly().run()
     #expect(filesOnly.total == 2)
     #expect(filesOnly.matches.map(\.path) == ["Sources/First.swift", "Sources/Second.swift"])
     #expect(filesOnly.matches.map(\.line) == [2, 1])
 
-    let regex = try files.search("^NEEDLE$", in: "Sources", glob: ["Second.swift"], regex: true, caseSensitive: true)
+    let regex = try files.search("^NEEDLE$").in("Sources").glob("Second.swift").regex().caseSensitive(true).run()
     #expect(regex.total == 1)
     #expect(regex.matches.first?.line == 1)
     #expect(try files.find("*.swift", in: "Sources") == ["Sources/First.swift", "Sources/Second.swift"])
@@ -120,21 +120,21 @@ struct HSRFileSystemTests {
     try Data(Array("TODO invalid\n".utf8) + [0xFF, 0xFE]).write(to: folder.appending(path: "Invalid.txt"))
     try files.write("café TODO\n", to: "Accent.txt")
 
-    let literal = try files.search("todo", context: 1)
+    let literal = try files.search("todo").context(1).run()
     #expect(literal.total == 2)
     #expect(literal.matches.map(\.path) == ["Accent.txt", "Notes.txt"])
     #expect(literal.matches[1].text == "TODO one")
     #expect(literal.matches[1].after == ["plain"])
 
-    let alternatives = try files.search("TODO|fixme", regex: true, caseSensitive: true)
+    let alternatives = try files.search("TODO|fixme").regex().caseSensitive(true).run()
     #expect(alternatives.matches.map(\.line) == [1, 1, 3])
 
-    let anchored = try files.search("^do$", regex: true)
+    let anchored = try files.search("^do$").regex().run()
     #expect(anchored.matches.map(\.line) == [5])
 
     // A literal across a line end is on no line.
-    #expect(try files.search("To\ndo").total == 0)
-    #expect(try files.search("é", caseSensitive: true).matches.map(\.path) == ["Accent.txt"])
+    #expect(try files.search("To\ndo").run().total == 0)
+    #expect(try files.search("é").caseSensitive(true).run().matches.map(\.path) == ["Accent.txt"])
   }
 
   private func temporaryFolder() throws -> URL {

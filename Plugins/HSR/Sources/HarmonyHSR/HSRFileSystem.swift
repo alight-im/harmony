@@ -82,37 +82,20 @@ public struct HSRFileSystem: Sendable {
   }
 
   /// Searches text files on the host, without spending WebAssembly fuel on
-  /// directory traversal, decoding or matching.
+  /// directory traversal, decoding or matching. Options are modifiers, in
+  /// any order, and `run()` performs it:
   ///
-  /// Paths in results are relative to the Work folder. `glob` patterns are
-  /// matched against paths relative to `in`; a pattern without `/` matches a
-  /// filename at any depth. An empty `glob` searches every file. Literal
-  /// matching is the default; regular expressions are evaluated per line.
-  /// When `caseSensitive` is nil, uppercase letters in the pattern enable
-  /// case-sensitive matching, otherwise matching is case-insensitive.
-  /// `total` counts matching lines, or matching files when `filesOnly` is
-  /// true. In `filesOnly` mode, each returned entry describes the file's
-  /// first matching line. `maxResults` caps returned matches while the host
-  /// continues scanning to compute the exact total. Match and context lines are clipped
-  /// to 200 characters. Context is limited to 100 lines on either side.
+  ///     let found = try HSR.files.search("CargoHSR").in("apps").glob("*.swift").limit(12).run()
+  ///     let files = try HSR.files.search("TODO").filesOnly().run().total
   ///
-  /// Binary files (a NUL byte in their first 8 KB) and invalid UTF-8 files
-  /// are skipped. Symlinks resolving outside the Work
-  /// folder are skipped, and directory symlink cycles are not followed twice.
-  public func search(
-    _ pattern: String,
-    in path: String = ".",
-    glob: [String] = [],
-    regex: Bool = false,
-    caseSensitive: Bool? = nil,
-    context: Int = 0,
-    maxResults: Int = 50,
-    filesOnly: Bool = false,
-    on machine: String? = nil
-  ) throws -> HSRSearchResult {
-    let request = HSRFileSearchRequest(
-      pattern: pattern, path: path, glob: glob, regex: regex,
-      caseSensitive: caseSensitive, context: context, maxResults: maxResults, filesOnly: filesOnly)
+  /// See ``HSRFileSearch`` for every option. Paths in results are relative to
+  /// the Work folder.
+  public func search(_ pattern: String) -> HSRFileSearch {
+    HSRFileSearch(files: self, pattern: pattern)
+  }
+
+  /// Runs a search ``HSRFileSearch/run()`` built.
+  func runSearch(_ request: HSRFileSearchRequest, on machine: String?) throws -> HSRSearchResult {
     #if os(WASI)
       return try Self.remote("files.search", request, on: machine)
     #else

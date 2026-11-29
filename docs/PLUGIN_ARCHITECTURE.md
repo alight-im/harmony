@@ -117,6 +117,7 @@ list, read with `Klist` (`swift-packages/klist`, shared with KCode) into
 | `Skill` | optional: the file of its skill (Markdown) |
 | `Plugin`, `Helper`, `PhoneUI`, `DesktopUI` | optional: its WebAssembly modules' files |
 | `CoreTools` | optional: at most 10 functions the Work prompt lists |
+| `HostTools` | optional: an array of the executables its plugin runs as host processes, such as `kcode` (Host processes) |
 | `VersionControl` | optional: a dict of `System` and `Name`, for a code review adapter |
 | `ToolGroups` | optional: a dict of group names to one-line summaries, replacing the groups' doc comments |
 | `Internal` | optional: `build-harmony-apps.sh` builds it only when named |
@@ -287,10 +288,15 @@ bounded result, and tears down the script session.
 
 The built-in `HSR.files.search` and `HSR.files.find` operations run on the
 host, so recursive traversal and text matching do not consume WebAssembly fuel.
+`HSR.files.search(pattern)` returns an `HSRFileSearch` whose options are
+modifiers in any order (`.in(path)`, `.glob(…)`, `.regex()`,
+`.caseSensitive()`, `.context(n)`, `.limit(n)`, `.filesOnly()`, `.on(machine)`),
+performed by `.run()`; options are never a long list of labeled arguments,
+whose fixed order models get wrong (Order-free calls, below).
 They remain scoped to the selected Work folder and return paths relative to it.
 Search globs are relative to the requested search path; a glob without `/`
 matches a basename at any depth. Search totals count matching lines (not occurrences), or files in
-`filesOnly` mode, even when `maxResults` truncates the returned matches. Each
+`filesOnly` mode, even when `limit` truncates the returned matches. Each
 `filesOnly` entry describes that file's first matching line.
 Literal matching is the default, with smart case when `caseSensitive` is nil;
 regular expressions are evaluated one line at a time. Search skips binary
@@ -484,6 +490,15 @@ Work script reaches an App only through **thin RPC clients**: each function
 packs its arguments into a request and sends it to the App's own plugin with
 `HSRRemoteCall.call(plugin:operation:request:on:as:)`; the plugin's compiled
 WebAssembly, inside the `.hsr`, does the work and stays private.
+
+**Order-free calls.** Swift requires labeled arguments in their declared
+order, and models reliably get long orders wrong. So every script-facing
+function, Harmony's and every App's, takes its essential arguments and at
+most two optional ones (besides `on:`); further options are modifiers on a
+returned value (`HSR.files.search(…).glob(…).limit(…).run()`) or `var`s of a
+request type set one by one. One concept keeps one name everywhere (`find`
+and `replace` in every edit). `hsr-package` refuses an interface whose
+function breaks the limit, so third-party Apps follow it too.
 
 **The interface.** A `.hsr`'s `scriptInterface` (Kten, like the rest of the
 file) declares those clients as data (`HSRScriptInterface`,
@@ -711,6 +726,14 @@ argument array (never a shell string), a working directory inside the Work
 folder, environment additions and a timeout; the host answers the exit
 status and the output, bounded and with the end kept. The script itself
 still has no `Process` or shell API: only App plugins do.
+
+An App whose plugin runs a tool that Harmony does not ship names it in
+`HostTools` in its `App.klist` (KCode declares `kcode`). The host finds
+an executable on `PATH` or in the usual install folders, and fails a
+call whose tool is missing with "the required tool is unavailable"; the
+plugin turns that into a sentence naming its App, such as "KCode needs
+`kcode` on PATH." The manifest's list does not yet gate the App before
+a call.
 
 A host process gets `HOME`, `PATH`, `TMPDIR` and `LANG`, the variables its
 plugin adds, and nothing else of the computer's environment, except the

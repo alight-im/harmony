@@ -275,7 +275,7 @@ The base runtime's functions (`HSR.…` and the editing functions) are always lo
 A plugin's functions (`HSRSwift.…`, `HSRCargo.…`, `HSRCairn.…`) take two scripts:
 
 1. Load them. A script whose only line is `HSR.loadTools(["HSRCargo.build", "HSRCargo.test"])` loads several at once and prints each one's Swift header and description. `HSR.searchTools("words")` prints the functions whose name or description match; `HSR.describeTool("HSRCargo.build")` prints one without loading it.
-2. Call them, in a later script, exactly as their headers say, with `import <plugin>` at the top of that script, for example `import HSRCargo`.
+2. Call them, in a later script, exactly as their headers say, with `import <plugin>` at the top of that script, for example `import HSRCargo`. Swift requires labeled arguments in the header's order: keep that order, leaving out any with a default you do not need. Options shown as modifiers (`HSR.files.search("x").glob("*.swift").limit(5).run()`) go in any order.
 
 Loaded functions stay given to you, with their headers, for the rest of the conversation, so load each one once. Do not call a plugin function you have not loaded.
 
