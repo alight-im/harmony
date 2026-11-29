@@ -24,6 +24,7 @@
     private var last: CFTimeInterval = 0
     private var entries: [String] = []
     private var frames = 0
+    private var measurements: [String: (count: Int, duration: CFTimeInterval)] = [:]
 
     /// Starts a window named `label`.
     func begin(_ label: String) {
@@ -33,6 +34,7 @@
       last = start
       entries = []
       frames = 0
+      measurements = [:]
       let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
       link.add(to: .main, forMode: .common)
       self.link = link
@@ -42,6 +44,21 @@
     func mark(_ event: String) {
       guard link != nil else { return }
       entries.append("\(event)@\(Self.ms(CACurrentMediaTime() - start))")
+    }
+
+    /// Times an operation only while a frame-timing window is active.
+    /// Nested timings overlap; they are not additive.
+    func measure<T>(_ name: String, _ operation: () -> T) -> T {
+      guard link != nil else { return operation() }
+      let began = CACurrentMediaTime()
+      let result = operation()
+      let elapsed = CACurrentMediaTime() - began
+      let previous = measurements[name] ?? (count: 0, duration: 0)
+      measurements[name] = (previous.count + 1, previous.duration + elapsed)
+      if elapsed >= 0.008 {
+        entries.append("\(name) \(Self.ms(elapsed))ms@\(Self.ms(began - start))")
+      }
+      return result
     }
 
     @objc private func tick(_ link: CADisplayLink) {
@@ -59,9 +76,16 @@
     private func finish() {
       link?.invalidate()
       link = nil
+      let totals = measurements.keys.sorted().compactMap { name in
+        measurements[name].map { "\(name):\($0.count)/\(Self.ms($0.duration))ms" }
+      }.joined(separator: " ")
       logger.info(
         "\(label) frames",
-        metadata: ["frames": "\(frames)", "events": "\(entries.joined(separator: " "))"])
+        metadata: [
+          "frames": "\(frames)",
+          "events": "\(entries.joined(separator: " "))",
+          "measurements": "\(totals)",
+        ])
     }
 
     private static func ms(_ seconds: CFTimeInterval) -> Int { Int((seconds * 1000).rounded()) }

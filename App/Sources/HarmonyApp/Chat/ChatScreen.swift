@@ -56,8 +56,15 @@ private struct ChatContent: View {
     self.isNew = isNew
     self.pinnedKind = pinnedKind
     _model = State(
-      initialValue: ConversationModel(
-        id: conversation, project: project, connection: app.connection, minter: app.minter))
+      initialValue: {
+        #if os(iOS) && DEBUG
+          FrameTimingLog.shared.measure("model") {
+            ConversationModel(id: conversation, project: project, connection: app.connection, minter: app.minter)
+          }
+        #else
+          ConversationModel(id: conversation, project: project, connection: app.connection, minter: app.minter)
+        #endif
+      }())
   }
 
   var body: some View {

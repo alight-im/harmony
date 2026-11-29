@@ -101,6 +101,10 @@
       trimSlack()
       updateStateFromScrollView()
       if hasEarlier, scrollView.contentOffset.y < scrollView.bounds.height - baseInsets.top {
+        #if DEBUG
+          FrameTimingLog.shared.mark(
+            "page-h\(Int(scrollView.contentSize.height))-touch\(isTouched(scrollView) || scrollView.isDecelerating ? 1 : 0)")
+        #endif
         onReachTop()
       }
     }
@@ -374,6 +378,16 @@
     }
 
     func updateUIView(_ scrollView: HostingScrollView, context: Context) {
+      #if DEBUG
+        FrameTimingLog.shared.measure("host-update") {
+          updateHost(scrollView, context: context)
+        }
+      #else
+        updateHost(scrollView, context: context)
+      #endif
+    }
+
+    private func updateHost(_ scrollView: HostingScrollView, context: Context) {
       // The rows take their full height and report it; the scroll view sizes
       // the hosting view from that, which auto layout got wrong for text.
       let coordinator = context.coordinator
@@ -424,6 +438,14 @@
       }
 
       override func layoutSubviews() {
+        #if DEBUG
+          FrameTimingLog.shared.measure("host-layout") { layoutHost() }
+        #else
+          layoutHost()
+        #endif
+      }
+
+      private func layoutHost() {
         super.layoutSubviews()
         guard let hosted = host?.view else { return }
         let size = CGSize(width: bounds.width, height: contentHeight)
