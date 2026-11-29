@@ -14,11 +14,7 @@ struct ProjectsScreen: View {
     NavigationStack {
       List {
         ForEach(filteredProjects) { project in
-          NavigationLink {
-            ProjectDetailView(project: project)
-          } label: {
-            ProjectRowView(project: project)
-          }
+          ProjectListRow(project: project)
         }
       }
       .listStyle(.plain)

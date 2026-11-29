@@ -2,13 +2,15 @@
   import HarmonyClient
   import HarmonyCore
   import HarmonyUI
+  import PhotosUI
   import SwiftUI
   import UIKit
 
   /// The sheet a shake opens: a bug or an idea, what the person writes, and
   /// the screenshot taken as they shook, which they can look at or leave
   /// out. A translucent glass sheet over the app it reports on. Internal
-  /// (debug) builds add a severity menu for problems.
+  /// (debug) builds add a severity menu for problems and let a developer
+  /// send an image from the photo library instead of the screenshot.
   struct FeedbackSheet: View {
     let screenshot: UIImage?
     let context: FeedbackContext
@@ -21,6 +23,10 @@
     @State private var severity = FeedbackSeverity.moderate
     @State private var includesScreenshot = true
     @State private var previewing = false
+    /// An image a developer picked from the photo library in an internal
+    /// build, sent instead of the screenshot.
+    @State private var libraryImage: UIImage?
+    @State private var libraryItem: PhotosPickerItem?
     @State private var sending = false
     @FocusState private var writing: Bool
 
@@ -61,13 +67,14 @@
       .presentationDragIndicator(.visible)
       .presentationContentInteraction(.scrolls)
       .fullScreenCover(isPresented: $previewing) { preview }
+      .task(id: libraryItem) { await loadLibraryImage() }
       .onAppear { writing = true }
     }
 
     /// The screenshot beside what the person writes, in one card.
     private var report: some View {
       HStack(alignment: .top, spacing: 14) {
-        if let screenshot, includesScreenshot {
+        if let screenshot = picture, includesScreenshot {
           Button { previewing = true } label: {
             Image(uiImage: screenshot)
               .resizable()
@@ -101,13 +108,21 @@
             .lineLimit(5...12)
             .focused($writing)
             .font(.body)
-          if screenshot != nil, !includesScreenshot {
+          if picture != nil, !includesScreenshot {
             Button("Add the screenshot back", systemImage: "photo") {
               withAnimation(.snappy) { includesScreenshot = true }
             }
             .font(.footnote)
             .buttonStyle(.borderless)
           }
+          #if DEBUG
+            // Developers only: report on an image from the library.
+            PhotosPicker(selection: $libraryItem, matching: .images) {
+              Label(libraryImage == nil ? "Use an Image from Photos" : "Choose Another Image", systemImage: "photo.on.rectangle")
+            }
+            .font(.footnote)
+            .buttonStyle(.borderless)
+          #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       }
@@ -118,7 +133,7 @@
     private var preview: some View {
       NavigationStack {
         Group {
-          if let screenshot {
+          if let screenshot = picture {
             Image(uiImage: screenshot).resizable().scaledToFit().padding()
           }
         }
@@ -168,18 +183,39 @@
 
 
 
+    /// The picture the report carries: a developer's library image, else
+    /// the screenshot.
+    private var picture: UIImage? { libraryImage ?? screenshot }
+
+    /// Reads the image a developer picked into ``libraryImage``.
+    private func loadLibraryImage() async {
+      guard let item = libraryItem else { return }
+      do {
+        guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+          toasts.showError("Couldn't use that image: it has no picture this device can read.")
+          return
+        }
+        withAnimation(.snappy) {
+          libraryImage = image
+          includesScreenshot = true
+        }
+      } catch {
+        toasts.showError("Couldn't read the image: \(error.localizedDescription)")
+      }
+    }
+
     private var prompt: String {
       kind == .bug ? "What went wrong? What did you expect?" : "What would make Harmony better?"
     }
 
     private var footnote: String {
       var parts = ["your device model", "the app version"]
-      if screenshot != nil, includesScreenshot { parts.insert("the screenshot", at: 0) }
+      if picture != nil, includesScreenshot { parts.insert("the screenshot", at: 0) }
       return "Sent with \(ListFormatter.localizedString(byJoining: parts)), so we can see what you saw."
     }
 
     private var canSend: Bool {
-      !sending && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (screenshot != nil && includesScreenshot))
+      !sending && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (picture != nil && includesScreenshot))
     }
 
     private func send() async {
@@ -188,7 +224,7 @@
       do {
         let report = app.minter.id()
         var location: String?
-        if let screenshot, includesScreenshot, let files = app.files, let data = screenshot.jpegData(compressionQuality: 0.8) {
+        if let screenshot = picture, includesScreenshot, let files = app.files, let data = screenshot.jpegData(compressionQuality: 0.8) {
           location = try await files.upload(data, file: app.minter.id())
         }
         try await app.connection.sendFeedback(FeedbackReportSave(

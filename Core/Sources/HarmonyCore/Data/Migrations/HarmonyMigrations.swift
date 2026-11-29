@@ -31,6 +31,8 @@ public enum HarmonyMigrations {
     RemoveAlightAppMigration(),
     // The account's own picture (docs/DATA.md, Library and settings).
     TableColumnsMigration(id: 9, name: "preferences-avatar", tables: [.preferences]),
+    // Projects pinned to the top of the list (docs/DATA.md, Projects).
+    TableColumnsMigration(id: 10, name: "project-pins", tables: [.projects]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

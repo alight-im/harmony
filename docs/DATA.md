@@ -70,7 +70,7 @@ given to both the server and the apps.
 
 | Table | Primary key | Holds |
 | --- | --- | --- |
-| `projects` | `owner, project` | A project: title, description, archive time, times. A project only groups: conversations, artifacts and pages name it (Projects) |
+| `projects` | `owner, project` | A project: title, description, archive and pin times, times. A project only groups: conversations, artifacts and pages name it (Projects) |
 | `conversations` | `owner, conversation` | One conversation: project, title, kind, pin/archive times, run state, unread, model route and thinking level, active leaf, `folder` and `device`: where it works (Where a conversation works), `bashMode` (BASH_MODE.md), times, `failure`: why the last reply failed, nil otherwise, and `unsent`: the message that reply answered (text, attachments), taken out of the conversation (Streaming replies), `temporary`: `personalized` or `unpersonalized` while the conversation is temporary, nil otherwise (Temporary chats), `generatedTitle`: the title the worker last wrote, nil before one (Titles), `loadedTools`: the HSR tools a Work script loaded with `HSR.loadTools`, as called (`HSR.files.read`), nil before any (PLUGIN_ARCHITECTURE.md, Tool discovery), `openedApps`: the ids of the Apps whose UI was opened from the conversation, in the order first opened, nil before any (PLUGINS.md, App UIs in chats), `contextTokens`, `contextLimit` (model capacity) and `compactionTarget` (history compaction threshold): how full its context is, nil before the first reply (Context), `parent`: the conversation whose sub-agent it is, nil for every other, `steering`: messages waiting for a working reply's next step, nil when none (Sub-agents), `upgrade`: how a chat became Work (`after`, `reason`, `at`), nil for every conversation that did not (Where a conversation works), `review`: the code review this conversation is a session of, nil for every other (REVIEW.md, Review sessions) |
 | `conversation_index` | `owner, position` | Ordered title/navigation index; position is a fixed-width reverse updated timestamp followed by conversation id. Created by schema backfill and maintained with conversation writes. |
 | `project_conversation_index` | `owner, project, position` | Per-project ordered navigation entries, with bounded first-page subscription. |
@@ -597,7 +597,7 @@ moving one into a project takes it out of the one it was in. Each of the three
 tables has the index `by-project` (`owner, project`). There is no project
 memory: the account's memory serves every conversation.
 
-- `projects`: `project` (id), `title`, `description` (nil when empty), `archived` (when it was archived; nil when it is not), `created`, `updated`. The worker gives the description to the model in the system prompt of the project's conversations.
+- `projects`: `project` (id), `title`, `description` (nil when empty), `archived` (when it was archived; nil when it is not), `pinned` (when it was pinned to the top of the Projects list; nil when it is not), `created`, `updated`. In `harmony-project-save`, `pinned` true pins (keeping the first pin time), false unpins and nil keeps it as it is. The worker gives the description to the model in the system prompt of the project's conversations.
 
 #### Upgrading a database with workspaces
 
@@ -1632,6 +1632,7 @@ while `harmonyd` has the database open.
 | 7 | `code-review-sessions` | Gives `conversations` its optional `review` column (REVIEW.md, Review sessions): the table is remade with the current schema and every row is carried across unchanged. |
 | 8 | `remove-alight-app` | Removes the `alight` App, which became Paper, native in the app (PAPER.md), from every account: its `apps`, `app_versions` and `app_catalog` rows, its `plugin_hooks`, the `timers` it created and its `scheduled_runs`, as `harmony-app-remove` would. Pages are untouched; a `changedBy` of `alight` keeps naming who last changed a page. |
 | 9 | `preferences-avatar` | Gives `preferences` its optional `avatar` column (Library and settings): the table is remade with the current schema and every row is carried across unchanged. |
+| 10 | `project-pins` | Gives `projects` its optional `pinned` column (Projects): the table is remade with the current schema and every row is carried across unchanged. |
 
 ## Tool calls as the person sees them
 

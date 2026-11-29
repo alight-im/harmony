@@ -12,6 +12,8 @@ public struct ProjectRecord: Codable, Sendable, Equatable, Identifiable {
   public var description: String?
   /// When the project was archived, or nil.
   public var archived: Int64?
+  /// When the project was pinned to the top of the Projects list, or nil.
+  public var pinned: Int64?
   /// Milliseconds since 1970.
   public var created: Int64
   public var updated: Int64
@@ -24,6 +26,7 @@ public struct ProjectRecord: Codable, Sendable, Equatable, Identifiable {
     title: String,
     description: String? = nil,
     archived: Int64? = nil,
+    pinned: Int64? = nil,
     created: Int64,
     updated: Int64
   ) {
@@ -32,6 +35,7 @@ public struct ProjectRecord: Codable, Sendable, Equatable, Identifiable {
     self.title = title
     self.description = description
     self.archived = archived
+    self.pinned = pinned
     self.created = created
     self.updated = updated
   }

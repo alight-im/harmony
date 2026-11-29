@@ -271,7 +271,16 @@ public final class ConversationListModel {
 
   private func watchProjects() async throws {
     for try await records in connection.projects().values {
-      projects = records.sorted { $0.updated > $1.updated }
+      // Pinned projects first, the latest pinned on top; then the rest,
+      // the latest changed first.
+      projects = records.sorted { a, b in
+        switch (a.pinned, b.pinned) {
+        case let (left?, right?): left > right
+        case (.some, nil): true
+        case (nil, .some): false
+        case (nil, nil): a.updated > b.updated
+        }
+      }
     }
   }
 
@@ -299,9 +308,14 @@ public final class ConversationListModel {
   public func update(_ project: ProjectRecord, _ edit: (inout ProjectSave) -> Void) async {
     var save = ProjectSave(
       project: project.project, title: project.title, description: project.description,
-      archived: project.archived != nil, at: minter.now())
+      archived: project.archived != nil, pinned: project.pinned != nil, at: minter.now())
     edit(&save)
     await attempt { try await connection.saveProject(save) }
+  }
+
+  /// Pins `project` to the top of the Projects list, or unpins it.
+  public func setPinned(_ pinned: Bool, _ project: ProjectRecord) async {
+    await update(project) { $0.pinned = pinned }
   }
 
   /// Deletes `project`; its conversations, artifacts and pages stay, in no project.

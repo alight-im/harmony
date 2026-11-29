@@ -24,6 +24,7 @@ enum HarmonyColumns {
         columns: [
           text("owner"), text("project"), text("title"), text("description", optional: true),
           number("archived", optional: true), number("created"), number("updated"),
+          number("pinned", optional: true),
         ],
         primaryKey: ["owner", "project"]
       )
