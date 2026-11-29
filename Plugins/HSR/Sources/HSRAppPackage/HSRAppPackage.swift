@@ -37,11 +37,11 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   public var summary: String
   /// What the App does, a paragraph or more (Markdown).
   public var description: String
-  /// Its publisher's id, such as `harmony` (PLUGIN_ARCHITECTURE.md,
-  /// Publishers): the name people read is the publisher's own, kept by the
-  /// server, never in the package. Stored under the key `developer`, as
-  /// packages always have.
-  public var publisher: String
+  /// When it was packaged, `202611291547` (UTC, to the minute): written by
+  /// `hsr-package`, never by hand. A package never names its publisher: the
+  /// server sets it from the publishing account (docs/DATA.md, Publishers),
+  /// and the `developer` key older packages hold is ignored.
+  public var build: String?
   /// A square PNG, 256 px or more, at most ``maximumIconBytes``.
   public var icon: Data?
   public var ui: UserInterface?
@@ -61,6 +61,12 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   /// The version control system whose code review adapter the plugin is
   /// (docs/REVIEW.md, Adapters); nil for most Apps.
   public var versionControl: VersionControl?
+  /// What scripts can call through the App's script module, as data
+  /// (PLUGIN_ARCHITECTURE.md, Script interfaces): `hsr-package` extracts it
+  /// from the App's declared script API, and each computer writes the
+  /// module from it. Nil for an App without one, as every package made
+  /// before interfaces existed: it then has no script module.
+  public var scriptInterface: HSRScriptInterface?
 
   /// A version control system an App's plugin adapts for code review.
   public struct VersionControl: Codable, Sendable, Equatable {
@@ -79,16 +85,17 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
 
   enum CodingKeys: String, CodingKey {
     case id, name, version, abiVersion, summary, description, icon, ui, plugin, helper, skill, module, coreTools
-    case versionControl
-    case publisher = "developer"
+    case versionControl, scriptInterface, build
   }
 
   public init(
     id: String, name: String, version: String, abiVersion: Int = Self.currentABIVersion,
-    summary: String, description: String, publisher: String, icon: Data? = nil,
+    summary: String, description: String, build: String? = nil, icon: Data? = nil,
     ui: UserInterface? = nil, plugin: Data? = nil, helper: Data? = nil, skill: String? = nil,
-    module: String? = nil, coreTools: [String]? = nil, versionControl: VersionControl? = nil
+    module: String? = nil, coreTools: [String]? = nil, versionControl: VersionControl? = nil,
+    scriptInterface: HSRScriptInterface? = nil
   ) {
+    self.scriptInterface = scriptInterface
     self.versionControl = versionControl
     self.module = module
     self.coreTools = coreTools
@@ -98,7 +105,7 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     self.abiVersion = abiVersion
     self.summary = summary
     self.description = description
-    self.publisher = publisher
+    self.build = build
     self.icon = icon
     self.ui = ui
     self.plugin = plugin
@@ -129,6 +136,19 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
         throw HSRAppPackageError.invalidVersionControl(id)
       }
     }
+    if let scriptInterface {
+      // The interface is the script module: it needs the module's name and
+      // a plugin to answer its calls.
+      guard scriptInterface.module == module, plugin != nil else {
+        throw HSRAppPackageError.invalidScriptInterface(
+          id, "it needs an HSR plugin and must name the package's module \(module ?? "(none)")")
+      }
+      do {
+        try HSRScriptInterfaceRules.validate(scriptInterface)
+      } catch {
+        throw HSRAppPackageError.invalidScriptInterface(id, "\(error)")
+      }
+    }
     let runtime = [plugin, helper].compactMap { $0 }
     let interface = [ui?.phone, ui?.desktop].compactMap { $0 }
     // The HSR App carries only its skill: its functions are the runtime's.
@@ -152,6 +172,7 @@ public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
   case componentMissing(String, String)
   case tooManyCoreTools(String, Int)
   case invalidVersionControl(String)
+  case invalidScriptInterface(String, String)
 
   public var errorDescription: String? {
     switch self {
@@ -165,6 +186,7 @@ public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
       "App \(id) names \(count) core tools; at most \(HSRAppPackage.maximumCoreTools)."
     case .invalidVersionControl(let id):
       "\(id)'s versionControl needs a system id, a name and an HSR plugin to adapt it."
+    case .invalidScriptInterface(let id, let reason): "\(id)'s script interface is invalid: \(reason)"
     }
   }
 }

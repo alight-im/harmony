@@ -9,6 +9,11 @@ public actor HSRScriptCompiler {
   private let packageDirectory: URL
   let buildDirectory: URL
   private let swiftExecutable: URL?
+  /// Where the installed Apps whose modules scripts import are.
+  let pluginDirectories: [URL]
+  /// The installed Apps' interfaces by file, with the size and time they
+  /// were read at (``installedInterfaces()``).
+  var interfaceCache: [String: (stamp: String, interface: HSRInstalledApps.Interface?)] = [:]
   private let setupError: HSRScriptCompilerError?
   private var building = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -25,7 +30,8 @@ public actor HSRScriptCompiler {
   /// all Work calls in this app process.
   public static let shared = HSRScriptCompiler()
 
-  public init(cacheDirectory: URL? = nil, swiftExecutable: URL? = nil) {
+  public init(cacheDirectory: URL? = nil, swiftExecutable: URL? = nil, pluginDirectories: [URL]? = nil) {
+    self.pluginDirectories = pluginDirectories ?? HSRInstalledApps.directories
     let cache = cacheDirectory ?? Self.cacheDirectory()
     packageDirectory = (cache ?? URL.temporaryDirectory.appending(path: "Harmony/HSR"))
       .appending(path: "SwiftScript")
@@ -97,32 +103,39 @@ public actor HSRScriptCompiler {
       throw HSRScriptCompilerError.sourceTooLarge(source.utf8.count)
     }
     let stamp = Self.hash(Self.buildStamp)
-    let key = Self.hash(source)
+    // A script importing installed Apps' modules (`import HSRCairn`) links
+    // them, each written from its App's interface and compiled the first
+    // time a script needs it (PLUGIN_ARCHITECTURE.md, Script interfaces).
+    // The modules' sources are part of the cache key: an App updated since
+    // gives the same script a new module.
+    let appModules = try appModules(importedBy: source)
+    let key = Self.hash(source + appModules.map { "\n\($0.moduleName) \(Self.hash($0.source))" }.joined())
     let store = modulesDirectory.appending(path: stamp, directoryHint: .isDirectory)
     let wasm = store.appending(path: "\(key).wasm")
     let swift = store.appending(path: "\(key).swift")
     if let cached = Self.cachedModule(wasm: wasm, swift: swift, source: source) { return cached }
 
-    // A script importing AWS service modules (`import HSRAWSEC2`) links
-    // them, each generated and compiled the first time a script needs it.
-    let awsModules = Self.awsServiceModules(importedBy: source)
-    if !awsModules.isEmpty {
+    if !appModules.isEmpty {
       if !Self.stampIsReady(buildDirectory.appending(path: "base-ready")) {
         _ = try await compile(Self.placeholderSource, timeoutSeconds: timeoutSeconds)
       }
       // Under the build slot: two scripts needing the same module build it once.
       var extra = HSRScriptExtraModules()
+      var folders: [String: URL] = [:]
       await acquireBuildSlot()
       do {
-        for module in awsModules {
-          extra.add(try await awsServiceModule(module.name, model: module.model, timeoutSeconds: timeoutSeconds))
+        for module in appModules {
+          let built = try await appModule(
+            module, dependencies: module.dependencies.compactMap { folders[$0] }, timeoutSeconds: timeoutSeconds)
+          folders[module.moduleName] = built.folder
+          extra.add(built)
         }
       } catch {
         releaseBuildSlot()
         throw error
       }
       releaseBuildSlot()
-      guard let direct = try directBuild(source: source, extra: extra) else { throw HSRScriptCompilerError.awsModulesNeedSDK }
+      guard let direct = try directBuild(source: source, extra: extra) else { throw HSRScriptCompilerError.appModulesNeedSDK }
       let work = store.appending(path: "\(key).\(UUID().uuidString).work", directoryHint: .isDirectory)
       let main = work.appending(path: "main.swift")
       try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -201,6 +214,9 @@ public actor HSRScriptCompiler {
   private var modulesDirectory: URL {
     buildDirectory.appending(path: "modules", directoryHint: .isDirectory)
   }
+
+  /// ``hash(_:)`` for the compiler's extensions.
+  static func hashText(_ value: String) -> String { hash(value) }
 
   /// A stable short name for `value`, used for cache keys: FNV-1a, which
   /// differs across programs and sources where a plain hash would not.
@@ -384,7 +400,7 @@ public actor HSRScriptCompiler {
   }
 
   /// The one `swiftc` call that compiles and links a script against the
-  /// prebuilt HSR modules, linking only the plugins it imports; nil when the
+  /// prebuilt HSR modules and the App modules in `extra`; nil when the
   /// prebuilt modules or the WebAssembly SDK are not where SwiftPM put them.
   /// The script's `main.swift` and the module it links to are the caller's,
   /// so direct builds of different scripts share nothing.
@@ -401,13 +417,9 @@ public actor HSRScriptCompiler {
       let swiftc = swiftExecutable?.deletingLastPathComponent().appending(path: "swiftc"),
       FileManager.default.isExecutableFile(atPath: swiftc.path(percentEncoded: false))
     else { return nil }
-    let modules = Self.importedModules(source)
-    // A generated AWS module builds on the AWS runtime, `HSRAWS`.
-    let imported = Self.plugins.filter { modules.contains($0) || (!extra.objects.isEmpty && $0 == "HSRAWS") }
-    guard imported.allSatisfy({ FileManager.default.fileExists(atPath: responseFile($0)) }) else { return nil }
     let wasi = sdk.appending(path: "WASI.sdk").path(percentEncoded: false)
     let resources = sdk.appending(path: "swift.xctoolchain/usr/lib/swift_static").path(percentEncoded: false)
-    let objects = ["HarmonyHSR", "HSRICUData"] + imported
+    let objects = ["HarmonyHSR", "HSRICUData"]
     return (
       swiftc,
       { main, output in
@@ -436,12 +448,14 @@ public actor HSRScriptCompiler {
   /// This program build's stamp as a short name, for cache folders.
   static func hashStamp() -> String { hash(buildStamp) }
 
-  /// The `swiftc` call that compiles a generated AWS service module (its
-  /// sources appended) to one object file and its module, for WebAssembly,
-  /// against the prebuilt modules; nil without them or the SDK.
-  func serviceModuleBuild(name: String, folder: URL, object: URL) throws -> (executable: URL, arguments: [String])? {
-    let products = buildDirectory.appending(path: "out/Products/Debug-webassembly-wasm32", directoryHint: .isDirectory)
-    guard FileManager.default.fileExists(atPath: products.appending(path: "HSRAWS.swiftmodule").path(percentEncoded: false)),
+  /// The `swiftc` call that compiles an App's script module (its source
+  /// file appended) to one object file and its module, for WebAssembly,
+  /// against the prebuilt modules and the folders of the modules it builds
+  /// on; nil without them or the SDK.
+  func moduleBuild(name: String, folder: URL, object: URL, dependencies: [URL]) throws -> (executable: URL, arguments: [String])? {
+    let products = buildDirectory.appending(path: Self.productsFolder, directoryHint: .isDirectory)
+    guard FileManager.default.fileExists(atPath: products.appending(path: "Modules/HarmonyHSR.swiftmodule").path(percentEncoded: false))
+        || FileManager.default.fileExists(atPath: products.appending(path: "HarmonyHSR.swiftmodule").path(percentEncoded: false)),
       let sdk = Self.wasmSDKRoot(),
       let swiftc = swiftExecutable?.deletingLastPathComponent().appending(path: "swiftc"),
       FileManager.default.isExecutableFile(atPath: swiftc.path(percentEncoded: false))
@@ -452,8 +466,9 @@ public actor HSRScriptCompiler {
       swiftc,
       [
         "-target", "wasm32-unknown-wasip1", "-sdk", wasi, "-sysroot", wasi, "-resource-dir", resources,
-        "-I", products.path(percentEncoded: false), "-module-name", name, "-parse-as-library",
-        "-D", "HSR_PLUGIN_MODULE", "-swift-version", "6", "-no-color-diagnostics",
+        "-I", products.path(percentEncoded: false), "-I", products.appending(path: "Modules").path(percentEncoded: false),
+      ] + dependencies.flatMap { ["-I", $0.path(percentEncoded: false)] } + [
+        "-module-name", name, "-parse-as-library", "-swift-version", "6", "-no-color-diagnostics",
         "-Xcc", "-D_WASI_EMULATED_SIGNAL", "-Xcc", "-D_WASI_EMULATED_MMAN",
         "-emit-module", "-emit-module-path", folder.appending(path: "\(name).swiftmodule").path(percentEncoded: false),
         "-wmo", "-c", "-o", object.path(percentEncoded: false),
@@ -516,21 +531,25 @@ public actor HSRScriptCompiler {
     HSRCleanup.error(after: failure, doing: "closing the compiler log") { try log.close() }
   }
 
-  /// The plugins a script can import, each its own module in the script
-  /// package.
-  static let plugins = ["HSRSwift", "HSRCargo", "HSRCairn", "HSRAven", "HSRMeshScale", "HSRACS", "HSRAWS"]
+  /// The first line of every `HarmonyHSR` file that is part of the script
+  /// SDK, the module every script imports.
+  public static let scriptSDKMarker = "// HSR script SDK"
 
-  /// The source files of `plugin`'s module, relative to `sourceRoot`: the
-  /// Swift files of its folder (`HSRTCS/`) when it has one, else its file
-  /// (`HSRCairn.swift`).
-  static func pluginFiles(_ plugin: String, in sourceRoot: URL) throws -> [String] {
-    let folder = sourceRoot.appending(path: plugin, directoryHint: .isDirectory)
-    var isDirectory: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false), isDirectory: &isDirectory),
-      isDirectory.boolValue
-    else { return ["\(plugin).swift"] }
-    return try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
-      .filter { $0.hasSuffix(".swift") }.sorted().map { "\(plugin)/\($0)" }
+  /// The `HarmonyHSR` files, relative to `sourceRoot`, whose first line is
+  /// ``scriptSDKMarker``.
+  static func scriptSDKFiles(in sourceRoot: URL) throws -> [String] {
+    let names = try FileManager.default.contentsOfDirectory(atPath: sourceRoot.path(percentEncoded: false))
+      .filter { $0.hasSuffix(".swift") }.sorted()
+    return try names.filter { name in
+      let handle = try FileHandle(forReadingFrom: sourceRoot.appending(path: name))
+      defer {
+        do { try handle.close() } catch {
+          FileHandle.standardError.write(Data("HSR: closing \(name) failed: \(error)\n".utf8))
+        }
+      }
+      let head = try handle.read(upToCount: scriptSDKMarker.utf8.count) ?? Data()
+      return String(decoding: head, as: UTF8.self) == scriptSDKMarker
+    }
   }
 
   static func locateSwift() throws -> URL {
@@ -548,26 +567,32 @@ public actor HSRScriptCompiler {
     let executable = sources.appending(path: "HarmonyScript")
     try FileManager.default.createDirectory(at: executable, withIntermediateDirectories: true)
     let sourceRoot = Self.packageRoot.appending(path: "Sources/HarmonyHSR")
-    // The base SDK is one module; each plugin is a module of its own, so a
-    // script imports a plugin once its tools are loaded (PLUGIN_ARCHITECTURE.md,
-    // Tool discovery).
+    // The base SDK is one module, every file of `HarmonyHSR` that says it
+    // belongs to it (``scriptSDKMarker``), so a new script-facing file is
+    // never left out. Apps' modules are written from their interfaces.
     let supportRoot = Self.packageRoot.appending(path: "ScriptSupport")
     let modules: [(name: String, root: URL, files: [String])] = [
-      (
-        "HarmonyHSR", sourceRoot,
-        [
-          "HSR.swift", "HSRFileSystem.swift", "StringReplaceBatch.swift", "HSRScriptAPI.swift", "HSRToolDiscovery.swift",
-          // Every script-facing `HSR` API the tool list describes, with the
-          // types it answers: a file left out here is a function the model
-          // is told about that no script can call (HSR.models and
-          // HSR.agents were, until 2026-11-29).
-          "HSRAgents.swift", "HSRAgentRequest.swift", "HSRAgentStatus.swift", "HSRModel.swift",
-          "HSRLibrarian.swift", "HSRLibrarianRequest.swift", "HSRLibrarianAnswer.swift", "HSRLibrarianMention.swift",
-        ]
-      ),
+      ("HarmonyHSR", sourceRoot, try Self.scriptSDKFiles(in: sourceRoot)),
       // ICU's data, empty: scripts keep Foundation without 34 MB of locales.
       ("HSRICUData", supportRoot.appending(path: "HSRICUData"), ["HSRICUData.c", "include/HSRICUData.h"]),
-    ] + (try Self.plugins.map { ($0, sourceRoot, try Self.pluginFiles($0, in: sourceRoot)) })
+    ]
+    // A file the SDK no longer has must not stay in the package.
+    let sdkFolder = sources.appending(path: "HarmonyHSR", directoryHint: .isDirectory)
+    if FileManager.default.fileExists(atPath: sdkFolder.path(percentEncoded: false)) {
+      let wanted = Set(modules[0].files)
+      for name in try FileManager.default.contentsOfDirectory(atPath: sdkFolder.path(percentEncoded: false)) where !wanted.contains(name) {
+        try FileManager.default.removeItem(at: sdkFolder.appending(path: name))
+        changed = true
+      }
+    }
+    // Only these modules are the package's: plugin modules earlier builds
+    // copied from Harmony's own sources go.
+    let targets: Set<String> = ["HarmonyHSR", "HSRICUData", "HarmonyScript"]
+    for name in try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false))
+    where !targets.contains(name) {
+      try FileManager.default.removeItem(at: sources.appending(path: name))
+      changed = true
+    }
     for module in modules {
       let directory = sources.appending(path: module.name)
       for name in module.files {
@@ -589,12 +614,6 @@ public actor HSRScriptCompiler {
     // (docs/PLUGIN_ARCHITECTURE.md): the script imports it, and Foundation
     // (`range(of:)`, `components(separatedBy:)`, dates), implicitly, so a
     // script needs no import line and its errors keep the model's line numbers.
-    let pluginTargets = Self.plugins.map {
-      """
-          .target(name: "\($0)", dependencies: ["HarmonyHSR"], swiftSettings: [.define("HSR_PLUGIN_MODULE")]),
-      """
-    }.joined(separator: "\n")
-    let pluginNames = Self.plugins.map { "\"\($0)\"" }.joined(separator: ", ")
     // The settings line makes a change of build settings a manifest change,
     // so the prebuilt modules are rebuilt with them.
     let manifest = """
@@ -606,9 +625,8 @@ public actor HSRScriptCompiler {
         targets: [
           .target(name: "HarmonyHSR", swiftSettings: [.enableExperimentalFeature("Extern")]),
           .target(name: "HSRICUData"),
-      \(pluginTargets)
           .executableTarget(
-            name: "HarmonyScript", dependencies: ["HarmonyHSR", "HSRICUData", \(pluginNames)],
+            name: "HarmonyScript", dependencies: ["HarmonyHSR", "HSRICUData"],
             swiftSettings: [
               .enableExperimentalFeature("Extern"),
               .unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "HarmonyHSR", "-Xfrontend", "-import-module", "-Xfrontend", "Foundation"\((Self.codeSettings + Self.scriptSettings).map { ", \"\($0)\"" }.joined())]),
@@ -714,7 +732,7 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
   case moduleMissing
   case moduleTooLarge(Int)
   case swiftLookupFailed(String)
-  case awsModulesNeedSDK
+  case appModulesNeedSDK
 
   public var errorDescription: String? {
     switch self {
@@ -727,7 +745,7 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
     case .moduleMissing: "SwiftPM built successfully but did not produce a WebAssembly script."
     case .moduleTooLarge(let size): "The compiled Swift module is too large (\(size) bytes)."
     case .swiftLookupFailed(let reason): "Harmony could not look for the Swift toolchain: \(reason)"
-    case .awsModulesNeedSDK: "AWS service modules need the swift-6.4.2-RELEASE_wasm SDK and the prepared script package."
+    case .appModulesNeedSDK: "App modules need the swift-6.4.2-RELEASE_wasm SDK and the prepared script package."
     }
   }
 }

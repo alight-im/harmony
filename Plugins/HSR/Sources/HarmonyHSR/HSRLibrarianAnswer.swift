@@ -1,3 +1,4 @@
+// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 /// What the librarian answers `HSR.librarian.ask` (docs/DATA.md, Asking the
 /// librarian).
 public struct HSRLibrarianAnswer: Codable, Sendable, Equatable {

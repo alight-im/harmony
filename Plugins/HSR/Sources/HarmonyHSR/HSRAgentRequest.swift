@@ -1,3 +1,4 @@
+// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 /// The arguments of one `HSR.agents` operation, as its host reads them.
 public struct HSRAgentRequest: Codable, Sendable {
   public var agent: String?

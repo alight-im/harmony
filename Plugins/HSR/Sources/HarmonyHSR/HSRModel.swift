@@ -1,3 +1,4 @@
+// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 /// A model a sub-agent may use (docs/DATA.md, Sub-agents).
 public struct HSRModel: Codable, Sendable, Equatable {
   /// `provider/model`, as `HSR.agents.spawn` takes it.

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">swift-tools</string>
+    <string key="Name">Swift Tools</string>
+    <string key="Summary">Build, run and test Swift packages</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">../../Icons/swift-tools.png</string>
+    <string key="Module">HSRSwift</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">SwiftToolsHSR.wasm</string>
+</dict>
+</klist>

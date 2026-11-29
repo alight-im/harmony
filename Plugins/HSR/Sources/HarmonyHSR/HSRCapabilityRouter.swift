@@ -1,7 +1,6 @@
 #if os(macOS) || os(Linux)
 import Foundation
 import HSRAppPackage
-import HSRToolList
 
 /// Routes the guest's stable HSR ABI: the base runtime's own operations, and
 /// calls to enabled Apps' HSR plugins. Only App plugins may run host
@@ -11,6 +10,10 @@ public struct HSRCapabilityRouter: Sendable {
   public let timeoutSeconds: Int64
   private let files: HSRFileSystem
   private let pluginDirectories: [URL]
+  /// The installed Apps' interfaces when the caller already read them
+  /// (``HSRScriptCompiler/installedInterfaces()`` keeps them); nil to read
+  /// them from ``pluginDirectories`` for each discovery call.
+  private let installedApps: [HSRInstalledApps.Interface]?
   private let appData: (@Sendable (String, String, Data) throws -> Data)?
   /// Sends a request to another machine and answers its HSR answer
   /// (PLUGIN_ARCHITECTURE.md, Calls on another machine); nil where calls
@@ -30,20 +33,17 @@ public struct HSRCapabilityRouter: Sendable {
     relay: (@Sendable (_ machine: String, _ request: Data) throws -> Data)? = nil,
     localMachine: String? = nil,
     liveOutput: (@Sendable (Data) -> Void)? = nil,
-    cancellation: HSRCancellationToken = HSRCancellationToken()
+    cancellation: HSRCancellationToken = HSRCancellationToken(),
+    installedApps: [HSRInstalledApps.Interface]? = nil
   ) {
+    self.installedApps = installedApps
     self.liveOutput = liveOutput
     self.relay = relay
     self.localMachine = localMachine
     self.workFolder = workFolder.standardizedFileURL.resolvingSymlinksInPath()
     self.timeoutSeconds = max(1, timeoutSeconds)
     files = HSRFileSystem(root: workFolder) { cancellation.isCancelled }
-    if let pluginDirectory { pluginDirectories = [pluginDirectory] }
-    else if let configured = ProcessInfo.processInfo.environment["HARMONY_HSR_PLUGIN_DIRECTORY"] {
-      pluginDirectories = [URL(filePath: configured)]
-    } else {
-      pluginDirectories = Self.installedPluginDirectories
-    }
+    pluginDirectories = pluginDirectory.map { [$0] } ?? HSRInstalledApps.directories
     self.appData = appData
     self.cancellation = cancellation
   }
@@ -85,16 +85,12 @@ public struct HSRCapabilityRouter: Sendable {
         let replacements = try JSONDecoder().decode([HSRTextReplacement].self, from: request.payload)
         return try JSONEncoder().encode(HSRHostResponse.success(try StringReplaceBatch.apply(replacements, in: files)))
       }
-      if request.plugin == "HSR", request.operation == "tools.app" {
-        let apps = try JSONDecoder().decode([String].self, from: request.payload)
-        return try JSONEncoder().encode(HSRHostResponse.success(try appTools(apps.first ?? "")))
-      }
-      if request.plugin == "HSR", request.operation.hasPrefix("tools.aws") {
-        let arguments = try JSONDecoder().decode([String].self, from: request.payload)
-        return try JSONEncoder().encode(HSRHostResponse(payload: try HSRAWSDiscovery.answer(request.operation, arguments), error: nil))
-      }
       if request.plugin == "HSR", request.operation.hasPrefix("tools.") {
-        return try JSONEncoder().encode(HSRHostResponse.success(try Self.tools(request.operation, request.payload)))
+        // Tool discovery finds what this computer's Apps provide
+        // (PLUGIN_ARCHITECTURE.md, Tool discovery).
+        let arguments = try JSONDecoder().decode([String].self, from: request.payload)
+        let catalog = HSRToolCatalog(installed: try installedApps ?? HSRInstalledApps.interfaces(in: pluginDirectories))
+        return try JSONEncoder().encode(HSRHostResponse(payload: try catalog.answer(request.operation, arguments), error: nil))
       }
       if request.plugin == "HSR",
          request.operation.hasPrefix("appData.") || request.operation.hasPrefix("pages.")
@@ -131,42 +127,6 @@ public struct HSRCapabilityRouter: Sendable {
       throw failure ?? HSRCapabilityError.appNotEnabled(request.plugin)
     } catch {
       return HSRHostResponse.encodedFailure(error)
-    }
-  }
-
-  /// Every function of the App `app`: the tool list's entries of the script
-  /// module its `.hsr` names (`hsr` is the base runtime, `HSR`).
-  private func appTools(_ app: String) throws -> [HSRToolInfo] {
-    var module = app == "hsr" ? "HSR" : nil
-    if module == nil {
-      for directory in pluginDirectories {
-        do {
-          module = try HSRPluginRegistry.package(app, in: directory).module
-          break
-        } catch HSRAppPackageError.notInstalled {
-          continue
-        }
-      }
-    }
-    guard let module else { throw HSRCapabilityError.appNotEnabled(app) }
-    return HSRToolList.all.filter { $0.plugin == module }.map {
-      HSRToolInfo(name: $0.name, plugin: $0.plugin, header: $0.header, description: $0.description)
-    }
-  }
-
-  /// Tool search and description, from the tool list (PLUGIN_ARCHITECTURE.md,
-  /// Tool discovery): `tools.search` takes one query, `tools.describe` the
-  /// names to describe; unknown names are left out.
-  private static func tools(_ operation: String, _ payload: Data) throws -> [HSRToolInfo] {
-    let arguments = try JSONDecoder().decode([String].self, from: payload)
-    let found: [HSRTool]
-    switch operation {
-    case "tools.search": found = HSRToolList.search(arguments.first ?? "")
-    case "tools.describe": found = arguments.compactMap(HSRToolList.tool(named:))
-    default: throw HSRCapabilityError.unsupportedOperation(plugin: "HSR", operation: operation)
-    }
-    return found.map {
-      HSRToolInfo(name: $0.name, plugin: $0.plugin, header: $0.header, description: $0.description)
     }
   }
 
@@ -351,11 +311,6 @@ public struct HSRCapabilityRouter: Sendable {
   /// Where plugins are: `~/.harmony/plugins` only, where the app keeps every
   /// enabled App the server publishes (PLUGIN_ARCHITECTURE.md, Every device
   /// has every App). No App is built into the program.
-  private static let installedPluginDirectories: [URL] = [
-    URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
-      .appending(path: ".harmony/plugins", directoryHint: .isDirectory)
-  ]
-
   /// The computer's own credential variables an App's host processes
   /// inherit, by App id: a cloud CLI signs in from them, so a script never
   /// passes a credential and none ever shows in a process's arguments.

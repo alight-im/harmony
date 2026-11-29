@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">meshscale</string>
+    <string key="Name">MeshScale</string>
+    <string key="Summary">Control the WireGuard mesh on your computers</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">../../Icons/meshscale.png</string>
+    <string key="Module">HSRMeshScale</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">MeshScaleHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRMeshScale.status</string>
+        <string>HSRMeshScale.peers</string>
+        <string>HSRMeshScale.up</string>
+        <string>HSRMeshScale.down</string>
+        <string>HSRMeshScale.enroll</string>
+    </array>
+</dict>
+</klist>

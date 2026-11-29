@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">github</string>
+    <string key="Name">GitHub</string>
+    <string key="Summary">Code review for GitHub pull requests</string>
+    <string key="Description">Description.md</string>
+    <true key="HarmonyRelease"/>
+    <string key="Plugin">GitHubHSR.wasm</string>
+    <dict key="VersionControl">
+        <string key="System">github</string>
+        <string key="Name">GitHub</string>
+    </dict>
+</dict>
+</klist>

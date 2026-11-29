@@ -34,6 +34,16 @@ HarmonyHSRPlugin.run { request in
   case "rooms":
     return try JSONEncoder().encode(try AvenRooms.names())
 
+  case "direct":
+    // `@a+b` with the names sorted: the same room whichever agent names it.
+    guard let one = input.from?.trimmingCharacters(in: .whitespacesAndNewlines), !one.isEmpty else {
+      throw AvenError.missing("one")
+    }
+    guard let other = input.other?.trimmingCharacters(in: .whitespacesAndNewlines), !other.isEmpty else {
+      throw AvenError.missing("other")
+    }
+    return try JSONEncoder().encode(try AvenRooms.checked("@" + [one, other].sorted().joined(separator: "+")))
+
   default:
     throw AvenError.unsupported(request.operation)
   }

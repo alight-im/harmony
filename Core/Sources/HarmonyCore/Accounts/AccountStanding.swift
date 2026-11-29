@@ -31,6 +31,9 @@ public struct AccountStanding: Codable, Sendable, Equatable {
   public var spend: AccountSpend?
   /// The plans the owner can choose; empty for anyone else.
   public var plans: [PlanChoice]
+  /// The account's id, as the server knows the caller; nil where a
+  /// standing is worked out without a caller.
+  public var owner: String?
 
   /// Whether `entitlement` is in effect.
   public func allows(_ entitlement: Entitlement) -> Bool {

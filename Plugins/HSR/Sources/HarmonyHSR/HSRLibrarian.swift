@@ -1,3 +1,4 @@
+// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 extension HSR {
   /// Luna, the librarian of the person's memory (docs/DATA.md, Asking the
   /// librarian).

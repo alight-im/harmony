@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">cargo-tools</string>
+    <string key="Name">Cargo Tools</string>
+    <string key="Summary">Build, run and test Rust packages</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">../../Icons/cargo-tools.png</string>
+    <string key="Module">HSRCargo</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">CargoHSR.wasm</string>
+</dict>
+</klist>

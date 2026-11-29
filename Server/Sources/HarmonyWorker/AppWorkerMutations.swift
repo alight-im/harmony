@@ -14,9 +14,14 @@ enum AppWorkerMutations {
   /// built in (``AppRemoval``): an App the operator withdraws is gone
   /// everywhere, and never comes back from a stale publication.
   /// Answers how many rows it changed.
-  static func publishCatalog(_ rows: HarmonyRows, _ publication: AppCatalogPublication) async throws -> Int {
+  static func publishCatalog(_ rows: HarmonyRows, _ given: AppCatalogPublication) async throws -> AppCatalogAnswer {
     var changed = 0
-    let published = Set(publication.apps.map(\.app))
+    // An App is published only as a publisher its publishing account is a
+    // member of; the package's own word is never taken (docs/DATA.md,
+    // Publishers). A refused one is left exactly as it was: neither
+    // published again nor taken from anyone.
+    let (publication, refused) = try await checkPublishers(given, rows)
+    let published = Set(publication.apps.map(\.app)).union(refused)
     for old in try await rows.all(AppCatalogRecord.self) where !published.contains(old.app) {
       try await rows.remove(old.key)
       changed += 1
@@ -43,7 +48,39 @@ enum AppWorkerMutations {
         changed += try await giveBuiltIn(app, to: owner, rows: rows, at: publication.at)
       }
     }
-    return changed
+    return AppCatalogAnswer(changed: changed, refused: refused.sorted())
+  }
+
+  /// `publication` with each App's details naming the publisher it is
+  /// published as, and the Apps refused because their publishing account is
+  /// not a member of that publisher. A description from before publishers
+  /// were checked names no account: it is the server owner's, the operator
+  /// who wrote it.
+  static func checkPublishers(
+    _ publication: AppCatalogPublication, _ rows: HarmonyRows
+  ) async throws -> (AppCatalogPublication, refused: Set<String>) {
+    var checked = publication
+    checked.apps = []
+    var refused: Set<String> = []
+    let publishers = try await rows.all(PublisherRecord.self)
+    for var app in publication.apps {
+      let account = app.publishedBy ?? publication.owner
+      let record: PublisherRecord?
+      if let named = app.publisher ?? (app.publishedBy == nil ? app.details.publisher : nil) {
+        record = publishers.first { $0.publisher == named }
+      } else {
+        // None named: the publishing account's own publisher, when it has one.
+        let own = publishers.filter { account.map($0.members.contains) ?? false }
+        record = own.count == 1 ? own[0] : nil
+      }
+      guard let record, let account, record.members.contains(account) else {
+        refused.insert(app.app)
+        continue
+      }
+      app.details.publisher = record.publisher
+      checked.apps.append(app)
+    }
+    return (checked, refused)
   }
 
   private static func giveBuiltIn(_ app: AppPublication, to owner: String, rows: HarmonyRows, at: Int64) async throws -> Int {

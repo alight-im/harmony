@@ -46,26 +46,13 @@ struct TunnelCallRunner: Sendable {
         return "Unsupported tunnel tool: \(input.tool)."
       }
       switch tool {
-      case .runScript:
+      // `patch_and_run_script` arrives as its already patched script: the
+      // server applied the edits to the previous script (TunnelTools).
+      case .runScript, .patchAndRunScript:
         guard let script = input.script, !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
           return "Give a Swift script."
         }
         return try await run(script, patches: [], timeout: input.allowedSeconds)
-
-      case .patchAndRunScript:
-        guard let script = input.script, !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-          return "Give a Swift script."
-        }
-        let replacements = try (input.patches ?? []).map { patch -> HSRTextReplacement in
-          let occurrences = patch.expectedOccurrences ?? 1
-          guard let count = Int(exactly: occurrences) else {
-            throw HSRRunnerError.invalidOccurrenceCount(patch.path, occurrences)
-          }
-          return HSRTextReplacement(
-            path: patch.path, find: patch.find, replaceWith: patch.replace,
-            expectedOccurrences: count)
-        }
-        return try await run(script, patches: replacements, timeout: input.allowedSeconds)
 
       case .applyPatchV4A:
         guard hasFolder else {
@@ -125,7 +112,8 @@ struct TunnelCallRunner: Sendable {
     let fuel = min(UInt64(timeout) * HSRWasmModule.fuelPerSecond, HSRWasmModule.defaultFuel)
     let cancellation = HSRCancellationToken()
     let (events, sink) = AsyncStream.makeStream(of: LiveOutputEvent.self)
-    let capabilities = router(timeout: timeout, cancellation: cancellation) { sink.yield(.chunk($0)) }
+    let installed = try await HSRScriptCompiler.shared.installedInterfaces()
+    let capabilities = router(timeout: timeout, cancellation: cancellation, installed: installed) { sink.yield(.chunk($0)) }
     return try await withTaskCancellationHandler {
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask { await streamLiveOutput(events) }
@@ -208,7 +196,8 @@ struct TunnelCallRunner: Sendable {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
     let cancellation = HSRCancellationToken()
-    let capabilities = router(timeout: timeout, cancellation: cancellation, forwards: false)
+    let installed = try await HSRScriptCompiler.shared.installedInterfaces()
+    let capabilities = router(timeout: timeout, cancellation: cancellation, forwards: false, installed: installed)
     return try await withTaskCancellationHandler {
       try await Self.respond(request, with: capabilities).base64EncodedString()
     } onCancel: {
@@ -222,12 +211,12 @@ struct TunnelCallRunner: Sendable {
     router.respond(to: request)
   }
 
-  /// The HSR host for one call: App data through this connection, and
-  /// calls `on:` another machine forwarded through it unless `forwards` is
-  /// false.
+  /// The HSR host for one call: App data through this connection, calls
+  /// `on:` another machine forwarded through it unless `forwards` is false,
+  /// and tool discovery over the `installed` Apps' interfaces.
   private func router(
     timeout: Int64, cancellation: HSRCancellationToken, forwards: Bool = true,
-    liveOutput: (@Sendable (Data) -> Void)? = nil
+    installed: [HSRInstalledApps.Interface], liveOutput: (@Sendable (Data) -> Void)? = nil
   ) -> HSRCapabilityRouter {
     let conversation = conversation
     let bridge = HSRConnectionBridge(
@@ -240,12 +229,11 @@ struct TunnelCallRunner: Sendable {
     }
     return HSRCapabilityRouter(
       workFolder: folder, timeoutSeconds: timeout, appData: bridge.call, relay: relay,
-      localMachine: machine, liveOutput: liveOutput, cancellation: cancellation)
+      localMachine: machine, liveOutput: liveOutput, cancellation: cancellation, installedApps: installed)
   }
 }
 
 private enum HSRRunnerError: Error, Sendable, LocalizedError {
-  case invalidOccurrenceCount(String, Int64)
   case workFolderUnavailable(String)
   case requestMissing
 
@@ -253,8 +241,6 @@ private enum HSRRunnerError: Error, Sendable, LocalizedError {
     switch self {
     case .requestMissing:
       "The forwarded call has no request."
-    case .invalidOccurrenceCount(let path, let count):
-      "The expected match count for \(path) is outside the supported range: \(count)."
     case .workFolderUnavailable(let path):
       "The selected Work folder is unavailable: \(path)."
     }

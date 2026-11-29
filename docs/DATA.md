@@ -91,7 +91,7 @@ given to both the server and the apps.
 | `accounts` | `owner` | The account's plan, entitlement overrides, limit boost, blocked and enforce flags, usage windows and spend |
 | `plans` | `plan` | Plans the operator defined or changed (server-wide) |
 | `apps` | `owner, app` | An App the account has: `name`, `enabled`, `current` (the version every device installs while enabled), `builtIn`, `updated` (PLUGIN_ARCHITECTURE.md, Every device has every App) |
-| `app_versions` | `owner, app, version` | One uploaded `.hsr` of an App, the five newest kept: `file` (in the file store), `size`, `sha256`, `uploaded` |
+| `app_versions` | `owner, app, version` | One uploaded `.hsr` of an App, the five newest kept: `file` (in the file store), `size`, `sha256`, `uploaded`, and `details` (what the Apps pages show and the Work prompt reads: its functions, each with `header`, `description`, `access` and its `group`; its `groups`, each `name`, `module`, `summary`; its `skill`; its `build`; PLUGIN_ARCHITECTURE.md, Script interfaces). `groups`, `skill` and `build` are optional: rows of Apps published before them have none |
 | `subscriptions` | `owner` | The account's App Store subscription (Accounts) |
 | `default_models` | `scope` | The server's default model per scope (server-wide) |
 | `model_logins` | `owner, login` | One model login the account linked (Model logins): `provider`, `email`, `order`, credentials, usage windows |
@@ -990,7 +990,7 @@ conversation works):
 | Tool | Does on the computer |
 | --- | --- |
 | `run_script` | Compiles a Swift script without optimizations and runs it in the local WASM runtime with the selected Work folder as its only filesystem capability |
-| `patch_and_run_script` | Validates every exact replacement before writing any of them, then runs the supplied Swift script in the same scoped runtime |
+| `patch_and_run_script` | Applies exact find/replace edits to the conversation's previous script (its latest script call's, which keeps the patched script) and runs it again; never edits files |
 | `apply_patch_v4a` | For GPT-family models, validates and applies a V4A Add/Delete/Update/Move patch inside the selected Work folder |
 
 A conversation with experimental bash mode on also gets the `bash` tool,
@@ -1123,9 +1123,9 @@ resolution of the same report.
 
 ### Publishers
 
-Every App has a publisher. Its package and its stored details name only
-the publisher's id (`harmony`, under the key `developer` that packages
-already used); the name people read, "By Harmony", is the publisher's own,
+Every App has a publisher. Its stored details name only the publisher's id
+(`harmony`, under the key `developer`); the name people read, "By Harmony",
+is the publisher's own,
 in the shared table `publishers` (`publisher`, `name`, `members` account
 ids, `updated` ms; primary key `publisher`). Renaming a publisher renames
 it on every App it publishes at once, with no App republished.
@@ -1137,6 +1137,23 @@ to the publisher's `members` and the server's owner; the App's page offers
 it on its "By …" line, and the CLI has `harmony publisher rename`.
 Migration 11 adds `harmony`, named Harmony, and moves Harmony's Apps off
 the name "Sunday" they were packaged with.
+
+A package never names its publisher; the publishing account does. A
+publication (`<data>/apps/<app>.app`, PLUGIN_ARCHITECTURE.md, The Apps page)
+carries `publisher`, the publisher it is published as (nil: the publishing
+account's one publisher), and `publishedBy`, the account the server
+identified the publishing CLI's sign-in as (`harmony-account` answers the
+caller's `owner`). harmonyd publishes it only when that account is one of
+the publisher's `members`, and writes the publisher into its details; a
+refused publication is logged and leaves its App as it was. A publication
+written before this names neither: it is the server owner's
+(`HARMONY_OWNER`), published as its details' publisher.
+`harmony-publisher-members` (`PublisherMembers`: `publisher`, `add` and
+`remove` account ids, `at`) changes the members; it is allowed to the
+publisher's members and the server's owner, and never leaves a publisher
+with members empty. The CLI has `harmony publisher members <publisher>
+[--add <account>] [--remove <account>] [--add-me]`. Verifying publishers'
+display names is not built.
 
 ### Device logs
 

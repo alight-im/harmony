@@ -1,0 +1,129 @@
+#if os(macOS) || os(Linux)
+import Foundation
+import HSRAppPackage
+
+/// Modules a script links beyond the prebuilt HSR ones: their folders (for
+/// `-I`) and object files.
+struct HSRScriptExtraModules: Sendable {
+  var includes: [URL] = []
+  var objects: [URL] = []
+
+  mutating func add(_ module: (folder: URL, object: URL)) {
+    includes.append(module.folder)
+    objects.append(module.object)
+  }
+}
+
+/// The script modules of installed Apps (PLUGIN_ARCHITECTURE.md, Script
+/// interfaces): each App's module and each of its groups' is written from
+/// the App's interface and compiled the first time a script imports it,
+/// then kept for this program's build and that exact source, so enabling,
+/// disabling or updating one App rebuilds only that App's modules.
+extension HSRScriptCompiler {
+  /// The modules `source` imports: `import HSRSwift`, `@_exported import
+  /// HSRSwift`, `import HSRSwift.Foo`, `import struct HSRSwift.Foo` all
+  /// import `HSRSwift`.
+  static func importedModules(_ source: String) -> Set<String> {
+    let kinds: Set<Substring> = ["class", "struct", "enum", "protocol", "typealias", "func", "var", "let"]
+    var modules: Set<String> = []
+    for line in source.split(whereSeparator: \.isNewline) {
+      let words = line.trimmingCharacters(in: .whitespaces).split(separator: " ")
+      guard let index = words.firstIndex(of: "import"),
+        let module = words.dropFirst(index + 1).first(where: { !kinds.contains($0) })
+      else { continue }
+      modules.insert(String(module.split(separator: ".").first ?? module))
+    }
+    return modules
+  }
+
+  /// The installed Apps' modules `source` imports, each after the modules
+  /// it builds on (a group's after its App's).
+  ///
+  /// - Throws: When an installed App cannot be read.
+  func appModules(importedBy source: String) throws -> [HSRScriptModuleSource] {
+    let imported = Self.importedModules(source)
+    guard !imported.isEmpty else { return [] }
+    var available: [String: HSRScriptModuleSource] = [:]
+    for installed in try installedInterfaces() {
+      for module in installed.interface.modules {
+        available[module.name] = HSRScriptModuleSource(interface: installed.interface, group: module.group)
+      }
+    }
+    var ordered: [HSRScriptModuleSource] = []
+    func add(_ name: String) {
+      guard let module = available[name], !ordered.contains(where: { $0.moduleName == name }) else { return }
+      for dependency in module.dependencies { add(dependency) }
+      ordered.append(module)
+    }
+    for name in imported.sorted() { add(name) }
+    return ordered
+  }
+
+  /// The installed Apps' interfaces, each `.hsr` read again only when its
+  /// size or modification time changed: an App's file is tens of megabytes.
+  public func installedInterfaces() throws -> [HSRInstalledApps.Interface] {
+    var interfaces: [String: HSRInstalledApps.Interface] = [:]
+    var seen: Set<String> = []
+    for file in try HSRInstalledApps.files(in: pluginDirectories) {
+      let values = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+      let stamp = "\(values.fileSize ?? 0) \(values.contentModificationDate?.timeIntervalSince1970 ?? 0)"
+      let path = file.path(percentEncoded: false)
+      seen.insert(path)
+      let interface: HSRInstalledApps.Interface?
+      if let cached = interfaceCache[path], cached.stamp == stamp {
+        interface = cached.interface
+      } else {
+        interface = try HSRInstalledApps.interface(of: file)
+        interfaceCache[path] = (stamp, interface)
+      }
+      if let interface, interfaces[interface.app] == nil { interfaces[interface.app] = interface }
+    }
+    for path in interfaceCache.keys where !seen.contains(path) { interfaceCache.removeValue(forKey: path) }
+    return interfaces.values.sorted { $0.app < $1.app }
+  }
+
+  /// The module `module`'s folder and object file, written from its
+  /// interface and compiled for WebAssembly against the prebuilt modules
+  /// (and `dependencies`' folders), unless this program's build already
+  /// compiled exactly this source.
+  func appModule(
+    _ module: HSRScriptModuleSource, dependencies: [URL], timeoutSeconds: Int64
+  ) async throws -> (folder: URL, object: URL) {
+    let root = buildDirectory.appending(path: "app-modules", directoryHint: .isDirectory)
+    let stamp = Self.hashStamp()
+    let source = module.source
+    let name = module.moduleName
+    let folderName = "\(name)-\(Self.hashText(source))"
+    let modules = root.appending(path: stamp, directoryHint: .isDirectory)
+    // Other program builds' modules, and this module's older sources, go.
+    if FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) {
+      for entry in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+      where entry.lastPathComponent != stamp {
+        try FileManager.default.removeItem(at: entry)
+      }
+    }
+    if FileManager.default.fileExists(atPath: modules.path(percentEncoded: false)) {
+      for entry in try FileManager.default.contentsOfDirectory(at: modules, includingPropertiesForKeys: nil)
+      where entry.lastPathComponent.hasPrefix("\(name)-") && entry.lastPathComponent != folderName {
+        try FileManager.default.removeItem(at: entry)
+      }
+    }
+    let folder = modules.appending(path: folderName, directoryHint: .isDirectory)
+    let object = folder.appending(path: "\(name).o")
+    let ready = folder.appending(path: "ready")
+    if FileManager.default.fileExists(atPath: ready.path(percentEncoded: false)) { return (folder, object) }
+
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appending(path: "\(name).swift")
+    try source.write(to: file, atomically: true, encoding: .utf8)
+    guard let compile = try moduleBuild(name: name, folder: folder, object: object, dependencies: dependencies) else {
+      throw HSRScriptCompilerError.appModulesNeedSDK
+    }
+    try await run(
+      compile.executable, compile.arguments + [file.path(percentEncoded: false)], timeoutSeconds: timeoutSeconds,
+      log: folder.appending(path: "compiler.log"))
+    try Data(name.utf8).write(to: ready)
+    return (folder, object)
+  }
+}
+#endif

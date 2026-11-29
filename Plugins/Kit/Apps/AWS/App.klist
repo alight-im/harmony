@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">aws</string>
+    <string key="Name">AWS</string>
+    <string key="Summary">All of AWS, as typed Swift, through the AWS CLI</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">../../Icons/aws.png</string>
+    <string key="Module">HSRAWS</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">AWSHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRAWS.call</string>
+        <string>HSRAWS.copy</string>
+        <string>HSRAWS.presign</string>
+        <string>HSRAWS.costSummary</string>
+    </array>
+</dict>
+</klist>

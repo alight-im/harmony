@@ -1,0 +1,171 @@
+/// What a script interface may hold (PLUGIN_ARCHITECTURE.md, Script
+/// interfaces). Harmony compiles the module it writes from an interface on
+/// the person's computer, so an interface only ever carries names, type
+/// spellings and simple expressions over a function's own parameters: no
+/// closures, statements, attributes, macros or string interpolation.
+public enum HSRScriptInterfaceRules {
+  /// The protocols a data type may declare beyond `Codable` and `Sendable`:
+  /// the ones Swift derives without code.
+  public static let conformances: Set<String> = ["Equatable", "Hashable", "Identifiable", "CaseIterable"]
+
+  /// Checks every name, type and expression of `interface`.
+  ///
+  /// - Throws: ``HSRScriptInterfaceError`` naming the first thing that breaks
+  ///   a rule.
+  public static func validate(_ interface: HSRScriptInterface) throws {
+    guard interface.format == HSRScriptInterface.currentFormat else {
+      throw HSRScriptInterfaceError.unsupportedFormat(interface.format)
+    }
+    try identifier(interface.module, "module")
+    var groups: Set<String> = []
+    for group in interface.groups {
+      try identifier(group.name, "group")
+      guard groups.insert(group.name).inserted else { throw HSRScriptInterfaceError.duplicate("group \(group.name)") }
+    }
+    var names: Set<String> = []
+    for function in interface.functions {
+      let place = "function \(function.qualifiedName)"
+      try qualifiedName(function.namespace, place)
+      try identifier(function.name, place)
+      if let group = function.group, !groups.contains(group) {
+        throw HSRScriptInterfaceError.unknownGroup(group, place)
+      }
+      guard names.insert(function.qualifiedName + "(" + function.parameters.map { ($0.label ?? $0.name) + ":" }.joined() + ")").inserted
+      else { throw HSRScriptInterfaceError.duplicate(place) }
+      for parameter in function.parameters {
+        if let label = parameter.label, label != "_" { try identifier(label, place) }
+        try identifier(parameter.name, place)
+        try type(parameter.type, place)
+        if let value = parameter.defaultValue { try expression(value, place) }
+      }
+      if let machine = function.machine, !function.parameters.contains(where: { $0.name == machine }) {
+        throw HSRScriptInterfaceError.invalid(place, "its machine parameter \(machine) is not one of its parameters")
+      }
+      if let returns = function.returns { try type(returns, place) }
+      guard !function.plugin.isEmpty, HSRAppPackage.isValidID(function.plugin) || function.plugin == "HSR" else {
+        throw HSRScriptInterfaceError.invalid(place, "its plugin \(function.plugin) is not an App id")
+      }
+      try plainString(function.operation, place)
+      try expression(function.request, place)
+    }
+    var types: Set<String> = []
+    for dataType in interface.types {
+      let place = "type \(dataType.name)"
+      try qualifiedName(dataType.name, place)
+      guard types.insert(dataType.name).inserted else { throw HSRScriptInterfaceError.duplicate(place) }
+      if let group = dataType.group, !groups.contains(group) { throw HSRScriptInterfaceError.unknownGroup(group, place) }
+      for conformance in dataType.conformances where !conformances.contains(conformance) {
+        throw HSRScriptInterfaceError.invalid(place, "it may not conform to \(conformance)")
+      }
+      switch dataType.kind {
+      case .structure(let fields), .union(let fields):
+        for field in fields {
+          try identifier(field.name, place)
+          try type(field.type, place)
+          if let key = field.key { try plainString(key, place) }
+          if let value = field.defaultValue { try expression(value, place) }
+        }
+      case .enumeration(let rawType, let cases):
+        try type(rawType, place)
+        for item in cases {
+          try identifier(item.name, place)
+          try expression(item.rawValue, place)
+        }
+      case .stringValue(let cases):
+        for item in cases {
+          try identifier(item.name, place)
+          try expression(item.rawValue, place)
+        }
+      }
+    }
+  }
+
+  /// A Swift identifier, optionally in backticks.
+  public static func isIdentifier(_ text: String) -> Bool {
+    var name = Substring(text)
+    if name.hasPrefix("`"), name.hasSuffix("`"), name.count > 2 { name = name.dropFirst().dropLast() }
+    guard let first = name.unicodeScalars.first, first == "_" || isLetter(first) else { return false }
+    return name.unicodeScalars.allSatisfy { $0 == "_" || isLetter($0) || isDigit($0) }
+  }
+
+  private static func identifier(_ text: String, _ place: String) throws {
+    guard isIdentifier(text) else { throw HSRScriptInterfaceError.invalid(place, "\(text) is not a Swift identifier") }
+  }
+
+  /// `HSRHarmonyServer.Target`: identifiers joined by dots.
+  private static func qualifiedName(_ text: String, _ place: String) throws {
+    for part in text.split(separator: ".", omittingEmptySubsequences: false) { try identifier(String(part), place) }
+  }
+
+  /// A type as Swift spells it: names, generic arguments, optionals,
+  /// arrays, dictionaries and tuples.
+  private static func type(_ text: String, _ place: String) throws {
+    let allowed: Set<Unicode.Scalar> = [".", "?", "[", "]", ":", ",", "<", ">", "(", ")", " ", "_", "`"]
+    guard !text.isEmpty, text.unicodeScalars.allSatisfy({ isLetter($0) || isDigit($0) || allowed.contains($0) }) else {
+      throw HSRScriptInterfaceError.invalid(place, "\(text) is not a type")
+    }
+  }
+
+  /// Text without control characters or quotes, as operation names and keys are.
+  private static func plainString(_ text: String, _ place: String) throws {
+    guard !text.isEmpty, text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0 != "\"" && $0 != "\\" }) else {
+      throw HSRScriptInterfaceError.invalid(place, "\(text) may not hold quotes, backslashes or control characters")
+    }
+  }
+
+  /// A simple expression: names, numbers, string literals without
+  /// interpolation, member access, calls with labels, arrays and
+  /// dictionaries. No closures, statements, attributes or macros.
+  public static func isExpression(_ text: String) -> Bool {
+    let allowed: Set<Unicode.Scalar> = [".", "?", "!", "[", "]", ":", ",", "(", ")", " ", "_", "-", "+", "`", "&", "|", "<", ">"]
+    var scalars = text.unicodeScalars.makeIterator()
+    var sawAny = false
+    while let scalar = scalars.next() {
+      sawAny = true
+      if scalar == "\"" {
+        // A one-line string literal: escapes, never `\(`.
+        var closed = false
+        while let inner = scalars.next() {
+          if inner == "\"" { closed = true; break }
+          if inner.value < 0x20 { return false }
+          if inner == "\\" {
+            guard let escaped = scalars.next(), escaped != "(" else { return false }
+          }
+        }
+        guard closed else { return false }
+        continue
+      }
+      guard isLetter(scalar) || isDigit(scalar) || allowed.contains(scalar) else { return false }
+    }
+    // No `=` outside a string literal: an expression here never assigns.
+    return sawAny
+  }
+
+  private static func expression(_ text: String, _ place: String) throws {
+    guard isExpression(text) else { throw HSRScriptInterfaceError.invalid(place, "\(text) is not a simple expression") }
+  }
+
+  private static func isLetter(_ scalar: Unicode.Scalar) -> Bool {
+    (scalar >= "a" && scalar <= "z") || (scalar >= "A" && scalar <= "Z")
+  }
+
+  private static func isDigit(_ scalar: Unicode.Scalar) -> Bool { scalar >= "0" && scalar <= "9" }
+}
+
+/// Why a script interface was refused.
+public enum HSRScriptInterfaceError: Error, Equatable, Sendable, CustomStringConvertible {
+  case unsupportedFormat(Int)
+  case invalid(String, String)
+  case duplicate(String)
+  case unknownGroup(String, String)
+
+  public var description: String {
+    switch self {
+    case .unsupportedFormat(let format):
+      "The script interface has format \(format); Harmony reads \(HSRScriptInterface.currentFormat)."
+    case .invalid(let place, let reason): "The script interface's \(place) is invalid: \(reason)."
+    case .duplicate(let place): "The script interface declares \(place) twice."
+    case .unknownGroup(let group, let place): "The script interface's \(place) names the undeclared group \(group)."
+    }
+  }
+}

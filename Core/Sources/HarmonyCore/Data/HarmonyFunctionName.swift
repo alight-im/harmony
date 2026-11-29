@@ -95,6 +95,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case feedbackResolve = "harmony-feedback-resolve"
   /// Renames a publisher, for every App it publishes.
   case publisherRename = "harmony-publisher-rename"
+  /// Adds or removes accounts of a publisher's members.
+  case publisherMembers = "harmony-publisher-members"
   case modelLoginStart = "harmony-model-login-start"
   case modelLoginKey = "harmony-model-login-key"
   case modelLoginFinish = "harmony-model-login-finish"

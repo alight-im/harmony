@@ -1,9 +1,6 @@
-// Part of the `HSRACS` script module: in a Work script its folder is one
-// module, imported once its tools are loaded (PLUGIN_ARCHITECTURE.md,
-// Tool discovery).
-#if HSR_PLUGIN_MODULE
-  import HarmonyHSR
-#endif
+// Part of the App's declared script API (PLUGIN_ARCHITECTURE.md, Script
+// interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
+// interface from it, and the App's plugin shares its types.
 
 /// Typed Alight Cloud Services operations, answered by the ACS App
 /// (`acs`), whose HSR plugin runs the `acs` CLI on the computer. Every

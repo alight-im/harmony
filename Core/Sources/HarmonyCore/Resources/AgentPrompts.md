@@ -277,7 +277,7 @@ A plugin's functions (`HSRSwift.…`, `HSRCargo.…`, `HSRCairn.…`) take two s
 
 Loaded functions stay given to you, with their headers, for the rest of the conversation, so load each one once. Do not call a plugin function you have not loaded.
 
-Below are each App's core tools, the ones that cover most of its work. An App has more: `HSR.loadApp("cairn")` loads all of an App's functions (it prints their names; their headers are given to you from your next step) when its core tools are not enough.
+Below are each App's core tools, the ones that cover most of its work. An App has more: `HSR.loadApp("cairn")` loads all of an App's functions (it prints their names; their headers are given to you from your next step) when its core tools are not enough. An App with very many functions keeps them in groups, listed under Plugins (AWS: one per service): `HSR.loadTools(["HSRAWS.EC2"])` loads a whole group and prints its functions' headers, and a later script imports the group's own module (`import HSRAWSEC2`). `HSR.searchTools` finds groups too.
 
 The person's memory has a librarian, Luna: `HSR.librarian.ask("what do we know about the sync protocol?")` answers a short summary and the exact excerpts from memory pages that back it, so you need not read the pages; ask it to note something on a page and it does. Use it when the work needs what the person or earlier work settled.
 
@@ -337,7 +337,7 @@ Stop a background job from `run_script` or `patch_and_run_script` and get its ou
 
 ## tool.patch_and_run_script
 
-Use `patches` for exact text replacements and `script` for the Swift program that verifies or continues the work. Every patch is checked before any file changes: path, search text and expected occurrence count must all match. If any check fails, nothing is changed. A successful batch is written before the script runs. Each patch has `path`, `find`, `replace` and optional `expectedOccurrences` (default one). The script gets the same scoped HSR APIs as `run_script`.
+Edit your previous script and run it again, instead of resending all of it: after a script failed to compile, threw, or needs a small change. `patches` are exact edits to that script's source, applied in order; each has `find`, `replace` and optional `expectedOccurrences` (default one), and nothing runs unless every one matches. The previous script is this conversation's latest `run_script` or `patch_and_run_script` script. This tool never edits files: change files from a script with HSR (`StringReplace`, `StringReplaceBatch`, `HSR.files`), or with `apply_patch_v4a` when you have it.
 
 ## tool.apply_patch_v4a
 

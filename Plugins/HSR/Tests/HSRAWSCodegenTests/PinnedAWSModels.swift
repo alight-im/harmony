@@ -17,8 +17,8 @@ enum PinnedAWSModels {
     return planner.plan()
   }
 
-  /// The generated module of one pinned service.
-  static func module(_ name: String) throws -> AWSCodegen.Module {
-    try AWSCodegen(store: try store()).module(name)
+  /// The generated script API of one pinned service.
+  static func service(_ name: String) throws -> AWSCodegen.Service {
+    try AWSCodegen(store: try store()).service(name)
   }
 }

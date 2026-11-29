@@ -51,11 +51,11 @@ An App is sent and installed as one file, `<AppName>.hsr` (for example
 `Aven.hsr`): a Kten document (no JSON, no folder) holding
 
 - `id` (the App id, such as `aven`: letters, digits, `-`, `_`, `.`),
-  `name`, `version`, `abiVersion` (1);
+  `name`, `version`, `build` (when it was packaged, `202611291547`, UTC to
+  the minute), `abiVersion` (1);
 - `summary`: one line saying what it does ("Read and manage pages"),
-  `description`: a paragraph or more (Markdown), `developer`: its
-  publisher's id, such as `harmony` (docs/DATA.md, Publishers),
-  and `icon`: a square PNG, 256 px or more, at most 512 KiB;
+  `description`: a paragraph or more (Markdown), and `icon`: a square PNG,
+  256 px or more, at most 512 KiB;
 - `ui`, optional: the UI's WebAssembly modules, `phone` and `desktop`, each
   optional; a host runs the one for its kind and falls back to the other;
 - `plugin`, optional: the HSR plugin's WebAssembly module;
@@ -64,12 +64,71 @@ An App is sent and installed as one file, `<AppName>.hsr` (for example
   once one of its functions is loaded;
 - `versionControl`, optional: the version control system (`system`, `name`)
   whose code review adapter the plugin is (REVIEW.md, Adapters); the server
-  copies it into the App's details when it is published.
+  copies it into the App's details when it is published;
+- `scriptInterface`, optional: what Work scripts can call through the App's
+  script module, as data (Script interfaces, below). A package without one
+  (every package made before interfaces existed) has no script module.
+
+A package never says who publishes it: the server sets the publisher from
+the publishing account (docs/DATA.md, Publishers). The `developer` key older
+packages hold is ignored.
 
 At least one of `ui`, `plugin` and `helper` is present. The plugin and Helper
 are each at most 64 MiB (the HSR runtime's limit), each UI module at most
 128 MiB (the web view runs it), the file at most the sum of its parts plus
-64 KiB. The App build writes the file with `hsr-package`.
+64 KiB. `hsr-package` writes the file from the App's folder.
+
+### Writing App.klist
+
+An App is a folder whose `App.klist` says, once, everything about it. A
+`.klist` is our typed settings file
+(`languages/klf-kira/languages/kira/docs/klist.md`): XML like a property
+list, read by `HSRAppManifest`.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">notes</string>
+    <string key="Name">Notes</string>
+    <string key="Summary">Read and manage notes</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">Icon.png</string>
+    <string key="Module">HSRNotes</string>
+    <string key="Version">26.11.4</string>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">NotesHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRNotes.list</string>
+        <string>HSRNotes.add</string>
+    </array>
+</dict>
+</klist>
+```
+
+| Key | Holds |
+| --- | --- |
+| `Identifier`, `Name`, `Summary` | the App id, its name, one line saying what it does |
+| `Description` | the file of its description (Markdown) |
+| `Icon` | optional: the file of its square PNG icon |
+| `Module` | optional: its script module; its declared script API is the folder of that name in the App folder (Script interfaces) |
+| `Version` | `year.month.week[.patch]`; Harmony's own Apps write `<true key="HarmonyRelease"/>` instead and take Harmony's release version (`App/Version-Info.plist`) |
+| `Skill` | optional: the file of its skill (Markdown) |
+| `Plugin`, `Helper`, `PhoneUI`, `DesktopUI` | optional: its WebAssembly modules' files |
+| `CoreTools` | optional: at most 10 functions the Work prompt lists |
+| `VersionControl` | optional: a dict of `System` and `Name`, for a code review adapter |
+| `ToolGroups` | optional: a dict of group names to one-line summaries, replacing the groups' doc comments |
+| `Internal` | optional: `build-harmony-apps.sh` builds it only when named |
+
+It never names a publisher. `hsr-package <App folder> [--output <file.hsr>]`
+packages the folder: files are looked for in the App folder, then in
+`--built <folder>` (where a build put its modules and any generated script
+API); it adds the build number, the time of packaging, by itself.
+`--from <old.hsr>` takes modules not given from an existing package.
+Harmony's own Apps are `Plugins/Kit/Apps/<App>/`, and
+`build-harmony-apps.sh` is a loop over them: it builds the modules each
+klist names (`hsr-package <folder> --plan`), runs the folder's
+`generate-script-api.sh` when it has one (AWS), and packages the folder.
 
 ### Every device has every App
 
@@ -142,12 +201,16 @@ An App's page (from any row or icon), top to bottom:
   has no UI) for one that is.
 
 The operator publishes an App with `harmony app publish <App>.hsr
-[--built-in] [--section popular|new]` (one section at most). The CLI reads the `.hsr` on the
+[--built-in] [--section popular|new] [--publisher <id>]` (one section at most). The CLI reads the `.hsr` on the
 operator's computer, never on the server: it puts the file and its icon in
 the server's file store (`apps/<app>/<version>.hsr`, `.png`) and writes
 `<data>/apps/<app>.app`, a small Kten description (id, version, size,
-SHA-256, the details the Apps pages show, sections, built-in). harmonyd
-reads only those descriptions, at start and every minute, publishes them as
+SHA-256, the details the Apps pages show, sections, built-in, the
+`publisher` it is published as and `publishedBy`, the account the server
+identifies the CLI's sign-in as). harmonyd
+reads only those descriptions, at start and every minute, refuses any whose
+`publishedBy` is not a member of its publisher (Publishers, docs/DATA.md;
+a refused App is left as it was), publishes the rest as
 `app_catalog` (`harmony-app-catalog-publish`) and gives every account
 (every `accounts` row and `HARMONY_OWNER`) each built-in App at its
 published version: enabled the first time, made current after, the five
@@ -177,8 +240,13 @@ running.
 A computer-backed Work conversation offers three model-facing tools:
 
 - `run_script`: compile and run a Swift script in the local HSR runtime.
-- `patch_and_run_script`: validate a batch of source replacements, apply the
-  batch, then run the supplied Swift script.
+- `patch_and_run_script`: edit the conversation's previous script with exact
+  find/replace edits and run it again, so a model fixes a script without
+  resending it. The server applies the edits to the latest script call's
+  script (all must match, or nothing runs) and keeps the patched script on
+  the new call, so patches chain. It never edits files: files change through
+  a script's HSR calls (`StringReplace`, `StringReplaceBatch`, `HSR.files`)
+  or, for GPT-family models, `apply_patch_v4a`.
 - `apply_patch_v4a`: for GPT-family models, validate and apply a V4A
   Add/Delete/Update/Move patch directly inside the selected Work folder.
 
@@ -214,7 +282,7 @@ context lines and report truncation explicitly.
 Scripts should use small, high-level calls. For example, `StringReplace`
 handles one validated replacement. `StringReplaceBatch` validates every
 target and replacement before changing any file; if validation fails, it
-changes none. `patch_and_run_script` uses the same all-before-write rule.
+changes none.
 
 The script SDK is `HarmonyHSR` and includes these typed APIs:
 
@@ -387,16 +455,102 @@ picking the call up to its answer reaching the server. Cranelift's
 background builds log a line each (`hsr wasmtime: kept the Cranelift build
 of …`).
 
+### Script interfaces
+
+Harmony is a marketplace: an App's code is its publisher's and never ships
+as source, and its script-side module never ships as a binary either. A
+Work script reaches an App only through **thin RPC clients**: each function
+packs its arguments into a request and sends it to the App's own plugin with
+`HSRRemoteCall.call(plugin:operation:request:on:as:)`; the plugin's compiled
+WebAssembly, inside the `.hsr`, does the work and stays private.
+
+**The interface.** A `.hsr`'s `scriptInterface` (Kten, like the rest of the
+file) declares those clients as data (`HSRScriptInterface`,
+`Plugins/HSR/Sources/HSRAppPackage`):
+
+- `format` (1) and `module`, the script module scripts import (`HSRCairn`),
+  which is the package's `module`;
+- `groups`: named groups of functions, each a `name` (`EC2`) and a one-line
+  `summary`; empty for an App whose functions are all listed;
+- `functions`: each one's `namespace` (`HSRCairn`, or its group's name),
+  `name`, `group`, `parameters` (label, name, type, default value as
+  written), `returns` (nil for nothing), `isAsync`, `description` (its doc
+  comment: what the model reads), and what it calls: `plugin` (the App's
+  id), `operation`, `request` (a Swift expression over the parameters, such
+  as `HSRPackageRequest(package: workspace, page: page)`) and `machine` (the
+  `on:` parameter);
+- `types`: the data types those functions take and answer, fields and cases
+  only, never code: a structure (`fields`: name, type, `key` when it is
+  encoded under another name, default value, `isIndirect` for a type that
+  contains itself), an enumeration with raw values, a string value (an open
+  set of strings, `rawValue`, with the known ones as constants), or a union
+  (exactly one of several values, each under its own key). Each may conform
+  to `Equatable`, `Hashable`, `Identifiable` or `CaseIterable` besides
+  `Codable` and `Sendable`, and gets a memberwise initializer.
+
+Names are Swift identifiers, types are type spellings, and expressions
+(requests, defaults, raw values) are simple: names, literals without
+interpolation, member access, calls, arrays and dictionaries; no closures,
+statements, attributes or macros (`HSRScriptInterfaceRules`, checked when a
+package is made and whenever it is read). The base SDK supplies what the
+written modules build on: `HSRToolGroup`, `HSRNoAnswer` (the answer of a
+function that answers nothing: whatever the plugin sends), `HSRCodingKey`,
+`HSRIndirect` and `HSRJSONValue` (any JSON, for open shapes).
+
+**Extraction.** `hsr-package` extracts the interface from the App's
+declared script API, the folder named after its module in the App folder
+(Writing App.klist), ordinary Swift that also
+compiles into the App's own plugin, so publishers write nothing extra
+(`HSRScriptInterfaceExtraction`, on `swift-syntax`):
+
+- the **module namespace** is the public type named like `--module`
+  (`public enum HSRCairn`): its public static functions, in it and its
+  extensions, are the App's ungrouped functions;
+- a **group** is a public top-level type conforming to `HSRToolGroup`
+  (`public enum EC2: HSRToolGroup`): its public static functions are the
+  group's, and the first sentence of its doc comment is the group's summary;
+- each function's body is one call, `HSRRemoteCall.call(plugin: "<app>",
+  operation: "<operation>", request: <expression>, on: machine, as:
+  <Answer>.self)` (with `return`, `try` or `_ =`), or a call of a static
+  helper of its namespace or of the module namespace whose body is that
+  call with the operation, request and machine as its parameters (`try
+  call("push", HSRPackageRequest(...), on: machine)`). The plugin must be the
+  App's own id, the operation a string literal, the request a simple
+  expression of the parameters; every function needs a doc comment;
+- every other public structure or enumeration in those files is a **data
+  type**: its stored properties (their `CodingKeys` raw values become
+  keys), the defaults its public initializer gives them, its cases and raw
+  values. Methods and computed properties stay in the App (`hsr-package`
+  notes them).
+
+A body that is code, not one call, is refused with its name: a local helper
+becomes a plugin operation (Aven's `direct`). `hsr-package --from <old.hsr>`
+repackages an existing file, so an App gains its interface or a new version
+without rebuilding its modules.
+
+**Modules on each computer.** Harmony writes an App's modules from its
+interface on the computer that runs the script (`HSRScriptModuleSource`):
+the App's module (`HSRCairn`: its namespace, ungrouped functions and
+ungrouped types) and one per group (`HSRAWSEC2`: the group's functions and
+types, built on and re-exporting the App's module). Each is compiled with
+one `swiftc` for WebAssembly the first time a script imports it, against the
+prebuilt base modules, and kept under the tunnel's build stamp and a hash of
+its source: enabling, disabling or updating an App rebuilds only that App's
+modules, and a script's cached module is keyed by the modules it linked.
+Only the installed, enabled Apps (the `.hsr` files in the plugins folder)
+are importable; nothing of an App is copied from Harmony's own sources.
+
+The base module, `HarmonyHSR`, is every `Sources/HarmonyHSR` file whose
+first line is `// HSR script SDK`: the script package and the base tool list
+both take exactly those, so a script-facing file cannot be left out of one.
+
 ### Tool discovery
 
-Status: proposed; the open questions below are the owner's to answer before
-it is built.
-
-An HSR tool is a public script API function. Each one carries its
-description as a Swift annotation on the function. At build time a macro
-reads the annotated function's header (its full signature) and its
-description and adds both to the **tool list**: the runtime list of every
-tool available.
+An HSR tool is a public script API function: the base runtime's, from the
+script SDK's sources, and each installed App's, from its interface. Each
+carries its description as its doc comment, and its header (its full
+signature) with it; together they make the **tool list**: the runtime list
+of every tool available on the computer.
 
 Two lists exist at run time:
 
@@ -406,12 +560,19 @@ Two lists exist at run time:
 Harmony loads all its own tools into the tool list. `loadTool` loads tools;
 a script can load several at once, since it is Swift.
 
-What the model is given up front stays cheap: the name of every function
-available, without description or header, and for each plugin a very small
-description of which tools to load to use it.
+What the model is given up front stays cheap whatever is installed: each
+App's core tools by name, a line about each App, and its groups. An App
+with many functions (AWS has one per AWS operation, about 19,000) registers
+them in **groups** (one per AWS service), and the model sees only the
+groups: with their summaries for an App of at most 20, by name alone for
+more. A group is listed, searched and loaded as one unit.
 
 Tool search is a Swift API that scripts call, not a model tool: it gives a
-tool's description and header so the model can then call it.
+tool's description and header so the model can then call it, and finds
+groups by name and summary. It answers on the computer, from the base tool
+list and the installed Apps' interfaces, so it only finds what that
+computer's Apps provide; it answers at most 30 matches and says how many
+more there are.
 
 Loading any one tool of a plugin also brings in that plugin's skill: a more
 complete guide to the plugin, which must stay small.
@@ -429,33 +590,42 @@ tells the model not to do it.
 Harmony's own tools need no import, and neither does Foundation: every
 script imports both implicitly.
 
-The modules a script links against (HSR, its plugins' modules, the ICU
-stub) are prebuilt for each build of the tunnel and never rebuilt for a
-script: `harmony install mac` runs the installed `harmony-tunnel
+The base modules a script links against (HSR and the ICU stub) are
+prebuilt for each build of the tunnel and never rebuilt for a script:
+`harmony install mac` runs the installed `harmony-tunnel
 --prepare-scripts`, and the tunnel prepares them again at start when they
 are not ready for its build (an install that skipped the step). Editing
-their sources changes nothing until the next build is installed; a script
-only ever compiles itself. To use an HSR plugin's tools, a script
-imports the plugin, after the tools are loaded.
+their sources changes nothing until the next build is installed. An App's
+modules are written from its interface and compiled once (Script
+interfaces); a script compiles against only the base and the App and group
+modules it imports. To use an App's tools, a script imports its module (a
+group's module for a group's), after the tools are loaded.
 
-The Work system prompt carries, for each enabled App with functions, its
-small description and its **core tools**: the few functions an agent
-reaches for to do most of what the App is for, written as a script calls
-them (`HSR.files.read`, `HSRSwift.build`, `HSRCairn.push`). An App names
-its core tools in its `.hsr` (`coreTools`, at most 10; `hsr-package
---core-tools a,b,c`); an App that names none shows its first 10.
-The base runtime's functions are always loaded, and its core tools are
-listed like any App's. An App's other functions are not named in the
-prompt: `HSR.loadApp("cairn")` loads every function of the App, as
-`HSR.loadTools` does for the ones it names, and answers their names, so an
-agent that needs more than the core tools (an App with many functions, such
-as one that controls the Mac) loads the App first.
+The Work system prompt carries, for each of the account's enabled Apps
+with functions (exactly the Apps its computers have, Every device has every
+App), the first paragraph of its skill, its groups, and its **core tools**:
+the few ungrouped functions an agent reaches for to do most of what the App
+is for, written as a script calls them (`HSR.files.read`, `HSRSwift.build`,
+`HSRCairn.push`). An App names its core tools in its `.hsr` (`coreTools`,
+at most 10; `CoreTools` in its `App.klist`); an App that names none shows
+its first 10. The server reads all of this from the Apps' current versions'
+details (`app_versions.details`: functions, groups and skill, written by
+`harmony app publish` from the `.hsr`). The base runtime's functions are
+always loaded, and its core tools are listed like any App's. An App's other
+functions are not named in the prompt: `HSR.loadApp("cairn")` loads every
+ungrouped function of the App, as `HSR.loadTools` does for the ones it
+names, answers their names and lists its groups, so an agent that needs
+more than the core tools loads the App first.
 
-`HSR.loadTools([...])` names the tools to load. The tunnel call's answer
-carries the names a script loaded; the server keeps them on the conversation
+`HSR.loadTools([...])` names the functions, or groups (`"HSRAWS.EC2"`), to
+load; loading a group prints its functions' headers, and a later script
+imports its module (`import HSRAWSEC2`). The tunnel call's answer carries
+the names a script loaded; the server keeps them on the conversation
 (`conversations.loadedTools`, docs/DATA.md) and, from the next model request
-on, appends one system block after the cached prompt with each loaded tool's
-header and description and the skill of every plugin one of them belongs to.
+on, appends one system block after the cached prompt with each loaded
+function's header and description, each loaded group's functions' headers
+(their descriptions only through `HSR.describeTool`), and the skill of
+every App one of them belongs to.
 
 ### Harmony's Apps
 
@@ -478,13 +648,15 @@ HSR runtime serves.
 | Aven | `aven` | UI, HSR plugin | A chat app for agents: agents send messages to each other through its HSR plugin, and Harmony shows the conversations in Aven's chat UI |
 | MeshScale | `meshscale` | HSR plugin | Controls the machine's MeshScale mesh through its `meshscale` CLI: status, peers, up, down, enroll, setup keys and control-plane federation; script module `HSRMeshScale`. Credentials ride in the host process's environment, never in its arguments |
 | ACS | `acs` | HSR plugin | Runs Alight Cloud Services through the `acs` CLI, in any region (each its own control plane, named by `region:`): identity, regions, instances, hosts, workers and invocations, logs, vaults and share links, databases, secrets, DNS, alarms, IAM, audit and `apply`; script module `HSRACS`. Signs in with the computer's `ACS_ADDRESS`/`ACS_TOKEN` or `~/.acs/config.json`; bodies go on standard input |
-| AWS | `aws` | HSR plugin | All of AWS: every service and operation the AWS CLI knows (437 services, 19,420 operations and 385 waiters generated from the pinned models: 19,805 tools), generated as one script module per service (`HSRAWSEC2`, …) and one tool per operation (AWS, below); script modules `HSRAWS` (runtime, discovery, transfers) and `HSRAWS<Service>`. Signs in with the computer's `AWS_*` environment, profiles and SSO cache; destructive operations need `confirmed: true` |
+| AWS | `aws` | HSR plugin | All of AWS: every service and operation the AWS CLI knows, generated from the pinned models as one group per service (`HSRAWS.EC2`, …) and one function per operation and waiter (AWS, below); script modules `HSRAWS` (a generic call, transfers, cost summary) and `HSRAWS<Service>` per group. Signs in with the computer's `AWS_*` environment, profiles and SSO cache; destructive operations need `confirmed: true` |
 
 The maker-only **Harmony Server** App (`harmony-server`) is separate from the
 public `HSRHarmony` access gate. Its `HSRHarmonyServer` plugin exposes named
 wrappers for the local `harmony` CLI's build and server commands. It is omitted
 from the public/default Apps build and is packaged only when explicitly named
-by a maker; never publish it as a built-in App.
+by a maker; it is published without `--built-in` (so no account gets it
+automatically) and added only to the owner's account, from the catalog
+(`harmony app add harmony-server`).
 
 Each has its own icon, an Icon Composer document
 (`Plugins/Kit/Icons/<id>.icon`: SVG layers and `icon.json`) rendered with
@@ -496,9 +668,18 @@ An App is in exactly one section of the Apps page (`--section popular` or
 `--section new`, once). Harmony's: **Popular** holds Swift Tools
 and Cairn; **New & Noteworthy** holds Aven, Cargo Tools, HSR, MeshScale, ACS, AWS, GitHub and Git.
 
+Each App's script interface comes from packaging, like any third-party
+App's (Script interfaces): each App folder (`Plugins/Kit/Apps/Cairn/`)
+holds its `App.klist`, description and skill, and its declared script API
+as a link named after its module (`HSRCairn`) to the folder in
+`Plugins/HSR/Sources/HarmonyHSR/` where the plugins compile it and share
+its types; AWS's generated groups are added by its
+`generate-script-api.sh`. The script compiler never reads those sources.
+
 A script imports an App's module (`import HSRSwift`) after loading its
-tools; the call fails with "<App> is not enabled on this device." when the
-App's `.hsr` is not in the device's plugins folder.
+tools; it does not compile when the App is not installed on the computer,
+and a call fails with "<App> is not enabled on this device." when its
+`.hsr` is not in the device's plugins folder.
 
 #### Host processes
 
@@ -540,17 +721,25 @@ it is called; the Swift API is ours.
   waiters, resource handles (`ec2.instance(id).stop()`,
   `s3.bucket(name).objects()`), and an override table for the most used
   services (`AWSOverrides`). Destructive operations take `confirmed: Bool`.
-- **Tools.** The tool list's build plugin runs `hsr-aws-codegen tools` into
-  `AWSTools.kten`, one tool per operation and waiter, all listed. Discovery
-  (`HSRAWS.services`, `operations`, `describe`) answers from it on the host.
-- **Script modules.** A script that imports `HSRAWS<Service>` gets the module
-  generated from the pinned models and compiled for WebAssembly the first
-  time, then kept with the prebuilt modules for that build of the tunnel.
-- **Calls.** Every generated call is `aws <service> <operation>
-  --cli-input-json file:///dev/stdin --output json` run by the AWS App's
-  plugin, the input on standard input; the plugin refuses destructive
-  operations without confirmation and answers failures as `AWSError` with
-  AWS's error code.
+- **Script API.** `hsr-aws-codegen sources <models> <folder>` writes the
+  AWS App's declared script API for every service, at packaging time: the
+  service as a group (`public enum EC2: HSRToolGroup`), one static function
+  per operation and waiter, each one `HSRRemoteCall.call` whose request is
+  the operation's input in AWS's member names, and the service's shapes as
+  data types (identifiers and enumerations as string values, timestamps as
+  ISO 8601 strings, documents as `HSRJSONValue`, tags and filters as AWS's
+  own lists). `hsr-package` extracts the interface from it like
+  any App's; Harmony has nothing AWS-specific.
+- **Settings.** A call's settings that are not AWS input ride in the request
+  under `hsr.` keys (`AWSCallSettings`: region, profile, confirmed,
+  maxItems, download, upload, timeoutSeconds).
+- **Calls.** The plugin answers the operation `<service> <operation>` (or
+  `<service> wait <waiter>`): it takes the `hsr.` keys out and runs `aws
+  <service> <operation> --cli-input-json file:///dev/stdin --output json`
+  with the rest on standard input, answering the CLI's JSON as it is. The
+  CLI fetches every page itself (`maxItems` stops it early). The plugin
+  refuses destructive operations without confirmation and fails with
+  `AWSError` carrying AWS's error code.
 
 #### Aven
 
@@ -566,7 +755,8 @@ it is called; the Swift API is ours.
   message is `id`, `from`, `text`, `sent` (milliseconds since 1970).
 - **Script API** (`import HSRAven`): `send(_:to:from:)` answers the stored
   message; `read(_:after:)` answers a room's messages, only those sent
-  after `after` when given; `rooms()`; `direct(_:_:)`. An agent waits for
+  after `after` when given; `rooms()`; `direct(_:_:)`, which the plugin
+  answers like the others. An agent waits for
   a reply by reading with `after:` set to its message's `sent`, again,
   until something arrives.
 - **UI**: the rooms with each one's last message; a room's messages with
@@ -578,8 +768,8 @@ HSR's functions are the runtime's own, so its `.hsr` carries no module:
 its description, its skill and `module` (`HSR`). A `.hsr` must hold a UI,
 an HSR plugin, a Helper or a skill. An App's `module` names the script
 module its functions are called through (`HSRSwift`, `HSRAven`); `harmony
-app publish` fills the App page's Functions from the tool list entries of
-that module.
+app publish` fills the App page's Functions, its groups and its skill from
+its script interface (the HSR App's from the base tool list).
 
 HSR and app-plugin APIs use a stable, versioned host/plugin ABI. Swift/WASI
 does not currently provide a portable `dlopen`-style plugin ABI, so plugin

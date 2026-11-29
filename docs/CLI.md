@@ -100,14 +100,37 @@ fragment (an ambiguous fragment fails and lists the matches).
 | `rollback` | the previous binary |
 | `health` | `status` plus a sign-in and a no-op query through sync, timed |
 
+### Apps (`harmony app …`)
+
+| Command | Does |
+| --- | --- |
+| `publish <file.hsr> [--built-in] [--section popular\|new] [--publisher <id>]` | the operator publishes an App's `.hsr` (its details, functions, groups and skill read from it here) as a publisher the signed-in account is a member of (its only one without `--publisher`); harmonyd refuses it otherwise. `--built-in` gives it to every account |
+| `unpublish <app>` | stops publishing it: harmonyd drops it from the catalog and from every account given it built in |
+| `add <app>` | adds a catalog App to the signed-in account, enabled (`harmony-app-add`): its computers install it |
+| `enable <app>` / `disable <app>` | enables or disables one of the account's Apps (`harmony-app-enable`) |
+| `current <app> <version>` | makes a kept version current (`harmony-app-current`) |
+| `remove <app>` | removes it from the account (`harmony-app-remove`) |
+
+`harmony publisher members <publisher> [--add <account>]… [--remove
+<account>]… [--add-me]` changes the accounts that may publish as a
+publisher (docs/DATA.md, Publishers).
+
+An App is packaged from its folder (`hsr-package <App folder>`,
+PLUGIN_ARCHITECTURE.md, Writing App.klist), which also extracts its script
+interface; `Plugins/Kit/scripts/build-harmony-apps.sh` packages Harmony's
+own, and `HARMONY_APPS_FROM=<folder>` repackages existing `.hsr` files
+without rebuilding their modules.
+
 ### Internal maker App
 
 The private **Harmony Server** App (`harmony-server`) exposes the `harmony
 build` and `harmony server …` commands through named `HSRHarmonyServer` tools.
 It is a separate maintainer tool, not the public `HSRHarmony` access gate. The
 App is excluded from the default/public App bundle and is packaged only when a
-maker explicitly requests `harmony-server`; it must not be published as a
-built-in App.
+maker explicitly requests `harmony-server`. It is published without
+`--built-in`, so no account gets it on its own, and added to the owner's
+account alone with `harmony app add harmony-server`; scripts on the owner's
+computers then `import HSRHarmonyServer`.
 
 ### Builds (`harmony build …`, `harmony install …`)
 

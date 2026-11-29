@@ -1,13 +1,14 @@
 import Foundation
 
-/// The tool list: every script API function, generated at build time from
-/// the script SDK (PLUGIN_ARCHITECTURE.md, Tool discovery), and the plugins
-/// they belong to.
+/// The base runtime's tool list: every function of the script SDK
+/// (`HSR.…`, `StringReplace`, `StringReplaceBatch`), generated at build
+/// time from its sources (PLUGIN_ARCHITECTURE.md, Tool discovery). Apps'
+/// functions are not here: they come from each App's script interface.
 public enum HSRToolList {
-  /// Every tool, sorted by name: the script SDK's and every AWS operation's.
+  /// Every tool, sorted by name.
   public static var all: [HSRTool] { everything }
 
-  private static let everything: [HSRTool] = (generated + awsListed).sorted { $0.name < $1.name }
+  private static let everything: [HSRTool] = generated.sorted { $0.name < $1.name }
   private static let byName: [String: HSRTool] = Dictionary(everything.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
 
   /// The name of every tool, as a script calls it: what the Work prompt
@@ -29,12 +30,11 @@ public enum HSRToolList {
     }
   }
 
-  /// The plugins, from their Markdown files (`Skills/<plugin>.md`: the
-  /// first paragraph is the summary, the rest the skill).
+  /// The base runtime's plugin, from `Skills/HSR.md`: the first paragraph
+  /// is the summary, the rest the skill.
   ///
-  /// - Throws: When a plugin's file cannot be read.
+  /// - Throws: When its file cannot be read.
   public static func plugins() throws -> [HSRPlugin] {
-    if let problem = awsToolsProblem { throw HSRToolListError.awsToolsUnreadable(problem) }
     let names = Array(Set(everything.map(\.plugin))).sorted()
     return try names.map { name in
       guard let url = Bundle.module.url(forResource: name, withExtension: "md") else {
@@ -52,12 +52,10 @@ public enum HSRToolList {
 /// Why the tool list's plugin text could not be read.
 public enum HSRToolListError: Error, Sendable, LocalizedError {
   case missingSkill(String)
-  case awsToolsUnreadable(String)
 
   public var errorDescription: String? {
     switch self {
     case .missingSkill(let plugin): "The HSR plugin \(plugin) has no Skills/\(plugin).md."
-    case .awsToolsUnreadable(let problem): "The AWS tools could not be loaded: \(problem)"
     }
   }
 }

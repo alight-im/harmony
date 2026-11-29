@@ -18,9 +18,10 @@ indirect enum AWSSwiftType: Equatable, Sendable {
     case .int64: "Int64"
     case .double: "Double"
     case .bool: "Bool"
-    case .date: "Date"
+    // The CLI prints timestamps as ISO 8601 text.
+    case .date: "String"
     case .data: "Data"
-    case .document: "AWSDocument"
+    case .document: "HSRJSONValue"
     case .named(let name): name
     case .list(let element): "[\(element.code)]"
     case .map(let value): "[String: \(value.code)]"

@@ -2,36 +2,30 @@ import HSRAWSCatalog
 import Testing
 @testable import HSRAWSCodegen
 
-@Suite("Generated AWS modules and tools")
+/// The AWS App's declared script API as the generator writes it: one group
+/// per service, every function one plugin call (PLUGIN_ARCHITECTURE.md,
+/// Harmony's Apps, AWS).
+@Suite("Generated AWS script API")
 struct AWSCodegenOutputTests {
-  @Test func ec2ModuleDeclaresTypedCallsAndOneToolPerOperation() throws {
-    let module = try PinnedAWSModels.module("ec2")
-    #expect(module.name == "HSRAWSEC2")
-    let operations = try #require(module.files.first { $0.name == "EC2+Operations.swift" }?.source)
-    #expect(operations.contains("public func stopInstances(_ instanceIDs: [InstanceID]"))
-    #expect(operations.contains("public func terminateInstances(_ instanceIDs: [InstanceID]"))
-    #expect(operations.contains("confirmed: Bool) async throws -> [InstanceStateChange]"))
-    #expect(operations.contains("-> AWSPaginated<Instance>"))
-    #expect(module.tools.count == module.operationCount + module.waiterCount)
-    let stop = try #require(module.tools.first { $0.name == "EC2.stopInstances" })
-    #expect(operations.contains("public " + stop.header))
-    #expect(stop.cliOperation == "stop-instances")
-    #expect(stop.description.contains("import HSRAWSEC2"))
-    #expect(stop.description.contains("ec2.instance(…).stop(…)"))
-    let terminate = try #require(module.tools.first { $0.name == "EC2.terminateInstances" })
-    #expect(terminate.isDestructive)
-    #expect(terminate.description.hasPrefix("Destructive"))
-    let resources = try #require(module.files.first { $0.name == "EC2+Resources.swift" }?.source)
-    #expect(resources.contains("public func waitUntil(_ condition: InstanceCondition) async throws"))
+  @Test func ec2IsAGroupOfPluginCalls() throws {
+    let service = try PinnedAWSModels.service("ec2")
+    #expect(service.file.name == "EC2.swift")
+    let source = service.file.source
+    #expect(source.contains("public enum EC2: HSRToolGroup {}"))
+    #expect(source.contains("public static func stopInstances(_ instanceIDs: [InstanceID]"))
+    #expect(source.contains(#"operation: "ec2 terminate-instances""#))
+    #expect(source.contains("confirmed: Bool, region: String? = nil, profile: String? = nil, on machine: String? = nil) throws -> EC2.TerminateInstancesResult"))
+    #expect(source.contains("hsrRegion: region, hsrProfile: profile, hsrConfirmed: confirmed), on: machine"))
+    #expect(source.contains("maxItems: Int? = nil"))
+    #expect(source.contains(#"case hsrRegion = "hsr.region""#))
+    #expect(source.contains(#"operation: "ec2 wait instance-running""#))
+    #expect(!source.contains("AWSPaginated"))
   }
 
-  @Test func s3ModuleAddsTransfersToBuckets() throws {
-    let module = try PinnedAWSModels.module("s3")
-    let extras = try #require(module.files.first { $0.name == "S3+Extras.swift" }?.source)
-    #expect(extras.contains("public func upload(_ file: String, to key: String) async throws"))
-    let operations = try #require(module.files.first { $0.name == "S3+Operations.swift" }?.source)
-    #expect(operations.contains("to destination: String"))
-    #expect(operations.contains("upload: AWSUpload(argument: \"--body\", file: source)"))
+  @Test func s3StreamsFilesThroughSettings() throws {
+    let source = try PinnedAWSModels.service("s3").file.source
+    #expect(source.contains("to destination: String"))
+    #expect(source.contains(#"hsrUpload: source, hsrUploadArgument: "--body""#))
   }
 
   @Test func destructiveVerbsAreRecognized() {

@@ -79,7 +79,9 @@ enum HarmonyQueries {
     let rows = HarmonyRows(run)
     let record = try await rows.find(AccountRecord.Key(owner: owner))
     let custom = try await rows.all(PlanRecord.self, where: [])
-    return try Check.answer(AccountStanding(account: record, custom: custom))
+    var standing = AccountStanding(account: record, custom: custom)
+    standing.owner = owner
+    return try Check.answer(standing)
   }
 
   /// The caller's context export state, or nothing when never recorded

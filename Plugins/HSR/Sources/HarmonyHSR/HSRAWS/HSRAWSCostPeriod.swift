@@ -1,6 +1,6 @@
-// Part of the `HSRAWS` script module: in a Work script its folder is one
-// module, imported once its tools are loaded (PLUGIN_ARCHITECTURE.md,
-// Tool discovery).
+// Part of the AWS App's declared script API (PLUGIN_ARCHITECTURE.md, Script
+// interfaces): `hsr-package --script-api` extracts the `HSRAWS` module's
+// interface from it, and the App's plugin shares its types.
 
 /// One period of a Cost Explorer summary.
 public struct HSRAWSCostPeriod: Codable, Sendable, Equatable {

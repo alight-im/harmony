@@ -23,7 +23,7 @@ struct HSRPluginRegistryTests {
       """)
     let package = HSRAppPackage(
       id: "notion", name: "Notion", version: "1.0.0", summary: "Read and manage pages",
-      description: "Pages in a tree.", publisher: "harmony", plugin: Data(wasm))
+      description: "Pages in a tree.", plugin: Data(wasm))
     try KtenEncoder().encode(package).write(to: root.appending(path: "Notion.hsr"))
 
     let registry = HSRPluginRegistry(directory: root)

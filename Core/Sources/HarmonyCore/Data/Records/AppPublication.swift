@@ -14,11 +14,22 @@ public struct AppPublication: Codable, Sendable, Equatable {
   public var sections: [AppCatalogRecord.Section]
   /// Whether every account gets it, enabled the first time (Swift Tools, Cairn, …).
   public var builtIn: Bool
+  /// The publisher it is published as, which harmonyd checks: its
+  /// `members` must hold ``publishedBy`` (docs/DATA.md, Publishers). Nil in
+  /// descriptions written before publishers were checked, read as the
+  /// details' publisher.
+  public var publisher: String?
+  /// The account that published it, as the server identified the
+  /// publishing CLI's sign-in; nil before publishers were checked, read as
+  /// the server's owner.
+  public var publishedBy: String?
 
   public init(
     app: String, version: String, size: Int64, sha256: String, details: AppDetails,
-    sections: [AppCatalogRecord.Section], builtIn: Bool
+    sections: [AppCatalogRecord.Section], builtIn: Bool, publisher: String? = nil, publishedBy: String? = nil
   ) {
+    self.publisher = publisher
+    self.publishedBy = publishedBy
     self.app = app
     self.version = version
     self.size = size

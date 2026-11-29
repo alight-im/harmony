@@ -21,13 +21,14 @@ struct AWSServicePlanner {
   private var needed: [String: Bool] = [:]
 
   /// Names a generated type may not take: they would hide the Swift,
-  /// Foundation or HSRAWS types generated code uses.
+  /// Foundation, HarmonyHSR or HSRAWS types the generated API uses.
   static let reservedTypeNames: Set<String> = [
     "String", "Int", "Int64", "Double", "Bool", "Date", "Data", "Error", "Optional", "Array", "Dictionary", "Set",
     "Result", "Type", "Protocol", "Self", "Any", "Codable", "Sendable", "Decoder", "Encoder", "URL", "Character",
     "Never", "Void", "Float", "CodingKey", "CodingKeys", "Equatable", "Hashable", "AWSDocument", "AWSContext",
     "AWSPaginated", "AWSError", "AWSIndirect", "AWSTagList", "AWSFilterList", "AWSStringValue", "AWSUnionKey",
-    "AWSNoInput", "AWSNoOutput", "AWSKeyValueSpelling", "HSRAWS",
+    "AWSNoInput", "AWSNoOutput", "AWSKeyValueSpelling", "HSRAWS", "AWSCallOptions", "HSRJSONValue", "HSRIndirect",
+    "HSRNoAnswer", "HSRCodingKey", "HSRToolGroup", "HSRRemoteCall",
   ]
 
   init(_ models: AWSServiceModels) {
@@ -202,7 +203,7 @@ struct AWSServicePlanner {
         name: name, kind: .union(members(of: shapeName, special: false)), documentation: documentation, isPublic: true)
     }
     return AWSPlannedType(
-      name: name, kind: .structure(members(of: shapeName, special: true)), documentation: documentation,
+      name: name, kind: .structure(members(of: shapeName, special: false)), documentation: documentation,
       isPublic: isPublic)
   }
 
@@ -248,7 +249,7 @@ struct AWSServicePlanner {
         uploadArgument = "--" + Self.kebab(wire)
       }
       inputType = typeName(inputShape, isPublic: false)
-      let all = members(of: inputShape, special: true)
+      let all = members(of: inputShape, special: false)
       let visible = all.filter { !hidden.contains($0.wireName) }
       let words = Set(cliName.split(separator: "-").map(String.init))
       let defaults = override.defaults[operation.name] ?? [:]
@@ -282,7 +283,7 @@ struct AWSServicePlanner {
   }
 
   private mutating func memberSwiftName(_ shape: String, _ wire: String) -> String {
-    members(of: shape, special: true).first { $0.wireName == wire }?.swiftName
+    members(of: shape, special: false).first { $0.wireName == wire }?.swiftName
       ?? AWSNaming.lowerCamel(AWSNaming.words(wire))
   }
 

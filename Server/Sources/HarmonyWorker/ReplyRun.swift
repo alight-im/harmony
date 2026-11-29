@@ -255,17 +255,24 @@ struct ReplyRun: Sendable {
       offersV4APatch: profile.model.identity.family == .gpt, now: configuration.now)
     if let tunnel {
       profile.tools += tunnel.tools
-      let catalog = try await WorkerReads.read(database) { rows in try await rows.all(AppCatalogRecord.self) }
       let owner = start.command.owner
-      let (devices, folders) = try await WorkerReads.read(database) { rows in
-        (
+      // The computer has exactly the account's enabled Apps (PLUGIN_ARCHITECTURE.md,
+      // Every device has every App): the model is told about theirs only.
+      let (devices, folders, apps) = try await WorkerReads.read(database) { rows in
+        let enabled = try await rows.all(AppRecord.self, where: [.equals("owner", owner)]).filter(\.enabled)
+        var apps: [AppDetails] = []
+        for app in enabled.sorted(by: { $0.app < $1.app }) {
+          let key = AppVersionRecord.Key(owner: owner, app: app.app, version: app.current)
+          if let version = try await rows.find(key) { apps.append(version.details) }
+        }
+        return (
           try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)]),
-          try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
+          try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)]),
+          apps
         )
       }
       profile.work = try Self.workTools(
-        loaded: conversation?.loadedTools ?? [],
-        coreTools: Self.coreTools(catalog.map(\.details)),
+        loaded: conversation?.loadedTools ?? [], apps: apps,
         machines: Self.machineLines(
           devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
     }
@@ -319,48 +326,75 @@ struct ReplyRun: Sendable {
   /// The most functions the prompt names for one App.
   static let coreToolLimit = 10
 
-  /// The core tools of each script module the published Apps name, by module.
-  static func coreTools(_ apps: [AppDetails]) -> [String: [String]] {
-    var result: [String: [String]] = [:]
-    for app in apps {
-      guard let module = app.module, let tools = app.coreTools else { continue }
-      result[module] = Array(tools.prefix(coreToolLimit))
+  /// The most groups of one App the prompt lists with their summaries; an
+  /// App with more has only their names listed, so the prompt stays small
+  /// whatever is installed.
+  static let describedGroupLimit = 20
+
+  /// What a Work reply's prompt says about the HSR functions
+  /// (PLUGIN_ARCHITECTURE.md, Tool discovery): for each of `apps` (the
+  /// account's enabled Apps, which its computers have) its line, its core
+  /// tools and its groups; the loaded functions with their headers (a
+  /// loaded group's without descriptions) and their Apps' skills; and the
+  /// machines `on:` reaches. The base runtime's functions are always loaded.
+  ///
+  /// - Throws: When the base runtime's skill cannot be read.
+  static func workTools(loaded names: [String], apps: [AppDetails], machines: [String] = []) throws -> AgentWorkTools {
+    let base = try HSRToolList.plugins()
+    let baseTools = HSRToolList.all.filter { $0.plugin == Self.basePlugin }
+    let scripted = apps.filter { $0.module != nil && $0.module != Self.basePlugin }
+    let coreBase = apps.first { $0.module == Self.basePlugin }?.coreTools
+
+    var named = Self.core(baseTools.map(\.name), coreBase)
+    var plugins = base.map(\.summary)
+    for app in scripted {
+      let ungrouped = app.functions.filter { $0.group == nil }.map(\.name)
+      named += Self.core(ungrouped, app.coreTools)
+      let (summary, _) = Self.split(app.skill)
+      var line = "`\(app.module ?? "")` (\(app.name)): \(summary ?? app.summary)"
+      let groups = app.groups ?? []
+      if groups.count > Self.describedGroupLimit {
+        line += " Groups, loaded by name (`HSR.loadTools([\"\(groups[0].name)\"])`), each its own module: "
+        line += groups.map { $0.name.split(separator: ".").last.map(String.init) ?? $0.name }.joined(separator: ", ") + "."
+      } else if !groups.isEmpty {
+        line += " Groups, loaded by name: " + groups.map { "`\($0.name)` (\($0.summary))" }.joined(separator: "; ") + "."
+      }
+      plugins.append(line)
     }
-    return result
+
+    var loaded = baseTools.map { "`\($0.name)`: `\($0.header)`\n\($0.description)" }
+    var skills = base.filter { $0.name == Self.basePlugin }.map(\.skill)
+    var loadedApps: Set<String> = []
+    for name in names {
+      for app in scripted {
+        if let group = app.groups?.first(where: { $0.name == name }) {
+          let headers = app.functions.filter { $0.group == name }.map { "`\($0.name)`: `\($0.header)`" }
+          loaded.append("Group `\(group.name)` (`import \(group.module)`; `HSR.describeTool` gives a function's description):\n" + headers.joined(separator: "\n"))
+          loadedApps.insert(app.name)
+        } else if let function = app.functions.first(where: { $0.name == name }) {
+          loaded.append("`\(function.name)`: `\(function.header)`\n\(function.description)")
+          loadedApps.insert(app.name)
+        }
+      }
+    }
+    for app in scripted where loadedApps.contains(app.name) {
+      if let skill = Self.split(app.skill).skill, !skill.isEmpty { skills.append(skill) }
+    }
+    return AgentWorkTools(names: named, plugins: plugins, loaded: loaded, skills: skills, machines: machines)
   }
 
-  /// What a Work reply's prompt says about the HSR functions: each App's
-  /// core tools, each plugin's summary, the loaded functions with their
-  /// headers, descriptions and their plugins' skills (PLUGIN_ARCHITECTURE.md,
-  /// Tool discovery), and the machines `on:` reaches.
-  ///
-  /// - Parameters:
-  ///   - coreTools: Each module's core tools; a module with none listed
-  ///     shows its first ``coreToolLimit`` functions.
-  ///   - machines: The account's machines, one line each.
-  /// - Throws: When a plugin's Markdown cannot be read.
-  static func workTools(
-    loaded names: [String], coreTools: [String: [String]] = [:], machines: [String] = []
-  ) throws -> AgentWorkTools {
-    let plugins = try HSRToolList.plugins()
-    // The base runtime's functions are always loaded; plugins' only once a
-    // script loads them (PLUGIN_ARCHITECTURE.md, Tool discovery).
-    let base = HSRToolList.all.filter { $0.plugin == Self.basePlugin }
-    let loaded = base + names.compactMap(HSRToolList.tool(named:)).filter { $0.plugin != Self.basePlugin }
-    let loadedPlugins = Set(loaded.map(\.plugin))
-    // Only each module's core tools are named; `HSR.loadApp` loads the rest.
-    let byModule = Dictionary(grouping: HSRToolList.all, by: \.plugin)
-    let named = byModule.keys.sorted().flatMap { module -> [String] in
-      let all = byModule[module]?.map(\.name) ?? []
-      guard let core = coreTools[module] else { return Array(all.prefix(Self.coreToolLimit)) }
-      return core.filter { all.contains($0) }
-    }
-    return AgentWorkTools(
-      names: named,
-      plugins: plugins.map(\.summary),
-      loaded: loaded.map { "`\($0.name)`: `\($0.header)`\n\($0.description)" },
-      skills: plugins.filter { loadedPlugins.contains($0.name) }.map(\.skill),
-      machines: machines)
+  /// An App's core tools among `functions`: the ones it names, else its
+  /// first ``coreToolLimit``.
+  private static func core(_ functions: [String], _ coreTools: [String]?) -> [String] {
+    guard let coreTools else { return Array(functions.prefix(coreToolLimit)) }
+    return Array(coreTools.filter(functions.contains).prefix(coreToolLimit))
+  }
+
+  /// A skill's first paragraph (the App's line in the prompt) and the rest.
+  private static func split(_ skill: String?) -> (summary: String?, skill: String?) {
+    guard let text = skill?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return (nil, nil) }
+    let parts = text.components(separatedBy: "\n\n")
+    return (parts.first, parts.dropFirst().joined(separator: "\n\n"))
   }
 
   /// One line per machine of the owner for the Work prompt: its id, name,

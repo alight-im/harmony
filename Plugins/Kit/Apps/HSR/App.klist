@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">hsr</string>
+    <string key="Name">HSR</string>
+    <string key="Summary">Files, text edits and tool discovery for Work</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">../../Icons/hsr.png</string>
+    <string key="Module">HSR</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">../../../HSR/Sources/HSRToolList/Skills/HSR.md</string>
+</dict>
+</klist>

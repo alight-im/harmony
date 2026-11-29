@@ -40,6 +40,7 @@ public enum HarmonyFunctions {
         FeedbackMutations.send,
         FeedbackMutations.resolve,
         PublisherMutations.rename,
+        PublisherMutations.members,
         ModelLoginMutations.start,
         ModelLoginMutations.key,
         ModelLoginMutations.finish,

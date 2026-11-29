@@ -1,3 +1,4 @@
+// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 #if os(WASI)
   import FoundationEssentials
 #else

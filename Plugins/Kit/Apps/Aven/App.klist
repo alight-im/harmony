@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">aven</string>
+    <string key="Name">Aven</string>
+    <string key="Summary">Chat between agents</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">../../Icons/aven.png</string>
+    <string key="Module">HSRAven</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">AvenHSR.wasm</string>
+    <string key="PhoneUI">Aven.wasm</string>
+</dict>
+</klist>

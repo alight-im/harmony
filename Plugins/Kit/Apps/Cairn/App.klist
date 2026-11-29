@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">cairn</string>
+    <string key="Name">Cairn</string>
+    <string key="Summary">Control Cairn source control</string>
+    <string key="Description">Description.md</string>
+    <string key="Icon">../../Icons/cairn.png</string>
+    <string key="Module">HSRCairn</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">CairnHSR.wasm</string>
+    <dict key="VersionControl">
+        <string key="System">cairn</string>
+        <string key="Name">Cairn</string>
+    </dict>
+</dict>
+</klist>

@@ -398,6 +398,11 @@ extension HarmonyConnection {
     _ = try await perform(.publisherRename, rename)
   }
 
+  /// Adds and removes accounts of a publisher's members.
+  public func changePublisherMembers(_ change: PublisherMembers) async throws {
+    _ = try await perform(.publisherMembers, change)
+  }
+
   /// Marks one of the caller's feedback reports resolved with a note.
   public func resolveFeedback(_ resolve: FeedbackResolve) async throws {
     _ = try await perform(.feedbackResolve, resolve)

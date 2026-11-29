@@ -2,65 +2,120 @@ import Foundation
 import HSRAWSCatalog
 import HarmonyHSR
 
-/// The AWS App's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): runs
-/// the calls the generated service modules make (`aws <service> <operation>
-/// --cli-input-json`, input on standard input) and the `aws s3` transfers
-/// the models do not describe. It refuses a destructive operation unless the
-/// request says the person confirmed it. `run` runs one process on the host;
-/// the plugin passes `HSRProcess.run`, tests a stub with recorded output.
+/// The AWS App's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps, AWS):
+/// answers the functions of the AWS App's script interface. Each service
+/// group's function is the operation `<cli service> <cli operation>` (or
+/// `<cli service> wait <waiter>`) whose request is the operation's input in
+/// AWS's member names, with the call's settings under `hsr.` keys
+/// (``AWSCallSettings``): the plugin takes those out and runs `aws <service>
+/// <operation> --cli-input-json file:///dev/stdin` with the rest on standard
+/// input, answering the CLI's JSON as it is. `call` does the same for any
+/// operation by name, `s3.*` runs the `aws s3` transfers and `costSummary`
+/// sums Cost Explorer's answer. It refuses a destructive operation unless
+/// the request says the person confirmed it. `run` runs one process on the
+/// host; the plugin passes `HSRProcess.run`, tests a stub with recorded output.
 public enum AWSPlugin {
   /// Answers `operation` for its request in `payload`, as JSON.
+  ///
+  /// - Throws: ``AWSError`` with AWS's error code when the CLI fails.
   public static func handle(
     _ operation: String, payload: Data, run: @escaping (CloudCommand) throws -> HSRCommandResult
   ) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = .sortedKeys
     switch operation {
     case "call":
       let request = try JSONDecoder().decode(HSRAWSCallRequest.self, from: payload)
-      return try encoder.encode(call(request, run: run))
+      let output = try call(
+        service: request.service, command: [request.operation], input: Data(request.input.utf8),
+        settings: Settings(region: request.region, profile: request.profile, confirmed: request.confirmed), run: run)
+      return try JSONEncoder().encode(output)
     case "s3.copy", "s3.presign", "s3.remove":
       let request = try JSONDecoder().decode(HSRAWSTransferRequest.self, from: payload)
-      return try encoder.encode(transfer(operation, request, run: run))
+      return try JSONEncoder().encode(transfer(operation, request, run: run))
+    case "costSummary":
+      let request = try JSONDecoder().decode(AWSCostSummaryRequest.self, from: payload)
+      return try JSONEncoder().encode(costSummary(request, run: run))
     default:
-      throw CloudCommandError.unsupported(app: "AWS", operation: operation)
+      let words = operation.split(separator: " ").map(String.init)
+      guard words.count == 2 || (words.count == 3 && words[1] == "wait") else {
+        throw CloudCommandError.unsupported(app: "AWS", operation: operation)
+      }
+      let (input, settings) = try split(payload)
+      let output = try call(service: words[0], command: Array(words.dropFirst()), input: input, settings: settings, run: run)
+      return Data((output.isEmpty ? "{}" : output).utf8)
     }
   }
 
-  /// One CLI call; a failure is answered as an ``AWSError``, not thrown,
-  /// so the script gets AWS's error code.
-  static func call(_ request: HSRAWSCallRequest, run: @escaping (CloudCommand) throws -> HSRCommandResult) throws -> HSRAWSCallAnswer {
-    let service = try commandName(request.service, "service")
-    let operation = try commandName(request.operation, "operation")
-    if !request.waiter, AWSOperationSafety.isDestructive(cliOperation: operation), !request.confirmed {
-      return HSRAWSCallAnswer(error: AWSError(
+  /// A call's settings, taken out of its request.
+  struct Settings {
+    var region: String?
+    var profile: String?
+    var confirmed = false
+    var maxItems: Int?
+    var download: String?
+    var upload: String?
+    var uploadArgument: String?
+    var timeoutSeconds: Int?
+  }
+
+  /// The input JSON of a typed request without its `hsr.` keys, and the
+  /// settings those keys held.
+  static func split(_ payload: Data) throws -> (input: Data, settings: Settings) {
+    guard var object = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
+      throw CloudCommandError.invalidArgument(name: "request", value: "", reason: "it is not a JSON object")
+    }
+    func take<Value>(_ setting: AWSCallSettings, as type: Value.Type) -> Value? {
+      object.removeValue(forKey: setting.key) as? Value
+    }
+    let settings = Settings(
+      region: take(.region, as: String.self), profile: take(.profile, as: String.self),
+      confirmed: take(.confirmed, as: Bool.self) ?? false, maxItems: take(.maxItems, as: Int.self),
+      download: take(.download, as: String.self), upload: take(.upload, as: String.self),
+      uploadArgument: take(.uploadArgument, as: String.self), timeoutSeconds: take(.timeoutSeconds, as: Int.self))
+    for key in object.keys where key.hasPrefix("hsr.") { object.removeValue(forKey: key) }
+    return (try JSONSerialization.data(withJSONObject: object), settings)
+  }
+
+  /// One CLI call: `aws <service> <command…> --cli-input-json`, the input
+  /// on standard input; answers its JSON output.
+  static func call(
+    service: String, command: [String], input: Data, settings: Settings,
+    run: @escaping (CloudCommand) throws -> HSRCommandResult
+  ) throws -> String {
+    let service = try commandName(service, "service")
+    let command = try command.map { try commandName($0, "operation") }
+    let operation = command.last ?? ""
+    let isWaiter = command.first == "wait"
+    if !isWaiter, AWSOperationSafety.isDestructive(cliOperation: operation), !settings.confirmed {
+      throw AWSError(
         kind: .confirmationRequired, service: service, operation: operation,
-        message: "\(operation) is destructive: ask the person, then pass confirmed: true."))
+        message: "\(operation) is destructive: ask the person, then pass confirmed: true.")
     }
-    let aws = try AWSCommandLine(region: request.region, profile: request.profile, run: run)
-    var arguments = request.waiter ? [service, "wait", operation] : [service, operation]
-    arguments += ["--cli-input-json", "file:///dev/stdin"]
-    if let upload = request.upload {
-      guard upload.argument.hasPrefix("--"), upload.argument.dropFirst(2).allSatisfy({ $0.isLowercase || $0.isNumber || $0 == "-" })
-      else { throw CloudCommandError.invalidArgument(name: "upload argument", value: upload.argument, reason: "it is not an option name") }
-      arguments += [upload.argument, try CloudArgument.workPath(upload.file, "upload file")]
+    let aws = try AWSCommandLine(region: settings.region, profile: settings.profile, run: run)
+    var arguments = [service] + command + ["--cli-input-json", "file:///dev/stdin"]
+    if let maxItems = settings.maxItems { arguments += ["--max-items", String(max(1, maxItems))] }
+    if let upload = settings.upload {
+      let argument = settings.uploadArgument ?? ""
+      guard argument.hasPrefix("--"), argument.dropFirst(2).allSatisfy({ $0.isLowercase || $0.isNumber || $0 == "-" })
+      else { throw CloudCommandError.invalidArgument(name: "upload argument", value: argument, reason: "it is not an option name") }
+      arguments += [argument, try CloudArgument.workPath(upload, "upload file")]
     }
-    if let download = request.download { arguments.append(try CloudArgument.workPath(download, "download file")) }
-    let timeout = Int64(max(30, min(request.timeoutSeconds ?? Int(AWSCommandLine.timeoutSeconds), 3600)))
-    let result = try aws.result(arguments, input: Data(request.input.utf8), timeoutSeconds: timeout)
+    if let download = settings.download { arguments.append(try CloudArgument.workPath(download, "download file")) }
+    let timeout = Int64(max(30, min(settings.timeoutSeconds ?? Int(AWSCommandLine.timeoutSeconds), 3600)))
+    let result = try aws.result(arguments, input: input, timeoutSeconds: timeout)
     if result.output.hasPrefix("[Earlier output omitted") {
-      return HSRAWSCallAnswer(error: AWSError(
+      throw AWSError(
         kind: .unexpectedOutput, code: "OutputTooLarge", service: service, operation: operation,
-        message: "The answer was larger than the host keeps; ask for less (a smaller page, a prefix or a filter)."))
+        message: "The answer was larger than the host keeps; ask for less (maxItems, a prefix or a filter).")
     }
-    guard result.succeeded else { return HSRAWSCallAnswer(error: AWSCLIFailure.error(result, service: service, operation: operation)) }
-    return HSRAWSCallAnswer(output: AWSCLIFailure.json(result.output))
+    guard result.succeeded else { throw AWSCLIFailure.error(result, service: service, operation: operation) }
+    return AWSCLIFailure.json(result.output).trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// `aws s3 cp` (multipart as needed), `aws s3 presign` and `aws s3 rm`.
+  /// `aws s3 cp` (multipart as needed), `aws s3 presign` and `aws s3 rm`:
+  /// answers what the CLI printed.
   static func transfer(
     _ operation: String, _ request: HSRAWSTransferRequest, run: @escaping (CloudCommand) throws -> HSRCommandResult
-  ) throws -> HSRAWSCallAnswer {
+  ) throws -> String {
     let aws = try AWSCommandLine(region: request.region, profile: request.profile, run: run)
     let command = operation.split(separator: ".").last.map(String.init) ?? operation
     var arguments: [String]
@@ -73,16 +128,28 @@ public enum AWSPlugin {
       arguments = ["s3", "presign", try s3URI(request.source), "--expires-in", String(expires)]
     default:
       guard request.confirmed else {
-        return HSRAWSCallAnswer(error: AWSError(
+        throw AWSError(
           kind: .confirmationRequired, service: "s3", operation: "rm",
-          message: "Removing S3 objects is destructive: ask the person, then pass confirmed: true."))
+          message: "Removing S3 objects is destructive: ask the person, then pass confirmed: true.")
       }
       arguments = ["s3", "rm", try s3URI(request.source), "--only-show-errors"]
       if request.recursive { arguments.append("--recursive") }
     }
     let result = try aws.result(arguments, timeoutSeconds: 3600)
-    guard result.succeeded else { return HSRAWSCallAnswer(error: AWSCLIFailure.error(result, service: "s3", operation: command)) }
-    return HSRAWSCallAnswer(output: result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+    guard result.succeeded else { throw AWSCLIFailure.error(result, service: "s3", operation: command) }
+    return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Cost Explorer's unblended cost (`aws ce get-cost-and-usage`, which
+  /// answers only in us-east-1), summed into numbers.
+  static func costSummary(
+    _ request: AWSCostSummaryRequest, run: @escaping (CloudCommand) throws -> HSRCommandResult
+  ) throws -> [HSRAWSCostPeriod] {
+    let input = AWSCostRequest(start: request.start, end: request.end, granularity: request.granularity, byService: request.byService)
+    let output = try call(
+      service: "ce", command: ["get-cost-and-usage"], input: try JSONEncoder().encode(input),
+      settings: Settings(region: "us-east-1", profile: request.profile), run: run)
+    return (try JSONDecoder().decode(AWSCostResponse.self, from: Data(output.utf8)).resultsByTime ?? []).map(\.period)
   }
 
   /// A CLI command or operation name: lowercase letters, digits and `-`.

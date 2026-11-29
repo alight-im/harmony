@@ -1,6 +1,6 @@
-// Part of the `HSRACS` script module: in a Work script its folder is one
-// module, imported once its tools are loaded (PLUGIN_ARCHITECTURE.md,
-// Tool discovery).
+// Part of the App's declared script API (PLUGIN_ARCHITECTURE.md, Script
+// interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
+// interface from it, and the App's plugin shares its types.
 
 /// One log stream of the `GET v1/logs` index: its group, its name and how many events it holds.
 public struct HSRACSLogStream: Codable, Sendable, Equatable {

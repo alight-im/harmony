@@ -52,10 +52,15 @@ struct TunnelTools: Sendable {
         try await run(TunnelCallInput(tool: .runScript, script: input.script, timeout: input.timeout))
       },
       AgentTool<TunnelPatchAndRunInput, String>(name: TunnelTool.patchAndRunScript.rawValue) { input in
-        let patches = input.patches.map {
-          TunnelTextReplacement(path: $0.path, find: $0.find, replace: $0.replace, expectedOccurrences: $0.expectedOccurrences)
+        guard let previous = try await previousScript() else { return Self.noPreviousScript }
+        let script: String
+        do {
+          script = try PreviousScriptPatch.apply(input.patches, to: previous)
+        } catch {
+          return error.description
         }
-        return try await run(TunnelCallInput(tool: .patchAndRunScript, script: input.script, patches: patches, timeout: input.timeout))
+        // The call keeps the patched script, so the next patch edits it.
+        return try await run(TunnelCallInput(tool: .patchAndRunScript, script: script, timeout: input.timeout))
       },
       AgentTool<TunnelJobWaitInput, String>(name: Self.waitScript) { input in
         try await wait(job: input.job, seconds: min(max(input.seconds ?? 15, 1), 120))
@@ -71,6 +76,23 @@ struct TunnelTools: Sendable {
         })
     }
     return available
+  }
+
+  static let noPreviousScript =
+    "This conversation has no recent script to patch. Run one with `run_script` first."
+
+  /// The script of this conversation's latest script call (`run_script`, or
+  /// a `patch_and_run_script`, which keeps its patched script); nil when
+  /// there is none, or it was pruned (a day after it ended).
+  func previousScript() async throws -> String? {
+    let owner = owner
+    let conversation = conversation
+    let calls = try await WorkerReads.read(database) { rows in
+      try await rows.all(TunnelCallRecord.self, where: [.equals("owner", owner), .equals("conversation", conversation)])
+    }
+    let scripts: Set<String> = [TunnelTool.runScript.rawValue, TunnelTool.patchAndRunScript.rawValue]
+    return calls.filter { scripts.contains($0.input.tool) && $0.input.script != nil }
+      .max { $0.created < $1.created }?.input.script
   }
 
   /// The tools that follow background jobs (docs/DATA.md, Background jobs).

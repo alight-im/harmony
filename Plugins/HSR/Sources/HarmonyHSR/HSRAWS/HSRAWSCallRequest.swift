@@ -1,36 +1,27 @@
-// Part of the `HSRAWS` script module: in a Work script its folder is one
-// module, the runtime every generated AWS service module (`HSRAWSEC2`, …)
-// builds on (PLUGIN_ARCHITECTURE.md, Tool discovery).
-#if canImport(FoundationEssentials)
-  import FoundationEssentials
-#else
-  import Foundation
-#endif
+// Part of the AWS App's declared script API (PLUGIN_ARCHITECTURE.md, Script
+// interfaces): `hsr-package --script-api` extracts the `HSRAWS` module's
+// interface from it, and the App's plugin shares its types.
 
-/// One CLI call the script asks the AWS App's plugin for: `aws <service>
-/// <operation> --cli-input-json` with `input` on standard input, or `aws
-/// <service> wait <operation>` when `waiter`.
+/// One CLI call by its CLI names, which `HSRAWS.call` asks the AWS App's
+/// plugin for: `aws <service> <operation> --cli-input-json`, with `input`
+/// on standard input.
 public struct HSRAWSCallRequest: Codable, Sendable, Equatable {
+  /// The CLI command: `ec2`, `s3api`.
   public var service: String
+  /// The CLI operation: `describe-instances`.
   public var operation: String
-  /// The operation's input as JSON, in AWS's member names.
+  /// The input as JSON, in AWS's member names.
   public var input: String
+  /// The region; nil for the profile's.
   public var region: String?
+  /// The CLI profile; nil for the default credential chain.
   public var profile: String?
-  /// The person agreed to a destructive operation.
+  /// Whether the person agreed to a destructive operation.
   public var confirmed: Bool
-  public var waiter: Bool
-  /// The Work-folder file a streamed output is written to.
-  public var download: String?
-  /// The Work-folder file a streamed input is read from.
-  public var upload: AWSUpload?
-  /// How long a waiter may poll.
-  public var timeoutSeconds: Int?
 
   public init(
-    service: String, operation: String, input: String, region: String? = nil, profile: String? = nil,
-    confirmed: Bool = false, waiter: Bool = false, download: String? = nil, upload: AWSUpload? = nil,
-    timeoutSeconds: Int? = nil
+    service: String, operation: String, input: String = "{}", region: String? = nil, profile: String? = nil,
+    confirmed: Bool = false
   ) {
     self.service = service
     self.operation = operation
@@ -38,34 +29,22 @@ public struct HSRAWSCallRequest: Codable, Sendable, Equatable {
     self.region = region
     self.profile = profile
     self.confirmed = confirmed
-    self.waiter = waiter
-    self.download = download
-    self.upload = upload
-    self.timeoutSeconds = timeoutSeconds
   }
 }
 
-/// The plugin's answer: the CLI's JSON output, or the failure as an ``AWSError``.
-public struct HSRAWSCallAnswer: Codable, Sendable, Equatable {
-  public var output: String?
-  public var error: AWSError?
-
-  public init(output: String? = nil, error: AWSError? = nil) {
-    self.output = output
-    self.error = error
-  }
-}
-
-/// One of the high-level transfers the plugin runs with `aws s3`, which
-/// the service models do not describe: copies (multipart as needed),
-/// presigned links and recursive removal.
+/// One `aws s3` transfer: copy, presign or remove.
 public struct HSRAWSTransferRequest: Codable, Sendable, Equatable {
+  /// An `s3://` URI or a Work-folder path.
   public var source: String?
+  /// An `s3://` URI or a Work-folder path, for a copy.
   public var destination: String?
+  /// Everything under a prefix.
   public var recursive: Bool
+  /// How long a presigned URL is valid, in seconds.
   public var expiresIn: Int?
   public var region: String?
   public var profile: String?
+  /// Whether the person agreed to a removal.
   public var confirmed: Bool
 
   public init(
