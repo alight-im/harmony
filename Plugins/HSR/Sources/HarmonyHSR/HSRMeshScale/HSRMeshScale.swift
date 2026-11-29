@@ -73,17 +73,42 @@ public enum HSRMeshScale {
     try call("down", HSRMeshScaleRequest(), on: machine)
   }
 
-  /// Enrolls this machine in a mesh, either with a setup key minted by
-  /// `setupKey` or with a TCS bearer token. `name` overrides the device
-  /// name. A device belongs to exactly one control plane: enroll fails
-  /// while one is set unless `force` replaces it.
-  public static func enroll(
-    setupKey: String? = nil, tcsToken: String? = nil, name: String? = nil,
-    force: Bool = false, on machine: String? = nil
-  ) throws -> HSRCommandResult {
+  /// The options of `enroll`, set in any order:
+  /// `HSRMeshScale.Enroll().setupKey(key).name("build-box")`.
+  public struct Enroll: HSRRequest, Equatable {
+    /// A mesh enrollment key (`ms_…`) minted by `setupKey`.
+    public var setupKey: String?
+    /// A TCS bearer token, instead of a setup key.
+    public var tcsToken: String?
+    /// The device name; the machine's own when nil.
+    public var name: String?
+    /// Re-enroll even though the device already belongs to a control plane.
+    public var force: Bool = false
+
+    public init() {}
+  }
+
+  /// The options of `federate`, set in any order:
+  /// `HSRMeshScale.Federate().secret(shared).management(url)`.
+  public struct Federate: HSRRequest, Equatable {
+    /// The permission proof TCS evaluates (`meshscale:Federate`).
+    public var tcsToken: String?
+    /// The pre-shared secret, for meshes not gated by TCS.
+    public var secret: String?
+    /// The local control plane's management URL; its default when nil.
+    public var management: String?
+
+    public init() {}
+  }
+
+  /// Enrolls this machine in a mesh, with a setup key minted by `setupKey`
+  /// or with a TCS bearer token: `enroll(HSRMeshScale.Enroll().setupKey(key))`.
+  /// A device belongs to exactly one control plane: enroll fails while one
+  /// is set unless the request's `force` replaces it.
+  public static func enroll(_ request: Enroll = Enroll(), on machine: String? = nil) throws -> HSRCommandResult {
     try call(
       "enroll",
-      HSRMeshScaleRequest(name: name, setupKey: setupKey, tcsToken: tcsToken, force: force),
+      HSRMeshScaleRequest(name: request.name, setupKey: request.setupKey, tcsToken: request.tcsToken, force: request.force),
       on: machine)
   }
 
@@ -100,20 +125,18 @@ public enum HSRMeshScale {
       on: machine)
   }
 
-  /// Links this control plane to another mesh: every peer of each mesh
-  /// becomes visible to the other's clients in one merged map. `tcsToken`
-  /// is the permission proof TCS evaluates (`meshscale:Federate`);
-  /// `secret` is the pre-shared secret for meshes not gated by TCS. Needs
-  /// the local control plane's admin token.
+  /// Links this control plane to the mesh at `endpoint`: every peer of each
+  /// mesh becomes visible to the other's clients in one merged map. Needs
+  /// the local control plane's admin token, and the request's `tcsToken` or
+  /// `secret`: `federate(endpoint: url, adminToken: token, HSRMeshScale.Federate().secret(shared))`.
   public static func federate(
-    endpoint: String, tcsToken: String? = nil, secret: String? = nil,
-    management: String? = nil, adminToken: String, on machine: String? = nil
+    endpoint: String, adminToken: String, _ request: Federate = Federate(), on machine: String? = nil
   ) throws -> HSRCommandResult {
     try call(
       "federation.request",
       HSRMeshScaleRequest(
-        tcsToken: tcsToken, adminToken: adminToken, management: management,
-        endpoint: endpoint, secret: secret),
+        tcsToken: request.tcsToken, adminToken: adminToken, management: request.management, endpoint: endpoint,
+        secret: request.secret),
       on: machine)
   }
 
