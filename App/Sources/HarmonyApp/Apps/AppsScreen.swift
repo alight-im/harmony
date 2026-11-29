@@ -33,27 +33,18 @@ struct AppsScreen: View {
       .background(AppsStyle.page.ignoresSafeArea())
       .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
       .navigationTitle(kind.title)
-      // The collapsed title's menu; a large title has none of its own, so
-      // the large title is a menu too (the toolbar's large-title slot).
+      // A native large title, as Work and every page has; iOS gives a large
+      // title no menu, so Apps or Skills is picked from the top-right
+      // button, where Work keeps its filter, and from the collapsed title.
       .toolbarTitleMenu { kindPicker }
       .toolbar { toolbar }
-      #if os(iOS)
-        .toolbar {
-          ToolbarItem(placement: .largeTitle) {
-            // At the leading edge, as every large title; the slot centers
-            // what it is given.
-            Menu { kindPicker } label: {
-              HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(kind.title).font(.largeTitle.bold())
-                Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
-              }
-              .foregroundStyle(.primary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityHint("Shows Apps or Skills")
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Menu { kindPicker } label: {
+            Label("Show Apps or Skills", systemImage: kind == .apps ? "square.grid.2x2" : "sparkles")
           }
         }
-      #endif
+      }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
       #endif
