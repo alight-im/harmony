@@ -193,6 +193,8 @@ public actor AgentHarness {
     }
     var usage: [AI.Usage] = []
     var round = 1
+    // Tool calls since the model last wrote to the person (Commentary).
+    var callsSinceCommentary = 0
     while true {
       if let maximumToolRounds = profile.maximumToolRounds, round > maximumToolRounds {
         throw AgentHarnessError.toolRoundLimit(maximumToolRounds)
@@ -287,7 +289,23 @@ public actor AgentHarness {
       if let maximumToolRounds = profile.maximumToolRounds, round >= maximumToolRounds {
         throw AgentHarnessError.toolRoundLimit(maximumToolRounds)
       }
-      let results = try await execute(calls, tools: tools, round: round, continuation: continuation)
+      // Commentary: the person always sees what the model is doing. A
+      // response with text to the person starts the count again; calls past
+      // `commentaryInterval` without any are answered, not run, so the model
+      // writes a short update before calling more.
+      let wroteToPerson = response.output.contains { output in
+        if case .text(let part) = output { !part.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } else { false }
+      }
+      if wroteToPerson { callsSinceCommentary = 0 }
+      let allowed = max(0, Self.commentaryInterval - callsSinceCommentary)
+      var results = try await execute(Array(calls.prefix(allowed)), tools: tools, round: round, continuation: continuation)
+      callsSinceCommentary += min(allowed, calls.count)
+      for call in calls.dropFirst(allowed) {
+        let message = AgentHarnessError.commentaryDue(Self.commentaryInterval).localizedDescription
+        continuation.yield(.toolStarted(round: round, call: AgentToolCall(id: call.id, name: call.name, arguments: .string(""))))
+        continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
+        results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message))))
+      }
       conversation.messages.append(.toolResults(results))
       conversation.updatedAt = .now
       try await sessionStore.save(conversation)
@@ -329,6 +347,9 @@ public actor AgentHarness {
     "(The conversation so far, my request included, is summarized in your instructions. Continue the work from there.)"
 
   /// What a call left unanswered by a stopped reply answers.
+  /// The most tool calls a reply makes between two messages to the person
+  /// (Commentary); further calls are answered with ``AgentHarnessError/commentaryDue(_:)``.
+  static let commentaryInterval = 5
   static let stoppedCallResult = "Stopped: the person stopped the reply before this call answered."
 
   /// `messages` with a result for every tool call no result follows: each
@@ -452,6 +473,15 @@ public actor AgentHarness {
         let message = AgentHarnessError.unknownTool(sdkCall.name).localizedDescription
         continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
         results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message))))
+        continue
+      }
+      // Argument text the model's output cut off: answered like any bad
+      // argument, so the model calls again instead of the reply failing.
+      if let inputError = sdkCall.inputError {
+        let call = AgentToolCall(id: sdkCall.id, name: sdkCall.name, arguments: .string(""))
+        continuation.yield(.toolStarted(round: round, call: call))
+        continuation.yield(.toolFailed(round: round, callID: call.id, message: inputError))
+        results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(inputError))))
         continue
       }
       let tool = definition.tool

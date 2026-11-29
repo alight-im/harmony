@@ -375,6 +375,10 @@ public enum AgentHarnessError: Error, Sendable, Equatable, LocalizedError {
   /// A tool has no matching description section in the prompt library.
   case missingToolDescription(String)
 
+  /// The model called more tools than `Int` without writing to the person:
+  /// the call is answered with this, not run (Commentary).
+  case commentaryDue(Int)
+
   /// The error text suitable for logs and a typed server response.
   public var errorDescription: String? {
     switch self {
@@ -393,6 +397,9 @@ public enum AgentHarnessError: Error, Sendable, Equatable, LocalizedError {
     case .unresolvedPromptValue(let name): "The Markdown prompt still contains \(name)."
     case .missingPromptResource: "The harness-owned Markdown prompt resource is unavailable."
     case .missingToolDescription(let name): "The Markdown prompt library has no description for \(name)."
+    case .commentaryDue(let interval):
+      "Not run: you made \(interval) tool calls without writing to the person. Write one or two short sentences saying "
+        + "what you found and what you are doing next, then call this again."
     }
   }
 }

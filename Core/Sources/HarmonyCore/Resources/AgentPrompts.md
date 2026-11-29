@@ -266,7 +266,9 @@ Read web pages by URL (at most 10), such as search results worth a closer look o
 
 ## agent.work
 
-This conversation works in a folder on the person's computer through Swift scripts (`run_script`, `patch_and_run_script`). {{editing}} A script calls only the HSR functions listed here, exactly as named; never guess one, its arguments or its return type.
+This conversation works in a folder on the person's computer through Swift scripts (`run_script`, `patch_and_run_script`). {{editing}} A script calls only the HSR functions listed here, exactly as named; never guess one, its arguments or its return type. Pass labeled arguments in exactly the order its header declares them, skipping any you leave at their default: Swift rejects them out of order (`search("x", maxResults: 1, filesOnly: true)` compiles, `search("x", filesOnly: true, maxResults: 1)` does not).
+
+Keep the person informed while you work: before your first tool call and at least every 5 tool calls, write one or two short sentences saying what you found and what you do next. A sixth call in a row without one is not run.
 
 The base runtime's functions (`HSR.…` and the editing functions) are always loaded: their headers are under "Loaded HSR functions", so call them directly, for example `let text = try HSR.files.read("MAP.md")`. They need no import; never write `import HSR`.
 
