@@ -32,9 +32,11 @@ struct SearchScreen: View {
           }
           .tint(.primary)
           .listRowSeparator(.hidden)
+          .warmsConversation(result.conversation)
         }
       }
       .listStyle(.plain)
+      .warmConversationOrder(results.compactMap(\.conversation))
       .overlay { emptyState }
       .safeAreaInset(edge: .top, spacing: 0) { scopes }
       .searchable(text: $query, prompt: "Search")

@@ -124,10 +124,15 @@ enum HarmonyQueries {
     let owner = try caller.owner
     let query = try Check.arguments(MessagesQuery.self, from: arguments)
     let access = HarmonyRows(run)
-    var rows = try await access.all(MessageRecord.self,
-      where: [.equals("owner", owner), .equals("conversation", query.conversation)],
-      orderedBy: [Order(column: "created")]
-    )
+    let named: [Condition] = [.equals("owner", owner), .equals("conversation", query.conversation)]
+    var rows: [MessageRecord]
+    if let latest = query.latest {
+      rows = try await access.all(MessageRecord.self, where: named,
+        orderedBy: [Order(column: "created", direction: .descending)], limit: max(latest, 1)
+      ).reversed()
+    } else {
+      rows = try await access.all(MessageRecord.self, where: named, orderedBy: [Order(column: "created")])
+    }
     // A streaming reply's text so far lives in its streams. Reading them here
     // records their keys, so every new chunk re-runs this query.
     let streams = await access.streams()

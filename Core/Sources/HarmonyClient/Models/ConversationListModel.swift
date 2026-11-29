@@ -45,6 +45,12 @@ public final class ConversationListModel {
   private let recentIDs: AsyncStream<[String]>
   private let recentIDsContinuation: AsyncStream<[String]>.Continuation
   private var lastRecentIDs: [String] = []
+  /// The conversations rows on screen hold ready, each with how many rows
+  /// hold it (``hold(_:)``).
+  private var held: [String: Int] = [:]
+  /// The newest messages a warm conversation keeps in memory: enough to
+  /// fill the screen when it opens; the chat loads the rest itself.
+  public nonisolated static let warmPageSize = 40
   /// Ends a warm subscription, by conversation id.
   private var warmStops: [String: AsyncStream<Void>.Continuation] = [:]
   private let connection: HarmonyConnection
@@ -168,11 +174,38 @@ public final class ConversationListModel {
     let merged = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
     guard started == generation else { return }
     conversations = merged
-    let recent = Array(merged.prefix(Self.warmConversationCount).map(\.conversation))
+    let warm = merged.prefix(Self.warmConversationCount)
+    for record in warm { WarmConversations.store(record) }
+    let recent = warm.map(\.conversation)
     if recent != lastRecentIDs {
       lastRecentIDs = recent
-      recentIDsContinuation.yield(recent)
+      yieldWarm()
     }
+  }
+
+  /// Keeps `ids` warm, their newest page fetched and in memory, until as
+  /// many ``release(_:)`` calls: every chat a list shows, and a few around
+  /// it, so opening or scrolling to one never waits.
+  public func hold(_ ids: [String]) {
+    for id in ids { held[id, default: 0] += 1 }
+    yieldWarm()
+  }
+
+  /// Lets go of what a ``hold(_:)`` kept warm.
+  public func release(_ ids: [String]) {
+    for id in ids {
+      guard let count = held[id] else { continue }
+      held[id] = count > 1 ? count - 1 : nil
+    }
+    yieldWarm()
+  }
+
+  /// The recent conversations and the held ones, to the warm subscriptions.
+  private func yieldWarm() {
+    var ids = lastRecentIDs
+    let recent = Set(ids)
+    ids += held.keys.filter { !recent.contains($0) }.sorted()
+    recentIDsContinuation.yield(ids)
   }
 
   /// Keeps the messages of the ``warmConversationCount`` most recent
@@ -204,7 +237,12 @@ public final class ConversationListModel {
     await withDiscardingTaskGroup { group in
       group.addTask {
         do {
-          for try await _ in connection.messages(in: id) {}
+          // Builds each snapshot as an open chat would and keeps it, so
+          // opening this conversation shows it in the first frame.
+          for try await snapshot in connection.messages(in: id, latest: warmPageSize) {
+            let tree = await MessageTree.building(snapshot.value)
+            await WarmConversations.store(tree, isSynced: snapshot.isSynced, for: id)
+          }
         } catch is CancellationError {
           // Let go: it left the recent conversations, or the list stopped.
           Logger(label: "harmony.conversations").debug(

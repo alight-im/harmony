@@ -33,6 +33,7 @@ struct WorkScreen: View {
   var body: some View {
     NavigationStack {
       List { rows }
+      .warmConversationOrder(shown.map(\.conversation))
       .listStyle(.plain)
       .overlay { emptyState }
       #if os(iOS)
@@ -63,6 +64,7 @@ struct WorkScreen: View {
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
           WorkFilterMenu(filter: preferences.binding, machines: machines, folders: folders)
+            .equatable()
         }
       }
       .navigationDestination(item: $presentedChat) { chat in
@@ -203,8 +205,8 @@ struct WorkScreen: View {
   }
 
   /// Every computer, for the Machines menu.
-  private var machines: [(id: String, name: String)] {
-    app.tunnelDevices.devices.map { ($0.device, $0.name) }.sorted { $0.1 < $1.1 }
+  private var machines: [WorkFilterMenu.Machine] {
+    app.tunnelDevices.devices.map { WorkFilterMenu.Machine(id: $0.device, name: $0.name) }.sorted { $0.name < $1.name }
   }
 
   /// Every folder a Work conversation works in, for the Folders menu.
@@ -253,6 +255,7 @@ struct WorkScreen: View {
       isCompact: filter.compactRows
     )
     .rowAction { presentedChat = PushedChat(conversation: conversation.conversation, project: conversation.project) }
+    .warmsConversation(conversation.conversation)
   }
 }
 

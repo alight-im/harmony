@@ -68,6 +68,16 @@ public final class ConversationModel {
     self.connection = connection
     self.minter = minter
     (modelChoices, modelChoiceSink) = AsyncStream.makeStream(of: ConversationSave.self, bufferingPolicy: .unbounded)
+    // A warm conversation shows at once; the subscription takes over when
+    // its first snapshot arrives.
+    if let warm = WarmConversations.entry(id) {
+      conversation = warm.record
+      if let tree = warm.tree {
+        self.tree = tree
+        isSynced = warm.isSynced
+      }
+      rebuild()
+    }
   }
 
   /// Whether experimental bash mode is on: the conversation's durable state,
@@ -156,6 +166,7 @@ public final class ConversationModel {
       let built = await MessageTree.building(snapshot.value)
       isSynced = snapshot.isSynced
       tree = built
+      WarmConversations.store(built, isSynced: snapshot.isSynced, for: id)
       rebuild()
       Self.logger.debug("messages", metadata: [
         "conversation": "\(id)", "rows": "\(snapshot.value.count)", "shown": "\(messages.count)",
@@ -170,6 +181,7 @@ public final class ConversationModel {
         "conversation": "\(id)", "found": "\(record != nil)", "run": "\(record.map { "\($0.runState)" } ?? "-")",
       ])
       conversation = record
+      if let record { WarmConversations.store(record) }
       settleModelChoice()
       rebuild()
       if conversation?.unread == true { await markRead() }

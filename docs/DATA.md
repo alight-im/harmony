@@ -1095,6 +1095,25 @@ logins.
   then the body bytes as they arrive); the server decodes it with the AI SDK
   as it does today.
 
+### Feedback reports
+
+Shaking an iPhone or iPad opens the feedback sheet in every build,
+production included: a translucent glass sheet over the app, with a
+screenshot of the app taken as the device was shaken. The person picks a
+problem or an idea, writes what happened, and can look at the screenshot or
+leave it out. Debug builds add a Developer section with the route, the
+conversation, the connection and list state, the app and device, which they
+also send and can copy.
+
+The screenshot is uploaded first as a file (Moving bytes); then
+`harmony-feedback-send` (`FeedbackReportSave`: `report`, `kind` `bug` or
+`idea`, `text`, `screenshot?` file store key, `device`, `system`, `app`,
+`screen`, `conversation?`, `diagnostics?`, `at`) stores a row in
+`feedback_reports` (primary key `owner`, `report`) and writes a
+`harmony.feedback` line to the server's log. A report needs text or a
+screenshot; sending the same `report` twice keeps the first. Server-only:
+no query reads the table.
+
 ### Device logs
 
 A debug build of an app sends every line its loggers write to the server, so
@@ -1292,7 +1311,7 @@ everything so far and every later chunk.
 | `harmony-conversation-page` | `after?` | Live cursor page of at most 50 conversation metadata rows; next cursor is the last emitted key if more rows exist |
 | `harmony-conversation` | `conversation` | One conversation row; opened chats are persistently tracked by the device and individually resubscribed after app restarts |
 | `harmony-project-items` | `project` | The project's 50 most recent conversations, artifacts and pages |
-| `harmony-messages` | `conversation` | Every message of the conversation, with streaming content inlined |
+| `harmony-messages` | `conversation`, `latest?` | Every message of the conversation, with streaming content inlined; with `latest`, only the newest that many, oldest first. The apps keep that page (40) subscribed and in memory for every chat a list shows on screen (the sidebar, Work, Search, a project) and six rows on either side, plus the 25 most recent, so opening or scrolling to a chat never waits |
 | `harmony-command` | `command` | One command and its state |
 | `harmony-preferences` | — | The caller's preferences, or defaults |
 | `harmony-models` | — | The provider catalog; models within each provider are sent newest version first, in catalog order for equal versions. Clients preserve that order. |

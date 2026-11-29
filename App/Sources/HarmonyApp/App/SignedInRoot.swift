@@ -19,6 +19,9 @@ struct SignedInRoot: View {
     ZStack {
       if let model {
         ShellView()
+          #if os(iOS)
+            .shakeToSendFeedback()
+          #endif
           .environment(model)
       } else if let openFailure {
         Text(openFailure)

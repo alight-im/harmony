@@ -23,7 +23,13 @@ public struct ProjectItems: Codable, Sendable, Equatable {
 /// Arguments of `harmony-messages`.
 public struct MessagesQuery: Codable, Sendable, Equatable {
   public var conversation: String
-  public init(conversation: String) { self.conversation = conversation }
+  /// Only the newest this many messages, oldest first: the page a chat
+  /// list keeps ready for each chat it shows. Nil for every message.
+  public var latest: Int?
+  public init(conversation: String, latest: Int? = nil) {
+    self.conversation = conversation
+    self.latest = latest
+  }
 }
 
 /// Arguments of `harmony-command`.

@@ -32,6 +32,12 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .messages, arguments: MessagesQuery(conversation: conversation))
   }
 
+  /// The newest `latest` messages of `conversation`, oldest first: the page
+  /// a chat list keeps ready for each chat it shows.
+  public nonisolated func messages(in conversation: String, latest: Int) -> LiveQuery<[MessageRecord]> {
+    LiveQuery(connection: self, name: .messages, arguments: MessagesQuery(conversation: conversation, latest: latest))
+  }
+
   /// One command and its state; `nil` until the server has it.
   public nonisolated func command(_ command: String) -> LiveQuery<CommandRecord?> {
     LiveQuery(connection: self, name: .command, arguments: CommandQuery(command: command))

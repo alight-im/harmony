@@ -128,6 +128,7 @@ struct SidebarLayerView: View {
           .padding(.top, 24)
       }
     }
+    .warmConversationOrder((pinned + recent).map(\.conversation))
   }
 
   private func row(_ conversation: ConversationRecord, pinned: Bool = false) -> some View {
@@ -140,6 +141,7 @@ struct SidebarLayerView: View {
         navigate(.conversation(id: conversation.conversation, project: conversation.project, kind: conversation.kind))
       }
     )
+    .warmsConversation(conversation.conversation)
   }
 
   // MARK: Pages

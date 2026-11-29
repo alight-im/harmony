@@ -3,11 +3,20 @@ import SwiftUI
 /// The Work list's filter button and menu, in the manner of Photos: the
 /// state filter, then Machines, Folders, Types and View Options
 /// submenus. The button fills while anything is left out.
-struct WorkFilterMenu: View {
+///
+/// It redraws only when what it shows changes (``==``): a conversation
+/// updating in the list behind an open menu would otherwise rebuild it,
+/// and the system closes a menu rebuilt while open.
+struct WorkFilterMenu: View, Equatable {
+  /// One computer the list can show.
+  struct Machine: Hashable {
+    /// Its machine key (``WorkListFilter/machine(of:)``).
+    var id: String
+    var name: String
+  }
+
   @Binding var filter: WorkListFilter
-  /// Every computer the list can show: its machine key
-  /// (``WorkListFilter/machine(of:)``) and name.
-  var machines: [(id: String, name: String)]
+  var machines: [Machine]
   /// Every folder the list can show (``WorkListFilter/folder(of:)``).
   var folders: [String]
 
@@ -88,6 +97,12 @@ struct WorkFilterMenu: View {
   /// An item turned on and off, with a checkmark while on.
   private func toggle(_ title: String, systemImage: String? = nil, isOn: Binding<Bool>) -> some View {
     choice(title, systemImage: systemImage, isOn: isOn.wrappedValue) { isOn.wrappedValue.toggle() }
+  }
+
+  nonisolated static func == (left: Self, right: Self) -> Bool {
+    MainActor.assumeIsolated {
+      left.filter == right.filter && left.machines == right.machines && left.folders == right.folders
+    }
   }
 
   /// On while `key` is not in the hidden set at `path`.

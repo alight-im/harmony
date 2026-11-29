@@ -85,6 +85,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case memoryPageDelete = "harmony-memory-page-delete"
   /// A debug build's log lines, for the server's log.
   case deviceLog = "harmony-device-log"
+  /// A report from an app's shake sheet.
+  case feedbackSend = "harmony-feedback-send"
   case modelLoginStart = "harmony-model-login-start"
   case modelLoginKey = "harmony-model-login-key"
   case modelLoginFinish = "harmony-model-login-finish"

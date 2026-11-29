@@ -49,6 +49,12 @@ extension HarmonyConnection {
     return cleared
   }
 
+  /// Sends a report from the shake sheet; its screenshot is uploaded first
+  /// (docs/DATA.md, Feedback reports).
+  public func sendFeedback(_ report: FeedbackReportSave) async throws {
+    _ = try await perform(.feedbackSend, report)
+  }
+
   /// Sends a debug build's log lines for the server's log (``DeviceLogs``).
   public func sendDeviceLogs(_ batch: DeviceLogBatch) async throws {
     _ = try await perform(.deviceLog, batch)
