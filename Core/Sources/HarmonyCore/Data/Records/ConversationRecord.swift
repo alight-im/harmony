@@ -79,6 +79,11 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// The conversation whose sub-agent this is; nil for every other
   /// (docs/DATA.md, Sub-agents).
   public var parent: String?
+
+  /// Whether it is in the person's lists (sidebar, Chat, Work, projects,
+  /// search): not a temporary chat, and not a sub-agent, which shows only
+  /// inside its parent's Tasks (docs/DATA.md, Sub-agents).
+  public var isListed: Bool { temporary == nil && parent == nil }
   /// Messages waiting for a working reply's next step, oldest first; nil
   /// when none (docs/DATA.md, Sub-agents, Steering).
   public var steering: [String]?

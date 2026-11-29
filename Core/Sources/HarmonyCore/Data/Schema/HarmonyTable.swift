@@ -180,7 +180,7 @@ public enum HarmonySchema {
        let projectIndex = try await catalog.table(named: HarmonyTable.projectConversationIndex.name) {
       for row in try await catalog.query(Query(table: conversations)) {
         let record = try ValueDecoder().decode(ConversationRecord.self, from: .document(row))
-        guard record.temporary == nil else { continue }
+        guard record.isListed else { continue }
         if needsIndexBackfill {
           try await catalog.replace(Document(encoding: ConversationIndexRecord(record)), in: index)
         }

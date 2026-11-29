@@ -36,6 +36,9 @@ public enum HarmonyMigrations {
     // Apps name their publisher; the name is the publisher's own
     // (docs/DATA.md, Publishers).
     HarmonyPublisherMigration(),
+    // Sub-agents show only inside their parent's Tasks, not in the lists
+    // (docs/DATA.md, Sub-agents).
+    UnlistedSubagentsMigration(),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

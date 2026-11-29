@@ -1218,7 +1218,9 @@ latest request, and says where work stands and which background jobs still run.
 A Work reply can hand parts of its task to **sub-agents**: each is a Work
 conversation of its own whose `parent` is the conversation that started it,
 in the same Work folder. Sub-agents are not throwaway: their conversations
-stay in history and list like every other, and the main agent can steer one
+stay in history, but not in the person's lists (sidebar, Chat, Work,
+projects, search): each is reached from its parent's Tasks sheet, so the
+lists hold only conversations the person started. The main agent can steer one
 at any time, while it works, after it ended, or after it was stopped (which
 sends it its next message and starts its next reply).
 
@@ -1651,6 +1653,7 @@ while `harmonyd` has the database open.
 | 9 | `preferences-avatar` | Gives `preferences` its optional `avatar` column (Library and settings): the table is remade with the current schema and every row is carried across unchanged. |
 | 10 | `project-pins` | Gives `projects` its optional `pinned` column (Projects): the table is remade with the current schema and every row is carried across unchanged. |
 | 11 | `harmony-publisher` | Adds the `harmony` publisher, named Harmony (Publishers), and has every `app_catalog` and `app_versions` row whose details name "Sunday" name `harmony`, in place. |
+| 12 | `unlisted-subagents` | Takes every sub-agent (a conversation with a `parent`) out of `conversation_index` and `project_conversation_index`, in place: sub-agents show only in their parent's Tasks (Sub-agents). |
 
 ## Tool calls as the person sees them
 
