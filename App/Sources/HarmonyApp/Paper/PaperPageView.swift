@@ -60,6 +60,9 @@ private struct PaperPageEditor: View {
         .readableColumn()
       }
       .scrollDismissesKeyboard(.interactively)
+      // The page's large heading is its title: the bar shows it only once
+      // the heading has scrolled away, never twice (PAPER.md, A page).
+      .scrollRevealedNavigationTitle(document.title.isEmpty ? "Untitled" : document.title, threshold: 80)
       .onChange(of: document.focusRequest) { _, request in
         guard case .line(let line)? = request?.target else { return }
         withAnimation(.snappy) { proxy.scrollTo(line, anchor: nil) }
@@ -72,10 +75,6 @@ private struct PaperPageEditor: View {
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
     .background { PaperPageStatusBanner(document: document) }
-    .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)
-    #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
-    #endif
     .toolbar { toolbar }
     .paperPageActions($action, library: library, document: document) { deleted in
       navigation.forget(deleted)
@@ -209,29 +208,38 @@ private struct PaperPageEditor: View {
 
   @ToolbarContentBuilder
   private var toolbar: some ToolbarContent {
-    ToolbarItem(placement: .principal) {
-      VStack(spacing: 0) {
-        Text(document.title.isEmpty ? "Untitled" : document.title)
-          .font(.headline)
-          .lineLimit(1)
-        if let parent = document.parent.flatMap(library.page) {
-          Text(parent.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
+    // As in Notes: while typing, undo, redo and Done; otherwise the
+    // favorite star and the "…" menu (PAPER.md, A page).
+    if isEditing {
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button("Undo", systemImage: "arrow.uturn.backward", action: document.undo)
+          .disabled(!document.canUndo)
+          .keyboardShortcut("z", modifiers: .command)
+        Button("Redo", systemImage: "arrow.uturn.forward", action: document.redo)
+          .disabled(!document.canRedo)
+          .keyboardShortcut("z", modifiers: [.command, .shift])
+      }
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Done", systemImage: "checkmark", role: .confirm, action: endEditing)
+      }
+    } else {
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button(
+          library.isFavorite(document.pageID) ? "Remove from Favorites" : "Add to Favorites",
+          systemImage: library.isFavorite(document.pageID) ? "star.fill" : "star"
+        ) { library.toggleFavorite(document.pageID) }
+        Menu("More", systemImage: "ellipsis") { pageMenu }
       }
     }
-    ToolbarItemGroup(placement: .primaryAction) {
-      Button("Undo", systemImage: "arrow.uturn.backward", action: document.undo)
-        .disabled(!document.canUndo)
-        .keyboardShortcut("z", modifiers: .command)
-      Button("Redo", systemImage: "arrow.uturn.forward", action: document.redo)
-        .disabled(!document.canRedo)
-        .keyboardShortcut("z", modifiers: [.command, .shift])
-      Button(
-        library.isFavorite(document.pageID) ? "Remove from Favorites" : "Add to Favorites",
-        systemImage: library.isFavorite(document.pageID) ? "star.fill" : "star"
-      ) { library.toggleFavorite(document.pageID) }
-      Menu("More", systemImage: "ellipsis") { pageMenu }
-    }
+  }
+
+  /// Whether a block or the title has the keyboard.
+  private var isEditing: Bool { document.focusedLineID != nil || document.isTitleFocused }
+
+  /// Done: puts the keyboard away, from a block or the title.
+  private func endEditing() {
+    document.endEditing()
+    document.isTitleFocused = false
   }
 
   @ViewBuilder

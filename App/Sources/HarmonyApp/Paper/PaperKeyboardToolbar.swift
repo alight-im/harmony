@@ -42,8 +42,6 @@ struct PaperKeyboardToolbar: View {
     tool("Indent", "increase.indent") { if let line { document.indent([line]) } }
     tool("Outdent", "decrease.indent") { if let line { document.outdent([line]) } }
     tool("Mention a page", "at", action: onMention)
-    tool("Undo", "arrow.uturn.backward", action: document.undo)
-      .disabled(!document.canUndo)
     if let page = document.mentionUnderCursor {
       Button {
         onOpenPage(page)
@@ -55,7 +53,6 @@ struct PaperKeyboardToolbar: View {
       }
       .buttonStyle(.plain)
     }
-    tool("Dismiss keyboard", "keyboard.chevron.compact.down", action: document.endEditing)
   }
 
   @ViewBuilder
@@ -67,7 +64,6 @@ struct PaperKeyboardToolbar: View {
       }
     }
     tool("Link", "link", isOn: document.selectionStyles.contains(.link), action: onLink)
-    tool("Dismiss keyboard", "keyboard.chevron.compact.down", action: document.endEditing)
   }
 
   private func tool(_ title: String, _ symbol: String, isOn: Bool = false, action: @escaping () -> Void) -> some View {

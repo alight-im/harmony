@@ -2,8 +2,10 @@ import Foundation
 import HarmonyCore
 import SwiftUI
 
-/// The top of a page: breadcrumbs, the large icon and the title, edited in
-/// place (PAPER.md, A page).
+/// The top of a page: breadcrumbs, the large icon when it has one, and the
+/// title, edited in place, as Notes sets its first line (PAPER.md, A page).
+/// A page without an icon shows no placeholder: Change Icon is in the "…"
+/// menu.
 struct PaperPageHeader: View {
   let document: PaperDocument
   let navigation: PaperNavigation
@@ -13,17 +15,13 @@ struct PaperPageHeader: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       breadcrumbs
-      Button(action: onChangeIcon) {
-        if document.icon == nil {
-          Label("Add icon", systemImage: "face.smiling")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        } else {
+      if document.icon != nil {
+        Button(action: onChangeIcon) {
           PaperPageIcon(icon: document.icon, size: 52)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Change icon")
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Change icon")
 
       TextField("Untitled", text: titleBinding, axis: .vertical)
         .font(.largeTitle.bold())
@@ -32,6 +30,10 @@ struct PaperPageHeader: View {
         .onChange(of: isTitleFocused) { _, focused in
           document.isTitleFocused = focused
           if focused { document.focusedLineID = nil }
+        }
+        // Done in the navigation bar takes the keyboard from the title too.
+        .onChange(of: document.isTitleFocused) { _, focused in
+          if !focused { isTitleFocused = false }
         }
         .onChange(of: document.focusRequest) { _, request in
           if request?.target == .title { isTitleFocused = true }

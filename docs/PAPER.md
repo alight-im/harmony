@@ -81,17 +81,21 @@ An empty query shows Recents.
 
 ## A page
 
-- **Navigation bar**: back (compact width), the page's title with its
-  parent's title under it, **undo** and **redo**, a **favorite** star, and a
-  "…" menu: Rename, Change icon, Move to…, Duplicate, Select blocks, Copy
-  as Markdown, Ask AI about this page, Delete, and last, as a plain line,
+- **Navigation bar**, as in Notes: back (compact width); the page's title
+  only once its large heading has scrolled away (never twice on screen);
+  while nothing is being edited, a **favorite** star and a "…" menu:
+  Rename, Change icon, Move to…, Duplicate, Select blocks, Copy as
+  Markdown, Ask AI about this page, Delete, and last, as a plain line,
   "Edited <relative time>" (with "by <App>" when the last change came from
-  an App's plugin). The page itself shows no edit time. Delete asks first ("Delete "<title>"? Its
-  pages inside are kept and move to the top.").
+  an App's plugin). While a block or the title is edited it shows **undo**,
+  **redo** and **Done** (puts the keyboard away) instead. The page itself
+  shows no edit time. Delete asks first ("Delete "<title>"? Its pages
+  inside are kept and move to the top.").
 - **Breadcrumbs** above the title: each ancestor's icon and title, tappable,
   root first; hidden for a top-level page.
-- **Icon and title**: the icon large (tap: change it; "Add icon" when it has
-  none), then the title as a large heading, editable in place. An empty
+- **Icon and title**: the icon large when the page has one (tap: change
+  it; a page without one shows no placeholder, Change icon is in the "…"
+  menu), then the title as a large bold heading, editable in place. An empty
   title saves as "Untitled".
   Changing the icon opens a sheet: a bare text field (no box or
   background) where typing or pasting an emoji picks it at once, over a
@@ -178,7 +182,7 @@ never as Markdown marks; the block's `text` is the Markdown Harmony stores.
   buttons are how blocks are added and changed.
 - **Up and down arrows** at the first or last line move to the block above
   or below.
-- **Undo and redo** (the toolbar, the keyboard toolbar, ⌘Z and ⇧⌘Z) step
+- **Undo and redo** (the navigation bar while editing, ⌘Z and ⇧⌘Z) step
   through the page's changes: text typed in one block is one step until
   the person moves to another block; every structural change (split, merge,
   turn into, move, indent, delete) is a step. The history lasts while the
@@ -189,10 +193,11 @@ the same controls float in a glass capsule over the page's bottom while a
 block is edited):
 
 - **Actions**: Ask AI, **+** (block menu), **Aa** (formatting mode), turn
-  into (the block menu, turning the current block), indent, outdent,
-  mention (@ a page), undo, and dismiss the keyboard.
+  into (the block menu, turning the current block), indent, outdent and
+  mention (@ a page). Undo and putting the keyboard away are the
+  navigation bar's.
 - **Formatting** (from **Aa**): back to actions («), bold, italic,
-  underline, strikethrough, code, math, link, and dismiss. A style already
+  underline, strikethrough, code, math and link. A style already
   on the whole selection shows selected and is removed when tapped.
 
 **+** replaces the keyboard with the **block menu**, a glass panel at the
