@@ -20,6 +20,7 @@ struct LibraryScreen: View {
 /// The Library page, built around one ``LibraryModel``.
 private struct LibraryContent: View {
   @Environment(AppModel.self) private var app
+  @Environment(ToastCenter.self) private var toasts
   /// The account's library, which ``AppModel`` keeps subscribed.
   let library: LibraryModel
   @State private var section: LibrarySection = .photos
@@ -179,9 +180,24 @@ private struct LibraryContent: View {
     open(conversation: conversation)
   }
 
-  /// Opens the conversation `conversation`, in its project when it has one.
+  /// Opens the conversation `conversation` in its kind's tab (a chat in
+  /// Chat, Work in Work), in its project when it has one. The loaded list
+  /// holds only its first page, so a conversation it lacks is looked up:
+  /// guessing the tab sent chats to Work.
   private func open(conversation: String) {
-    app.route = .conversation(
-      id: conversation, project: app.list.conversations.first { $0.conversation == conversation }?.project)
+    if let known = app.list.conversations.first(where: { $0.conversation == conversation }) {
+      app.show(conversation: conversation, project: known.project, kind: known.kind)
+      return
+    }
+    Task {
+      do {
+        for try await snapshot in app.connection.conversation(conversation) where snapshot.isSynced {
+          app.show(conversation: conversation, project: snapshot.value?.project, kind: snapshot.value?.kind)
+          return
+        }
+      } catch {
+        toasts.showError("Couldn't open the chat: \(error.localizedDescription)")
+      }
+    }
   }
 }

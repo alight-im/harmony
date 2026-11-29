@@ -17,7 +17,7 @@ struct AlightAccountSignInForm: View {
   @State private var request: Request?
 
   private struct Request: Hashable {
-    enum Action: Hashable { case signIn, submitCode, signUp, forgotPassword, resend }
+    enum Action: Hashable { case signIn, passkey, submitCode, signUp, forgotPassword, resend }
     let serial = UUID()
     let action: Action
   }
@@ -48,6 +48,7 @@ struct AlightAccountSignInForm: View {
       guard let request else { return }
       switch request.action {
       case .signIn: await model.signIn()
+      case .passkey: await model.signInWithPasskey()
       case .submitCode: await model.submitCode()
       case .signUp: await model.signUp()
       case .forgotPassword: await model.forgotPassword()
@@ -59,7 +60,7 @@ struct AlightAccountSignInForm: View {
 
   private var subtitle: String {
     switch model.screen {
-    case .signIn where model.passkeysAvailable: "Sign in with your Alight Account, the one account for every Alight app. With a passkey, leave the password empty."
+    case .signIn where model.passkeysAvailable: "Sign in with your Alight Account, or its passkey."
     case .signIn: "Sign in with your Alight Account, the one account for every Alight app."
     case .code(let challenge) where challenge.kind == .emailCode: "Enter the code we emailed to \(challenge.email)."
     case .code: "Enter the code from your authenticator app."
@@ -129,6 +130,7 @@ struct AlightAccountSignInForm: View {
     switch model.screen {
     case .signIn:
       primary("Sign in", .signIn)
+      if model.passkeysAvailable { passkeyButton }
       HStack(spacing: 18) {
         secondary("Create Alight Account") { model.show(.signUp) }
         secondary("Forgot password?") { model.show(.forgotPassword) }
@@ -162,6 +164,22 @@ struct AlightAccountSignInForm: View {
     }
     .buttonStyle(.plain)
     .keyboardShortcut(.defaultAction)
+  }
+
+  /// Sign in with a passkey: the system's passkey sheet, as Apple's own
+  /// sign-in screens offer beside the password.
+  private var passkeyButton: some View {
+    Button {
+      request = Request(action: .passkey)
+    } label: {
+      Label("Sign in with Passkey", systemImage: "person.badge.key.fill")
+        .font(.body.weight(.semibold))
+        .frame(maxWidth: .infinity, minHeight: 54)
+        .contentShape(Capsule())
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.18)))
+    }
+    .buttonStyle(.plain)
+    .disabled(model.isWorking)
   }
 
   private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
