@@ -45,6 +45,12 @@ private struct ToastLayer: View {
   @Environment(ToastCenter.self) private var toastCenter
 
   var body: some View {
+    GeometryReader { proxy in
+      banner.environment(\.toastWindowTopInset, proxy.safeAreaInsets.top)
+    }
+  }
+
+  private var banner: some View {
     ZStack(alignment: .top) {
       Color.clear
       if let message = toastCenter.message {

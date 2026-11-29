@@ -18,9 +18,10 @@ extension ToastBanner {
   /// top of the toolbar's button row: the row the toolbar's buttons
   /// reported while that reading lies under the current status bar, or else
   /// the navigation bar's usual row under it. A little in on the Mac.
-  @MainActor static func topSpacing(in metrics: DockedComposerMetrics) -> CGFloat {
+  @MainActor static func topSpacing(in metrics: DockedComposerMetrics, topInset: CGFloat? = nil) -> CGFloat {
     if Platform.isMac { return 12 }
-    let center = metrics.toolbarRowCenter ?? metrics.resolvedTopInset + DockedComposerMetrics.toolbarRowOffset
+    let inset = topInset ?? metrics.resolvedTopInset
+    let center = metrics.toolbarRowCenter(below: inset) ?? inset + DockedComposerMetrics.toolbarRowOffset
     return center - height / 2
   }
 }
@@ -33,10 +34,19 @@ extension ToastBanner {
 /// the keyboard's) inset would move it by that much.
 private struct ToastRowPlacement: ViewModifier {
   @Environment(DockedComposerMetrics.self) private var metrics
+  /// The top safe area of the window the toast is drawn in, when it read
+  /// it itself (the toast window does): never a value another view
+  /// reported, which can be stale.
+  @Environment(\.toastWindowTopInset) private var windowTopInset
 
   func body(content: Content) -> some View {
     content
-      .padding(.top, ToastBanner.topSpacing(in: metrics))
+      .padding(.top, ToastBanner.topSpacing(in: metrics, topInset: windowTopInset))
       .ignoresSafeArea(edges: .top)
   }
+}
+
+extension EnvironmentValues {
+  /// The top safe area of the toast's own window, read by that window.
+  @Entry var toastWindowTopInset: CGFloat? = nil
 }

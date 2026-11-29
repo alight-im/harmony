@@ -63,8 +63,13 @@ final class DockedComposerMetrics {
   /// is active, a bar laid out before the status bar) must neither be
   /// accepted for good nor shut out the right one that follows.
   var toolbarRowCenter: CGFloat? {
-    guard let reported = reportedToolbarRowCenter,
-      Self.toolbarRow(below: resolvedTopInset).contains(reported)
+    toolbarRowCenter(below: resolvedTopInset)
+  }
+
+  /// The toolbar's latest reading while it lies in the row under
+  /// `topInset`, a safe area the caller read itself, else nil.
+  func toolbarRowCenter(below topInset: CGFloat) -> CGFloat? {
+    guard let reported = reportedToolbarRowCenter, Self.toolbarRow(below: topInset).contains(reported)
     else { return nil }
     return reported
   }
