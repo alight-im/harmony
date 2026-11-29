@@ -163,6 +163,14 @@ like the apps (docs/DATA.md, Moving bytes), and makes it the account's
 picture (`preferences.avatar`); `harmony avatar remove` goes back to the
 initials. `harmony get preferences` shows the picture's file id.
 
+`harmony memory page show <page>` prints one memory page whole (title,
+summary, content; `harmony get memory` lists them), `harmony memory page
+save <page> [--file <md>]` replaces its content with a file's or standard
+input's Markdown as a person's edit in the apps (`harmony-memory-page-save`,
+a `memory_history` entry "Edited by hand"), and `harmony memory page delete
+<page>` deletes it (`harmony-memory-page-delete`). A page is named by its id
+or, for `show` and `save`, the start of one.
+
 `harmony get feedback` reads the caller's own reports
 (`harmony-feedback-reports`, `FeedbackReportsQuery`), newest first, 20 at
 a time: one by id, the newest `--last n`, the next page with `--before`
