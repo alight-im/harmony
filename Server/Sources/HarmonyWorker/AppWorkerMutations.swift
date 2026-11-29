@@ -45,7 +45,13 @@ enum AppWorkerMutations {
       }
     }
 
-    for record in try await rows.all(AppRecord.self) where record.builtIn && !published.contains(record.app) {
+    // An App given to an account only because it was built in leaves it once
+    // it is no longer published built in, whether unpublished or made an
+    // ordinary App: a device holds only the Apps its account installed
+    // (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps).
+    // A refused App is left as it was, so it counts as still built in.
+    let publishedBuiltIn = Set(publication.apps.filter(\.builtIn).map(\.app)).union(refused)
+    for record in try await rows.all(AppRecord.self) where record.builtIn && !publishedBuiltIn.contains(record.app) {
       try await AppRemoval.remove(record, in: rows)
       changed += 1
     }

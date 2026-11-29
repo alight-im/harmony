@@ -118,6 +118,15 @@ public struct BoxScript: Sendable, Equatable {
       """)
   }
 
+  /// Prints the published description of the App `app` (`<data>/apps/<app>.app`)
+  /// as base64 on one line, so its Kten bytes survive the text channel.
+  public static func readAppDescription(_ app: String) throws -> BoxScript {
+    guard app.wholeMatch(of: #/[a-z0-9][a-z0-9.-]*/#) != nil else { throw BoxScriptError.invalidAppID(app) }
+    return BoxScript(name: "read \(app) description", text: """
+      set -e; base64 -w0 \(quoted("\(dataDirectory)/apps/\(app).app"))
+      """)
+  }
+
   /// `text` in single quotes, safe as one shell word.
   static func quoted(_ text: String) -> String {
     "'" + text.replacing("'", with: "'\\''") + "'"

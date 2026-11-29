@@ -33,7 +33,7 @@ struct FileRoutes: Sendable {
       try await download(try await key(request, context))
     }
     // The operator's published Apps, the same for every signed-in account
-    // (PLUGIN_ARCHITECTURE.md, Every device has every App).
+    // (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps).
     router.get("apps/:app/:file") { request, context in
       _ = try await owner(request)
       let key: FileKey

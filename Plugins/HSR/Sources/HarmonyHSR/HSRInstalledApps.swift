@@ -4,7 +4,7 @@ import HSRAppPackage
 
 /// The Apps installed on this computer: the `.hsr` files in its plugins
 /// folder, kept equal to the account's enabled Apps (PLUGIN_ARCHITECTURE.md,
-/// Every device has every App). Their script interfaces are what this
+/// Every device holds only its installed Apps). Their script interfaces are what this
 /// computer's scripts can import and its tool discovery finds.
 public enum HSRInstalledApps {
   /// Where they are: `HARMONY_HSR_PLUGIN_DIRECTORY` when set, else

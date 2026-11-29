@@ -90,7 +90,7 @@ given to both the server and the apps.
 | `memory_history` | `owner, entry` | The trail of edits to the profile and the pages |
 | `accounts` | `owner` | The account's plan, entitlement overrides, limit boost, blocked and enforce flags, usage windows and spend |
 | `plans` | `plan` | Plans the operator defined or changed (server-wide) |
-| `apps` | `owner, app` | An App the account has: `name`, `enabled`, `current` (the version every device installs while enabled), `builtIn`, `updated` (PLUGIN_ARCHITECTURE.md, Every device has every App) |
+| `apps` | `owner, app` | An App the account has: `name`, `enabled`, `current` (the version every device installs while enabled), `builtIn`, `updated` (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps) |
 | `app_versions` | `owner, app, version` | One uploaded `.hsr` of an App, the five newest kept: `file` (in the file store), `size`, `sha256`, `uploaded`, and `details` (what the Apps pages show and the Work prompt reads: its functions, each with `header`, `description`, `access` and its `group`; its `groups`, each `name`, `module`, `summary`; its `skill`; its `build`; PLUGIN_ARCHITECTURE.md, Script interfaces). `groups`, `skill` and `build` are optional: rows of Apps published before them have none |
 | `subscriptions` | `owner` | The account's App Store subscription (Accounts) |
 | `default_models` | `scope` | The server's default model per scope (server-wide) |

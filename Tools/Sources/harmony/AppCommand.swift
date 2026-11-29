@@ -12,7 +12,7 @@ struct AppCommand: AsyncParsableCommand {
     commandName: "app",
     abstract: "Publish Apps on the box, and add, enable, disable or remove the account's Apps.",
     subcommands: [
-      Publish.self, Unpublish.self, Add.self, Enable.self, Disable.self, Current.self, Remove.self, Functions.self,
+      Publish.self, Unpublish.self, BuiltIn.self, Add.self, Enable.self, Disable.self, Current.self, Remove.self, Functions.self,
     ]
   )
 
@@ -177,6 +177,23 @@ struct AppCommand: AsyncParsableCommand {
       }
       try await AppPublisher(console: .standard).publish(
         URL(filePath: file), builtIn: builtIn, sections: sections, publisher: publisher, publishedBy: account)
+    }
+  }
+
+  struct BuiltIn: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+      commandName: "built-in",
+      abstract: "Make a published App built in (every account gets it) or not (people install it themselves).")
+
+    @Argument(help: "The App's id, such as aws.")
+    var app: String
+
+    @Argument(help: "on or off.")
+    var state: String
+
+    func run() async throws {
+      guard state == "on" || state == "off" else { throw ValidationError("Say on or off, not \(state).") }
+      try await AppPublisher(console: .standard).setBuiltIn(state == "on", app: app)
     }
   }
 

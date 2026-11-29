@@ -131,11 +131,23 @@ Harmony's own Apps are `Plugins/Kit/Apps/<App>/`, and
 klist names (`hsr-package <folder> --plan`), runs the folder's
 `generate-script-api.sh` when it has one (AWS), and packages the folder.
 
-### Every device has every App
+### Every device holds only its installed Apps
 
 The server holds the Apps and is their source of truth; a device never has
 an App the server did not give it, and always has every one it did, so no
 device is in a state another cannot reproduce.
+
+A device downloads an App's package only when that App is installed on its
+account (an `apps` row, enabled): never because the App is in the catalog.
+Otherwise every device would quietly hold every App's code, a distributed
+server its person never chose to run. The catalog carries only what the
+Apps pages show (details, groups, counts); a grouped App's functions come
+from the server page by page. Built-in Apps are installed into every
+account, so built in is kept for the few Apps every account needs, never a
+large or specialist one: AWS is installed by the people who want it.
+`harmony app built-in <app> on|off` changes it for a published App without
+uploading it again; made ordinary, an App leaves every account that only
+had it built in, and stays with anyone who installed it.
 
 - An App reaches Harmony by uploading its `.hsr` to the server
   (`harmony-app-upload`): the server checks it as above, keeps it in the

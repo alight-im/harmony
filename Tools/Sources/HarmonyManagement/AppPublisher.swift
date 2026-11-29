@@ -61,6 +61,33 @@ public struct AppPublisher: Sendable {
         + "harmonyd checks the publisher and picks it up within a minute")
   }
 
+  /// Makes the published App `app` built in or not, without uploading it
+  /// again: rewrites only `builtIn` in its description. Made ordinary, it
+  /// leaves every account that only had it built in; people install it
+  /// themselves (PLUGIN_ARCHITECTURE.md, Every device holds only its
+  /// installed Apps).
+  ///
+  /// - Throws: When the App is not published, or a box call fails.
+  public func setBuiltIn(_ builtIn: Bool, app: String) async throws {
+    let encoded = try await box.run(try .readAppDescription(app), timeout: .seconds(60)).text
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let bytes = Data(base64Encoded: encoded) else {
+      throw AppPublisherError.unreadableDescription(app)
+    }
+    var publication = try KtenDecoder().decode(AppPublication.self, from: bytes)
+    guard publication.builtIn != builtIn else {
+      console("\(app) is already \(builtIn ? "built in" : "not built in")")
+      return
+    }
+    publication.builtIn = builtIn
+    try await box.run(
+      try .store(at: "\(BoxScript.dataDirectory)/apps/\(app).app"),
+      input: try KtenEncoder().encode(publication), timeout: .seconds(120))
+    console(
+      "\(app) is now \(builtIn ? "built in: every account gets it" : "not built in: accounts that only had it built in lose it")"
+        + "; harmonyd applies it within a minute")
+  }
+
   /// The App's functions for its page and the Work prompt: its script
   /// interface's (PLUGIN_ARCHITECTURE.md, Script interfaces), or the base
   /// runtime's tool list for the HSR App, whose functions are the

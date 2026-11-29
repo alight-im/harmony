@@ -256,7 +256,7 @@ struct ReplyRun: Sendable {
       profile.tools += tunnel.tools
       let owner = start.command.owner
       // The computer has exactly the account's enabled Apps (PLUGIN_ARCHITECTURE.md,
-      // Every device has every App): the model is told about theirs only.
+      // Every device holds only its installed Apps): the model is told about theirs only.
       let loadedNames = conversation?.loadedTools ?? []
       let (devices, folders, apps, grouped) = try await WorkerReads.read(database) { rows in
         let enabled = try await rows.all(AppRecord.self, where: [.equals("owner", owner)]).filter(\.enabled)

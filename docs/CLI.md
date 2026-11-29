@@ -106,6 +106,7 @@ fragment (an ambiguous fragment fails and lists the matches).
 | --- | --- |
 | `publish <file.hsr> [--built-in] [--section popular\|new] [--publisher <id>]` | the operator publishes an App's `.hsr` (its details, functions, groups and skill read from it here) as a publisher the signed-in account is a member of (its only one without `--publisher`); harmonyd refuses it otherwise. `--built-in` gives it to every account |
 | `unpublish <app>` | stops publishing it: harmonyd drops it from the catalog and from every account given it built in |
+| `built-in <app> on\|off` | makes a published App built in (every account gets it) or not, without uploading it again; made ordinary, it leaves every account that only had it built in, and stays with anyone who installed it |
 | `add <app>` | adds a catalog App to the signed-in account, enabled (`harmony-app-add`): its computers install it |
 | `enable <app>` / `disable <app>` | enables or disables one of the account's Apps (`harmony-app-enable`) |
 | `current <app> <version>` | makes a kept version current (`harmony-app-current`) |
