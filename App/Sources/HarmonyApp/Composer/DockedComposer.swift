@@ -36,6 +36,8 @@ struct DockedComposer: View {
   /// The message being sent; `.task(id:)` below runs the send for it.
   @State private var sending: OutgoingMessage?
   @State private var attachments = ComposerAttachments()
+  /// The Apps mentioned with `@` in the message being written.
+  @State private var mentions: [Plugin] = []
   /// Whether a drag of files or images is over the composer.
   @State private var isDropTargeted = false
   /// Counts stop requests; `.task(id:)` below runs each one.
@@ -47,7 +49,9 @@ struct DockedComposer: View {
 
   private var canSend: Bool {
     sending == nil
-      && ComposerRules.canSend(draft: text, isReplying: model.isReplying, hasAttachments: !attachments.isEmpty)
+      && ComposerRules.canSend(
+        draft: AppMention.message(text, mentioning: mentions), isReplying: model.isReplying,
+        hasAttachments: !attachments.isEmpty)
       // Files upload as they are added; the message waits for all of them.
       && attachments.isReady
   }
@@ -167,7 +171,15 @@ struct DockedComposer: View {
 
   private func composerStack(open: Bool) -> some View {
     VStack(spacing: 0) {
-      if model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
+      // Apps matching an `@` being typed take the Work controls' place, and
+      // show over any composer that has none.
+      if !mentionMatches.isEmpty {
+        AppMentionSuggestions(apps: mentionMatches, onPick: mention)
+          .readableColumn()
+          .padding(.horizontal, sideInset(open: open))
+          .padding(.bottom, 8)
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+      } else if model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
         WorkContextBar()
           .readableColumn()
           .padding(.bottom, 14)
@@ -183,6 +195,7 @@ struct DockedComposer: View {
     }
     // The Work list's controls come in and go as composing starts and ends.
     .animation(ComposerBar.morph, value: open)
+    .animation(.snappy(duration: 0.2), value: mentionMatches.map(\.id))
   }
 
   private func composer(open: Bool) -> some View {
@@ -190,7 +203,9 @@ struct DockedComposer: View {
       model: model, text: $text, editorProxy: editorProxy, canSend: canSend,
       onSend: submit, onStop: { stopRequests += 1 },
       notice: notice, onDismissNotice: dismissNotice,
-      onRetryNotice: retryAction, attachments: attachments, isExpanded: open
+      onRetryNotice: retryAction, attachments: attachments,
+      mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
+      isExpanded: open
     )
     // Push the whole composer down to dismiss the keyboard; flick it up (while
     // unfocused) to bring it up. Runs alongside text selection and scrolling;
@@ -285,7 +300,7 @@ struct DockedComposer: View {
   private func submit() {
     guard canSend else { return }
     ModelChoice(conversation: model, app: app).pinSelection()
-    let outgoing = ComposerRules.outgoing(text)
+    let outgoing = ComposerRules.outgoing(AppMention.message(text, mentioning: mentions))
     flight?.launch(
       outgoing, images: flyingImages, known: Set(model.messages.map(\.id)), messages: model.messages,
       padding: settings.messageDensity.bubblePadding)
@@ -294,7 +309,21 @@ struct DockedComposer: View {
     // The message shows in the conversation at once; clear the field now and
     // put the text and files back if the server refuses it.
     text = ""
+    mentions = []
     attachments.removeAll()
+  }
+
+  /// The installed Apps matching the `@` word being typed; empty when none
+  /// is being typed.
+  private var mentionMatches: [Plugin] {
+    guard let query = AppMention.query(in: text) else { return [] }
+    return AppMention.matches(query, in: app.apps.installedPlugins, excluding: mentions)
+  }
+
+  /// Turns the `@` word being typed into `plugin`'s chip.
+  private func mention(_ plugin: Plugin) {
+    text = AppMention.removingQuery(from: text)
+    mentions.append(plugin)
   }
 }
 

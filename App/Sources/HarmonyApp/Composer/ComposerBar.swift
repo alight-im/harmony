@@ -23,6 +23,10 @@ struct ComposerBar: View {
   var placeholder = "Ask Harmony"
   /// The files waiting to go with the message; nil where the composer takes none.
   var attachments: ComposerAttachments?
+  /// The Apps mentioned in the message, shown as chips above the field.
+  var mentions: [Plugin] = []
+  /// Takes a mention out.
+  var onRemoveMention: (Plugin) -> Void = { _ in }
   @Environment(SendFlight.self) private var flight: SendFlight?
   /// The glass's frame in the window, for the add menu to line up with.
   @State private var glassFrame: CGRect?
@@ -82,7 +86,7 @@ struct ComposerBar: View {
   /// and the model chip must stay reachable before anything is typed.
   private var isComposing: Bool {
     Platform.isMac || (isExpanded ?? editorProxy.isFocused) || !text.isEmpty || !(attachments?.isEmpty ?? true)
-      || notice != nil
+      || notice != nil || !mentions.isEmpty
   }
 
   var body: some View {
@@ -91,6 +95,17 @@ struct ComposerBar: View {
         ComposerNoticeBanner(text: notice, onRetry: onRetryNotice, onDismiss: onDismissNotice)
           .padding(.bottom, 6)
           .transition(.opacity)
+      }
+      if !mentions.isEmpty {
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 6) {
+            ForEach(mentions) { app in
+              AppMentionChip(app: app) { onRemoveMention(app) }
+            }
+          }
+        }
+        .padding(.bottom, 6)
+        .transition(.opacity)
       }
       if let attachments {
         ComposerAttachmentStripView(attachments: attachments)
