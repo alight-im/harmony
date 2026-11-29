@@ -61,3 +61,43 @@ public struct ConversationPage: Codable, Sendable, Equatable {
     self.next = next
   }
 }
+
+/// The arguments of `harmony-app-functions` (docs/DATA.md, App functions).
+public struct AppFunctionsQuery: Codable, Sendable, Equatable {
+  /// The most functions one page holds.
+  public static let pageSize = 100
+
+  public var app: String
+  /// The version; nil for the published one.
+  public var version: String?
+  /// The group, by the name it loads with (`HSRAWS.EC2`); empty for the
+  /// ungrouped functions, nil for every function.
+  public var group: String?
+  /// Words every function found holds in its name or description.
+  public var search: String?
+  /// The page after this cursor, from the last page's `next`.
+  public var after: String?
+
+  public init(app: String, version: String? = nil, group: String? = nil, search: String? = nil, after: String? = nil) {
+    self.app = app
+    self.version = version
+    self.group = group
+    self.search = search
+    self.after = after
+  }
+}
+
+/// One page of an App's functions.
+public struct AppFunctionsPage: Codable, Sendable, Equatable {
+  public var functions: [AppDetails.Function]
+  /// The cursor of the next page; nil on the last.
+  public var next: String?
+  /// How many functions match in all.
+  public var total: Int
+
+  public init(functions: [AppDetails.Function], next: String?, total: Int) {
+    self.functions = functions
+    self.next = next
+    self.total = total
+  }
+}

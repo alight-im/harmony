@@ -23,11 +23,17 @@ public struct AppPublication: Codable, Sendable, Equatable {
   /// publishing CLI's sign-in; nil before publishers were checked, read as
   /// the server's owner.
   public var publishedBy: String?
+  /// Every function of the App, for `app_functions` (docs/DATA.md, App
+  /// functions); nil for an App without them and in descriptions written
+  /// before. Never sent to devices: ``details`` lists only the ungrouped ones.
+  public var functions: [AppDetails.Function]?
 
   public init(
     app: String, version: String, size: Int64, sha256: String, details: AppDetails,
-    sections: [AppCatalogRecord.Section], builtIn: Bool, publisher: String? = nil, publishedBy: String? = nil
+    sections: [AppCatalogRecord.Section], builtIn: Bool, publisher: String? = nil, publishedBy: String? = nil,
+    functions: [AppDetails.Function]? = nil
   ) {
+    self.functions = functions
     self.publisher = publisher
     self.publishedBy = publishedBy
     self.app = app

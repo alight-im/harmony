@@ -78,6 +78,9 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   /// Who publishes Apps, and their names, for everyone (docs/DATA.md,
   /// Publishers).
   case publishers
+  /// Every function of every published App version, for everyone, read a
+  /// group's page at a time (docs/DATA.md, App functions).
+  case appFunctions = "app_functions"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -129,6 +132,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .feedbackReports: try HarmonyColumns.feedbackReports
       case .feedbackResolutions: try HarmonyColumns.feedbackResolutions
       case .publishers: try HarmonyColumns.publishers
+      case .appFunctions: try HarmonyColumns.appFunctions
       }
     }
   }

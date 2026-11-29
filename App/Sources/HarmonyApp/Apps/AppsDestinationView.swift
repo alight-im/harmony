@@ -33,6 +33,14 @@ struct AppsDestinationView: View {
       } else {
         unavailable
       }
+    case .pluginGroup(let id, let group):
+      if let plugin = app.apps.plugin(id), let found = plugin.groups.first(where: { $0.name == group }) {
+        PluginGroupFunctionsView(plugin: plugin, group: found, open: open)
+      } else {
+        unavailable
+      }
+    case .pluginGroupFunction(let function):
+      PluginFunctionView(function: function)
     case .installedPlugins:
       PluginListPage(title: "Installed", plugins: app.apps.installedPlugins, open: open)
     case .shelf(let shelf):

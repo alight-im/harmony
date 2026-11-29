@@ -33,17 +33,19 @@ public struct AppPublisher: Sendable {
     try package.validate()
     let sha256 = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     let iconKey = package.icon.map { _ in AppPublication.iconKey(app: package.id, version: package.version) }
+    let functions = Self.functions(of: package)
     let publication = AppPublication(
       app: package.id, version: package.version, size: Int64(bytes.count), sha256: sha256,
       details: AppDetails(
         name: package.name, summary: package.summary, description: package.description,
         publisher: publisher ?? "", icon: iconKey,
         hasUI: package.ui?.phone != nil || package.ui?.desktop != nil, hasPlugin: package.plugin != nil || package.module != nil,
-        hasHelper: package.helper != nil, functions: Self.functions(of: package),
+        hasHelper: package.helper != nil, functions: functions,
         module: package.module, coreTools: package.coreTools,
         versionControl: package.versionControl.map { VersionControlDeclaration(system: $0.system, name: $0.name) },
-        groups: Self.groups(of: package), skill: package.skill, build: package.build),
-      sections: sections, builtIn: builtIn, publisher: publisher, publishedBy: publishedBy)
+        groups: Self.groups(of: package), skill: package.skill, build: package.build
+      ).listing(of: functions),
+      sections: sections, builtIn: builtIn, publisher: publisher, publishedBy: publishedBy, functions: functions)
 
     console("uploading \(package.name) \(package.version) (\(bytes.count / 1_000_000) MB)")
     try await box.run(

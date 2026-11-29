@@ -3,6 +3,11 @@ import KwiftDB
 
 extension HarmonyConnection {
   /// The caller's projects.
+  /// One page of an App's functions (docs/DATA.md, App functions).
+  public nonisolated func appFunctions(_ query: AppFunctionsQuery) -> LiveQuery<AppFunctionsPage> {
+    LiveQuery(connection: self, name: .appFunctions, arguments: query)
+  }
+
   public nonisolated func projects() -> LiveQuery<[ProjectRecord]> {
     LiveQuery(connection: self, name: .projects, arguments: NoArguments())
   }
@@ -183,4 +188,5 @@ struct NoArguments: Encodable, Sendable {
     var container = encoder.singleValueContainer()
     try container.encodeNil()
   }
+
 }

@@ -1,4 +1,5 @@
 import HarmonyCore
+import KwiftDB
 
 /// The server's mutations for Apps (PLUGIN_ARCHITECTURE.md, Every device has
 /// every App; The Plugins page).
@@ -30,9 +31,17 @@ enum AppWorkerMutations {
       let record = AppCatalogRecord(
         app: app.app, version: app.version, file: app.fileKey, size: app.size, sha256: app.sha256,
         details: app.details, sections: app.sections, updated: publication.at)
-      if try await rows.find(record.key) != record {
+      let stored = try await rows.find(record.key)
+      if stored != record {
         try await rows.save(record)
         changed += 1
+      }
+      // A new version's functions, or a version published before they were kept.
+      if let functions = app.functions, !functions.isEmpty {
+        let kept = try await rows.all(AppFunctionRecord.self, where: [
+          .equals("app", app.app), .equals("version", app.version),
+        ])
+        if stored != record || kept.isEmpty { changed += try await storeFunctions(functions, of: app, rows: rows) }
       }
     }
 
@@ -51,6 +60,18 @@ enum AppWorkerMutations {
     return AppCatalogAnswer(changed: changed, refused: refused.sorted())
   }
 
+  /// Replaces the `app_functions` rows of `app`'s version with `functions`,
+  /// in their order (docs/DATA.md, App functions); answers how many rows
+  /// it wrote.
+  static func storeFunctions(_ functions: [AppDetails.Function], of app: AppPublication, rows: HarmonyRows) async throws -> Int {
+    let named: [Condition] = [.equals("app", app.app), .equals("version", app.version)]
+    for old in try await rows.all(AppFunctionRecord.self, where: named) { try await rows.remove(old.key) }
+    for (order, function) in functions.enumerated() {
+      try await rows.save(AppFunctionRecord(app: app.app, version: app.version, function: function, order: order))
+    }
+    return functions.count
+  }
+
   /// `publication` with each App's details naming the publisher it is
   /// published as, and the Apps refused because their publishing account is
   /// not a member of that publisher. A description from before publishers
@@ -64,6 +85,12 @@ enum AppWorkerMutations {
     var refused: Set<String> = []
     let publishers = try await rows.all(PublisherRecord.self)
     for var app in publication.apps {
+      // Devices get only the ungrouped functions and the groups' counts,
+      // whatever the description holds; every function goes to app_functions
+      // (docs/DATA.md, App functions).
+      let all = app.functions ?? app.details.functions
+      app.details = app.details.listing(of: all)
+      app.functions = all
       let account = app.publishedBy ?? publication.owner
       let record: PublisherRecord?
       if let named = app.publisher ?? (app.publishedBy == nil ? app.details.publisher : nil) {

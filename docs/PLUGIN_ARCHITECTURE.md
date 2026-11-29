@@ -191,8 +191,12 @@ An App's page (from any row or icon), top to bottom:
   **HSR** (a Helper is part of both and gets no tile). The UI tile opens the
   App's UI. The HSR tile opens its plugin's page: **Permissions** (the
   classes its functions may use, as for HSRHarmony) and a **Functions**
-  link to the list of its functions, each opening its header and
-  description.
+  link (with how many it has in all) to the list of its functions, each
+  opening its header and description. An App with groups lists its groups
+  first, each with its count; a group opens its own list, read from the
+  server a page at a time as it scrolls and searched there
+  (`harmony-app-functions`, docs/DATA.md, App functions), so an App with
+  thousands of functions never loads them all.
 - **Accounts**, only once the App is enabled and only for an App that
   connects accounts: each connected account and "Connect another account".
 - **Information**: Capabilities (Read, or Read and Write, from its functions),

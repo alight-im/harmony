@@ -1121,6 +1121,26 @@ it is: `harmony-feedback-resolve` (`FeedbackResolve`: `report`, `note`,
 `at`) refuses a report the caller does not have and replaces an earlier
 resolution of the same report.
 
+### App functions
+
+An App's details list only its ungrouped functions, with `functionCount`,
+the total, and each group's `functionCount`: an App with groups (AWS has
+about 19,800 functions) never sends them all with its details. Every
+function of every published version is a row of the shared table
+`app_functions` (`app`, `version`, `function`, `group` (empty for an
+ungrouped one), `header`, `description`, `access`, `order`; primary key
+`app, version, function`), filled when harmonyd publishes the version from
+the publication's `functions` (the CLI's `harmony app publish` sends them
+all, server-side only). `harmony-app-functions` (`AppFunctionsQuery`:
+`app`, optional `version` (the published one when nil), `group` (empty for
+the ungrouped functions, nil for all), `search` words, `after` cursor)
+answers `AppFunctionsPage`: at most 100 functions in the App's order, the
+cursor of the `next` page and the `total` matching. The Apps page reads a
+group's functions with it as the list scrolls; the CLI has `harmony app
+functions <app> [--group] [--search] [--after]`; the Work prompt reads a
+loaded group's functions from the table. Migration 13 moved what was
+stored before.
+
 ### Publishers
 
 Every App has a publisher. Its stored details name only the publisher's id
@@ -1671,6 +1691,7 @@ while `harmonyd` has the database open.
 | 10 | `project-pins` | Gives `projects` its optional `pinned` column (Projects): the table is remade with the current schema and every row is carried across unchanged. |
 | 11 | `harmony-publisher` | Adds the `harmony` publisher, named Harmony (Publishers), and has every `app_catalog` and `app_versions` row whose details name "Sunday" name `harmony`, in place. |
 | 12 | `unlisted-subagents` | Takes every sub-agent (a conversation with a `parent`) out of `conversation_index` and `project_conversation_index`, in place: sub-agents show only in their parent's Tasks (Sub-agents). |
+| 13 | `app-function-groups` | In place, every `app_catalog` and `app_versions` row of an App with groups keeps only its ungrouped functions, with `functionCount` and each group's count; every function of that version moves to `app_functions` (App functions). |
 
 ## Tool calls as the person sees them
 

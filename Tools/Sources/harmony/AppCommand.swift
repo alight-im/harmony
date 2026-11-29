@@ -12,7 +12,7 @@ struct AppCommand: AsyncParsableCommand {
     commandName: "app",
     abstract: "Publish Apps on the box, and add, enable, disable or remove the account's Apps.",
     subcommands: [
-      Publish.self, Unpublish.self, Add.self, Enable.self, Disable.self, Current.self, Remove.self,
+      Publish.self, Unpublish.self, Add.self, Enable.self, Disable.self, Current.self, Remove.self, Functions.self,
     ]
   )
 
@@ -108,6 +108,39 @@ struct AppCommand: AsyncParsableCommand {
     func run() async throws {
       try await Change.apply(AppChange(app: app, at: millisecondsNow()), connection: connection, output: output, done: "removed") {
         try await $0.removeApp($1)
+      }
+    }
+  }
+
+  /// `harmony app functions <app> [--group <group>] [--search <words>]
+  /// [--after <cursor>]`: one page of an App's functions (docs/DATA.md, App
+  /// functions), as `harmony-app-functions` answers the apps.
+  struct Functions: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "List an App's functions a page at a time: one group's, the ungrouped ones (--group \"\") or all, searched.")
+
+    @Argument(help: "The App's id, such as aws.")
+    var app: String
+
+    @Option(help: "The group, such as HSRAWS.EC2; an empty one for the ungrouped functions.")
+    var group: String?
+
+    @Option(help: "Words every function listed holds in its name or description.")
+    var search: String?
+
+    @Option(help: "The page after this cursor, from the last page's next.")
+    var after: String?
+
+    @OptionGroup var connection: AccountConnectionOptions
+    @OptionGroup var output: OutputOptions
+
+    func run() async throws {
+      let query = AppFunctionsQuery(app: app, group: group, search: search, after: after)
+      let page = try await connection.resolve().connect { try await $0.appFunctions(query).synced() }
+      try output.print(page) {
+        var lines = page.functions.map { "\($0.name)  \($0.header)" }
+        lines.append("\(page.functions.count) of \(page.total)" + (page.next.map { "; next page: --after \($0)" } ?? ""))
+        return lines.joined(separator: "\n")
       }
     }
   }

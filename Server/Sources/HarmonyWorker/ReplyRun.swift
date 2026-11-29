@@ -257,21 +257,23 @@ struct ReplyRun: Sendable {
       let owner = start.command.owner
       // The computer has exactly the account's enabled Apps (PLUGIN_ARCHITECTURE.md,
       // Every device has every App): the model is told about theirs only.
-      let (devices, folders, apps) = try await WorkerReads.read(database) { rows in
+      let loadedNames = conversation?.loadedTools ?? []
+      let (devices, folders, apps, grouped) = try await WorkerReads.read(database) { rows in
         let enabled = try await rows.all(AppRecord.self, where: [.equals("owner", owner)]).filter(\.enabled)
-        var apps: [AppDetails] = []
+        var versions: [AppVersionRecord] = []
         for app in enabled.sorted(by: { $0.app < $1.app }) {
           let key = AppVersionRecord.Key(owner: owner, app: app.app, version: app.current)
-          if let version = try await rows.find(key) { apps.append(version.details) }
+          if let version = try await rows.find(key) { versions.append(version) }
         }
         return (
           try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)]),
           try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)]),
-          apps
+          versions.map(\.details),
+          try await Self.groupedFunctions(loadedNames, of: versions, rows: rows)
         )
       }
       profile.work = try Self.workTools(
-        loaded: conversation?.loadedTools ?? [], apps: apps,
+        loaded: loadedNames, apps: apps, grouped: grouped,
         editsWithV4A: profile.model.identity.family == .gpt,
         machines: Self.machineLines(
           devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
@@ -341,8 +343,12 @@ struct ReplyRun: Sendable {
   /// - Throws: When the base runtime's skill cannot be read.
   ///   - editsWithV4A: Whether the model edits files with `ApplyPatchV4A`
   ///     (GPT-family) rather than `StringReplace`: each sees only its own.
+  ///   - grouped: The functions of loaded names a grouped App's details do
+  ///     not list (a group, or one of a group's functions), by name, from
+  ///     `app_functions` (``groupedFunctions(_:of:rows:)``).
   static func workTools(
-    loaded names: [String], apps: [AppDetails], editsWithV4A: Bool = false, machines: [String] = []
+    loaded names: [String], apps: [AppDetails], grouped: [String: [AppDetails.Function]] = [:],
+    editsWithV4A: Bool = false, machines: [String] = []
   ) throws -> AgentWorkTools {
     let base = try HSRToolList.plugins()
     let otherEditing = editsWithV4A ? ["StringReplace.", "StringReplaceBatch."] : ["ApplyPatchV4A."]
@@ -375,10 +381,12 @@ struct ReplyRun: Sendable {
     for name in names {
       for app in scripted {
         if let group = app.groups?.first(where: { $0.name == name }) {
-          let headers = app.functions.filter { $0.group == name }.map { "`\($0.name)`: `\($0.header)`" }
+          let headers = (grouped[name] ?? []).map { "`\($0.name)`: `\($0.header)`" }
           loaded.append("Group `\(group.name)` (`import \(group.module)`; `HSR.describeTool` gives a function's description):\n" + headers.joined(separator: "\n"))
           loadedApps.insert(app.name)
-        } else if let function = app.functions.first(where: { $0.name == name }) {
+        } else if let function = app.functions.first(where: { $0.name == name })
+          ?? grouped[name]?.first.flatMap({ found in app.groups?.contains { $0.name == found.group } == true ? found : nil })
+        {
           loaded.append("`\(function.name)`: `\(function.header)`\n\(function.description)")
           loadedApps.insert(app.name)
         }
@@ -389,6 +397,34 @@ struct ReplyRun: Sendable {
     }
     return AgentWorkTools(
       names: named, plugins: plugins, loaded: loaded, skills: skills, machines: machines, editsWithV4A: editsWithV4A)
+  }
+
+  /// The functions of the `loaded` names that grouped Apps' details do not
+  /// list, by name: a group's every function, or one function of a group,
+  /// read from `app_functions` for the account's version of its App.
+  static func groupedFunctions(
+    _ loaded: [String], of versions: [AppVersionRecord], rows: HarmonyRows
+  ) async throws -> [String: [AppDetails.Function]] {
+    var found: [String: [AppDetails.Function]] = [:]
+    for name in loaded {
+      for version in versions {
+        let groups = version.details.groups ?? []
+        guard !groups.isEmpty, !version.details.functions.contains(where: { $0.name == name }) else { continue }
+        var named: [Condition] = [.equals("app", version.app), .equals("version", version.version)]
+        if groups.contains(where: { $0.name == name }) {
+          named.append(.equals("group", name))
+        } else if let namespace = name.split(separator: ".").first,
+          groups.contains(where: { $0.name.hasSuffix(".\(namespace)") })
+        {
+          named.append(.equals("function", name))
+        } else {
+          continue
+        }
+        let matches = try await rows.all(AppFunctionRecord.self, where: named).sorted { $0.order < $1.order }
+        if !matches.isEmpty { found[name] = matches.map(\.details) }
+      }
+    }
+    return found
   }
 
   /// An App's core tools among `functions`: the ones it names, else its

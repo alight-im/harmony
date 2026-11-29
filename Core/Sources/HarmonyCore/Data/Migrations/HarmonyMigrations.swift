@@ -39,6 +39,10 @@ public enum HarmonyMigrations {
     // Sub-agents show only inside their parent's Tasks, not in the lists
     // (docs/DATA.md, Sub-agents).
     UnlistedSubagentsMigration(),
+    // An App with groups keeps only its ungrouped functions in its details;
+    // every function is in app_functions, read a page at a time
+    // (docs/DATA.md, App functions).
+    AppFunctionGroupsMigration(),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

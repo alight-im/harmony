@@ -35,6 +35,9 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case account = "harmony-account"
   /// The account's Apps and the catalog's, for the Plugins pages.
   case apps = "harmony-apps"
+  /// One page of an App's functions, of one group or searched
+  /// (docs/DATA.md, App functions).
+  case appFunctions = "harmony-app-functions"
   /// The caller's context export state.
   case recording = "harmony-recording"
   /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).

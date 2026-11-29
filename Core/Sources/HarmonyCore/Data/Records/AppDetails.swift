@@ -34,13 +34,16 @@ public struct AppDetails: Codable, Sendable, Equatable {
     public var module: String
     /// One line saying what it holds.
     public var summary: String
+    /// How many functions it has; nil in rows written before counts.
+    public var functionCount: Int?
 
     public var id: String { name }
 
-    public init(name: String, module: String, summary: String) {
+    public init(name: String, module: String, summary: String, functionCount: Int? = nil) {
       self.name = name
       self.module = module
       self.summary = summary
+      self.functionCount = functionCount
     }
   }
 
@@ -57,8 +60,14 @@ public struct AppDetails: Codable, Sendable, Equatable {
   public var hasUI: Bool
   public var hasPlugin: Bool
   public var hasHelper: Bool
-  /// The plugin's functions; empty without a plugin.
+  /// The plugin's functions: all of them for an App without groups, only
+  /// the ungrouped ones for an App with groups, whose groups' functions are
+  /// read a page at a time (`harmony-app-functions`, docs/DATA.md, App
+  /// functions). Empty without a plugin.
   public var functions: [Function]
+  /// How many functions it has in all, groups included; nil for rows
+  /// written before groups, whose ``functions`` are all of them.
+  public var functionCount: Int?
   /// The script module its functions are called through (`HSRCairn`); nil
   /// for an App without one.
   public var module: String?
@@ -82,8 +91,9 @@ public struct AppDetails: Codable, Sendable, Equatable {
     name: String, summary: String, description: String, publisher: String, icon: String?,
     hasUI: Bool, hasPlugin: Bool, hasHelper: Bool, functions: [Function], module: String? = nil,
     coreTools: [String]? = nil, versionControl: VersionControlDeclaration? = nil, groups: [Group]? = nil,
-    skill: String? = nil, build: String? = nil
+    skill: String? = nil, build: String? = nil, functionCount: Int? = nil
   ) {
+    self.functionCount = functionCount
     self.build = build
     self.groups = groups
     self.skill = skill
@@ -103,8 +113,30 @@ public struct AppDetails: Codable, Sendable, Equatable {
 
   enum CodingKeys: String, CodingKey {
     case name, summary, description, icon, hasUI, hasPlugin, hasHelper, functions, module, coreTools, versionControl
-    case groups, skill, build
+    case groups, skill, build, functionCount
     case publisher = "developer"
+  }
+
+  /// How many functions it has in all.
+  public var totalFunctions: Int { functionCount ?? functions.count }
+
+  /// These details for devices: an App with groups keeps only its
+  /// ungrouped functions, and its groups their counts, out of `all`.
+  public func listing(of all: [Function]) -> AppDetails {
+    var listed = self
+    guard let groups, !groups.isEmpty else {
+      listed.functions = all
+      listed.functionCount = all.count
+      return listed
+    }
+    listed.functions = all.filter { $0.group == nil }
+    listed.functionCount = all.count
+    listed.groups = groups.map { group in
+      var counted = group
+      counted.functionCount = all.filter { $0.group == group.name }.count
+      return counted
+    }
+    return listed
   }
 
   /// "Read", or "Read and Write" when a function changes something.

@@ -64,6 +64,8 @@ struct HarmonyPublisherMigration: DatabaseMigration {
 
 /// A stored row carrying an App's details.
 protocol PublishedAppRow: HarmonyRecord, Codable {
+  var app: String { get }
+  var version: String { get }
   var details: AppDetails { get set }
 }
 

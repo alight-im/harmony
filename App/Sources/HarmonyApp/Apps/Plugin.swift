@@ -28,8 +28,13 @@ struct Plugin: Identifiable, Hashable, Sendable {
   /// Its components: a UI, an HSR plugin.
   var hasUI: Bool
   var hasPlugin: Bool
-  /// Its HSR plugin's functions.
+  /// Its HSR plugin's functions: all of them for an App without groups,
+  /// the ungrouped ones for an App with groups.
   var functions: [AppDetails.Function]
+  /// Its groups of functions, each read a page at a time; empty for most Apps.
+  var groups: [AppDetails.Group] = []
+  /// How many functions it has in all, groups included.
+  var functionCount = 0
   /// The skills it brings.
   var skills: [PluginSkill]
   /// The accounts connected to it.
@@ -79,6 +84,8 @@ struct Plugin: Identifiable, Hashable, Sendable {
     hasUI = listing.details.hasUI
     hasPlugin = listing.details.hasPlugin
     functions = listing.details.functions
+    groups = listing.details.groups ?? []
+    functionCount = listing.details.totalFunctions
     skills = []
     accounts = []
     version = listing.version
