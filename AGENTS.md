@@ -29,6 +29,10 @@ No signing is required. Never ask for an Apple ID or password, and never run `xt
 - Never patch the symptom where it showed up (a color, a padding or a flag on the one screen) while the cause stays in place for everything else.
 - When it is unclear where the problem lives, or the fix would change something shared, ask the user where it happens before writing code. Don't guess and ship a local workaround.
 
+## Every feature is controllable
+
+When Harmony gains a feature, the `harmony` CLI (`Tools`, docs/CLI.md: the server and data commands) and the HSR plugin (`Plugins/HSR`, the `HSR.*` API agents script) gain the ability to control it too, in the same task: read its state and make every change the apps can make. A feature only the apps can drive is unfinished.
+
 ## Code
 
 - Idiomatic Swift 6.4 with native structured concurrency only: actors, async/await, task groups, `AsyncSequence`, `Clock`. No locks, `@unchecked Sendable`, Dispatch, Combine, completion handlers or stored unstructured tasks.
