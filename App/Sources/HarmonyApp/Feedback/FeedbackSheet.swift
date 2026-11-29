@@ -22,7 +22,9 @@
     /// How bad a problem is, chosen in internal builds.
     @State private var severity = FeedbackSeverity.moderate
     @State private var includesScreenshot = true
-    @State private var previewing = false
+    /// The picture shown whole in the shared viewer.
+    @State private var viewed: ViewedImage?
+    @Namespace private var zoom
     /// An image a developer picked from the photo library in an internal
     /// build, sent instead of the screenshot.
     @State private var libraryImage: UIImage?
@@ -66,7 +68,7 @@
       .presentationDetents([.medium, .large])
       .presentationDragIndicator(.visible)
       .presentationContentInteraction(.scrolls)
-      .fullScreenCover(isPresented: $previewing) { preview }
+      .imageViewer($viewed, in: zoom)
       .task(id: libraryItem) { await loadLibraryImage() }
       .onAppear { writing = true }
     }
@@ -75,7 +77,11 @@
     private var report: some View {
       HStack(alignment: .top, spacing: 14) {
         if let screenshot = picture, includesScreenshot {
-          Button { previewing = true } label: {
+          Button {
+            if let cgImage = screenshot.cgImage {
+              viewed = ViewedImage(id: "feedback-screenshot", content: .picture(cgImage), filename: "Screenshot")
+            }
+          } label: {
             Image(uiImage: screenshot)
               .resizable()
               .scaledToFit()
@@ -88,6 +94,7 @@
               .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
           }
           .buttonStyle(.plain)
+          .imageViewerSource("feedback-screenshot", in: zoom)
           .overlay(alignment: .topTrailing) {
             Button {
               withAnimation(.snappy) { includesScreenshot = false }
@@ -128,23 +135,6 @@
       }
       .padding(16)
       .background(.background.secondary.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    }
-
-    private var preview: some View {
-      NavigationStack {
-        Group {
-          if let screenshot = picture {
-            Image(uiImage: screenshot).resizable().scaledToFit().padding()
-          }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.harmonySystemBackground)
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            Button("Done", systemImage: "checkmark", role: .confirm) { previewing = false }
-          }
-        }
-      }
     }
 
     #if DEBUG

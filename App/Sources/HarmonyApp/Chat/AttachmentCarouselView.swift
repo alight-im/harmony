@@ -54,11 +54,13 @@ extension AttachmentRecord {
   var isImage: Bool { kind == .image || mimeType.hasPrefix("image/") }
 }
 
-/// A square, rounded image attachment; a tap shows it whole.
+/// A square, rounded image attachment; a tap zooms it out into the shared
+/// ``ImageViewer``.
 private struct AttachmentTile: View {
   var attachment: AttachmentRecord
   var side: CGFloat
-  @State private var previewing = false
+  @State private var viewed: ViewedImage?
+  @Namespace private var zoom
   @Environment(SendFlight.self) private var flight: SendFlight?
 
   var body: some View {
@@ -77,18 +79,12 @@ private struct AttachmentTile: View {
       flight?.reportImage(attachment.attachment, tile)
     }
     .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .imageViewerSource(attachment.attachment, in: zoom)
     .accessibilityLabel(attachment.filename)
-    .onTapGesture { if attachment.location != nil { previewing = true } }
-    #if os(iOS)
-      .fullScreenCover(isPresented: $previewing) { preview }
-    #else
-      .sheet(isPresented: $previewing) { preview.frame(minWidth: 640, minHeight: 480) }
-    #endif
-  }
-
-  private var preview: some View {
-    FilePreviewView(
-      file: attachment.attachment, filename: attachment.filename, mimeType: attachment.mimeType,
-      size: Int64(attachment.size))
+    .accessibilityAddTraits(.isButton)
+    .onTapGesture {
+      if attachment.location != nil { viewed = .stored(attachment.attachment, filename: attachment.filename) }
+    }
+    .imageViewer($viewed, in: zoom)
   }
 }

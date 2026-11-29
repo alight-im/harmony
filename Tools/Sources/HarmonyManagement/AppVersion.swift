@@ -34,6 +34,10 @@ public struct AppVersion: Equatable, Sendable {
   public func infoPlist() throws -> Data {
     let encoder = PropertyListEncoder()
     encoder.outputFormat = .xml
-    return try encoder.encode(["CFBundleShortVersionString": version, "CFBundleVersion": build])
+    return try encoder.encode([
+      "CFBundleShortVersionString": version, "CFBundleVersion": build,
+      // The image viewer's Download adds the picture to Photos.
+      "NSPhotoLibraryAddUsageDescription": "Harmony adds the pictures you download to your photo library.",
+    ])
   }
 }

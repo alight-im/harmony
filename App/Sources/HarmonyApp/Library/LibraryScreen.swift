@@ -22,6 +22,9 @@ private struct LibraryContent: View {
   let library: LibraryModel
   @State private var section: LibrarySection = .files
   @State private var previewItem: FileRecord?
+  /// A picture shown whole in the shared viewer, zoomed out of its card.
+  @State private var viewedImage: ViewedImage?
+  @Namespace private var imageZoom
   @State private var openArtifact: ArtifactView?
   /// Counts retries; `.task(id:)` below subscribes again for each one after
   /// the account's own subscription failed.
@@ -62,6 +65,7 @@ private struct LibraryContent: View {
       library.dismissFailure()
       await library.run()
     }
+    .imageViewer($viewedImage, in: imageZoom) { conversation in open(conversation: conversation) }
     #if os(iOS)
       .fullScreenCover(item: $previewItem) { item in
         FilePreviewView(file: item.file, filename: item.filename, mimeType: item.mimeType, size: item.size)
@@ -132,19 +136,35 @@ private struct LibraryContent: View {
         ForEach(items) { item in
           LibraryCardView(
             item: item,
-            onPreview: { previewItem = item },
+            onPreview: { preview(item) },
             onOpenChat: { open(item) }
           )
+          .imageViewerSource(item.file, in: imageZoom)
         }
       }
     }
     .padding(.bottom, 24)
   }
 
+  /// Shows `item` whole: a picture in the shared image viewer, with Find in
+  /// Chat; any other file in its preview.
+  private func preview(_ item: FileRecord) {
+    if item.isImage, item.location != nil {
+      viewedImage = .stored(item.file, filename: item.filename, conversation: item.conversation)
+    } else {
+      previewItem = item
+    }
+  }
+
   /// Opens the conversation `item` was added in. The chat opens at its end:
   /// a route cannot name a message to scroll to.
   private func open(_ item: FileRecord) {
     guard let conversation = item.conversation else { return }
+    open(conversation: conversation)
+  }
+
+  /// Opens the conversation `conversation`, in its project when it has one.
+  private func open(conversation: String) {
     app.route = .conversation(id: conversation, project: app.list.conversations.first { $0.conversation == conversation }?.project)
   }
 }
