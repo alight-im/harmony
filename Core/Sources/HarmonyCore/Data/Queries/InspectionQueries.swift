@@ -1,0 +1,75 @@
+import KwiftDB
+
+/// The queries the `harmony` CLI reads with that the apps do not need
+/// (docs/CLI.md, Data). Like every query, each reads only the caller's rows.
+enum InspectionQueries {
+  static var all: [QueryFunction] { [feedbackReports, rows] }
+
+  /// The most rows `harmony-rows` answers.
+  static let rowLimit = 500
+
+  /// The columns `harmony-rows` never answers, per table: a login's tokens,
+  /// a sign-in in progress's PKCE and OAuth secrets, and a tunnel device's
+  /// key hash.
+  static let secretColumns: [HarmonyTable: Set<String>] = [
+    .modelLogins: ["access", "refresh", "idToken"],
+    .modelLoginRequests: ["verifier", "oauthState", "nonce", "code", "returnedState"],
+    .tunnelDevices: ["keyHash"],
+  ]
+
+  /// The caller's feedback reports, newest first, each with its resolution.
+  static let feedbackReports = QueryFunction(name: HarmonyQueryName.feedbackReports.rawValue) { run, caller, _ in
+    let owner = try caller.owner
+    let rows = HarmonyRows(run)
+    let reports = try await rows.all(FeedbackReportRecord.self, where: [.equals("owner", owner)])
+    let resolutions = try await rows.all(FeedbackResolutionRecord.self, where: [.equals("owner", owner)])
+    let byReport = Dictionary(resolutions.map { ($0.report, $0) }, uniquingKeysWith: { first, _ in first })
+    let listed = reports.sorted { ($0.created, $0.report) > ($1.created, $1.report) }
+      .map { FeedbackReportListing(report: $0, resolution: byReport[$0.report]) }
+    return try Check.answer(listed)
+  }
+
+  /// Up to ``rowLimit`` raw rows of one of the caller's tables (one with an
+  /// `owner` column), matching every condition, in primary-key order,
+  /// without ``secretColumns``.
+  static let rows = QueryFunction(name: HarmonyQueryName.rows.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let query = try Check.arguments(RowsQuery.self, from: arguments)
+    guard let known = HarmonyTable(rawValue: query.table) else {
+      throw FunctionFailure.refused("no table \(query.table)")
+    }
+    guard let table = try await run.tables().table(named: known.name) else {
+      throw FunctionFailure.missingTable(known.name)
+    }
+    let columns = Dictionary(table.schema.columns.map { ($0.name, $0.type) }, uniquingKeysWith: { first, _ in first })
+    guard columns["owner"] == .text else {
+      throw FunctionFailure.refused("\(known.name) is not a table of the caller's own rows")
+    }
+    var conditions: [Condition] = [.equals("owner", owner)]
+    for condition in query.conditions {
+      guard let type = columns[condition.column] else {
+        throw FunctionFailure.refused("\(known.name) has no column \(condition.column)")
+      }
+      conditions.append(.equals(condition.column, try Self.value(condition.value, as: type, column: condition.column)))
+    }
+    let found = try await run.tables().query(Query(table: table, conditions: conditions, limit: rowLimit))
+    let hidden = secretColumns[known] ?? []
+    let rows = try found.map { document in
+      Value.document(try Document(document.filter { !hidden.contains($0.name) }))
+    }
+    return .list(rows)
+  }
+
+  /// `text` as a value of a column of `type`.
+  static func value(_ text: String, as type: ColumnType, column: String) throws -> Value {
+    switch type {
+    case .text: return .text(text)
+    case .number: return .number(try Number(text))
+    case .bool:
+      guard let flag = Bool(text) else { throw FunctionFailure.refused("\(column) is true or false") }
+      return .bool(flag)
+    case .bytes, .list, .document, .stream:
+      throw FunctionFailure.refused("\(column) is a \(type.rawValue) column; only text, number and bool columns can be matched")
+    }
+  }
+}

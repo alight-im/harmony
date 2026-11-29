@@ -1110,8 +1110,16 @@ The screenshot is uploaded first as a file (Moving bytes); then
 `screen`, `conversation?`, `severity?` 1–4, internal builds only, `at`) stores a row in
 `feedback_reports` (primary key `owner`, `report`) and writes a
 `harmony.feedback` line to the server's log. A report needs text or a
-screenshot; sending the same `report` twice keeps the first. Server-only:
-no query reads the table.
+screenshot; sending the same `report` twice keeps the first. The apps read
+no reports; `harmony-feedback-reports` answers the caller's own, newest
+first, each with its resolution, for `harmony get feedback` (CLI.md, Data).
+
+Resolving a report adds a row to the server-only table
+`feedback_resolutions` (`owner`, `report`, `note`, `resolved` ms; primary
+key `owner`, `report`), a table of its own so `feedback_reports` stays as
+it is: `harmony-feedback-resolve` (`FeedbackResolve`: `report`, `note`,
+`at`) refuses a report the caller does not have and replaces an earlier
+resolution of the same report.
 
 ### Device logs
 
@@ -1341,6 +1349,8 @@ everything so far and every later chunk.
 | `harmony-code-reviews` | — | The caller's 50 newest code reviews, without their snapshots |
 | `harmony-code-review` | `review` | One code review, whole |
 | `harmony-recording` | — | The caller's context export state: `started`, `session` (Context export); nothing when never recorded |
+| `harmony-feedback-reports` | — | The caller's feedback reports, newest first, each as `report` and its `resolution` from `feedback_resolutions`, nil while unresolved (Feedback reports; CLI.md, Data) |
+| `harmony-rows` | `table`, `conditions` (`column`, `value` as text) | Up to 500 raw rows of one of the caller's tables (one with a text `owner` column), the caller's only, matching every condition (a value read as its column's type; text, number and bool columns only), without `model_logins`' `access`, `refresh`, `idToken`, `model_login_requests`' `verifier`, `oauthState`, `nonce`, `code`, `returnedState` or `tunnel_devices`' `keyHash` (CLI.md, Data) |
 
 ## Mutations
 
@@ -1380,6 +1390,8 @@ everything so far and every later chunk.
 | `harmony-tunnel-device-delete` | Deletes a computer and its calls |
 | `harmony-tunnel-seen` | Sets a computer's `seen` |
 | `harmony-tunnel-relay` | Adds a forwarded call (`host_call`) for one of the caller's machines; answers the call id (Calls on another machine) |
+| `harmony-feedback-resolve` | Marks one of the caller's feedback reports resolved with a `note`, replacing an earlier resolution; refuses an unknown report (Feedback reports) |
+| `harmony-tunnel-script-run` | Adds a `run_script` call with no conversation (`call`, `device`, `folder`, `script`, `timeout?`, `at`) for one of the caller's online computers in one of its Work folders there; answers the call id (CLI.md, `harmony work run`) |
 | `harmony-tunnel-call-claim` | Moves a `queued` call to `running`; answers nothing when it is not queued |
 | `harmony-tunnel-call-finish` | Sets a `running` call's `output` and `loaded` and moves it to `done` |
 | `harmony-tunnel-call-progress` | Sets a `running` call's `output` to its live output's last 16,000 characters (Background jobs) |

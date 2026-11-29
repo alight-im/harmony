@@ -387,6 +387,17 @@ extension HarmonyConnection {
     }
   }
 
+  /// Queues a Swift script on one of the caller's computers in one of its
+  /// Work folders, outside any conversation; follow it with ``tunnelCall(_:)``.
+  public func runScript(_ request: TunnelScriptRun) async throws {
+    _ = try await perform(.tunnelScriptRun, request)
+  }
+
+  /// Marks one of the caller's feedback reports resolved with a note.
+  public func resolveFeedback(_ resolve: FeedbackResolve) async throws {
+    _ = try await perform(.feedbackResolve, resolve)
+  }
+
   // MARK: Plumbing
 
   /// Applies a mutation on the replica, sends it and waits for the server's

@@ -36,6 +36,17 @@ AppData with an owner-only ACL). Each agent's token is separate so its
 writes are attributed and it can be revoked alone (`harmony tokens revoke
 <name>`, owner only).
 
+Until `harmony login` and the daemon are built, every command that acts on
+the account (`get`, `rows`, `send`, `follow`, `stop`, `retry`, `replay`,
+`wait`, `work run`, `record`, `tunnel status`) connects over sync itself
+with a temporary replica: `--host`/`--port`/`--token`/`--trust-roots` or
+`HARMONY_HOST`, `HARMONY_SYNC_PORT`, `HARMONY_ACCOUNT_TOKEN` and
+`HARMONY_TLS_TRUST`. With no host and no token, it signs in as this
+computer's tunnel agent, from the credentials the Mac app stores for it
+(`tunnel-device.plist`, docs/DATA.md, Tunnel): the server signs that in as
+the owner, so on a computer with the tunnel on an agent needs no flags. No
+command prints a token or the device key.
+
 ## The daemon: `harmony-agentd`
 
 One per computer and user, started by `harmony daemon start` (a launch agent
@@ -101,26 +112,50 @@ reusing a name. Apps build debug, the server release.
 
 ### Data (`harmony get …`, `harmony list …`)
 
-Read-only, from the replica: `conversations`, `conversation <conv>`
-(messages with parts, tool calls and failures), `messages <conv>`,
-`models`, `logins` (no tokens), `account` (plan, entitlements, windows,
-spend), `tunnel devices`, `tunnel calls [--device]`, `memory`, `search
-<words>`, `artifacts`, `pages`, `preferences`. `harmony rows <table>
-[--where col=value]` reads raw rows of the caller's own tables (owner
-only; secrets columns of `model_logins` are never printed).
+Read-only, from the replica (`harmony list …` is the same command):
+`conversations [--kind] [--limit]`, `conversation <conv> [--last n]
+[--all-branches]` (messages in order with their text, thinking, every tool
+call's input, output and error, and failures; the active branch unless
+`--all-branches`), `messages <conv>`, `models`, `logins` (no tokens),
+`account` (plan, entitlements, windows, spend), `tunnel devices`, `tunnel
+calls [--device] [--conversation]` (the calls not done, or a
+conversation's script calls with their scripts and outputs), `memory`,
+`search <words>`, `artifacts [--content]`, `pages`, `preferences`,
+`feedback [--limit n | --all] [--unresolved] [--screenshots <dir>]`.
+
+`harmony get feedback` reads the caller's own reports
+(`harmony-feedback-reports`), newest first: id, time, kind, severity,
+screen, app, device, text, screenshot key and whether it is resolved (with
+the note). `--screenshots <dir>` downloads each listed report's screenshot
+from the file store, over HTTP like the apps (docs/DATA.md, Moving bytes),
+as `<report>.jpg`. `harmony feedback resolve <report> --note "…"` marks
+one resolved (`harmony-feedback-resolve`, a row in `feedback_resolutions`).
+Reports are owner-scoped like every row, and the data has no operator
+identity that could read another account's. The server operator reads
+every account's with `harmony get feedback --every-account [--since]`, from the `harmony.feedback` lines harmonyd writes to its journal
+(text cut at 500 characters), over the box connection like `harmony server
+logs`; nothing reads harmonyd's store from a shell.
+
+`harmony rows <table> [--where col=value …]` reads up to 500 raw rows of
+one of the caller's own tables (`harmony-rows`: tables with an `owner`
+column, only the caller's rows; a condition's value is read as the
+column's type). Secret columns are never answered: `model_logins`'
+`access`, `refresh` and `idToken`, `model_login_requests`' `verifier`,
+`oauthState`, `nonce`, `code` and `returnedState`, `tunnel_devices`'
+`keyHash`.
 
 ### Live debugging
 
 | Command | Does |
 | --- | --- |
-| `harmony send <conv|--new> "text" [--model] [--thinking] [--work <folder>]` | sends as the account and prints the reply as it streams: text, thinking, each tool call with its input and output; exits when the reply ends, non-zero when it failed |
-| `harmony follow <conv>` | streams whatever happens in a conversation |
+| `harmony send <conv|--new> "text" [--model] [--thinking] [--work <folder> [--device]] [--title] [--no-wait]` | sends as the account and prints the reply as it streams: text, thinking, each tool call with its input and output; exits when the reply ends, non-zero when it failed |
+| `harmony follow <conv>` | streams whatever happens in a conversation from now on, until interrupted |
 | `harmony stop <conv>` | stops the running reply |
-| `harmony retry <conv> [--message]` | retries a reply |
-| `harmony replay <conv> --message <id>` | re-sends the same input to a new conversation, to reproduce a failure |
-| `harmony work run --device <d> --folder <f> --script <file>` | runs a Swift script through that computer's tunnel exactly like a Work reply, prints its output |
-| `harmony tunnel status` | the local tunnel agent: running, version, last heartbeat, calls in flight, compiler cache state |
-| `harmony tunnel restart` | restarts the local tunnel agent |
+| `harmony retry <conv> [--message] [--model]` | answers a user message again (the active branch's last without `--message`; a reply's id retries its user message) and prints the reply as it streams |
+| `harmony replay <conv> --message <id> [--model]` | re-sends the same input to a new conversation of the same kind, Work folder, computer, model and effort, to reproduce a failure |
+| `harmony work run [--device <d>] --folder <f> --script <file|->` | runs a Swift script through that computer's tunnel like a Work reply's `run_script` (`harmony-tunnel-script-run`, a call with no conversation), prints its output |
+| `harmony tunnel status` | the local tunnel agent: running (launchd's view), version (its app bundle), last heartbeat (the device's `seen`), calls in flight, compiler cache state (HSR's cache folder: size, files, last write) |
+| `harmony tunnel restart` | restarts the local tunnel agent (`launchctl kickstart -k`; macOS only so far) |
 
 ### Waiting and autonomy
 
@@ -129,6 +164,11 @@ only; secrets columns of `model_logins` are never printed).
 max 1 h) and `--detach` (returns a wait id; `harmony wait result <id>`
 collects it). Exit codes: 0 done, 1 failed (with the reason), 2 timed out,
 3 not signed in or not allowed.
+
+Built so far, without the daemon: `wait reply <conv>` (until the
+conversation is idle; prints its newest message) and `wait call <id>` (until
+the tunnel call is done or cancelled; prints it), each with `--timeout`.
+`--detach`, `wait result`, `wait log` and `wait deploy` need the daemon.
 
 ### Context export
 

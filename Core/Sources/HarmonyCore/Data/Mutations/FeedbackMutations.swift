@@ -28,5 +28,21 @@ enum FeedbackMutations {
     return .text(save.report)
   }
 
+  /// `harmony-feedback-resolve`: marks one of the caller's reports resolved
+  /// with a note, replacing an earlier resolution; refuses a report the
+  /// caller does not have.
+  static let resolve = MutationFunction(name: HarmonyMutationName.feedbackResolve.rawValue, speculative: false) { run, caller, arguments in
+    let owner = try caller.owner
+    let resolve = try Check.arguments(FeedbackResolve.self, from: arguments)
+    try Check.id(resolve.report, "report")
+    guard resolve.note.count <= 10_000 else { throw FunctionFailure.refused("the note is too long") }
+    let rows = HarmonyRows(run)
+    guard try await rows.find(FeedbackReportRecord.Key(owner: owner, report: resolve.report)) != nil else {
+      throw FunctionFailure.refused("no feedback report \(resolve.report)")
+    }
+    try await rows.save(FeedbackResolutionRecord(owner: owner, report: resolve.report, note: resolve.note, resolved: resolve.at))
+    return .text(resolve.report)
+  }
+
   private static let logger = Logger(label: "harmony.feedback")
 }

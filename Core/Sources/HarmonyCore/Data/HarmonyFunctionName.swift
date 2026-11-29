@@ -49,6 +49,10 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case codeReviews = "harmony-code-reviews"
   /// One code review, whole.
   case codeReview = "harmony-code-review"
+  /// The caller's feedback reports, newest first (docs/CLI.md, Data).
+  case feedbackReports = "harmony-feedback-reports"
+  /// Raw rows of one of the caller's tables, secrets left out (docs/CLI.md, Data).
+  case rows = "harmony-rows"
 }
 
 /// The names of Harmony's mutations.
@@ -87,6 +91,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case deviceLog = "harmony-device-log"
   /// A report from an app's shake sheet.
   case feedbackSend = "harmony-feedback-send"
+  /// Marks one of the caller's feedback reports resolved, with a note.
+  case feedbackResolve = "harmony-feedback-resolve"
   case modelLoginStart = "harmony-model-login-start"
   case modelLoginKey = "harmony-model-login-key"
   case modelLoginFinish = "harmony-model-login-finish"
@@ -100,6 +106,9 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case tunnelCallProgress = "harmony-tunnel-call-progress"
   case tunnelJobStop = "harmony-tunnel-job-stop"
   case tunnelRelay = "harmony-tunnel-relay"
+  /// Queues a Swift script on one of the caller's computers, outside any
+  /// conversation (docs/CLI.md, `harmony work run`).
+  case tunnelScriptRun = "harmony-tunnel-script-run"
   /// Queues a request for the librarian (docs/DATA.md, Asking the librarian).
   case librarianAsk = "harmony-librarian-ask"
   /// Owner only: forces an entitlement on or off, or back to the plan.

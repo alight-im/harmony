@@ -69,9 +69,12 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case reviewSettings = "review_settings"
   /// Code reviews, from request to publication (REVIEW.md, The pipeline).
   case codeReviews = "code_reviews"
-  /// Server-only: reports sent from the apps' shake sheet (docs/DATA.md,
-  /// Feedback reports); no query reads it.
+  /// Reports sent from the apps' shake sheet (docs/DATA.md, Feedback
+  /// reports); only `harmony-feedback-reports` reads it, for the CLI.
   case feedbackReports = "feedback_reports"
+  /// Server-only: which feedback reports are resolved, and how (docs/DATA.md,
+  /// Feedback reports); read only joined to its report.
+  case feedbackResolutions = "feedback_resolutions"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -121,6 +124,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .reviewSettings: try HarmonyColumns.reviewSettings
       case .codeReviews: try HarmonyColumns.codeReviews
       case .feedbackReports: try HarmonyColumns.feedbackReports
+      case .feedbackResolutions: try HarmonyColumns.feedbackResolutions
       }
     }
   }

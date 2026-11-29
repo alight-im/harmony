@@ -130,4 +130,30 @@ enum TunnelMutations {
       created: relay.at, updated: relay.at))
     return .text(relay.call)
   }
+
+  /// Queues a `run_script` call on one of the caller's computers in one of
+  /// its Work folders there, with no conversation; the computer's agent runs
+  /// it like a Work reply's script and writes its output to the call.
+  static let runScript = MutationFunction(name: HarmonyMutationName.tunnelScriptRun.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let request = try Check.arguments(TunnelScriptRun.self, from: arguments)
+    try Check.id(request.call, "call")
+    guard !request.script.isEmpty, request.script.count <= Check.maximumText else {
+      throw FunctionFailure.refused("the script is empty or too large")
+    }
+    let rows = HarmonyRows(run)
+    guard let device = try await rows.find(TunnelDeviceRecord.Key(owner: owner, device: request.device)) else {
+      throw FunctionFailure.refused("no computer \(request.device)")
+    }
+    guard device.isOnline(at: request.at) else { throw FunctionFailure.refused("\(device.name) is offline.") }
+    let folders = try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
+    guard folders.contains(where: { $0.device == device.device && $0.path == request.folder }) else {
+      throw FunctionFailure.refused("\(request.folder) is not a Work folder on \(device.name)")
+    }
+    try await rows.save(TunnelCallRecord(
+      owner: owner, call: request.call, device: device.device, conversation: "",
+      input: TunnelCallInput(tool: .runScript, script: request.script, timeout: request.timeout), folder: request.folder,
+      created: request.at, updated: request.at))
+    return .text(request.call)
+  }
 }

@@ -15,4 +15,15 @@ extension HarmonyColumns {
       )
     }
   }
+
+  /// Columns of the feedback resolutions table: one row per resolved report.
+  static var feedbackResolutions: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.feedbackResolutions.name,
+        columns: [text("owner"), text("report"), text("note"), number("resolved")],
+        primaryKey: ["owner", "report"]
+      )
+    }
+  }
 }
