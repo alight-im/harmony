@@ -8,8 +8,8 @@ import HarmonyManagement
 struct AppCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "app",
-    abstract: "Publish Apps on the box.",
-    subcommands: [Publish.self]
+    abstract: "Publish and unpublish Apps on the box.",
+    subcommands: [Publish.self, Unpublish.self]
   )
 
   struct Publish: AsyncParsableCommand {
@@ -34,6 +34,19 @@ struct AppCommand: AsyncParsableCommand {
         sections = [chosen]
       }
       try await AppPublisher(console: .standard).publish(URL(filePath: file), builtIn: builtIn, sections: sections)
+    }
+  }
+
+  struct Unpublish: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "Stop publishing an App: harmonyd drops it from the catalog and from every account given it built in.")
+
+    @Argument(help: "The App's id, such as alight.")
+    var app: String
+
+    func run() async throws {
+      let output = try await BoxConnection.production().run(try .unpublishApp(app), timeout: .seconds(60))
+      print(output.text)
     }
   }
 }

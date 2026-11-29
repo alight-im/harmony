@@ -151,6 +151,13 @@ reads only those descriptions, at start and every minute, publishes them as
 published version: enabled the first time, made current after, the five
 newest versions kept. Devices download from `GET /apps/<app>/<file>`.
 
+`harmony app unpublish <app>` takes the description away. harmonyd then
+drops the App from `app_catalog` and from every account that has it built
+in, as a person's removal does (its versions, hooks, timers and queued
+runs). A built-in App therefore lasts exactly as long as its publication:
+removing an App only from the database, while its description stays,
+brings it back at the next start.
+
 The catalog is `app_catalog` (docs/DATA.md), published by the server for
 everyone like `providers`: Apps the operator offers, each with its current
 `.hsr` in the shared part of the file store and the sections it is shown in

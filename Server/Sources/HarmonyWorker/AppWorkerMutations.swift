@@ -9,7 +9,10 @@ enum AppWorkerMutations {
   /// Makes `app_catalog` the published Apps, and gives every account (every
   /// `accounts` row and the server's owner) each built-in App at its
   /// published version: enabled the first time, its current version moved
-  /// forward after, the oldest versions past ``keptVersions`` dropped.
+  /// forward after, the oldest versions past ``keptVersions`` dropped. A
+  /// built-in App no longer published leaves every account that has it as
+  /// built in (``AppRemoval``): an App the operator withdraws is gone
+  /// everywhere, and never comes back from a stale publication.
   /// Answers how many rows it changed.
   static func publishCatalog(_ rows: HarmonyRows, _ publication: AppCatalogPublication) async throws -> Int {
     var changed = 0
@@ -26,6 +29,11 @@ enum AppWorkerMutations {
         try await rows.save(record)
         changed += 1
       }
+    }
+
+    for record in try await rows.all(AppRecord.self) where record.builtIn && !published.contains(record.app) {
+      try await AppRemoval.remove(record, in: rows)
+      changed += 1
     }
 
     var owners = Set(try await rows.all(AccountRecord.self).map(\.owner))

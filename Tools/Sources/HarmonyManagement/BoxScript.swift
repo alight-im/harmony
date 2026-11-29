@@ -106,6 +106,18 @@ public struct BoxScript: Sendable, Equatable {
       """)
   }
 
+  /// Takes back the publication of the App `app` (`harmony app
+  /// unpublish`): its description in `<data>/apps/`, which harmonyd reads
+  /// to publish it. harmonyd then drops it from the catalog and from every
+  /// account that has it built in.
+  public static func unpublishApp(_ app: String) throws -> BoxScript {
+    guard app.wholeMatch(of: #/[a-z0-9][a-z0-9.-]*/#) != nil else { throw BoxScriptError.invalidAppID(app) }
+    return BoxScript(name: "unpublish \(app)", text: """
+      set -e; f=\(quoted("\(dataDirectory)/apps/\(app).app")); \
+      if [ -e "$f" ]; then rm "$f"; echo "unpublished \(app)"; else echo "\(app) is not published"; fi
+      """)
+  }
+
   /// `text` in single quotes, safe as one shell word.
   static func quoted(_ text: String) -> String {
     "'" + text.replacing("'", with: "'\\''") + "'"
@@ -122,11 +134,13 @@ public struct BoxScript: Sendable, Equatable {
 public enum BoxScriptError: Error, LocalizedError, Equatable {
   case invalidName(String)
   case invalidPath(String)
+  case invalidAppID(String)
 
   public var errorDescription: String? {
     switch self {
     case .invalidPath(let path): "\(path) is not a path inside harmonyd's data directory."
     case .invalidName(let name): "\(name) is not an environment variable name (A–Z, 0–9 and _)."
+    case .invalidAppID(let app): "\(app) is not an App id (a–z, 0–9, dots and dashes)."
     }
   }
 }

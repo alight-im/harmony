@@ -61,24 +61,7 @@ enum AppMutations {
     let rows = HarmonyRows(run)
     let record = try await installed(change.app, rows, caller)
     guard !record.builtIn else { throw FunctionFailure.refused("\(record.name) is built in; disable it instead") }
-    for version in try await rows.all(AppVersionRecord.self, where: [
-      .equals("owner", record.owner), .equals("app", record.app),
-    ]) {
-      try await rows.remove(version.key)
-    }
-    // Its hooks, timers and runs not sent yet go with it
-    // (PLUGIN_ARCHITECTURE.md, Delivery).
-    let owned: [Condition] = [.equals("owner", record.owner), .equals("app", record.app)]
-    for hook in try await rows.all(PluginHookRecord.self, where: owned) { try await rows.remove(hook.key) }
-    for timer in try await rows.all(TimerRecord.self, where: [
-      .equals("owner", record.owner), .equals("createdBy", record.app),
-    ]) {
-      try await rows.remove(timer.key)
-    }
-    for run in try await rows.all(ScheduledRunRecord.self, where: owned + [.equals("state", ScheduledRunRecord.State.queued)]) {
-      try await rows.remove(run.key)
-    }
-    try await rows.remove(record.key)
+    try await AppRemoval.remove(record, in: rows)
     return .bool(true)
   }
 
