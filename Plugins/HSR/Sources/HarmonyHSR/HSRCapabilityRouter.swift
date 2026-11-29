@@ -143,6 +143,7 @@ public struct HSRCapabilityRouter: Sendable {
     switch request.executable {
     case "swift": executable = try Self.swiftExecutable()
     case "cairn": executable = try Self.cairnExecutable()
+    case "harmony": executable = try Self.harmonyExecutable()
     default: executable = try Self.executable(named: try safeName(request.executable))
     }
     var environment = Self.safeEnvironment
@@ -357,6 +358,22 @@ public struct HSRCapabilityRouter: Sendable {
 
   private static func swiftExecutable() throws -> URL {
     try HSRScriptCompiler.locateSwift()
+  }
+
+  /// Harmony's own CLI, which the Harmony Server App runs: as configured
+  /// (`HARMONY_CLI_EXECUTABLE`), on `PATH`, or where it installs itself,
+  /// `~/.local/share/harmony-cli/harmony` (docs/CLI.md).
+  private static func harmonyExecutable() throws -> URL {
+    if let path = ProcessInfo.processInfo.environment["HARMONY_CLI_EXECUTABLE"] {
+      let executable = URL(filePath: path)
+      if FileManager.default.isExecutableFile(atPath: executable.path(percentEncoded: false)) { return executable }
+    }
+    if let path = executableOnPath(named: "harmony") { return path }
+    let installed = URL.homeDirectory.appending(path: ".local/share/harmony-cli/harmony")
+    guard FileManager.default.isExecutableFile(atPath: installed.path(percentEncoded: false)) else {
+      throw HSRCapabilityError.executableUnavailable("harmony")
+    }
+    return installed
   }
 
   private static func cairnExecutable() throws -> URL {
