@@ -45,7 +45,12 @@ struct HSRToolCatalog: Sendable {
         functions.append(info(function, in: app.interface))
       }
     }
-    let all = groups + functions
+    // Search lists candidates; their types come when one is loaded or described.
+    let all = (groups + functions).map { tool in
+      var listed = tool
+      listed.types = nil
+      return listed
+    }
     return HSRToolSearchAnswer(tools: Array(all.prefix(HSRToolSearchAnswer.limit)), total: all.count)
   }
 
@@ -69,6 +74,8 @@ struct HSRToolCatalog: Sendable {
       return app.interface.functions(in: group.name).map { function in
         var tool = info(function, in: app.interface)
         tool.group = name
+        // A whole group loads as headers; describing one shows its types.
+        tool.types = nil
         return tool
       }
     }
@@ -90,7 +97,10 @@ struct HSRToolCatalog: Sendable {
 
   private func info(_ function: HSRScriptInterface.Function, in interface: HSRScriptInterface) -> HSRToolInfo {
     let module = function.group.map { interface.module + $0 } ?? interface.module
-    return HSRToolInfo(name: function.qualifiedName, plugin: module, header: function.header, description: function.description)
+    let types = interface.typeDeclarations(for: function)
+    return HSRToolInfo(
+      name: function.qualifiedName, plugin: module, header: function.header, description: function.description,
+      types: types.isEmpty ? nil : types)
   }
 
   private func info(_ group: HSRScriptInterface.Group, in interface: HSRScriptInterface) -> HSRToolInfo {

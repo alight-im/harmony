@@ -22,9 +22,15 @@ public struct HSRToolInfo: Codable, Sendable, Equatable, CustomStringConvertible
   public var functions: Int?
   /// The group a loaded function came with; nil when it was named itself.
   public var group: String?
+  /// The declarations of the data types its header uses, and theirs in
+  /// turn: their exact field names, so they are never guessed. Nil for a
+  /// group, and for a function loaded with its whole group (describe it to
+  /// see them).
+  public var types: [String]?
 
   public init(
-    name: String, plugin: String, header: String, description: String, functions: Int? = nil, group: String? = nil
+    name: String, plugin: String, header: String, description: String, functions: Int? = nil, group: String? = nil,
+    types: [String]? = nil
   ) {
     self.name = name
     self.plugin = plugin
@@ -32,6 +38,7 @@ public struct HSRToolInfo: Codable, Sendable, Equatable, CustomStringConvertible
     self.description = description
     self.functions = functions
     self.group = group
+    self.types = types
   }
 
   /// Whether this is a group rather than a function.
@@ -163,6 +170,7 @@ extension HSR {
     if let count = tool.functions {
       return "\(tool.name) (group of \(count) functions, import \(tool.plugin)): \(tool.description)"
     }
-    return "\(tool.name): \(tool.header)\n  \(tool.description)"
+    let types = (tool.types ?? []).isEmpty ? "" : "\n  Types it uses:\n" + (tool.types ?? []).joined(separator: "\n")
+    return "\(tool.name): \(tool.header)\n  \(tool.description)" + types
   }
 }
