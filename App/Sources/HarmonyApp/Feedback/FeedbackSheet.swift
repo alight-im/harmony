@@ -65,9 +65,8 @@
           }
         }
       }
-      .presentationDetents([.medium, .large])
-      .presentationDragIndicator(.visible)
-      .presentationContentInteraction(.scrolls)
+      // Detents and grabber are set where UIKit presents it
+      // (FeedbackPresenter).
       .imageViewer($viewed, in: zoom)
       .task(id: libraryItem) { await loadLibraryImage() }
       .onAppear { writing = true }
@@ -277,28 +276,50 @@
 
   private struct ShakeToSendFeedback: ViewModifier {
     @Environment(AppModel.self) private var app
-    @State private var shown: Shown?
-
-    struct Shown: Identifiable {
-      let id = UUID()
-      let screenshot: UIImage?
-      let context: FeedbackContext
-    }
+    @Environment(ToastCenter.self) private var toasts
 
     func body(content: Content) -> some View {
       content
-        .sheet(item: $shown) { shown in
-          FeedbackSheet(screenshot: shown.screenshot, context: shown.context)
-        }
         // A shake is feedback, not Undo: with shake-to-undo a focused text
         // field took the shake and the sheet never opened.
         .onAppear { UIApplication.shared.applicationSupportsShakeToEdit = false }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { note in
-          guard shown == nil else { return }
-          // The picture is taken before the sheet shows, so it is of the app.
-          let screenshot = (note.object as? UIWindow)?.snapshot()
-          shown = Shown(screenshot: screenshot, context: FeedbackContext(app: app))
+          guard let window = note.object as? UIWindow else { return }
+          FeedbackPresenter.present(from: window, app: app, toasts: toasts)
         }
     }
   }
+
+  /// Presents the feedback sheet over whatever is on screen.
+  ///
+  /// It is presented by UIKit from the top of the window's presentations,
+  /// not by a `.sheet` on the root view: a root `.sheet` cannot present
+  /// while any other sheet or cover is up, and its state then stayed
+  /// "shown", so after one shake over a sheet no shake worked again.
+  @MainActor
+  enum FeedbackPresenter {
+    static func present(from window: UIWindow, app: AppModel, toasts: ToastCenter) {
+      guard var top = window.rootViewController else { return }
+      while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+      // One feedback sheet at a time.
+      guard !(top is FeedbackHostingController), !top.isBeingPresented else { return }
+      // The picture is taken before the sheet shows, so it is of the app.
+      let screenshot = window.snapshot()
+      let sheet = FeedbackHostingController(
+        rootView: AnyView(
+          FeedbackSheet(screenshot: screenshot, context: FeedbackContext(app: app))
+            .environment(app)
+            .environment(toasts)))
+      sheet.modalPresentationStyle = .pageSheet
+      if let presentation = sheet.sheetPresentationController {
+        presentation.detents = [.medium(), .large()]
+        presentation.prefersGrabberVisible = true
+      }
+      top.present(sheet, animated: true)
+    }
+  }
+
+  /// The feedback sheet's controller, recognized so a second shake does not
+  /// stack another.
+  final class FeedbackHostingController: UIHostingController<AnyView> {}
 #endif

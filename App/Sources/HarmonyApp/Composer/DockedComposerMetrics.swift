@@ -54,7 +54,34 @@ final class DockedComposerMetrics {
   /// Kept raw: whether it is the button row depends on the top safe area,
   /// which can settle after the reading, so ``toolbarRowCenter`` judges it
   /// when it is read, never once when it is written.
-  var reportedToolbarRowCenter: CGFloat?
+  var reportedToolbarRowCenter: CGFloat? {
+    didSet { rememberToolbarRow() }
+  }
+
+  /// The last toolbar row a toolbar reported while the window's top safe
+  /// area was known, and that safe area: kept across launches, updated as
+  /// each toolbar shows, and used when a reading is missing or a window
+  /// reads its inset as zero before it is laid out (which put banners under
+  /// the status bar).
+  @ObservationIgnored private(set) var rememberedToolbarRow: (center: CGFloat, topInset: CGFloat)? = {
+    let defaults = UserDefaults.standard
+    let center = defaults.double(forKey: DockedComposerMetrics.rememberedCenterKey)
+    let inset = defaults.double(forKey: DockedComposerMetrics.rememberedInsetKey)
+    return center > 0 && inset > 0 ? (CGFloat(center), CGFloat(inset)) : nil
+  }()
+
+  private static let rememberedCenterKey = "toast.toolbarRow.center"
+  private static let rememberedInsetKey = "toast.toolbarRow.topInset"
+
+  /// Saves the reported row when it fits under a known, nonzero top inset.
+  private func rememberToolbarRow() {
+    let inset = resolvedTopInset
+    guard inset > 0, let center = toolbarRowCenter(below: inset) else { return }
+    guard rememberedToolbarRow.map({ $0.center != center || $0.topInset != inset }) ?? true else { return }
+    rememberedToolbarRow = (center, inset)
+    UserDefaults.standard.set(Double(center), forKey: Self.rememberedCenterKey)
+    UserDefaults.standard.set(Double(inset), forKey: Self.rememberedInsetKey)
+  }
 
   /// The middle of the navigation bar's button row, from the window's top:
   /// the toolbar's latest reading while it lies in the row under the

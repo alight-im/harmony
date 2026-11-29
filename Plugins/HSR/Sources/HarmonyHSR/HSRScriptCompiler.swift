@@ -555,7 +555,15 @@ public actor HSRScriptCompiler {
     let modules: [(name: String, root: URL, files: [String])] = [
       (
         "HarmonyHSR", sourceRoot,
-        ["HSR.swift", "HSRFileSystem.swift", "StringReplaceBatch.swift", "HSRScriptAPI.swift", "HSRToolDiscovery.swift"]
+        [
+          "HSR.swift", "HSRFileSystem.swift", "StringReplaceBatch.swift", "HSRScriptAPI.swift", "HSRToolDiscovery.swift",
+          // Every script-facing `HSR` API the tool list describes, with the
+          // types it answers: a file left out here is a function the model
+          // is told about that no script can call (HSR.models and
+          // HSR.agents were, until 2026-11-29).
+          "HSRAgents.swift", "HSRAgentRequest.swift", "HSRAgentStatus.swift", "HSRModel.swift",
+          "HSRLibrarian.swift", "HSRLibrarianRequest.swift", "HSRLibrarianAnswer.swift", "HSRLibrarianMention.swift",
+        ]
       ),
       // ICU's data, empty: scripts keep Foundation without 34 MB of locales.
       ("HSRICUData", supportRoot.appending(path: "HSRICUData"), ["HSRICUData.c", "include/HSRICUData.h"]),

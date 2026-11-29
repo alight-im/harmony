@@ -52,7 +52,7 @@ struct WorkFilterMenu: View, Equatable {
           Label("Types", systemImage: "square.stack")
         }
         Menu {
-          toggle("Show Archived", systemImage: "archivebox", isOn: $filter.showsArchived)
+          toggle("Show Settled", systemImage: "checkmark.circle", isOn: $filter.showsArchived)
           toggle("Compact Rows", systemImage: "list.dash", isOn: $filter.compactRows)
           Section("Group By") {
             ForEach(WorkListGrouping.allCases) { grouping in
@@ -68,7 +68,7 @@ struct WorkFilterMenu: View, Equatable {
       if filter != WorkListFilter() {
         Section {
           Button("Reset", systemImage: "arrow.counterclockwise") { filter = WorkListFilter() }
-            .menuActionDismissBehavior(.disabled)
+            .keepsMenuOpen()
         }
       }
     } label: {
@@ -93,7 +93,7 @@ struct WorkFilterMenu: View, Equatable {
         Text(title)
       }
     }
-    .menuActionDismissBehavior(.disabled)
+    .keepsMenuOpen()
   }
 
   /// An item turned on and off, with a checkmark while on.
@@ -126,5 +126,18 @@ struct WorkFilterMenu: View, Equatable {
 
   private func folderName(_ folder: String) -> String {
     folder.isEmpty ? "No Folder" : (folder as NSString).lastPathComponent
+  }
+}
+
+extension View {
+  /// Keeps the menu open after this item is picked, so several filters can
+  /// be set in one go (iOS and iPadOS; macOS has no such behavior and
+  /// closes its menus as usual).
+  @ViewBuilder fileprivate func keepsMenuOpen() -> some View {
+    #if os(macOS)
+      self
+    #else
+      menuActionDismissBehavior(.disabled)
+    #endif
   }
 }
