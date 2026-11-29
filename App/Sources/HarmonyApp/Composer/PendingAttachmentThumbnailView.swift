@@ -19,7 +19,7 @@ struct PendingAttachmentThumbnailView: View {
   var body: some View {
     ZStack(alignment: .topTrailing) {
       tile
-        .frame(width: attachment.isText ? side * 1.6 : side, height: side)
+        .frame(width: attachment.paperPage != nil ? side * 2.6 : attachment.isText ? side * 1.6 : side, height: side)
         .overlay { uploadOverlay }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .animation(.easeOut(duration: 0.2), value: upload)
@@ -74,7 +74,13 @@ struct PendingAttachmentThumbnailView: View {
   }
 
   @ViewBuilder private var tile: some View {
-    if attachment.isImage, attachment.stored != nil {
+    if let page = attachment.paperPage {
+      // A page waits as the card it will be in the chat (PAPER.md, Pages
+      // in chats), not as its XML.
+      PaperPageCard(
+        page: page, fallbackTitle: PaperPageAttachment.title(inFilename: attachment.filename), width: side * 2.6,
+        height: side, opens: false)
+    } else if attachment.isImage, attachment.stored != nil {
       AttachmentImageView(file: attachment.id, maxPixels: side * 3)
     } else if let image {
       Image(decorative: image, scale: 1).resizable().scaledToFill()

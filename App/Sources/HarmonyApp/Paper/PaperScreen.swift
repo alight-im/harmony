@@ -63,9 +63,10 @@ struct PaperScreen: View {
     PaperHomeView(navigation: navigation, library: library, isInSheet: isInSheet, onAskAI: askAI)
   }
 
-  /// Ask AI (PAPER.md, Ask AI): a new chat mentioning Paper, with the page
-  /// attached as its XML when asked from one.
+  /// Ask AI (PAPER.md, Ask AI): a new chat with an empty composer (every
+  /// chat already has the page tools, so nothing is mentioned), with the
+  /// page attached as a page card when asked from one.
   private func askAI(_ page: PageRecord?) {
-    app.startNewConversation(draft: "@Paper ", attaching: page.map(PaperAskAI.attachment(for:)) ?? [])
+    app.startNewConversation(draft: "", attaching: page.map { [PaperPageAttachment.attachment(for: $0)] } ?? [])
   }
 }

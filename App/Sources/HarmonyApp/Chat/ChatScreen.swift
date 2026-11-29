@@ -154,8 +154,8 @@ private struct ChatContent: View {
     .task { await model.run() }
     .task(id: action?.id) { await action?.perform(on: model) }
     // PAPER.md, Paper in chats: the pages are only read once an agent used them.
-    .task(id: paperActivity != nil) {
-      if paperActivity != nil { await app.paper.model.run() }
+    .task(id: needsPages) {
+      if needsPages { await app.paper.model.run() }
     }
     .onChange(of: paperActivity) { _, activity in
       if let activity { paper.follow(activity, library: app.paper) }
@@ -169,6 +169,24 @@ private struct ChatContent: View {
         #if os(macOS)
           .frame(minWidth: 560, minHeight: 640)
         #endif
+    }
+    .environment(\.openPaperPage, openPaperPage)
+  }
+
+  /// Whether the chat shows pages: an agent here used them, or a message
+  /// attaches one (its card shows the page).
+  private var needsPages: Bool {
+    paperActivity != nil || model.messages.contains { $0.attachments.contains { $0.paperPage != nil } }
+  }
+
+  /// Opens a page card's page in this chat's Paper sheet (PAPER.md, Pages
+  /// in chats).
+  private var openPaperPage: OpenPaperPageAction {
+    OpenPaperPageAction { page in
+      // Settle where the agent was first, so opening the sheet keeps this page.
+      if let paperActivity { paper.follow(paperActivity, library: app.paper) }
+      paper.navigation.show(page, ancestors: app.paper.ancestors(of: page).map(\.page))
+      paper.isPresented = true
     }
   }
 

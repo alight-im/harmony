@@ -241,10 +241,24 @@ searchable.
 
 **Ask AI** (Home, a page, the keyboard toolbar) starts a new chat: Harmony
 leaves Paper (closing the sheet when Paper is in one), shows its new-chat
-screen and puts `@Paper ` in the composer, the cursor after it, the
-keyboard up. From a page it also attaches the page as its XML (PAGES.md,
-The XML form), a text file named after the page's title, so the chat has it
-in context.
+screen with an empty composer, the keyboard up. Nothing is mentioned:
+Paper is part of Harmony, not an App, and every chat already has the page
+tools. From a page it also attaches the page (Pages in chats, below), so
+the chat has it in context.
+
+### Pages in chats
+
+A page attached to a message is the page as its XML (PAGES.md, The XML
+form), so the model reads it as text, under the media type
+`application/vnd.harmony.page+xml; page=<page id>` (the server treats it
+like any text attachment). The app never shows that XML: in the composer
+and in the sent message the attachment is a **page card**, like an
+artifact card: the page's icon and title over the top of the page itself
+(its first blocks, small, cut off by the card and fading out). Tapping a
+sent card opens the page: in the chat's Paper sheet (below), or in Paper on
+the main surface elsewhere. A chat with page cards loads the pages so the
+cards show them as they are now; a deleted page's card keeps the title it
+was sent with.
 
 ## Paper in chats
 

@@ -12,8 +12,12 @@ struct AttachmentCarouselView: View {
     attachments.filter(\.isImage)
   }
 
+  private var pages: [AttachmentRecord] {
+    attachments.filter { $0.paperPage != nil }
+  }
+
   private var others: [AttachmentRecord] {
-    attachments.filter { !$0.isImage }
+    attachments.filter { !$0.isImage && $0.paperPage == nil }
   }
 
   var body: some View {
@@ -30,6 +34,13 @@ struct AttachmentCarouselView: View {
         // A horizontal ScrollView pins its content to the leading edge, so
         // anchor to match the carousel's alignment.
         .defaultScrollAnchor(alignment == .trailing ? .trailing : .leading)
+      }
+      // A page shows as a link card to it, never as its XML (PAPER.md,
+      // Pages in chats).
+      ForEach(pages) { attachment in
+        if let page = attachment.paperPage {
+          PaperPageCard(page: page, fallbackTitle: PaperPageAttachment.title(inFilename: attachment.filename))
+        }
       }
       ForEach(others) { attachment in
         AttachmentChip(attachment: attachment)
