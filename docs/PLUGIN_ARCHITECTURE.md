@@ -53,7 +53,8 @@ An App is sent and installed as one file, `<AppName>.hsr` (for example
 - `id` (the App id, such as `aven`: letters, digits, `-`, `_`, `.`),
   `name`, `version`, `abiVersion` (1);
 - `summary`: one line saying what it does ("Read and manage pages"),
-  `description`: a paragraph or more (Markdown), `developer`: who made it,
+  `description`: a paragraph or more (Markdown), `developer`: its
+  publisher's id, such as `harmony` (docs/DATA.md, Publishers),
   and `icon`: a square PNG, 256 px or more, at most 512 KiB;
 - `ui`, optional: the UI's WebAssembly modules, `phone` and `desktop`, each
   optional; a host runs the one for its kind and falls back to the other;
@@ -122,7 +123,8 @@ plugin (its HSR tile and page). The Apps page (sidebar > Apps, titled
 
 An App's page (from any row or icon), top to bottom:
 
-- Its icon (large), name, "By <developer>", and its description cut to three
+- Its icon (large), name, "By <publisher>" (the publisher's own name, which
+  its members can rename there), and its description cut to three
   lines with **More**; a settings button at the top right (versions,
   disable, remove).
 - **Components**: one tile per component it has, side by side: **UI** and
@@ -134,7 +136,7 @@ An App's page (from any row or icon), top to bottom:
 - **Accounts**, only once the App is enabled and only for an App that
   connects accounts: each connected account and "Connect another account".
 - **Information**: Capabilities (Read, or Read and Write, from its functions),
-  Developer, Version.
+  Publisher, Version.
 - At the bottom, **Enable and try** for an App that is not enabled, and only
   **Try** (opens its UI, or a new Work chat with its functions loaded when it
   has no UI) for one that is.

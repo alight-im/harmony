@@ -75,6 +75,9 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   /// Server-only: which feedback reports are resolved, and how (docs/DATA.md,
   /// Feedback reports); read only joined to its report.
   case feedbackResolutions = "feedback_resolutions"
+  /// Who publishes Apps, and their names, for everyone (docs/DATA.md,
+  /// Publishers).
+  case publishers
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -125,6 +128,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .codeReviews: try HarmonyColumns.codeReviews
       case .feedbackReports: try HarmonyColumns.feedbackReports
       case .feedbackResolutions: try HarmonyColumns.feedbackResolutions
+      case .publishers: try HarmonyColumns.publishers
       }
     }
   }

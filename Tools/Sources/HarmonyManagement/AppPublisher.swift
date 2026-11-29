@@ -32,7 +32,7 @@ public struct AppPublisher: Sendable {
       app: package.id, version: package.version, size: Int64(bytes.count), sha256: sha256,
       details: AppDetails(
         name: package.name, summary: package.summary, description: package.description,
-        developer: package.developer, icon: iconKey,
+        publisher: package.publisher, icon: iconKey,
         hasUI: package.ui?.phone != nil || package.ui?.desktop != nil, hasPlugin: package.plugin != nil || package.module != nil,
         hasHelper: package.helper != nil, functions: Self.functions(of: package.module),
         module: package.module, coreTools: package.coreTools,

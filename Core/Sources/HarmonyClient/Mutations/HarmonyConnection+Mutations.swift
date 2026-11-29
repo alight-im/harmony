@@ -393,6 +393,11 @@ extension HarmonyConnection {
     _ = try await perform(.tunnelScriptRun, request)
   }
 
+  /// Renames a publisher, for every App it publishes.
+  public func renamePublisher(_ rename: PublisherRename) async throws {
+    _ = try await perform(.publisherRename, rename)
+  }
+
   /// Marks one of the caller's feedback reports resolved with a note.
   public func resolveFeedback(_ resolve: FeedbackResolve) async throws {
     _ = try await perform(.feedbackResolve, resolve)

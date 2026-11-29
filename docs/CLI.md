@@ -150,6 +150,9 @@ the note). `--screenshots <dir>` downloads each listed report's screenshot
 from the file store, over HTTP like the apps (docs/DATA.md, Moving bytes),
 as `<report>.jpg`. `harmony feedback resolve <report> --note "…"` marks
 one resolved (`harmony-feedback-resolve`, a row in `feedback_resolutions`).
+`harmony publisher rename <publisher> <name>` renames an App publisher on
+every App it publishes (`harmony-publisher-rename`, docs/DATA.md,
+Publishers).
 Reports are owner-scoped like every row, and the data has no operator
 identity that could read another account's. The server operator reads
 every account's with `harmony get feedback --every-account [--since]`, from the `harmony.feedback` lines harmonyd writes to its journal

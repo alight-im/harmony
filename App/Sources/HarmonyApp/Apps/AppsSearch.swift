@@ -7,7 +7,7 @@ enum AppsSearch {
   static func filter(_ plugins: [Plugin], by query: String) -> [Plugin] {
     let words = words(of: query)
     guard !words.isEmpty else { return plugins }
-    return plugins.filter { matches(words, in: "\($0.name) \($0.tagline) \($0.developer)") }
+    return plugins.filter { matches(words, in: "\($0.name) \($0.tagline) \($0.publisher)") }
   }
 
   /// The skills whose name or summary contains every word of `query`.

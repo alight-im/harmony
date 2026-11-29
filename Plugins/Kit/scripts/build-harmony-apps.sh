@@ -43,7 +43,7 @@ package() {
   local -a icon=()
   shift
   if [[ -f "$kit/Icons/$app.png" ]]; then icon=(--icon "$kit/Icons/$app.png"); fi
-  "$hsr/.build/debug/hsr-package" --name "$name" --version "$version" --developer Sunday \
+  "$hsr/.build/debug/hsr-package" --name "$name" --version "$version" --publisher harmony \
     "${icon[@]}" --output "$output" "$@"
   echo "$name $version: $output ($(stat -f %z "$output") bytes)"
 }

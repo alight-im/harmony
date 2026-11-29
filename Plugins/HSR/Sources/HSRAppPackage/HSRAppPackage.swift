@@ -37,8 +37,11 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   public var summary: String
   /// What the App does, a paragraph or more (Markdown).
   public var description: String
-  /// Who made it.
-  public var developer: String
+  /// Its publisher's id, such as `harmony` (PLUGIN_ARCHITECTURE.md,
+  /// Publishers): the name people read is the publisher's own, kept by the
+  /// server, never in the package. Stored under the key `developer`, as
+  /// packages always have.
+  public var publisher: String
   /// A square PNG, 256 px or more, at most ``maximumIconBytes``.
   public var icon: Data?
   public var ui: UserInterface?
@@ -74,9 +77,15 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
 
   public static let maximumCoreTools = 10
 
+  enum CodingKeys: String, CodingKey {
+    case id, name, version, abiVersion, summary, description, icon, ui, plugin, helper, skill, module, coreTools
+    case versionControl
+    case publisher = "developer"
+  }
+
   public init(
     id: String, name: String, version: String, abiVersion: Int = Self.currentABIVersion,
-    summary: String, description: String, developer: String, icon: Data? = nil,
+    summary: String, description: String, publisher: String, icon: Data? = nil,
     ui: UserInterface? = nil, plugin: Data? = nil, helper: Data? = nil, skill: String? = nil,
     module: String? = nil, coreTools: [String]? = nil, versionControl: VersionControl? = nil
   ) {
@@ -89,7 +98,7 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     self.abiVersion = abiVersion
     self.summary = summary
     self.description = description
-    self.developer = developer
+    self.publisher = publisher
     self.icon = icon
     self.ui = ui
     self.plugin = plugin

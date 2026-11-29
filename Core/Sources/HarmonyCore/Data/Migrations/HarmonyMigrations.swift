@@ -33,6 +33,9 @@ public enum HarmonyMigrations {
     TableColumnsMigration(id: 9, name: "preferences-avatar", tables: [.preferences]),
     // Projects pinned to the top of the list (docs/DATA.md, Projects).
     TableColumnsMigration(id: 10, name: "project-pins", tables: [.projects]),
+    // Apps name their publisher; the name is the publisher's own
+    // (docs/DATA.md, Publishers).
+    HarmonyPublisherMigration(),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

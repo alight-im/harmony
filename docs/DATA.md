@@ -1121,6 +1121,23 @@ it is: `harmony-feedback-resolve` (`FeedbackResolve`: `report`, `note`,
 `at`) refuses a report the caller does not have and replaces an earlier
 resolution of the same report.
 
+### Publishers
+
+Every App has a publisher. Its package and its stored details name only
+the publisher's id (`harmony`, under the key `developer` that packages
+already used); the name people read, "By Harmony", is the publisher's own,
+in the shared table `publishers` (`publisher`, `name`, `members` account
+ids, `updated` ms; primary key `publisher`). Renaming a publisher renames
+it on every App it publishes at once, with no App republished.
+
+`harmony-apps` answers each listing with `publisherName` and whether the
+caller may rename it (`canRenamePublisher`). `harmony-publisher-rename`
+(`PublisherRename`: `publisher`, `name` 1–60 characters, `at`) is allowed
+to the publisher's `members` and the server's owner; the App's page offers
+it on its "By …" line, and the CLI has `harmony publisher rename`.
+Migration 11 adds `harmony`, named Harmony, and moves Harmony's Apps off
+the name "Sunday" they were packaged with.
+
 ### Device logs
 
 A debug build of an app sends every line its loggers write to the server, so
@@ -1633,6 +1650,7 @@ while `harmonyd` has the database open.
 | 8 | `remove-alight-app` | Removes the `alight` App, which became Paper, native in the app (PAPER.md), from every account: its `apps`, `app_versions` and `app_catalog` rows, its `plugin_hooks`, the `timers` it created and its `scheduled_runs`, as `harmony-app-remove` would. Pages are untouched; a `changedBy` of `alight` keeps naming who last changed a page. |
 | 9 | `preferences-avatar` | Gives `preferences` its optional `avatar` column (Library and settings): the table is remade with the current schema and every row is carried across unchanged. |
 | 10 | `project-pins` | Gives `projects` its optional `pinned` column (Projects): the table is remade with the current schema and every row is carried across unchanged. |
+| 11 | `harmony-publisher` | Adds the `harmony` publisher, named Harmony (Publishers), and has every `app_catalog` and `app_versions` row whose details name "Sunday" name `harmony`, in place. |
 
 ## Tool calls as the person sees them
 

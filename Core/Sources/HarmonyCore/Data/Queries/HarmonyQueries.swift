@@ -37,6 +37,11 @@ enum HarmonyQueries {
     let mine = try await rows.all(AppRecord.self, where: [.equals("owner", owner)])
     let versions = try await rows.all(AppVersionRecord.self, where: [.equals("owner", owner)])
     let catalog = try await rows.all(AppCatalogRecord.self)
+    // Each App shows its publisher's name, kept once per publisher.
+    var publishers: [String: (name: String, mayRename: Bool)] = [:]
+    for publisher in try await rows.all(PublisherRecord.self) {
+      publishers[publisher.publisher] = (publisher.name, try await PublisherMutations.mayRename(publisher, owner, rows))
+    }
     var listings: [AppListing] = []
     for record in mine.sorted(by: { $0.name.lowercased() < $1.name.lowercased() }) {
       let kept = versions.filter { $0.app == record.app }.sorted { $0.uploaded > $1.uploaded }
@@ -44,14 +49,18 @@ enum HarmonyQueries {
       listings.append(AppListing(
         app: record.app, version: record.current, sha256: current.sha256, details: current.details, installed: true,
         enabled: record.enabled, builtIn: record.builtIn, versions: kept.map(\.version),
-        sections: catalog.first { $0.app == record.app }?.sections ?? []))
+        sections: catalog.first { $0.app == record.app }?.sections ?? [],
+        publisherName: publishers[current.details.publisher]?.name,
+        canRenamePublisher: publishers[current.details.publisher]?.mayRename))
     }
     let installed = Set(mine.map(\.app))
     for offered in catalog where !installed.contains(offered.app) {
       listings.append(AppListing(
         app: offered.app, version: offered.version, sha256: offered.sha256, details: offered.details,
         installed: false, enabled: false,
-        builtIn: false, versions: [], sections: offered.sections))
+        builtIn: false, versions: [], sections: offered.sections,
+        publisherName: publishers[offered.details.publisher]?.name,
+        canRenamePublisher: publishers[offered.details.publisher]?.mayRename))
     }
     return try Check.answer(listings)
   }

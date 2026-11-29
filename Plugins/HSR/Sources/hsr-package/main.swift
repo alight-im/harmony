@@ -7,7 +7,7 @@ import Kten
 ///
 ///     hsr-package --id aven --name Aven --version 26.10.4 \
 ///       --summary "Chat between agents" --description Aven.md \
-///       --developer Sunday [--icon Aven.png] \
+///       --publisher harmony [--icon Aven.png] \
 ///       [--plugin AvenHSR.wasm] [--helper AvenHelper.wasm] \
 ///       [--ui-phone AvenPhone.wasm] [--ui-desktop AvenDesktop.wasm] \
 ///       [--skill Aven.md] [--module HSRAven] \
@@ -42,7 +42,7 @@ enum PackageCommand {
       id: try required("id"), name: try required("name"), version: try required("version"),
       summary: try required("summary"),
       description: try String(contentsOf: URL(filePath: try required("description")), encoding: .utf8),
-      developer: try required("developer"), icon: try module("icon"),
+      publisher: try required("publisher"), icon: try module("icon"),
       ui: phone == nil && desktop == nil ? nil : .init(phone: phone, desktop: desktop),
       plugin: try module("plugin"), helper: try module("helper"),
       skill: try options["skill"].map { try String(contentsOf: URL(filePath: $0), encoding: .utf8) },

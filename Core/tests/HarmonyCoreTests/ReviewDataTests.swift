@@ -22,7 +22,7 @@ struct ReviewDataTests {
       try await rows.save(AppVersionRecord(
         owner: owner, app: "cairn", version: "1", file: "f", size: 1, sha256: "s",
         details: AppDetails(
-          name: "Cairn", summary: "", description: "", developer: "", icon: nil, hasUI: false, hasPlugin: true,
+          name: "Cairn", summary: "", description: "", publisher: "", icon: nil, hasUI: false, hasPlugin: true,
           hasHelper: false, functions: [], versionControl: VersionControlDeclaration(system: "cairn", name: "Cairn")),
         uploaded: at))
       try await rows.save(WorkFolderRecord(owner: owner, folder: "w", path: "/Users/ada/tessera", device: "mac"))

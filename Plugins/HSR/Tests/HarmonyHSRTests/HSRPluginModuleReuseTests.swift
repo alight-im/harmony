@@ -14,7 +14,7 @@ struct HSRPluginModuleReuseTests {
     let wasm = try wat2wasm("(module (func (export \"_start\")) (memory (export \"memory\") 1))")
     let package = HSRAppPackage(
       id: id, name: "Notion", version: version, summary: "Read and manage pages",
-      description: "Pages in a tree.", developer: "Sunday", plugin: Data(wasm))
+      description: "Pages in a tree.", publisher: "harmony", plugin: Data(wasm))
     try KtenEncoder().encode(package).write(to: folder.appending(path: "\(id).hsr"))
   }
 

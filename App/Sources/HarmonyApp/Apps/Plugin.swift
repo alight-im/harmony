@@ -9,8 +9,9 @@ struct Plugin: Identifiable, Hashable, Sendable {
   var name: String
   /// One line under the name in lists.
   var tagline: String
-  /// Who made it, shown as "By …" and in the information table.
-  var developer: String
+  /// Its publisher's name, shown as "By …" and in the information table:
+  /// the publisher's own, kept once for all its Apps.
+  var publisher: String
   /// The long description on its page, cut to three lines until "More".
   var summary: String
   var icon: PluginIcon
@@ -40,6 +41,10 @@ struct Plugin: Identifiable, Hashable, Sendable {
   var versions: [String]
   /// "Read", or "Read and Write".
   var capabilities: String
+  /// Its publisher's id, which a rename names.
+  var publisherID = ""
+  /// Whether the account may rename its publisher.
+  var canRenamePublisher = false
 
   /// Whether it is the HSR App, which cannot be disabled or removed.
   var isAlwaysEnabled: Bool { id == "hsr" }
@@ -51,7 +56,7 @@ struct Plugin: Identifiable, Hashable, Sendable {
   var information: [PluginFact] {
     [
       PluginFact(label: "Capabilities", value: capabilities),
-      PluginFact(label: "Developer", value: developer),
+      PluginFact(label: "Publisher", value: publisher),
       PluginFact(label: "Version", value: version),
     ]
   }
@@ -61,7 +66,9 @@ struct Plugin: Identifiable, Hashable, Sendable {
     id = listing.app
     name = listing.details.name
     tagline = listing.details.summary
-    developer = listing.details.developer
+    publisher = listing.publisherDisplayName
+    publisherID = listing.details.publisher
+    canRenamePublisher = listing.canRenamePublisher ?? false
     summary = listing.details.description
     icon = picture.map(PluginIcon.picture) ?? .app
     isInstalled = listing.installed

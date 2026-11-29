@@ -39,6 +39,7 @@ public enum HarmonyFunctions {
         DeviceLogMutations.save,
         FeedbackMutations.send,
         FeedbackMutations.resolve,
+        PublisherMutations.rename,
         ModelLoginMutations.start,
         ModelLoginMutations.key,
         ModelLoginMutations.finish,

@@ -24,7 +24,10 @@ public struct AppDetails: Codable, Sendable, Equatable {
   public var name: String
   public var summary: String
   public var description: String
-  public var developer: String
+  /// Its publisher's id (``PublisherRecord``), such as `harmony`; the name
+  /// people read is the publisher's, never stored with the App. Kept under
+  /// the key `developer`, which packages and stored rows already use.
+  public var publisher: String
   /// The icon's key in the file store; nil when the App has none.
   public var icon: String?
   /// Whether the App has a UI, an HSR plugin and a Helper.
@@ -44,7 +47,7 @@ public struct AppDetails: Codable, Sendable, Equatable {
   public var versionControl: VersionControlDeclaration?
 
   public init(
-    name: String, summary: String, description: String, developer: String, icon: String?,
+    name: String, summary: String, description: String, publisher: String, icon: String?,
     hasUI: Bool, hasPlugin: Bool, hasHelper: Bool, functions: [Function], module: String? = nil,
     coreTools: [String]? = nil, versionControl: VersionControlDeclaration? = nil
   ) {
@@ -54,12 +57,17 @@ public struct AppDetails: Codable, Sendable, Equatable {
     self.name = name
     self.summary = summary
     self.description = description
-    self.developer = developer
+    self.publisher = publisher
     self.icon = icon
     self.hasUI = hasUI
     self.hasPlugin = hasPlugin
     self.hasHelper = hasHelper
     self.functions = functions
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case name, summary, description, icon, hasUI, hasPlugin, hasHelper, functions, module, coreTools, versionControl
+    case publisher = "developer"
   }
 
   /// "Read", or "Read and Write" when a function changes something.
