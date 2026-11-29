@@ -118,6 +118,14 @@ public final class PreferencesModel {
     await update { $0.personality = personality }
   }
 
+  /// The account's picture: a file id in its file store, or nil.
+  public var avatar: String? { preferences?.avatar }
+
+  /// Sets the account's picture to the stored file `file`, or removes it.
+  public func setAvatar(_ file: String?) async {
+    await update { $0.avatar = file ?? "" }
+  }
+
   /// Keeps `provider`'s conversations on the login they started on, or lets
   /// them move to the next login when one runs out (docs/DATA.md, Model
   /// logins).
@@ -171,12 +179,7 @@ public final class PreferencesModel {
   private func save(_ edit: (inout PreferencesSave) -> Void) async {
     await waitForSync()
     guard hasSynced, let current = newest else { return }
-    var save = PreferencesSave(
-      homeModel: current.homeModel, homeThinking: current.homeThinking, favorites: current.favorites,
-      titleModel: current.titleModel, fallbackModel: current.fallbackModel,
-      backgroundModel: current.backgroundModel, profile: current.profile, personality: current.personality, at: minter.now(),
-      loginAffinity: current.loginAffinity
-    )
+    var save = PreferencesSave(keeping: current, at: minter.now())
     edit(&save)
     do {
       try await connection.savePreferences(save)
@@ -184,7 +187,7 @@ public final class PreferencesModel {
         owner: current.owner, homeModel: save.homeModel, homeThinking: save.homeThinking, favorites: save.favorites,
         titleModel: save.titleModel, fallbackModel: save.fallbackModel, backgroundModel: save.backgroundModel,
         profile: save.profile, personality: save.personality ?? current.personality, updated: save.at,
-        loginAffinity: save.loginAffinity)
+        loginAffinity: save.loginAffinity, avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? current.avatar)
     } catch is CancellationError {
       return
     } catch {

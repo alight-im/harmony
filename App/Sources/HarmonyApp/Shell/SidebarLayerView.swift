@@ -19,6 +19,8 @@ struct SidebarLayerView: View {
   @Environment(SessionManager.self) private var session
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   @State private var showSettings = false
+  /// Where the profile page zooms from and back to: the profile button.
+  @Namespace private var profileZoom
   @State private var showSearch = false
   /// Whether the Pinned group is open.
   @State private var pinnedExpanded = true
@@ -54,15 +56,28 @@ struct SidebarLayerView: View {
     // placed by hand, from the window's own insets; the bar's own inset
     // still applies inside.
     .ignoresSafeArea()
-    .sheet(isPresented: $showSettings) {
-      SettingsView { showSettings = false }
-    }
+    #if os(iOS)
+      // The profile page fills the screen, top included, yet a swipe down
+      // closes it: a full-screen cover that zooms out of the profile button,
+      // whose system transition follows the finger back into it.
+      .fullScreenCover(isPresented: $showSettings) {
+        SettingsView { showSettings = false }
+          .navigationTransition(.zoom(sourceID: Self.profileZoomID, in: profileZoom))
+      }
+    #else
+      .sheet(isPresented: $showSettings) {
+        SettingsView { showSettings = false }
+      }
+    #endif
     #if os(iOS)
       .fullScreenCover(isPresented: $showSearch) { search }
     #else
       .sheet(isPresented: $showSearch) { search.frame(minWidth: 560, minHeight: 520) }
     #endif
   }
+
+  /// The profile button's id in ``profileZoom``.
+  private static let profileZoomID = "profile"
 
   private var search: some View {
     SearchScreen { destination in
@@ -186,6 +201,9 @@ struct SidebarLayerView: View {
   private var bottomArea: some View {
     HStack(spacing: 10) {
       SidebarProfileButton(user: currentUser, action: { showSettings = true })
+        #if os(iOS)
+          .matchedTransitionSource(id: Self.profileZoomID, in: profileZoom)
+        #endif
       searchButton
       newChatButton
     }

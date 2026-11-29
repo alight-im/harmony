@@ -129,6 +129,12 @@ conversation's script calls with their scripts and outputs), `memory`,
 `search <words>`, `artifacts [--content]`, `pages`, `preferences`,
 `feedback [<report>] [--last n | --all] [--before <report>] [--unresolved] [--screenshots <dir>]`.
 
+`harmony avatar set <image>` stores a picture file (any format the apps
+decode, such as JPEG, PNG or HEIC) in the account's file store over HTTP,
+like the apps (docs/DATA.md, Moving bytes), and makes it the account's
+picture (`preferences.avatar`); `harmony avatar remove` goes back to the
+initials. `harmony get preferences` shows the picture's file id.
+
 `harmony get feedback` reads the caller's own reports
 (`harmony-feedback-reports`, `FeedbackReportsQuery`), newest first, 20 at
 a time: one by id, the newest `--last n`, the next page with `--before`

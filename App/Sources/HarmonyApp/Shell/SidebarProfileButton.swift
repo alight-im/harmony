@@ -23,30 +23,16 @@ struct SidebarProfileButton: View {
   /// The picture's side: inset in the glass so a ring of it shows around.
   static let pictureSize: CGFloat = Constants.floatingButtonSize - 10
 
+  /// The account's picture: the photo it chose, or its initials.
   @ViewBuilder private var picture: some View {
     if let url = user?.avatarURL {
       AsyncImage(url: url) { image in
         image.resizable().scaledToFill()
       } placeholder: {
-        initialsLabel
+        ProfilePicture(name: user?.displayName ?? "Harmony", size: Self.pictureSize)
       }
     } else {
-      initialsLabel
+      ProfilePicture(name: user?.displayName ?? "Harmony", size: Self.pictureSize)
     }
-  }
-
-  private var initialsLabel: some View {
-    Text(initials)
-      .font(.subheadline.weight(.semibold))
-      .foregroundStyle(.secondary)
-  }
-
-  private var initials: String {
-    guard let user else { return "H" }
-    let parts = user.displayName.split(separator: " ")
-    if parts.count >= 2 {
-      return "\(parts[0].prefix(1))\(parts[1].prefix(1))".uppercased()
-    }
-    return String(parts.first?.prefix(1) ?? "H").uppercased()
   }
 }

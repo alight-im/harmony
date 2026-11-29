@@ -29,6 +29,8 @@ public enum HarmonyMigrations {
     // Alight became Paper, native in the app: no account keeps its App
     // (docs/PAPER.md).
     RemoveAlightAppMigration(),
+    // The account's own picture (docs/DATA.md, Library and settings).
+    TableColumnsMigration(id: 9, name: "preferences-avatar", tables: [.preferences]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

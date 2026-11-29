@@ -76,7 +76,7 @@ given to both the server and the apps.
 | `project_conversation_index` | `owner, project, position` | Per-project ordered navigation entries, with bounded first-page subscription. |
 | `messages` | `owner, conversation, message` | One message: parent (branching), role, text, thinking, parts (tool calls and results), blocks (the assistant's output blocks in order), attachments, delivery state, actual model, usage, times; while an assistant reply streams, its text and thinking are durable streams |
 | `commands` | `owner, command` | One request for the worker: kind, conversation, target message, model route, state, failure; index `state, created` is the worker's queue |
-| `preferences` | `owner` | Home model and thinking level, favorites and presets, title/memory/fallback model routes, profile text |
+| `preferences` | `owner` | Home model and thinking level, favorites and presets, title/memory/fallback model routes, profile text, the account's picture |
 | `providers` | `provider` | The model catalog the server publishes: provider name, availability, models with display name, icon and reasoning efforts, `harmonyServes` (true on `openRouter` when the server has Harmony's key; nil otherwise) |
 | `files` | `owner, file` | One stored file (attachment or Library text): name, type, size, file store key, where it came from; index `by-created` is `owner, created` |
 | `artifacts` | `owner, artifact` | One artifact: type, title, language, content, the conversation and message that made it, project, times |
@@ -621,7 +621,7 @@ current schema: rows keep every field the schema still has. This is how
 - `artifacts`: `artifact` (id), `type` (`html`, `react`, `svg`, `mermaid`, `markdown`, `code` or `text`), `title`, `language` (of a `code` artifact; nil otherwise), `content` (text), `conversation` and `message` (where it was made; nil when a person made it), `project`, `created`, `updated`. The worker's artifact tool is not ported yet.
 - `pages`: the account's documents, which Paper shows and edits (PAGES.md, PAPER.md). `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (typed blocks, PAGES.md, The typed form), `order` (position among siblings, ascending), `project`, `version`, `changedBy`, `legacyBlocks`, `created`, `updated`.
 - `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder and computer are `conversations.folder` and `device`; its `kind` (`chat` or `work`) says whether it acts in them (Where a conversation works).
-- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
+- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins). `avatar` is the account's own picture: the id of a file in its file store (`files/<owner>/<avatar>`, Files), whose bytes the app stores with `PUT /files/<file>` first; nil shows the account's initials. In `harmony-preferences-save` a nil `avatar` keeps the stored one (an app built before pictures never sends it), an empty one removes it, and any other must be a single key segment.
 
 #### Background and fallback models
 
@@ -1631,6 +1631,7 @@ while `harmonyd` has the database open.
 | 6 | `conversation-work-places` | Gives `conversations` its optional `device` and `upgrade` columns (Where a conversation works): the table is remade with the current schema and every row is carried across, changed only so: a row with a `folder` gets the `device` of the owner's first Work folder (key order) with that `path` and a device, the computer its tunnel tools already ran on, else stays on Cloud; a `chat` with no `folder` gets the `folder` and `device` of the owner's most recently updated Work conversation with a folder, else stays on Cloud with no folder. |
 | 7 | `code-review-sessions` | Gives `conversations` its optional `review` column (REVIEW.md, Review sessions): the table is remade with the current schema and every row is carried across unchanged. |
 | 8 | `remove-alight-app` | Removes the `alight` App, which became Paper, native in the app (PAPER.md), from every account: its `apps`, `app_versions` and `app_catalog` rows, its `plugin_hooks`, the `timers` it created and its `scheduled_runs`, as `harmony-app-remove` would. Pages are untouched; a `changedBy` of `alight` keeps naming who last changed a page. |
+| 9 | `preferences-avatar` | Gives `preferences` its optional `avatar` column (Library and settings): the table is remade with the current schema and every row is carried across unchanged. |
 
 ## Tool calls as the person sees them
 
