@@ -14,7 +14,7 @@ struct HarmonyCommand: AsyncParsableCommand {
     subcommands: [
       ServerCommand.self, AppCommand.self, LocalCommand.self, BuildCommand.self, InstallCommand.self, RecordCommand.self, GetCommand.self,
       RowsCommand.self, SendCommand.self, FollowCommand.self, StopCommand.self, RetryCommand.self, ReplayCommand.self,
-      WaitCommand.self, WorkCommand.self, TunnelCommand.self, FeedbackCommand.self,
+      WaitCommand.self, WorkCommand.self, TunnelCommand.self, FeedbackCommand.self, AccountCommand.self,
     ]
   )
 }

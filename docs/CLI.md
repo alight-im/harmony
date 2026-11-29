@@ -1,6 +1,12 @@
 # Harmony CLI, daemon and HSRHarmony
 
-Status: agreed with the owner on 2026-11-15; being built.
+Status: agreed with the owner on 2026-11-15; being built. Built: `build`, `install`, `server …` (with
+`device-logs`, from harmonyd's journal), `record`, the Data commands, Live
+debugging, `wait reply`/`wait call`, `feedback resolve`, and the owner's
+`account` changes. Not yet: `login`, `tokens`, `account usage reset`, the
+daemon (`harmony-agentd`, `daemon start`, detached waits, `wait log`/`wait
+deploy`, `audit`, buffered log tails) and HSRHarmony with its gate and
+grants.
 
 `harmony` is the one command-line tool for Harmony. It replaces
 `harmony-server`. It gives an agent (a Claude Code session, a Harmony Work
@@ -87,7 +93,7 @@ fragment (an ambiguous fragment fails and lists the matches).
 | --- | --- |
 | `status` | harmonyd state on the box: active, version (build revision), uptime, memory, disk, sync port reachability, open replies |
 | `logs [--since] [--grep] [--follow]` | the box's harmonyd journal |
-| `device-logs [--device] [--since]` | the apps' and tunnel agents' log lines the server received |
+| `device-logs [--device ios\|mac] [--since] [--lines]` | the apps' log lines the server received (debug builds; harmonyd writes them to its journal under `device.<device>`) |
 | `deploy [--release]` | build harmonyd for Linux, ship it, restart, wait until healthy, roll back to the previous binary when it is not |
 | `restart` / `stop` / `start` | harmonyd on the box, waiting for active replies unless `--now` |
 | `env list` / `env set NAME` / `env unset NAME` | `/etc/harmony/harmonyd.env`; values are read from stdin, never echoed, never logged |
@@ -182,6 +188,10 @@ and need no daemon.
 
 `harmony account plan <id>`, `account entitlement <name> plan|on|off`,
 `account enforce on|off`, `account usage reset`, `tokens list|create|revoke`.
+
+Built so far: `account plan`, `account entitlement` and `account enforce`
+(the mutations the apps' owner settings use). `account usage reset` and
+`tokens` wait for their server mutations (What changes elsewhere).
 
 ## HSRHarmony and calls outside the sandbox
 
