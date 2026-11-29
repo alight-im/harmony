@@ -38,8 +38,12 @@ struct SidebarLayerView: View {
           // Switching between Chat and Work keeps the sidebar open, so the
           // new mode's conversations can be picked straight away.
           onSwitch: { show(.newConversation) })
-        pages
-        conversations
+        // The first section title brings its own space above it, as it
+        // does between Pinned and Recents: no extra gap after the pages.
+        VStack(spacing: 0) {
+          pages
+          conversations
+        }
       }
       .padding(.horizontal, 18)
       .padding(.top, topInset)
