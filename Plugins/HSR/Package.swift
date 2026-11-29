@@ -33,6 +33,7 @@ let package = Package(
     .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
     .package(path: "../../Tools/ErrorHandling"),
     .package(path: "../../../../swift-packages/kten"),
+    .package(path: "../../../../swift-packages/klist"),
   ],
   targets: [
     // The `.hsr` format alone, without the WebAssembly runtime, for the
@@ -70,9 +71,9 @@ let package = Package(
       ],
       plugins: errorHandling
     ),
-    // An App folder's `App.klist` and the klist reader (PLUGIN_ARCHITECTURE.md,
-    // Writing App.klist): Foundation only, FoundationXML on Linux.
-    .target(name: "HSRAppManifest", plugins: errorHandling),
+    // An App folder's `App.klist` (PLUGIN_ARCHITECTURE.md, Writing App.klist),
+    // read with the shared klist reader, swift-packages/klist.
+    .target(name: "HSRAppManifest", dependencies: [.product(name: "Klist", package: "klist")], plugins: errorHandling),
     // Extracts an App's script interface (PLUGIN_ARCHITECTURE.md, Script
     // interfaces) from the public script API it declares in Swift.
     .target(

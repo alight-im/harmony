@@ -1,4 +1,5 @@
 import Foundation
+import Klist
 
 /// An App folder's `App.klist`: what its publisher writes once about the App
 /// (PLUGIN_ARCHITECTURE.md, Writing App.klist). `hsr-package <App folder>`
@@ -83,9 +84,10 @@ public struct HSRAppManifest: Decodable, Sendable, Equatable {
 
   /// The manifest of the App folder `folder`.
   ///
-  /// - Throws: ``KListError`` or a `DecodingError` naming what is wrong.
+  /// - Throws: `KlistError` or a `DecodingError` naming what is wrong.
   public init(folder: URL) throws {
-    self = try KListDecoder().decode(Self.self, from: Data(contentsOf: folder.appending(path: Self.fileName)))
+    let file = folder.appending(path: Self.fileName)
+    self = try KlistDecoder().decode(Self.self, from: Data(contentsOf: file), source: file.path(percentEncoded: false))
   }
 
   /// The module files its build must produce: plugin, Helper and UIs.

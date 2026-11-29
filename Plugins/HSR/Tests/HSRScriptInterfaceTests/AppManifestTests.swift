@@ -1,5 +1,6 @@
 import Foundation
 import HSRAppManifest
+import Klist
 import Testing
 
 /// An App folder's `App.klist`, read with the klist reader
@@ -53,6 +54,6 @@ struct AppManifestTests {
   @Test("a value in a dict without a key is refused")
   func refusesAKeylessValue() {
     let klist = #"<klist version="1"><dict><string>loose</string></dict></klist>"#
-    #expect(throws: KListError.self) { try KListValue(document: Data(klist.utf8)) }
+    #expect(throws: KlistError.self) { try Klist.dictionary(data: Data(klist.utf8)) }
   }
 }

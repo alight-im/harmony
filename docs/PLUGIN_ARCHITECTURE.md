@@ -83,7 +83,8 @@ are each at most 64 MiB (the HSR runtime's limit), each UI module at most
 An App is a folder whose `App.klist` says, once, everything about it. A
 `.klist` is our typed settings file
 (`languages/klf-kira/languages/kira/docs/klist.md`): XML like a property
-list, read by `HSRAppManifest`.
+list, read with `Klist` (`swift-packages/klist`, shared with KCode) into
+`HSRAppManifest`.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
