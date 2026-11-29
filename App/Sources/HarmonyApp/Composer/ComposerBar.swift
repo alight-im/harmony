@@ -31,6 +31,9 @@ struct ComposerBar: View {
   @Environment(SendFlight.self) private var flight: SendFlight?
   /// The glass's frame in the window, for the add menu to line up with.
   @State private var glassFrame: CGRect?
+  #if os(iOS)
+    @State private var dictation = ComposerDictation()
+  #endif
   /// How wide the inline mentions are, which the text flows after.
   @State private var inlineMentionsWidth: CGFloat = 0
 
@@ -184,15 +187,39 @@ struct ComposerBar: View {
     .animation(.snappy(duration: 0.25), value: notice)
   }
 
-  /// Voice input needs a transcription service HarmonyClient does not have
-  /// yet, so the microphone shows disabled.
-  private var voiceButton: some View {
-    Image(systemName: "mic.fill")
-      .font(.callout)
-      .foregroundStyle(Color.harmonySurfaceForeground.opacity(0.35))
-      .frame(width: 38, height: 38)
-      .frame(width: 44, height: 44)
-      .accessibilityLabel("Voice input, not available yet")
+  /// Dictation into the field (``ComposerDictation``): the microphone in
+  /// the field's color, a live waveform while it listens. The Mac has no
+  /// dictation here yet, so its microphone stays dimmed.
+  @ViewBuilder private var voiceButton: some View {
+    #if os(iOS)
+      Button {
+        if dictation.isListening {
+          dictation.stop()
+        } else {
+          let binding = $text
+          Task { await dictation.start(after: text) { binding.wrappedValue = $0 } }
+        }
+      } label: {
+        Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
+          .font(.callout)
+          .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
+          .foregroundStyle(Color.harmonySurfaceForeground)
+          .frame(width: 38, height: 38)
+          .frame(width: 44, height: 44)
+          .contentShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
+      .errorBanner(dictation.failure)
+      .onDisappear { dictation.stop() }
+    #else
+      Image(systemName: "mic.fill")
+        .font(.callout)
+        .foregroundStyle(Color.harmonySurfaceForeground.opacity(0.35))
+        .frame(width: 38, height: 38)
+        .frame(width: 44, height: 44)
+        .accessibilityLabel("Voice input, not available on the Mac yet")
+    #endif
   }
 
   /// Send, or stop while a reply is running. One view for both, so the swap
@@ -214,7 +241,9 @@ struct ComposerBar: View {
       .font(.callout)
       .frame(width: 38, height: 38)
       .foregroundStyle(lit ? Color.harmonySurface : stops ? Color.harmonySurfaceForeground : Color.secondary)
-      .background(lit ? Color.harmonySurfaceForeground : Color.harmonySurface, in: Circle())
+      // Filled only once it does something: black to send, grey to stop;
+      // no disc at all while there is nothing to send.
+      .background(lit ? Color.harmonySurfaceForeground : stops ? Color.harmonySurface : Color.clear, in: Circle())
       .frame(width: 44, height: 44)
       .contentShape(Circle())
     }

@@ -61,8 +61,7 @@
         ZStack(alignment: .topLeading) {
           Color.black.opacity(0.001)
             .onTapGesture { close(nil) }
-          Image(systemName: "plus")
-            .font(.callout)
+          ComposerPlusGlyph()
             .foregroundStyle(Color.harmonySurfaceForeground.opacity(0.8))
             .position(x: anchor.midX + (shown ? Self.plusTravel : 0), y: anchor.midY)
             .opacity(plusShown ? 1 : 0)

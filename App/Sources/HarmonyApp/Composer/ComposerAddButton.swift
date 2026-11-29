@@ -97,8 +97,7 @@ struct ComposerAddButton: View {
   }
 
   private var label: some View {
-    Image(systemName: "plus")
-      .font(.callout)
+    ComposerPlusGlyph()
       .frame(width: 38, height: 38)
       .foregroundStyle(Color.harmonySurfaceForeground.opacity(attachments == nil ? 0.35 : 0.8))
       // The open add menu draws its own + that rides out under the glass.
