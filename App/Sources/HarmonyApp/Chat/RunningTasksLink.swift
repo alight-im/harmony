@@ -45,8 +45,12 @@ struct RunningTasksLink: View {
         .buttonStyle(.plain)
         .animation(.snappy, value: runningCount)
         .accessibilityHint("Shows the conversation's tasks: tool calls, scripts and sub-agents")
+        // Fades in as the first task starts and out after the last ends,
+        // never popping.
+        .transition(.opacity)
       }
     }
+    .animation(.easeInOut(duration: 0.3), value: runningCount > 0 || isShowingSheet)
     .task(id: conversation) { await followJobs() }
     .task(id: conversation) { await followAgents() }
     .sheet(isPresented: $isShowingSheet) {
