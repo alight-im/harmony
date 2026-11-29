@@ -52,6 +52,10 @@ struct BackgroundTasksSheet: View {
     }
     #if os(macOS)
       .frame(minWidth: 520, minHeight: 520)
+    #else
+      // A half sheet that pulls up, as every sheet in Harmony.
+      .presentationDetents([.medium, .large])
+      .presentationDragIndicator(.visible)
     #endif
     .errorBanner(failure)
   }

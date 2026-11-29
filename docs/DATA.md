@@ -1052,9 +1052,9 @@ its timeout. Jobs outlive the reply that started them: a later reply in the
 conversation can wait on them.
 
 The apps show a Work conversation's jobs the way they run: while any runs,
-"N running scripts" sits above the composer and opens **Background
-scripts**, the running ones (each its description, "Script", how long it has
-run, and a stop button) over the finished ones. A job opens as its script
+they count in "N running tasks" above the composer (Sub-agents), whose
+**Background tasks** sheet lists the running ones (each its description,
+"Script", how long it has run, and a stop button) over the finished ones. A job opens as its script
 with its output streaming live (`harmony-tunnel-call`), as does the tool
 call that started it. Stopping one is `harmony-tunnel-job-stop`.
 
@@ -1235,9 +1235,11 @@ first, the worker takes the conversation's `steering` and adds it to the
 history as a user message after the last tool results, then clears it. Steering
 an idle conversation is sending it a message.
 
-The apps' "N running tasks" over a Work composer counts its running scripts
-and its sub-agents that are not idle (`harmony-subagents`), and opens
-**Background tasks**: running sub-agents and scripts over the finished ones.
+The apps' "N running tasks" over a Work composer, a glass pill with a
+spinner, counts its running scripts and its sub-agents that are not idle
+(`harmony-subagents`), and opens **Background tasks** as a half sheet that
+pulls up to full height: running sub-agents and scripts over the finished
+ones.
 A sub-agent opens as its conversation, history and composer, inside the
 sheet; the person can write to it there like to any conversation.
 
