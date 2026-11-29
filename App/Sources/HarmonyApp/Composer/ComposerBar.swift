@@ -162,7 +162,7 @@ struct ComposerBar: View {
         HStack(spacing: 0) {
           // Only once a reply has measured the context: before that there
           // is nothing to show (a new chat, or one no reply has finished in).
-          if ContextIndicator.isAvailable(for: model.conversation) {
+          if isComposing && ContextIndicator.isAvailable(for: model.conversation) {
             ContextIndicator(conversation: model.conversation)
           }
           voiceButton

@@ -40,32 +40,46 @@
         request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
         let sink = RecognitionSink(request: request)
         let input = engine.inputNode
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
-          sink.append(buffer)
-        }
+        Self.installTap(on: input, sink: sink)
         engine.prepare()
         try engine.start()
 
         base = draft
         self.sink = sink
         isListening = true
-        task = recognizer.recognitionTask(with: request) { result, error in
-          // Only Sendable values cross to the main actor.
-          let heard = result?.bestTranscription.formattedString
-          let isFinal = result?.isFinal ?? false
-          let failed = error.map { ($0 as NSError).code != 216 && ($0 as NSError).code != 301 } ?? false
-          let message = error?.localizedDescription
-          let ended = isFinal || error != nil
-          Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let heard { update(self.joined(heard)) }
-            if failed, let message { self.failure = "Dictation stopped: \(message)" }
-            if ended { self.stop() }
-          }
-        }
+        task = Self.recognitionTask(recognizer, request: request, owner: self, update: update)
       } catch {
         failure = "Couldn't start dictation: \(error.localizedDescription)"
         stop()
+      }
+    }
+
+    /// Audio and speech callbacks arrive on system queues, not the main actor.
+    nonisolated private static func installTap(on input: AVAudioInputNode, sink: RecognitionSink) {
+      input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+        sink.append(buffer)
+      }
+    }
+
+    nonisolated private static func recognitionTask(
+      _ recognizer: SFSpeechRecognizer,
+      request: SFSpeechAudioBufferRecognitionRequest,
+      owner: ComposerDictation,
+      update: @escaping @MainActor @Sendable (String) -> Void
+    ) -> SFSpeechRecognitionTask {
+      recognizer.recognitionTask(with: request) { [weak owner] result, error in
+        // Only Sendable values cross to the main actor.
+        let heard = result?.bestTranscription.formattedString
+        let isFinal = result?.isFinal ?? false
+        let failed = error.map { ($0 as NSError).code != 216 && ($0 as NSError).code != 301 } ?? false
+        let message = error?.localizedDescription
+        let ended = isFinal || error != nil
+        Task { @MainActor [weak owner] in
+          guard let owner else { return }
+          if let heard { update(owner.joined(heard)) }
+          if failed, let message { owner.failure = "Dictation stopped: \(message)" }
+          if ended { owner.stop() }
+        }
       }
     }
 
@@ -94,8 +108,8 @@
       return base.last?.isWhitespace == true ? base + heard : base + " " + heard
     }
 
-    /// Asks for, or reads, both permissions dictation needs.
-    private static func authorized() async -> Bool {
+    /// The speech authorization callback runs on a system queue, not the main actor.
+    nonisolated private static func authorized() async -> Bool {
       let speech = await withCheckedContinuation { continuation in
         SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
       }
