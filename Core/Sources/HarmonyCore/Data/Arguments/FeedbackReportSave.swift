@@ -11,13 +11,13 @@ public struct FeedbackReportSave: Codable, Sendable, Equatable {
   public var app: String
   public var screen: String
   public var conversation: String?
-  public var diagnostics: String?
+  public var severity: FeedbackSeverity?
   /// When it was sent, in milliseconds since 1970.
   public var at: Int64
 
   public init(
     report: String, kind: FeedbackKind, text: String, screenshot: String?, device: String, system: String,
-    app: String, screen: String, conversation: String?, diagnostics: String?, at: Int64
+    app: String, screen: String, conversation: String?, severity: FeedbackSeverity?, at: Int64
   ) {
     self.report = report
     self.kind = kind
@@ -28,10 +28,7 @@ public struct FeedbackReportSave: Codable, Sendable, Equatable {
     self.app = app
     self.screen = screen
     self.conversation = conversation
-    self.diagnostics = diagnostics
+    self.severity = severity
     self.at = at
   }
-
-  /// The longest `diagnostics` one report may carry.
-  public static let maximumDiagnostics = 200_000
 }

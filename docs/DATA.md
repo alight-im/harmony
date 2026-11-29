@@ -1101,14 +1101,13 @@ Shaking an iPhone or iPad opens the feedback sheet in every build,
 production included: a translucent glass sheet over the app, with a
 screenshot of the app taken as the device was shaken. The person picks a
 problem or an idea, writes what happened, and can look at the screenshot or
-leave it out. Debug builds add a Developer section with the route, the
-conversation, the connection and list state, the app and device, which they
-also send and can copy.
+leave it out. Internal (debug) builds add a severity menu for problems:
+minor, moderate, major or critical.
 
 The screenshot is uploaded first as a file (Moving bytes); then
 `harmony-feedback-send` (`FeedbackReportSave`: `report`, `kind` `bug` or
 `idea`, `text`, `screenshot?` file store key, `device`, `system`, `app`,
-`screen`, `conversation?`, `diagnostics?`, `at`) stores a row in
+`screen`, `conversation?`, `severity?` 1–4, internal builds only, `at`) stores a row in
 `feedback_reports` (primary key `owner`, `report`) and writes a
 `harmony.feedback` line to the server's log. A report needs text or a
 screenshot; sending the same `report` twice keeps the first. Server-only:
@@ -1271,7 +1270,7 @@ this rule) takes only the first two.
 
 Each naming asks the title model
 (`preferences.titleModel`, else `fallbackModel`, else the reply's model)
-for a title of at most nine words over the last 2,000 characters of the
+for a title of at most eight words over the last 2,000 characters of the
 branch's user messages (joined, oldest first) and the first 2,000 of the reply (prompts
 `title` and `title.prompt`). The answer's first line
 is kept without quotes, Markdown marks or a final period, cut to 80 characters

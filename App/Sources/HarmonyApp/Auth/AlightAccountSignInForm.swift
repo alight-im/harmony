@@ -29,15 +29,10 @@ struct AlightAccountSignInForm: View {
         .padding(.bottom, 4)
       fields
       actions
-      if let message = model.message {
-        // The package still names the service by its old name in one message.
-        Text(message.replacing("Tessera", with: "Alight"))
-          .font(.footnote)
-          .foregroundStyle(.red)
-          .multilineTextAlignment(.center)
-      }
     }
     .disabled(model.isWorking)
+    // The package still names the service by its old name in one message.
+    .errorBanner(model.message.map { $0.replacing("Tessera", with: "Alight") })
     .onAppear {
       if model.email.isEmpty, let suggestedEmail { model.email = suggestedEmail }
     }

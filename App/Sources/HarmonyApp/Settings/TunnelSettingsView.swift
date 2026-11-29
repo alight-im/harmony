@@ -47,11 +47,7 @@ struct TunnelSettingsView: View {
     }
     .navigationTitle("Tunnel")
     .task { refreshLocal() }
-    .alert("Tunnel", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-      Button("OK", role: .cancel) {}
-    } message: {
-      Text(failure ?? "")
-    }
+    .errorBanner(failure)
   }
 
   #if os(macOS)

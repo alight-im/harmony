@@ -16,15 +16,12 @@ struct PaperConflictBanner: View {
         }
       } else if document.isDeleted {
         banner("This page was deleted.", systemImage: "trash") { EmptyView() }
-      } else if let failure = document.failure {
-        banner("Saving failed: \(failure)", systemImage: "exclamationmark.triangle") {
-          Button("Dismiss", action: document.dismissFailure)
-        }
       }
     }
     .padding(.horizontal, 12)
     .padding(.top, 8)
     .animation(.snappy, value: document.conflict?.version)
+    .errorBanner(document.failure.map { "Couldn't save the page: \($0)" })
   }
 
   private func banner(

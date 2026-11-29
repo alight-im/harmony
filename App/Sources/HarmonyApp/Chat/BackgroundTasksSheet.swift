@@ -1,3 +1,4 @@
+import HarmonyUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -22,9 +23,6 @@ struct BackgroundTasksSheet: View {
   var body: some View {
     NavigationStack {
       List {
-        if let failure {
-          Text(failure).foregroundStyle(.red)
-        }
         Section("Running") {
           if runningAgents.isEmpty && runningJobs.isEmpty {
             Text("Nothing is running.").foregroundStyle(.secondary)
@@ -55,6 +53,7 @@ struct BackgroundTasksSheet: View {
     #if os(macOS)
       .frame(minWidth: 520, minHeight: 520)
     #endif
+    .errorBanner(failure)
   }
 
   private func agentRow(_ agent: ConversationRecord) -> some View {

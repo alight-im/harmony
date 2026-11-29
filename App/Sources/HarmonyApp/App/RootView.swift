@@ -17,8 +17,11 @@ struct RootView: View {
         // The sign-in screen is usable while the account is read. A first
         // launch must not wait forever on a branded launch view.
         SignInView()
+          // Signed out there is no shell to draw the banners.
+          .toolbarRowToastOverlay()
       case .linking(let profile):
         AccountLinkingView(profile: profile)
+          .toolbarRowToastOverlay()
       case .signedIn(let user):
         // A new palette redraws the window: the color tokens resolve it when drawn.
         SignedInRoot(user: user).id(user.id)

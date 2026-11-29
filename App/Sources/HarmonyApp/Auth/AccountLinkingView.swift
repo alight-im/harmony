@@ -10,11 +10,7 @@ struct AccountLinkingView: View {
 
   var body: some View {
     VStack(spacing: 14) {
-      if let failure = session.linkFailure {
-        Text(failure)
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
+      if session.linkFailure != nil {
         Button("Use another Alight Account") { signOutRequest = UUID() }
           .font(.subheadline)
           .buttonStyle(.plain)
@@ -31,5 +27,6 @@ struct AccountLinkingView: View {
       guard signOutRequest != nil else { return }
       await session.signOut()
     }
+    .errorBanner(session.linkFailure)
   }
 }

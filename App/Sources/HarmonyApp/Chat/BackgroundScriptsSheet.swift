@@ -1,3 +1,4 @@
+import HarmonyUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -18,9 +19,6 @@ struct BackgroundScriptsSheet: View {
   var body: some View {
     NavigationStack {
       List {
-        if let failure {
-          Text(failure).foregroundStyle(.red)
-        }
         Section("Running") {
           if running.isEmpty {
             Text("No script is running.").foregroundStyle(.secondary)
@@ -48,6 +46,7 @@ struct BackgroundScriptsSheet: View {
     #if os(macOS)
       .frame(minWidth: 480, minHeight: 420)
     #endif
+    .errorBanner(failure)
   }
 
   private func row(_ job: TunnelCallRecord) -> some View {

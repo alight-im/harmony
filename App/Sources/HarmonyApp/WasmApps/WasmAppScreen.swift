@@ -25,9 +25,8 @@ struct WasmAppScreen: View {
             .onAppear { host.start(environment(proxy.size)) }
             .onChange(of: colorScheme) { host.update(environment(proxy.size)) }
             .onChange(of: proxy.size) { _, size in host.update(environment(size)) }
-        } else if let loadFailure {
-          ContentUnavailableView(
-            "\(name) couldn't open", systemImage: "exclamationmark.triangle", description: Text(loadFailure))
+        } else if loadFailure != nil {
+          ContentUnavailableView("\(name) isn't open", systemImage: "app.dashed")
         } else {
           switch download {
           case .failed(let reason):
@@ -72,6 +71,7 @@ struct WasmAppScreen: View {
         loadFailure = "\(error)"
       }
     }
+    .errorBanner(loadFailure.map { "\(name) couldn't open: \($0)" })
   }
 
   @ViewBuilder
@@ -79,8 +79,8 @@ struct WasmAppScreen: View {
     switch host.status {
     case .loading:
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-    case .failed(let reason):
-      ContentUnavailableView("\(name) stopped", systemImage: "exclamationmark.triangle", description: Text(reason))
+    case .failed:
+      ContentUnavailableView("\(name) closed", systemImage: "app.dashed")
     case .running:
       if let tree = host.tree {
         WasmNodeView(node: tree, host: host)

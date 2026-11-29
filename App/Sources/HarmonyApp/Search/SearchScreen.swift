@@ -60,6 +60,7 @@ struct SearchScreen: View {
     }
     .onAppear { fieldFocused = true }
     .task(id: query) { await searchMessages() }
+    .errorBanner(failure.map { "Search failed: \($0)" })
   }
 
   // MARK: Scopes
@@ -130,9 +131,7 @@ struct SearchScreen: View {
 
   @ViewBuilder
   private var emptyState: some View {
-    if let failure, results.isEmpty {
-      ContentUnavailableView("Search failed", systemImage: "exclamationmark.magnifyingglass", description: Text(failure))
-    } else if results.isEmpty {
+    if results.isEmpty {
       if trimmed.isEmpty {
         ContentUnavailableView("Search chats and files", systemImage: "magnifyingglass")
       } else if searching {

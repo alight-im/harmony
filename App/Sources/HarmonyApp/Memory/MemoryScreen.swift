@@ -48,12 +48,6 @@ struct MemoryContent: View {
 
   var body: some View {
     Form {
-      if model.failure != nil {
-        Section {
-          Text("Couldn't load your memory.").font(.harmonyDetail).foregroundStyle(.red)
-          Button("Retry") { model.dismissFailure() }
-        }
-      }
 
       documentSection
       if !loading {
@@ -84,6 +78,7 @@ struct MemoryContent: View {
       if !targets.isEmpty { deletingPages = [] }
     }
     .navigationTitle("Memory")
+    .errorBanner(model.failure.map { "Couldn't load your memory: \($0.localizedDescription)" })
   }
 
   // MARK: - Document

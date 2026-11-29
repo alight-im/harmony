@@ -14,16 +14,14 @@ enum FeedbackMutations {
     let trimmed = save.text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty || save.screenshot != nil else { throw FunctionFailure.refused("an empty report") }
     guard save.text.count <= Check.maximumText else { throw FunctionFailure.refused("report too long") }
-    guard (save.diagnostics?.count ?? 0) <= FeedbackReportSave.maximumDiagnostics else {
-      throw FunctionFailure.refused("diagnostics too long")
-    }
     let rows = HarmonyRows(run)
     guard try await rows.find(FeedbackReportRecord.Key(owner: owner, report: save.report)) == nil else {
       return .text(save.report)
     }
     try await rows.save(FeedbackReportRecord(owner: owner, save: save))
     logger.notice("feedback report", metadata: [
-      "owner": "\(owner)", "report": "\(save.report)", "kind": "\(save.kind.rawValue)", "screen": "\(save.screen)",
+      "owner": "\(owner)", "report": "\(save.report)", "kind": "\(save.kind.rawValue)",
+      "severity": "\(save.severity.map { "\($0)" } ?? "-")", "screen": "\(save.screen)",
       "app": "\(save.app)", "device": "\(save.device)", "screenshot": "\(save.screenshot ?? "-")",
       "text": "\(save.text.prefix(500))",
     ])

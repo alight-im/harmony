@@ -9,7 +9,7 @@ extension HarmonyColumns {
         columns: [
           text("owner"), text("report"), text("kind"), text("text"), text("screenshot", optional: true),
           text("device"), text("system"), text("app"), text("screen"), text("conversation", optional: true),
-          text("diagnostics", optional: true), number("created"),
+          number("severity", optional: true), number("created"),
         ],
         primaryKey: ["owner", "report"]
       )

@@ -31,9 +31,6 @@ struct MemoryPageView: View {
       } else if let page {
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
-            if let errorText {
-              Text(errorText).font(.caption).foregroundStyle(.red)
-            }
             if !page.summary.isEmpty {
               Text(page.summary).font(.callout).foregroundStyle(.secondary)
             }
@@ -53,6 +50,7 @@ struct MemoryPageView: View {
       .background(Color(.systemGroupedBackground))
     #endif
     .navigationTitle(page?.title ?? "")
+    .errorBanner(errorText)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

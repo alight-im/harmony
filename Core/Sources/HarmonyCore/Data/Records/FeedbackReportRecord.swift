@@ -23,9 +23,9 @@ public struct FeedbackReportRecord: Codable, Sendable, Equatable {
   public var screen: String
   /// The conversation on screen, if any.
   public var conversation: String?
-  /// A debug build's details for developers, as `key=value` lines: the
-  /// replica's state, the route, the latest log lines. Nil from production.
-  public var diagnostics: String?
+  /// How bad it is, set by people testing internal builds; nil from
+  /// production.
+  public var severity: FeedbackSeverity?
   /// When it was sent, in milliseconds since 1970.
   public var created: Int64
 
@@ -40,9 +40,23 @@ public struct FeedbackReportRecord: Codable, Sendable, Equatable {
     app = save.app
     screen = save.screen
     conversation = save.conversation
-    diagnostics = save.diagnostics
+    severity = save.severity
     created = save.at
   }
+}
+
+/// How bad a reported problem is, from internal builds' severity slider.
+public enum FeedbackSeverity: Int, Codable, Sendable, CaseIterable, Comparable {
+  /// Cosmetic: worth fixing, nothing is in the way.
+  case minor = 1
+  /// Gets in the way, with a way around it.
+  case moderate = 2
+  /// Breaks something people rely on.
+  case major = 3
+  /// Blocks using the app, loses data or crashes: fix before anything else.
+  case critical = 4
+
+  public static func < (left: Self, right: Self) -> Bool { left.rawValue < right.rawValue }
 }
 
 /// What a feedback report is about.

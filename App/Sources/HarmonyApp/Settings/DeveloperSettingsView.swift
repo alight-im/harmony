@@ -62,6 +62,8 @@ struct DeveloperSettingsView: View {
       }
     }
     .navigationTitle("Developer")
+    .errorBanner(recordingChangeFailure.map { "Couldn't change context export: \($0)" })
+    .errorBanner(app.recordingFailure.map { "Couldn't follow context export: \($0)" })
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
@@ -158,8 +160,6 @@ struct DeveloperSettingsView: View {
   }
 
   private var recordingFooter: String {
-    if let failure = recordingChangeFailure { return "Couldn't change it: \(failure)" }
-    if let failure = app.recordingFailure { return "Couldn't follow it: \(failure)" }
     if !entitledToExport { return "Your plan doesn't include context export." }
     if app.recording?.recording == true {
       return "Recording. Files land in the server's exports directory, under your account and this session."

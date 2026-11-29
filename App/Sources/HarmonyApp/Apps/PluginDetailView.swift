@@ -53,12 +53,6 @@ struct PluginDetailView: View {
         section("Information") {
           PluginFactTable(facts: plugin.information)
         }
-        if let failure = app.apps.failure {
-          Text(failure)
-            .font(.footnote)
-            .foregroundStyle(.red)
-            .padding(.top, 16)
-        }
       }
       .padding(.horizontal, 20)
       .padding(.bottom, 32)
@@ -76,6 +70,7 @@ struct PluginDetailView: View {
     .toolbar {
       ToolbarItem(placement: .primaryAction) { settings }
     }
+    .errorBanner(app.apps.failure)
   }
 
   /// Versions, disable and remove.

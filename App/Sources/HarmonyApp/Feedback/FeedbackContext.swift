@@ -13,8 +13,6 @@ struct FeedbackContext {
   var app: String
   var screen: String
   var conversation: String?
-  /// Developers' details, debug builds only.
-  var diagnostics: String?
 
   @MainActor
   init(app model: AppModel) {
@@ -31,21 +29,6 @@ struct FeedbackContext {
     let route = model.route
     screen = route.map { "\($0)" } ?? "none"
     if case .conversation(let id, _)? = route { conversation = id } else { conversation = nil }
-    #if DEBUG
-      diagnostics = [
-        "route=\(screen)",
-        "conversation=\(conversation ?? "-")",
-        "connection=\(model.connectionState)",
-        "conversations=\(model.list.conversations.count)",
-        "listSynced=\(model.list.isSynced)",
-        "app=\(app)",
-        "device=\(device)",
-        "system=\(system)",
-        "time=\(Date().formatted(.iso8601))",
-      ].joined(separator: "\n")
-    #else
-      diagnostics = nil
-    #endif
   }
 
   /// The hardware model, such as `iPhone18,1`.

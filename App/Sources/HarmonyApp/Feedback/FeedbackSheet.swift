@@ -7,8 +7,8 @@
 
   /// The sheet a shake opens: a bug or an idea, what the person writes, and
   /// the screenshot taken as they shook, which they can look at or leave
-  /// out. A translucent glass sheet over the app it reports on. Debug builds
-  /// add a Developer section with what developers need.
+  /// out. A translucent glass sheet over the app it reports on. Internal
+  /// (debug) builds add a severity menu for problems.
   struct FeedbackSheet: View {
     let screenshot: UIImage?
     let context: FeedbackContext
@@ -17,10 +17,11 @@
     @Environment(\.dismiss) private var dismiss
     @State private var kind = FeedbackKind.bug
     @State private var text = ""
+    /// How bad a problem is, chosen in internal builds.
+    @State private var severity = FeedbackSeverity.moderate
     @State private var includesScreenshot = true
     @State private var previewing = false
     @State private var sending = false
-    @State private var failure: String?
     @FocusState private var writing: Bool
 
     var body: some View {
@@ -33,17 +34,12 @@
             }
             .pickerStyle(.segmented)
             report
-            if let failure {
-              Label(failure, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
-                .foregroundStyle(.red)
-            }
+            #if DEBUG
+              if kind == .bug { severityMenu }
+            #endif
             Text(footnote)
               .font(.footnote)
               .foregroundStyle(.secondary)
-            #if DEBUG
-              developer
-            #endif
           }
           .padding(.horizontal, 20)
           .padding(.bottom, 24)
@@ -137,30 +133,40 @@
     }
 
     #if DEBUG
-      /// What a developer needs, shown and sent from debug builds only.
-      private var developer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack {
-            Label("Developer", systemImage: "hammer")
-              .font(.headline)
-            Spacer()
-            Button("Copy", systemImage: "doc.on.doc") {
-              UIPasteboard.general.string = context.diagnostics
-              toasts.show("Diagnostics copied")
+      /// How bad the problem is, for the people testing internal builds.
+      private var severityMenu: some View {
+        HStack {
+          Label("Severity", systemImage: "flag")
+            .font(.headline)
+          Spacer()
+          Menu {
+            ForEach(FeedbackSeverity.allCases.reversed(), id: \.self) { level in
+              Button { severity = level } label: {
+                if severity == level {
+                  Label(level.title, systemImage: "checkmark")
+                } else {
+                  Text(level.title)
+                }
+                Text(level.detail)
+              }
             }
-            .font(.footnote)
-            .buttonStyle(.glass)
+          } label: {
+            HStack(spacing: 6) {
+              Circle().fill(severity.color).frame(width: 10, height: 10)
+              Text(severity.title)
+              Image(systemName: "chevron.up.chevron.down").font(.caption)
+            }
+            .font(.subheadline.weight(.semibold))
           }
-          Text(context.diagnostics ?? "")
-            .font(.caption.monospaced())
-            .foregroundStyle(.secondary)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(.background.secondary.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+          .buttonStyle(.glass)
+          .sensoryFeedback(.selection, trigger: severity)
         }
+        .padding(16)
+        .background(.background.secondary.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
       }
     #endif
+
+
 
     private var prompt: String {
       kind == .bug ? "What went wrong? What did you expect?" : "What would make Harmony better?"
@@ -178,7 +184,6 @@
 
     private func send() async {
       sending = true
-      failure = nil
       defer { sending = false }
       do {
         let report = app.minter.id()
@@ -189,11 +194,49 @@
         try await app.connection.sendFeedback(FeedbackReportSave(
           report: report, kind: kind, text: text, screenshot: location, device: context.device,
           system: context.system, app: context.app, screen: context.screen, conversation: context.conversation,
-          diagnostics: context.diagnostics, at: Int64((Date().timeIntervalSince1970 * 1000).rounded())))
+          severity: Self.isInternal && kind == .bug ? severity : nil, at: Int64((Date().timeIntervalSince1970 * 1000).rounded())))
         toasts.show(kind == .bug ? "Thanks, your report is on its way" : "Thanks for the idea")
         dismiss()
       } catch {
-        failure = "Couldn't send it: \(error.localizedDescription)"
+        toasts.showError("Couldn't send it: \(error.localizedDescription)")
+      }
+    }
+  }
+
+  extension FeedbackSheet {
+    /// Whether this is an internal build, whose reports carry a severity.
+    #if DEBUG
+      static let isInternal = true
+    #else
+      static let isInternal = false
+    #endif
+  }
+
+  extension FeedbackSeverity {
+    var title: String {
+      switch self {
+      case .minor: "Minor"
+      case .moderate: "Moderate"
+      case .major: "Major"
+      case .critical: "Critical"
+      }
+    }
+
+    var detail: String {
+      switch self {
+      case .minor: "Cosmetic. Worth fixing, nothing is in the way."
+      case .moderate: "Gets in the way, but there's a way around it."
+      case .major: "Breaks something people rely on."
+      case .critical: "Blocks the app, loses data or crashes. Fix first."
+      }
+    }
+
+    var color: Color {
+      switch self {
+      case .minor: .green
+      case .moderate: .yellow
+      case .major: .orange
+      case .critical: .red
       }
     }
   }

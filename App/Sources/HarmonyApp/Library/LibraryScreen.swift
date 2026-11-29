@@ -11,6 +11,7 @@ struct LibraryScreen: View {
 
   var body: some View {
     LibraryContent(library: app.library)
+    .errorBanner(app.library.failure.map { "Couldn't load the library: \($0.localizedDescription)" })
   }
 }
 
@@ -102,11 +103,6 @@ private struct LibraryContent: View {
     if !library.isSynced && items.isEmpty && library.failure == nil {
       LoadingStateView(title: "Loading library")
         .frame(maxWidth: .infinity, minHeight: 260)
-    } else if library.failure != nil, items.isEmpty {
-      ErrorStateView(message: "Couldn't load the library.") {
-        attempts += 1
-      }
-      .frame(maxWidth: .infinity, minHeight: 260)
     } else if items.isEmpty {
       emptyState
     } else {
