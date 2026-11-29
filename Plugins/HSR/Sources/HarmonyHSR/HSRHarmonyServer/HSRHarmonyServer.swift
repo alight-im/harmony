@@ -25,12 +25,28 @@ public enum HSRHarmonyServer {
     try call("status", HSRHarmonyServerRequest(json: json), on: machine)
   }
 
-  /// Reads harmonyd's journal on the production box.
-  public static func logs(
-    since: String = "-10min", grep: String? = nil, lines: Int = 200,
-    json: Bool = false, on machine: String? = nil
-  ) throws -> HSRCommandResult {
-    try call("logs", HSRHarmonyServerRequest(json: json, since: since, grep: grep, lines: lines), on: machine)
+  /// The options of `logs`, set in any order:
+  /// `HSRHarmonyServer.Logs().grep("error").since("-2h")`.
+  public struct Logs: HSRRequest, Equatable {
+    /// How far back, as `journalctl --since` reads it: `-10min`, `-2h`,
+    /// `2026-11-29 10:00`.
+    public var since: String = "-10min"
+    /// Only the lines matching this pattern.
+    public var grep: String?
+    /// At most this many lines, the newest.
+    public var lines: Int = 200
+    /// Answer the journal's JSON lines instead of text.
+    public var json: Bool = false
+
+    public init() {}
+  }
+
+  /// Reads harmonyd's journal on the production box:
+  /// `logs(HSRHarmonyServer.Logs().grep("error").since("-2h"))`.
+  public static func logs(_ request: Logs = Logs(), on machine: String? = nil) throws -> HSRCommandResult {
+    try call(
+      "logs", HSRHarmonyServerRequest(json: request.json, since: request.since, grep: request.grep, lines: request.lines),
+      on: machine)
   }
 
   /// Builds harmonyd for Linux, deploys it, and rolls back if it does not become healthy.

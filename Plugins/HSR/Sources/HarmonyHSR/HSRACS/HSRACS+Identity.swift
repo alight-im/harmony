@@ -30,14 +30,31 @@ extension HSRACS {
     try call("iam.policies", HSRACSRequest(region: region), on: machine)
   }
 
-  /// The audit trail, `limit` events from `offset`, optionally only one
-  /// principal's or one action's (such as `compute:RunInstances`).
-  public static func audit(
-    limit: Int = 50, offset: Int = 0, principal: String? = nil, action: String? = nil, region: String? = nil,
-    on machine: String? = nil
-  ) throws -> [HSRACSAuditEvent] {
+  /// The filters of `audit`, set in any order:
+  /// `HSRACS.Audit().principal("ci").limit(20)`.
+  public struct Audit: HSRRequest, Equatable {
+    /// At most this many events.
+    public var limit: Int = 50
+    /// Events to skip, the newest first.
+    public var offset: Int = 0
+    /// Only this principal's events.
+    public var principal: String?
+    /// Only this action's events, such as `compute:RunInstances`.
+    public var action: String?
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// The audit trail, newest first, as the filter selects:
+  /// `audit(HSRACS.Audit().action("compute:RunInstances").limit(20))`.
+  public static func audit(_ filter: Audit = Audit(), on machine: String? = nil) throws -> [HSRACSAuditEvent] {
     try call(
-      "audit", HSRACSRequest(region: region, limit: limit, offset: offset, principal: principal, action: action),
+      "audit",
+      HSRACSRequest(
+        region: filter.region, limit: filter.limit, offset: filter.offset, principal: filter.principal,
+        action: filter.action),
       on: machine)
   }
 }

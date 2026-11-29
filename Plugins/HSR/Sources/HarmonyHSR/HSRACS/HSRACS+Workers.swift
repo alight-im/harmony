@@ -31,28 +31,70 @@ extension HSRACS {
     try call("functions.deploy", HSRACSRequest(region: region, id: id, version: String(version)), on: machine)
   }
 
-  /// Invokes a function and waits up to `waitSeconds` for it to finish; the
-  /// answer is still `queued` or `running` when the wait lapses. `version` is
-  /// a number or an alias, the live version when nil. The payload goes on
-  /// standard input, never in the process's arguments.
+  /// The options of `invokeFunction`, set in any order:
+  /// `HSRACS.InvokeFunction().version("3").waitSeconds(120)`.
+  public struct InvokeFunction: HSRRequest, Equatable {
+    /// A version number or alias; the live version when nil.
+    public var version: String?
+    /// How long to wait for the invocation to finish.
+    public var waitSeconds: Int = 30
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// The filters of `invocations`, set in any order:
+  /// `HSRACS.Invocations().function("resize").state("failed")`.
+  public struct Invocations: HSRRequest, Equatable {
+    /// Only this function's invocations.
+    public var function: String?
+    /// Only those in this state: `queued`, `running`, `completed`, `failed`.
+    public var state: String?
+    /// At most this many, the newest.
+    public var limit: Int = 50
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// The options of `logs`, set in any order: `HSRACS.Logs().filter("error").tail(50)`.
+  public struct Logs: HSRRequest, Equatable {
+    /// Only the last this many lines.
+    public var tail: Int = 200
+    /// Only the lines containing this, ignoring case.
+    public var filter: String?
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// Invokes a function with `payload` and waits up to the options'
+  /// `waitSeconds` for it to finish; the answer is still `queued` or
+  /// `running` when the wait lapses:
+  /// `invokeFunction("resize", payload: json, HSRACS.InvokeFunction().waitSeconds(120))`.
+  /// The payload goes on standard input, never in the process's arguments.
   public static func invokeFunction(
-    _ id: String, payload: String = "", version: String? = nil, waitSeconds: Int = 30, region: String? = nil,
-    on machine: String? = nil
+    _ id: String, payload: String = "", _ options: InvokeFunction = InvokeFunction(), on machine: String? = nil
   ) throws -> HSRACSInvocation {
     try call(
       "functions.invoke",
-      HSRACSRequest(region: region, id: id, version: version, payload: payload, waitSeconds: waitSeconds),
+      HSRACSRequest(
+        region: options.region, id: id, version: options.version, payload: payload, waitSeconds: options.waitSeconds),
       on: machine)
   }
 
-  /// The newest invocations, optionally only one function's or those in
-  /// one `state` (`queued`, `running`, `completed`, `failed`): a worker's
-  /// results and errors.
-  public static func invocations(
-    function: String? = nil, state: String? = nil, limit: Int = 50, region: String? = nil, on machine: String? = nil
-  ) throws -> [HSRACSInvocation] {
+  /// The newest invocations, all or those the filter selects: a worker's
+  /// results and errors. `invocations(HSRACS.Invocations().function("resize").state("failed"))`.
+  public static func invocations(_ filter: Invocations = Invocations(), on machine: String? = nil) throws
+    -> [HSRACSInvocation]
+  {
     try call(
-      "invocations.list", HSRACSRequest(region: region, state: state, function: function, limit: limit), on: machine)
+      "invocations.list",
+      HSRACSRequest(region: filter.region, state: filter.state, function: filter.function, limit: filter.limit),
+      on: machine)
   }
 
   /// Every log stream of the region, with how many events each holds. An
@@ -61,14 +103,15 @@ extension HSRACS {
     try call("logs.streams", HSRACSRequest(region: region), on: machine)
   }
 
-  /// A log stream's last `tail` lines, only those containing `filter`
-  /// (ignoring case) when it is given.
+  /// A log stream's last lines, the options' `tail` of them, only those
+  /// containing its `filter` (ignoring case) when given:
+  /// `logs(group: "instances", stream: id, HSRACS.Logs().filter("error"))`.
   public static func logs(
-    group: String, stream: String, tail: Int = 200, filter: String? = nil, region: String? = nil,
-    on machine: String? = nil
+    group: String, stream: String, _ options: Logs = Logs(), on machine: String? = nil
   ) throws -> [String] {
     try call(
-      "logs.read", HSRACSRequest(region: region, group: group, stream: stream, tail: tail, filter: filter),
+      "logs.read",
+      HSRACSRequest(region: options.region, group: group, stream: stream, tail: options.tail, filter: options.filter),
       on: machine)
   }
 }

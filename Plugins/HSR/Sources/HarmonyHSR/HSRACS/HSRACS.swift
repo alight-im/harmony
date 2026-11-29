@@ -38,17 +38,31 @@ public enum HSRACS {
     try call("call", HSRACSRequest(region: region, path: path, method: method, body: body), on: machine)
   }
 
+  /// The options of `apply`, set in any order: `HSRACS.Apply().dryRun(true)`.
+  public struct Apply: HSRRequest, Equatable {
+    /// Only report the plan; change nothing.
+    public var dryRun: Bool = false
+    /// Delete what the spec's collections hold but it does not declare.
+    public var prune: Bool = false
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
   /// Applies a declarative spec from the Work folder (`acs apply -f`): a
   /// `{"resources": [...]}` file whose resources are created in order,
   /// `${kind.name}` resolving to earlier ids; existing names are skipped
-  /// (or updated with `"update": true`). `dryRun` only reports the plan;
-  /// `prune` deletes what the spec's collections hold but it does not declare.
-  public static func apply(
-    spec path: String, dryRun: Bool = false, prune: Bool = false, region: String? = nil,
-    on machine: String? = nil
-  ) throws -> HSRACSApplyResult {
+  /// (or updated with `"update": true`). Run it with
+  /// `apply(spec: path, HSRACS.Apply().dryRun(true))` first; the options'
+  /// `prune` deletes what the spec does not declare.
+  public static func apply(spec path: String, _ options: Apply = Apply(), on machine: String? = nil) throws
+    -> HSRACSApplyResult
+  {
     try call(
-      "apply", HSRACSRequest(region: region, localPath: path, dryRun: dryRun, prune: prune), on: machine)
+      "apply",
+      HSRACSRequest(region: options.region, localPath: path, dryRun: options.dryRun, prune: options.prune),
+      on: machine)
   }
 
   static func call<Response: Decodable>(

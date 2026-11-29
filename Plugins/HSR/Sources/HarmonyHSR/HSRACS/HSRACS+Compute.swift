@@ -4,12 +4,53 @@
 
 /// Virtual machines and the hosts that run them.
 extension HSRACS {
-  /// The region's instances, optionally only one project's or those in one
-  /// desired `state` (`running`, `stopped`, …).
-  public static func instances(
-    project: String? = nil, state: String? = nil, region: String? = nil, on machine: String? = nil
-  ) throws -> [HSRACSInstance] {
-    try call("instances.list", HSRACSRequest(region: region, project: project, state: state), on: machine)
+  /// The filters of `instances`, set in any order:
+  /// `HSRACS.Instances().project("web").state("running")`.
+  public struct Instances: HSRRequest, Equatable {
+    /// Only this project's instances.
+    public var project: String?
+    /// Only the instances in this desired state (`running`, `stopped`, …).
+    public var state: String?
+    /// The region: a name from `regions()` or a control plane URL; the
+    /// computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// The options of `launchInstance`, set in any order:
+  /// `HSRACS.LaunchInstance().image("ubuntu-24.04").instanceType("t.small")`.
+  public struct LaunchInstance: HSRRequest, Equatable {
+    /// The machine image.
+    public var image: String?
+    /// An instance type, such as `t.small`; or size it with `cpus`,
+    /// `memoryMib` and `bootGib`.
+    public var instanceType: String?
+    /// Virtual CPUs.
+    public var cpus: Int?
+    /// Memory in MiB.
+    public var memoryMib: Int?
+    /// Boot storage in GiB.
+    public var bootGib: Int?
+    /// A virtual network.
+    public var network: String?
+    /// A subnet of the network.
+    public var subnet: String?
+    /// The instance's user data.
+    public var userData: String?
+    /// Tags for the instance.
+    public var tags: [String: String]?
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// The region's instances, all of them or those the filter's `project`
+  /// and `state` select: `instances(HSRACS.Instances().state("running"))`.
+  public static func instances(_ filter: Instances = Instances(), on machine: String? = nil) throws -> [HSRACSInstance] {
+    try call(
+      "instances.list", HSRACSRequest(region: filter.region, project: filter.project, state: filter.state), on: machine)
   }
 
   /// One instance, with its desired and reported state.
@@ -17,19 +58,20 @@ extension HSRACS {
     try call("instances.get", HSRACSRequest(region: region, id: id), on: machine)
   }
 
-  /// Launches an instance in `project`: from `image`, sized by
-  /// `instanceType` or by `cpus`, `memoryMib` and `bootGib`, optionally in a
-  /// `network` and `subnet`. Answers it while it is still provisioning.
+  /// Launches an instance called `name` in `project`, from the options'
+  /// `image`, sized by `instanceType` or by `cpus`, `memoryMib` and
+  /// `bootGib`, optionally in a `network` and `subnet`:
+  /// `launchInstance(name: "web-1", project: "web", HSRACS.LaunchInstance().image("ubuntu-24.04").instanceType("t.small"))`.
+  /// Answers it while it is still provisioning.
   public static func launchInstance(
-    name: String, project: String, image: String? = nil, instanceType: String? = nil, cpus: Int? = nil,
-    memoryMib: Int? = nil, bootGib: Int? = nil, network: String? = nil, subnet: String? = nil,
-    userData: String? = nil, tags: [String: String]? = nil, region: String? = nil, on machine: String? = nil
+    name: String, project: String, _ options: LaunchInstance = LaunchInstance(), on machine: String? = nil
   ) throws -> HSRACSInstance {
     try call(
       "instances.launch",
       HSRACSRequest(
-        region: region, project: project, name: name, image: image, instanceType: instanceType, cpus: cpus,
-        memoryMib: memoryMib, bootGib: bootGib, network: network, subnet: subnet, userData: userData, tags: tags),
+        region: options.region, project: project, name: name, image: options.image, instanceType: options.instanceType,
+        cpus: options.cpus, memoryMib: options.memoryMib, bootGib: options.bootGib, network: options.network,
+        subnet: options.subnet, userData: options.userData, tags: options.tags),
       on: machine)
   }
 
