@@ -156,13 +156,10 @@ struct ExpandingSidebarShellView: View {
         )
       )
       // Slides only, never scales: the composer's row stays at the height the
-      // sidebar's buttons line up with. A visual effect, not `.offset`:
-      // `.offset` moved the frames of the UIKit tab and navigation
-      // controllers inside, which then laid their bars out with no leading
-      // margin and kept it, putting large titles against the page's edge.
-      .visualEffect { [offset = geometry.mainSurfaceOffset(progress: progress)] content, _ in
-        content.offset(x: offset)
-      }
+      // sidebar's buttons line up with. Moving the page moves its UIKit
+      // hosts too, which costs the bars their leading margin until the
+      // sidebar settles closed (NavigationMarginRestore).
+      .offset(x: geometry.mainSurfaceOffset(progress: progress))
       .shadow(
         color: .black.opacity(geometry.shadowOpacity(progress: progress)),
         radius: geometry.shadowRadius(progress: progress),
@@ -443,7 +440,14 @@ struct ExpandingSidebarShellView: View {
       renderedSidebarProgress = request.open ? 1 : 0
       sidebarStore.snap(open: request.open)
     }
-    if !request.open { await keyboardCapture.release() }
+    if !request.open {
+      #if os(iOS)
+        // Back at the screen's edge: UIKit took the leading margin away
+        // while the page was moved (NavigationMarginRestore).
+        NavigationMarginRestore.restore()
+      #endif
+      await keyboardCapture.release()
+    }
   }
 
   /// Keeps the keyboard as a snapshot that slides away with the page, or,
