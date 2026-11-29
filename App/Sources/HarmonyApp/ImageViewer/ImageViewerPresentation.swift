@@ -8,8 +8,8 @@ extension View {
   /// in `namespace` and back into it.
   ///
   /// On iOS the viewer is a full-screen cover with the system's zoom
-  /// transition: it follows a swipe down back into the thumbnail and keeps
-  /// the whole viewer on screen while it does. On the Mac it is a sheet.
+  /// transition; the picture swipes away in any direction (``ImageViewer``)
+  /// and zooms back into the thumbnail. On the Mac it is a sheet.
   ///
   /// - Parameter findInChat: Opens a conversation by id; given only where
   ///   Find in Chat belongs (the Library).

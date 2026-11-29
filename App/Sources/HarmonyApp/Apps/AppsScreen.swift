@@ -33,12 +33,25 @@ struct AppsScreen: View {
       .background(AppsStyle.page.ignoresSafeArea())
       .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
       .navigationTitle(kind.title)
-      .toolbarTitleMenu {
-        Picker("Show", selection: $kind) {
-          ForEach(AppsKind.allCases) { Text($0.title).tag($0) }
-        }
-      }
+      // The collapsed title's menu; a large title has none of its own, so
+      // the large title is a menu too (the toolbar's large-title slot).
+      .toolbarTitleMenu { kindPicker }
       .toolbar { toolbar }
+      #if os(iOS)
+        .toolbar {
+          ToolbarItem(placement: .largeTitle) {
+            Menu { kindPicker } label: {
+              HStack(spacing: 6) {
+                Text(kind.title).font(.largeTitle.bold())
+                Image(systemName: "chevron.down").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+              }
+              .foregroundStyle(.primary)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityHint("Shows Apps or Skills")
+          }
+        }
+      #endif
       #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
       #endif
@@ -47,6 +60,12 @@ struct AppsScreen: View {
       }
     }
     .onChange(of: kind) { query = "" }
+  }
+
+  private var kindPicker: some View {
+    Picker("Show", selection: $kind) {
+      ForEach(AppsKind.allCases) { Text($0.title).tag($0) }
+    }
   }
 
   private func open(_ destination: AppsDestination) {

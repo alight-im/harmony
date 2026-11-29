@@ -13,17 +13,23 @@ struct PaperKeyboardToolbar: View {
   let onLink: () -> Void
   let onMention: () -> Void
   let onOpenPage: (String) -> Void
+  /// Puts the keyboard away: Paper's editor has no Done button, as Notion.
+  let onHideKeyboard: () -> Void
   @State private var isFormatting = false
 
   var body: some View {
-    ScrollView(.horizontal) {
-      HStack(spacing: 2) {
-        if isFormatting { formatting } else { actions }
+    HStack(spacing: 0) {
+      ScrollView(.horizontal) {
+        HStack(spacing: 2) {
+          if isFormatting { formatting } else { actions }
+        }
+        .padding(.leading, 8)
+        .frame(height: 48)
       }
-      .padding(.horizontal, 8)
-      .frame(height: 48)
+      .scrollIndicators(.hidden)
+      tool("Hide Keyboard", "keyboard.chevron.compact.down", action: onHideKeyboard)
+        .padding(.trailing, 8)
     }
-    .scrollIndicators(.hidden)
     .fixedSize(horizontal: false, vertical: true)
     .glassEffect(.regular, in: Capsule())
     .padding(.horizontal, 12)

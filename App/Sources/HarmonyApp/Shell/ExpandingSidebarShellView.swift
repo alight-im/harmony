@@ -156,8 +156,13 @@ struct ExpandingSidebarShellView: View {
         )
       )
       // Slides only, never scales: the composer's row stays at the height the
-      // sidebar's buttons line up with.
-      .offset(x: geometry.mainSurfaceOffset(progress: progress))
+      // sidebar's buttons line up with. A visual effect, not `.offset`:
+      // `.offset` moved the frames of the UIKit tab and navigation
+      // controllers inside, which then laid their bars out with no leading
+      // margin and kept it, putting large titles against the page's edge.
+      .visualEffect { [offset = geometry.mainSurfaceOffset(progress: progress)] content, _ in
+        content.offset(x: offset)
+      }
       .shadow(
         color: .black.opacity(geometry.shadowOpacity(progress: progress)),
         radius: geometry.shadowRadius(progress: progress),

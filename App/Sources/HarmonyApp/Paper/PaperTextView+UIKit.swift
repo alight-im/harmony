@@ -25,6 +25,7 @@ import HarmonyCore
       view.smartDashesType = .no
       view.adjustsFontForContentSizeCategory = true
       view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      PaperKeyboard.track()
       return view
     }
 
@@ -36,6 +37,29 @@ import HarmonyCore
       let width = proposal.width ?? 320
       let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
       return CGSize(width: width, height: max(fitted.height, uiView.font?.lineHeight ?? 22))
+    }
+  }
+
+  /// The height of the keyboard as last shown, which what takes its place
+  /// matches (PAPER.md, Editing).
+  @MainActor
+  enum PaperKeyboard {
+    private(set) static var height: CGFloat = 336
+    private static var observer: (any NSObjectProtocol)?
+
+    /// Starts following the keyboard's height, once.
+    static func track() {
+      guard observer == nil else { return }
+      observer = NotificationCenter.default.addObserver(
+        forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main
+      ) { note in
+        guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        MainActor.assumeIsolated {
+          // What shows in the keyboard's place has this same height, so
+          // only a real keyboard changes it.
+          if frame.height > 200 { height = frame.height }
+        }
+      }
     }
   }
 
@@ -96,7 +120,11 @@ import HarmonyCore
     }
 
     func textViewDidBeginEditing(_ textView: UITextView) { coordinator?.didBeginEditing() }
-    func textViewDidEndEditing(_ textView: UITextView) { coordinator?.didEndEditing() }
+    func textViewDidEndEditing(_ textView: UITextView) {
+      // The next time it takes focus, it is the keyboard again.
+      _ = paperReplaceKeyboard(with: nil)
+      coordinator?.didEndEditing()
+    }
     func textViewDidChangeSelection(_ textView: UITextView) { coordinator?.selectionChanged() }
 
     // MARK: PaperNativeTextView
@@ -122,6 +150,33 @@ import HarmonyCore
     var paperIsFocused: Bool { isFirstResponder }
     func paperFocus() { becomeFirstResponder() }
     func paperResign() { resignFirstResponder() }
+
+    /// What shows in the keyboard's place, kept alive while it does.
+    private var keyboardReplacement: UIHostingController<AnyView>?
+
+    func paperReplaceKeyboard(with content: AnyView?) -> Bool {
+      if let content {
+        let host = UIHostingController(rootView: content)
+        host.view.backgroundColor = .clear
+        // The keyboard's own height and background, so one takes the
+        // other's place without the page moving.
+        let input = UIInputView(
+          frame: CGRect(x: 0, y: 0, width: bounds.width, height: PaperKeyboard.height), inputViewStyle: .keyboard)
+        input.allowsSelfSizing = false
+        host.view.frame = input.bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        input.addSubview(host.view)
+        keyboardReplacement = host
+        inputView = input
+      } else {
+        guard inputView != nil else { return true }
+        keyboardReplacement = nil
+        inputView = nil
+      }
+      reloadInputViews()
+      if !isFirstResponder { becomeFirstResponder() }
+      return true
+    }
 
     var paperIsOnFirstLine: Bool {
       guard let range = selectedTextRange else { return true }

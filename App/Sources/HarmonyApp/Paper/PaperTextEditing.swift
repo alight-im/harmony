@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyCore
+import SwiftUI
 /// What the block being edited offers the keyboard toolbar: Paper's text
 /// views adopt it and register with their ``PaperDocument`` while focused.
 @MainActor
@@ -15,4 +16,8 @@ protocol PaperTextEditing: AnyObject {
   func insertMention(title: String, page: String)
   /// Ends editing and puts the keyboard away.
   func endEditing()
+  /// Shows `content` in the keyboard's place, at the keyboard's size, the
+  /// block keeping its cursor; nil brings the keyboard back. Answers
+  /// whether it could (on the Mac there is no keyboard to replace).
+  func showInPlaceOfKeyboard(_ content: AnyView?) -> Bool
 }

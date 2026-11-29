@@ -121,6 +121,7 @@ import HarmonyCore
     var paperIsFocused: Bool { window?.firstResponder === self }
     func paperFocus() { window?.makeFirstResponder(self) }
     func paperResign() { window?.makeFirstResponder(nil) }
+    func paperReplaceKeyboard(with content: AnyView?) -> Bool { false }
 
     var paperIsOnFirstLine: Bool { lineRect(at: selectedRange().location).minY <= lineRect(at: 0).minY + 1 }
 

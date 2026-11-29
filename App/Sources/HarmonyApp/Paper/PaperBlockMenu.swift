@@ -5,15 +5,41 @@ import HarmonyUI
 import SwiftUI
 
 /// The block menu (PAPER.md, Editing): "Basic blocks" as a two-column grid
-/// of tiles, and for a block's handle its actions, in a glass panel that
-/// takes the keyboard's place.
+/// of tiles, and for a block's handle its actions. While a block is being
+/// edited it shows in the keyboard's place, at its size (``fillsKeyboard``):
+/// never the keyboard and the menu at once. Otherwise it is a glass panel
+/// of the keyboard's height.
 struct PaperBlockMenu: View {
   let request: PaperBlockMenuRequest
   let document: PaperDocument
   let onChoose: (PageBlockKind) -> Void
   let onClose: () -> Void
+  /// Shown in the keyboard's place: the keyboard's area is its frame.
+  var fillsKeyboard = false
 
   var body: some View {
+    if fillsKeyboard {
+      content.padding(16).frame(maxHeight: .infinity, alignment: .top)
+    } else {
+      content
+        .frame(height: Self.panelHeight, alignment: .top)
+        .padding(16)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+  }
+
+  /// The panel's height: the keyboard's, where there is one.
+  private static var panelHeight: CGFloat {
+    #if os(iOS)
+      PaperKeyboard.height - 40
+    #else
+      300
+    #endif
+  }
+
+  private var content: some View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         Text(request.mode == .insert ? "Basic blocks" : "Turn into")
@@ -55,12 +81,7 @@ struct PaperBlockMenu: View {
           }
         }
       }
-      .frame(maxHeight: 300)
     }
-    .padding(16)
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-    .padding(.horizontal, 12)
-    .padding(.bottom, 8)
   }
 
   private func isCurrent(_ kind: PageBlockKind) -> Bool {

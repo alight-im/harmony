@@ -144,6 +144,11 @@ private struct ToastLayer: View {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used from a nib") }
 
+    // Never the key window: the key window gets the shake that opens the
+    // feedback sheet and is the window that sheet screenshots, and the
+    // app's tint follows it.
+    override var canBecomeKey: Bool { false }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
       guard toastCenter.message != nil, let view = rootViewController?.view else { return nil }
       // The banner's band at the top of the screen; everything else passes

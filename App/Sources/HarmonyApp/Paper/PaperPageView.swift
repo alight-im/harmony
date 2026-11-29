@@ -171,7 +171,8 @@ private struct PaperPageEditor: View {
             isAskingLink = true
           },
           onMention: { isMentioning = true },
-          onOpenPage: { navigation.open($0) })
+          onOpenPage: { navigation.open($0) },
+          onHideKeyboard: endEditing)
       } else if navigation.isCompact, !document.isTitleFocused {
         PaperBottomBar(
           onSearch: {
@@ -186,7 +187,20 @@ private struct PaperPageEditor: View {
   }
 
   private func showMenu(_ request: PaperBlockMenuRequest) {
-    // The menu takes the keyboard's place.
+    // While a block is edited the menu takes the keyboard's place, at its
+    // size, as in Notion; the block keeps its cursor. A handle's menu
+    // (its actions too) is the panel, with the keyboard away.
+    if request.mode != .block, document.focusedLineID != nil, let editor = document.activeEditor {
+      let inKeyboard = PaperBlockMenu(
+        request: request, document: document,
+        onChoose: { kind in
+          _ = editor.showInPlaceOfKeyboard(nil)
+          Task { await document.choose(kind, at: request.lineID, turning: request.mode != .insert) }
+        },
+        onClose: { _ = editor.showInPlaceOfKeyboard(nil) },
+        fillsKeyboard: true)
+      if editor.showInPlaceOfKeyboard(AnyView(inKeyboard)) { return }
+    }
     document.endEditing()
     menu = request
   }
@@ -208,8 +222,9 @@ private struct PaperPageEditor: View {
 
   @ToolbarContentBuilder
   private var toolbar: some ToolbarContent {
-    // As in Notes: while typing, undo, redo and Done; otherwise the
-    // favorite star and the "…" menu (PAPER.md, A page).
+    // As in Notion: while typing, undo and redo, and no Done (the keyboard
+    // toolbar puts the keyboard away); otherwise the favorite star and the
+    // "…" menu (PAPER.md, A page).
     if isEditing {
       ToolbarItemGroup(placement: .primaryAction) {
         Button("Undo", systemImage: "arrow.uturn.backward", action: document.undo)
@@ -218,9 +233,6 @@ private struct PaperPageEditor: View {
         Button("Redo", systemImage: "arrow.uturn.forward", action: document.redo)
           .disabled(!document.canRedo)
           .keyboardShortcut("z", modifiers: [.command, .shift])
-      }
-      ToolbarItem(placement: .confirmationAction) {
-        Button("Done", systemImage: "checkmark", role: .confirm, action: endEditing)
       }
     } else {
       ToolbarItemGroup(placement: .primaryAction) {
@@ -236,7 +248,7 @@ private struct PaperPageEditor: View {
   /// Whether a block or the title has the keyboard.
   private var isEditing: Bool { document.focusedLineID != nil || document.isTitleFocused }
 
-  /// Done: puts the keyboard away, from a block or the title.
+  /// Puts the keyboard away, from a block or the title.
   private func endEditing() {
     document.endEditing()
     document.isTitleFocused = false

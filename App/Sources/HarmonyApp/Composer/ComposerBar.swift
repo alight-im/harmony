@@ -31,11 +31,22 @@ struct ComposerBar: View {
   @Environment(SendFlight.self) private var flight: SendFlight?
   /// The glass's frame in the window, for the add menu to line up with.
   @State private var glassFrame: CGRect?
+  /// How wide the inline mentions are, which the text flows after.
+  @State private var inlineMentionsWidth: CGFloat = 0
 
   /// Inside the glass, around everything, while composing.
   static let padding: CGFloat = 8
   /// The plus, model and send row's height while composing: its 44pt buttons.
   static let rowHeight: CGFloat = 44
+
+  /// The height of one line of the field's text.
+  private static var bodyLineHeight: CGFloat {
+    #if os(iOS)
+      UIFont.preferredFont(forTextStyle: .body).lineHeight
+    #else
+      NSFont.preferredFont(forTextStyle: .body).boundingRectForFont.height
+    #endif
+  }
   /// Inside the glass at rest: the compact bar, 48 points tall, that sits
   /// with the small tab bar as ChatGPT's does.
   static let restingPadding: CGFloat = 4
@@ -97,7 +108,7 @@ struct ComposerBar: View {
           .padding(.bottom, 6)
           .transition(.opacity)
       }
-      if !mentions.isEmpty {
+      if Platform.isMac, !mentions.isEmpty {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 6) {
             ForEach(mentions) { app in
@@ -115,8 +126,26 @@ struct ComposerBar: View {
       ComposerBarLayout(isComposing: isComposing, rowHeight: isComposing ? Self.rowHeight : Self.restingRowHeight) {
         ComposerTextView(
           text: $text, proxy: editorProxy, placeholder: placeholder,
-          onSend: canSend ? onSend : nil
+          onSend: canSend ? onSend : nil,
+          leadingWidth: Platform.isMac || mentions.isEmpty ? 0 : inlineMentionsWidth,
+          onDeleteAtStart: mentions.last.map { last in { onRemoveMention(last) } }
         )
+        // Mentioned Apps sit inline before the text, the text flowing after
+        // them (ChatGPT's way), never a row of capsules above it.
+        .overlay(alignment: .topLeading) {
+          if !Platform.isMac, !mentions.isEmpty {
+            HStack(spacing: 8) {
+              ForEach(mentions) { app in
+                AppMentionChip(app: app) { onRemoveMention(app) }
+              }
+            }
+            .frame(height: ceil(Self.bodyLineHeight))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { inlineMentionsWidth = $0 }
+            .padding(.top, 10)
+            .padding(.leading, 6)
+            .transition(.opacity)
+          }
+        }
         .onGeometryChange(for: CGRect.self) {
           $0.frame(in: .global)
         } action: { frame in

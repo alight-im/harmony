@@ -1,6 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
+import SwiftUI
 
 /// What Paper needs of a platform text view (`UITextView` on iOS,
 /// `NSTextView` on the Mac), so one ``PaperTextCoordinator`` drives both.
@@ -15,6 +16,9 @@ protocol PaperNativeTextView: AnyObject {
   var paperIsFocused: Bool { get }
   func paperFocus()
   func paperResign()
+  /// Shows `content` instead of the keyboard; nil brings it back. Answers
+  /// whether the platform has a keyboard to replace.
+  func paperReplaceKeyboard(with content: AnyView?) -> Bool
   /// Whether the cursor is on the text's first line.
   var paperIsOnFirstLine: Bool { get }
   /// Whether the cursor is on the text's last line.
@@ -192,6 +196,10 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
 
   func endEditing() {
     view?.paperResign()
+  }
+
+  func showInPlaceOfKeyboard(_ content: AnyView?) -> Bool {
+    view?.paperReplaceKeyboard(with: content) ?? false
   }
 
   /// Inserts `string` with `styles` at the selection, followed by a plain

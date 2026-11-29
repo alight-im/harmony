@@ -8,7 +8,7 @@ import ModelBoard
 ///
 /// The title model (`preferences.titleModel`, else `fallbackModel`,
 /// else the reply's own model) gets the exchange and answers with a title of
-/// at most eight words. An answer that is empty or reads like a moderation
+/// two to five words, with no subtitle. An answer that is empty or reads like a moderation
 /// verdict is asked again, up to three times; when none works, the
 /// conversation keeps the title its first message gave it.
 public struct ConversationTitler: Sendable {

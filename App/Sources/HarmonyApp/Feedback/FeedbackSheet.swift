@@ -290,6 +290,9 @@
         .sheet(item: $shown) { shown in
           FeedbackSheet(screenshot: shown.screenshot, context: shown.context)
         }
+        // A shake is feedback, not Undo: with shake-to-undo a focused text
+        // field took the shake and the sheet never opened.
+        .onAppear { UIApplication.shared.applicationSupportsShakeToEdit = false }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { note in
           guard shown == nil else { return }
           // The picture is taken before the sheet shows, so it is of the app.

@@ -1282,7 +1282,7 @@ this rule) takes only the first two.
 
 Each naming asks the title model
 (`preferences.titleModel`, else `fallbackModel`, else the reply's model)
-for a title of at most eight words over the last 2,000 characters of the
+for a title of two to five words, with no subtitle, over the last 2,000 characters of the
 branch's user messages (joined, oldest first) and the first 2,000 of the reply (prompts
 `title` and `title.prompt`). The answer's first line
 is kept without quotes, Markdown marks or a final period, cut to 80 characters

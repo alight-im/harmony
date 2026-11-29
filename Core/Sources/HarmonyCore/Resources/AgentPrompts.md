@@ -409,7 +409,7 @@ Structured output: {{content}}
 
 ## title
 
-Write a short title, at most eight words, for the conversation below. Answer with the title only.
+Write a short title for the conversation below: two to five words that fit on one line of a phone's sidebar, naming its subject, such as `Domain Hunt for Alight` or `Linux in the Browser`. No colon, no subtitle, no ending punctuation. Answer with the title only.
 
 ## title.prompt
 
