@@ -26,7 +26,12 @@ struct ProjectListRow: View {
       .tint(.orange)
     }
     .swipeActions(edge: .trailing) {
-      Button("Delete", systemImage: "trash", role: .destructive) { prompt = .delete }
+      // Red, but not `role: .destructive`: that role tells the List the
+      // row is gone and animates it out at once, while this only asks; the
+      // row count then disagrees with the data (an "invalid update"
+      // exception) and the confirmation leaves with the row.
+      Button("Delete", systemImage: "trash") { prompt = .delete }
+        .tint(.red)
       Button(
         project.archived == nil ? "Archive" : "Unarchive",
         systemImage: project.archived == nil ? "archivebox" : "archivebox.fill"

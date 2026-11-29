@@ -29,6 +29,9 @@ struct MessageListView: View {
   /// Where the chat switched to Work, shown under the message it follows;
   /// nil for a conversation that did not switch.
   var workSwitch: WorkSwitchMarker?
+  /// The conversation shown, whose running tasks the transcript ends with
+  /// (``RunningTasksLink``).
+  var conversation: String?
 
   static let bottomID = "message-list-bottom"
 
@@ -167,6 +170,12 @@ struct MessageListView: View {
       if let notice {
         ComposerNoticeBanner(text: notice, onDismiss: onDismissNotice)
           .transition(.opacity)
+      }
+      // At the end of the reply, part of the conversation: it scrolls with
+      // it rather than riding on the composer.
+      if let conversation {
+        RunningTasksLink(conversation: conversation, messages: messages)
+          .padding(.horizontal, 4)
       }
       Color.clear
         .frame(height: 1)

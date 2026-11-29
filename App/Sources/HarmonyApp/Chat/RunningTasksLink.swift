@@ -2,7 +2,7 @@ import HarmonyClient
 import HarmonyCore
 import SwiftUI
 
-/// "N running tasks" over a conversation's composer while any of its tool
+/// "N running tasks" at the end of a conversation's transcript while any of its tool
 /// calls runs, any of its scripts runs in the background or any of its
 /// sub-agents works; opens ``TasksSheet`` (docs/DATA.md, Tasks).
 struct RunningTasksLink: View {

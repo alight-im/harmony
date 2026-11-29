@@ -237,7 +237,8 @@ private struct ChatContent: View {
         scrollTrigger: scrollTrigger,
         dock: dock,
         topInset: barBottom,
-        workSwitch: WorkSwitchMarker.make(for: model.conversation, devices: app.tunnelDevices)
+        workSwitch: WorkSwitchMarker.make(for: model.conversation, devices: app.tunnelDevices),
+        conversation: model.conversation?.conversation
       )
     }
   }

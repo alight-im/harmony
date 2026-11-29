@@ -185,12 +185,6 @@ struct DockedComposer: View {
           .padding(.bottom, 14)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
-      if let conversation = model.conversation {
-        RunningTasksLink(conversation: conversation.conversation, messages: model.messages)
-          .readableColumn()
-          .padding(.horizontal, Platform.isMac ? 4 : 24)
-          .padding(.bottom, 8)
-      }
       composer(open: open)
     }
     // The Work list's controls come in and go as composing starts and ends.
