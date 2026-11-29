@@ -84,12 +84,8 @@ private struct ChatContent: View {
       if model.project == nil, model.conversation == nil, app.mode == .chat, !Platform.isTouchDevice {
         ToolbarItem(placement: .principal) { NewChatKindMenu() }
       }
-      // Bash mode is a Work control (docs/BASH_MODE.md): an existing
-      // conversation's kind, or the pending kind on the new-chat screen.
-      let isWork = knownConversation.map { $0.kind == .work } ?? (model.newKind == .work)
-      if app.account?.allows(.hostMachine) == true, isWork {
-        ToolbarItem(placement: .primaryAction) { BashModeButton(model: model) }
-      }
+      // Bash mode is a Work control (docs/BASH_MODE.md), in the … menu.
+      let offersBashMode = app.account?.allows(.hostMachine) == true && knownConversation?.kind == .work
       if let conversation = knownConversation, conversation.temporary == nil {
         ToolbarItemGroup(placement: .primaryAction) {
           Button { app.startNewConversation() } label: {
@@ -100,7 +96,7 @@ private struct ChatContent: View {
           if let paperActivity {
             PaperChatButton(activity: paperActivity, isPresented: $paper.isPresented)
           }
-          ChatOptionsMenu(conversation: conversation)
+          ChatOptionsMenu(conversation: conversation, bashMode: offersBashMode ? model : nil)
         }
       } else if !isNew {
         // An existing conversation not loaded yet: its buttons from the
