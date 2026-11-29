@@ -43,6 +43,7 @@ Handle every single error. An error is either thrown on to the caller or caught 
 - No `try?`, ever: use `try` and let it throw, or `do`/`catch` and handle it.
 - No empty `catch`: every `catch` does something with the error (throws it on, logs it with its text, shows it, or answers it to the model or the caller).
 - A message shown or answered for a failure carries the real error (`"\(error)"` or its `localizedDescription`), never a vague "something went wrong".
+- An error a person sees is always a banner (`ToastCenter.show`), never inline: no red text, warning rows or error labels inside a sheet, form, list or composer. The view stays as it was, so the person can try again.
 - Cancellation is an error too: catch `CancellationError` by name where stopping is expected, and say so.
 - The `HarmonyErrorHandling` build plugin (`Tools/ErrorHandling`) runs on every Harmony target and fails the build on `try?` and on an empty `catch`. Never turn it off or route around it.
 
