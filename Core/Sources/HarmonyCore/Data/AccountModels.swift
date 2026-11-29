@@ -1,4 +1,5 @@
 import KwiftDB
+import ModelBoard
 
 /// The models an account can use: each provider of the catalog, with only the
 /// models its logins serve, or that Harmony serves everyone (docs/DATA.md,

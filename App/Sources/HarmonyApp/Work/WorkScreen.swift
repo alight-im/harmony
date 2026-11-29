@@ -104,6 +104,10 @@ struct WorkScreen: View {
     }
     // Back on the list after a new chat became real: a fresh next chat.
     .onChange(of: presentedChat) { _, chat in
+      #if os(iOS) && DEBUG
+        // Times the push and the pop, to find what stalls them.
+        FrameTimingLog.shared.begin(chat == nil ? "work back" : "work push")
+      #endif
       if chat == nil, nextChat?.conversation != nil { nextChat = nil; prepareNextChat() }
     }
     .task(id: nextChat?.id) { await nextChat?.run() }
@@ -275,6 +279,10 @@ private struct PushedChatDestination: View {
 
   var body: some View {
     ChatScreen(conversation: chat.conversation, project: chat.project, isNew: chat.isNew)
+      #if os(iOS) && DEBUG
+        .onAppear { FrameTimingLog.shared.mark("chat appeared") }
+        .onDisappear { FrameTimingLog.shared.mark("chat gone") }
+      #endif
       #if os(iOS)
         .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(.hidden, for: .navigationBar)
