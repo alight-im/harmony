@@ -54,7 +54,10 @@ private struct ToastLayer: View {
     ZStack(alignment: .top) {
       Color.clear
       if let message = toastCenter.message {
-        ToastBanner(text: message) { toastCenter.dismiss() }
+        ToastBanner(
+          text: message, systemImage: toastCenter.systemImage, actions: toastCenter.actions,
+          onAction: { toastCenter.choose($0) }
+        ) { toastCenter.dismiss() }
           .toastRowPlacement()
           .transition(.move(edge: .top).combined(with: .opacity))
           // Swiping it up puts it away, as a system banner.
@@ -67,7 +70,8 @@ private struct ToastLayer: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .animation(.harmonySpring, value: toastCenter.message)
     .task(id: toastCenter.message) {
-      guard toastCenter.message != nil else { return }
+      // A sticky banner stays until it is put away (``ToastCenter/showSticky``).
+      guard toastCenter.message != nil, !toastCenter.isSticky else { return }
       // An error asks to stay longer (``ToastCenter/showError(_:)``).
       let duration = max(Self.displayDuration, toastCenter.duration)
       if await Task.sleepUnlessCancelled(for: duration) { toastCenter.dismiss() }

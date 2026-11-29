@@ -83,20 +83,23 @@ An empty query shows Recents.
 
 - **Navigation bar**: back (compact width), the page's title with its
   parent's title under it, **undo** and **redo**, a **favorite** star, and a
-  "…" menu: Rename, Change icon, Move to…, Duplicate, Copy as Markdown, Ask
-  AI about this page, Delete. Delete asks first ("Delete "<title>"? Its
+  "…" menu: Rename, Change icon, Move to…, Duplicate, Select blocks, Copy
+  as Markdown, Ask AI about this page, Delete, and last, as a plain line,
+  "Edited <relative time>" (with "by <App>" when the last change came from
+  an App's plugin). The page itself shows no edit time. Delete asks first ("Delete "<title>"? Its
   pages inside are kept and move to the top.").
 - **Breadcrumbs** above the title: each ancestor's icon and title, tappable,
   root first; hidden for a top-level page.
 - **Icon and title**: the icon large (tap: change it; "Add icon" when it has
   none), then the title as a large heading, editable in place. An empty
   title saves as "Untitled".
+  Changing the icon opens a sheet: a bare text field (no box or
+  background) where typing or pasting an emoji picks it at once, over a
+  grid of common emoji; **Remove** when the page has one.
 - **Blocks**, then an empty area: tapping below the last block focuses it
   if it is an empty text block, else adds a text block and focuses it.
 - **Bottom bar**: in a compact width, the same glass bar as Home while no
   block is being edited.
-- **Footer**: "Edited <relative time>" and, when the last change came from
-  an App's plugin, "by <App>".
 
 The page saves itself: an edit is saved half a second after the last
 keystroke, when the page closes and when the app goes to the background.
@@ -109,7 +112,9 @@ elsewhere while nothing is unsaved shows at once.
 
 ### Blocks
 
-Each kind of PAGES.md shows as:
+Blocks are spaced so each one is an easy touch target (about 5 points
+above and below each; in selection mode every block is at least 44 points
+tall with a large selection circle). Each kind of PAGES.md shows as:
 
 | Kind | Shows |
 | --- | --- |
@@ -148,8 +153,9 @@ never as Markdown marks; the block's `text` is the Markdown Harmony stores.
 - **Markdown shortcuts** at the start of a block, followed by a space: `#`,
   `##`, `###`, `####` (headings), `-` or `*` (bulleted), `1.` (numbered),
   `[]` (to-do), `>` (toggle), `"` (quote); `---` makes a divider.
-- **Slash commands**: typing `/` opens the block menu, filtered by what is
-  typed after it; Return picks the first match, Escape or a space closes it.
+- There are **no slash commands** and no "Type '/'" hint: an empty block
+  shows only the cursor, and the keyboard toolbar's **+** and turn-into
+  buttons are how blocks are added and changed.
 - **Up and down arrows** at the first or last line move to the block above
   or below.
 - **Undo and redo** (the toolbar, the keyboard toolbar, ⌘Z and ⇧⌘Z) step
@@ -186,9 +192,10 @@ toolbar shows an **Open** button for it.
 
 ### Selecting and moving blocks
 
-- Each block has a **handle** (☰) at its leading edge, shown on hover on
-  the Mac, and on touch while the block is edited or the page is in
-  selection mode. Dragging the
+- On the Mac each block has a **handle** (☰) at its leading edge, shown
+  on hover and in selection mode; touch has no handle (the keyboard
+  toolbar and the context menus reach the same actions, and in selection
+  mode a block is dragged by its whole row). Dragging the
   handle moves the block (with its children) between other blocks; the drop
   line shows where it lands, at the depth it will take.
 - Tapping the handle opens its **block menu**: Turn into, and the actions

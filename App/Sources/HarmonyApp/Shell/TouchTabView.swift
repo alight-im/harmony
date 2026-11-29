@@ -19,8 +19,6 @@ struct TouchTabView: View {
     HarmonyTabView(HarmonyTab.allCases, selection: selection, iconStyle: .compact) { tab in
       content(tab)
     }
-    // The selected tab reads in the primary colour, not the accent blue.
-    .tint(.primary)
   }
 
   /// The bar's selection: the route's tab to read, ``AppModel/select(_:)``

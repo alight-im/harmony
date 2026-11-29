@@ -100,11 +100,7 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
     let after = PaperAttributedText.markdown(
       text.attributedSubstring(from: NSRange(location: afterStart, length: text.length - afterStart)))
     if string == "\n" || string == "\r" {
-      if document.slashQuery?.lineID == lineID {
-        Task { @MainActor in await document.chooseFirstSlashChoice() }
-      } else {
-        document.split(lineID, before: before, after: after)
-      }
+      document.split(lineID, before: before, after: after)
     } else {
       document.paste(lineID, before: before, pasted: string.components(separatedBy: .newlines), after: after)
     }
@@ -131,7 +127,7 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
       guard view.paperIsOnLastLine else { return false }
       document.focusNext(from: lineID)
     case .escape:
-      if document.slashQuery != nil { document.dismissSlashQuery() } else { document.endEditing() }
+      document.endEditing()
     }
     return true
   }
@@ -147,7 +143,6 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
   func didEndEditing() {
     guard let document else { return }
     if document.focusedLineID == lineID { document.focusedLineID = nil }
-    if document.slashQuery?.lineID == lineID { document.dismissSlashQuery() }
   }
 
   /// The selection moved: the toolbar's styles and the mention under it follow.

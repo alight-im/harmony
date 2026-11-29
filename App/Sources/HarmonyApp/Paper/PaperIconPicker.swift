@@ -18,13 +18,15 @@ struct PaperIconPicker: View {
     NavigationStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 16) {
-          HStack {
-            TextField("Type or paste an emoji", text: $typed)
-              .textFieldStyle(.roundedBorder)
-              .onSubmit(useTyped)
-            Button("Use", action: useTyped)
-              .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
-          }
+          // A bare field, like a search field in Apple's pickers: typing or
+          // pasting an emoji picks it at once (PAPER.md, A page).
+          TextField("Type or paste an emoji", text: $typed)
+            .textFieldStyle(.plain)
+            .font(.title3)
+            .onSubmit(useTyped)
+            .onChange(of: typed) { _, text in
+              if let emoji = text.first(where: Self.isEmoji) { pick(String(emoji)) }
+            }
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
             ForEach(Self.emojis, id: \.self) { emoji in
               Button {
@@ -55,6 +57,14 @@ struct PaperIconPicker: View {
       }
     }
     .presentationDetents([.medium, .large])
+  }
+
+  /// Whether `character` shows as an emoji (not a digit or `#`, which are
+  /// emoji only with a presentation selector).
+  private static func isEmoji(_ character: Character) -> Bool {
+    guard let first = character.unicodeScalars.first else { return false }
+    return first.properties.isEmojiPresentation
+      || (first.properties.isEmoji && character.unicodeScalars.count > 1)
   }
 
   private func useTyped() {

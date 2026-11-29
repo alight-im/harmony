@@ -1,41 +1,28 @@
 import Foundation
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
-/// The glass banner over a page that changed elsewhere while it had unsaved
-/// edits, or whose save failed (PAPER.md, A page).
+/// The banners of a page that changed elsewhere while it had unsaved edits,
+/// was deleted, or whose save failed (PAPER.md, A page), in the app's one
+/// banner system (``SwiftUI/View/stateBanner(_:systemImage:actions:)``), never
+/// drawn over the page. Draws nothing itself.
 struct PaperConflictBanner: View {
   let document: PaperDocument
 
   var body: some View {
-    Group {
-      if document.conflict != nil {
-        banner("This page changed elsewhere.", systemImage: "arrow.triangle.branch") {
-          Button("Show Theirs", action: document.showTheirs)
-          Button("Keep Mine", action: document.keepMine).fontWeight(.semibold)
-        }
-      } else if document.isDeleted {
-        banner("This page was deleted.", systemImage: "trash") { EmptyView() }
-      }
-    }
-    .padding(.horizontal, 12)
-    .padding(.top, 8)
-    .animation(.snappy, value: document.conflict?.version)
-    .errorBanner(document.failure.map { "Couldn't save the page: \($0)" })
-  }
-
-  private func banner(
-    _ message: String, systemImage: String, @ViewBuilder actions: () -> some View
-  ) -> some View {
-    HStack(spacing: 10) {
-      Image(systemName: systemImage)
-      Text(message).font(.subheadline).lineLimit(3)
-      Spacer(minLength: 8)
-      actions().buttonStyle(.borderless)
-    }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 12)
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-    .transition(.move(edge: .top).combined(with: .opacity))
+    Color.clear
+      .frame(width: 0, height: 0)
+      .accessibilityHidden(true)
+      .stateBanner(
+        document.conflict != nil ? "This page changed elsewhere." : nil,
+        systemImage: "arrow.triangle.branch",
+        actions: [
+          ToastAction("Show Theirs", perform: document.showTheirs),
+          ToastAction("Keep Mine", isPrimary: true, perform: document.keepMine),
+        ]
+      )
+      .stateBanner(document.isDeleted ? "This page was deleted." : nil, systemImage: "trash")
+      .errorBanner(document.failure.map { "Couldn't save the page: \($0)" })
   }
 }

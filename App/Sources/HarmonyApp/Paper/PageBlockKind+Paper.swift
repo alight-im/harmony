@@ -40,31 +40,6 @@ extension PageBlockKind {
     }
   }
 
-  /// Other words the slash command finds it by.
-  var paperKeywords: [String] {
-    switch self {
-    case .text: ["paragraph", "plain"]
-    case .heading1: ["h1", "title"]
-    case .heading2: ["h2", "subtitle"]
-    case .heading3: ["h3"]
-    case .heading4: ["h4"]
-    case .bulleted: ["bullet", "ul", "list"]
-    case .numbered: ["number", "ol", "list"]
-    case .todo: ["todo", "check", "task", "checkbox"]
-    case .toggle: ["toggle", "disclosure", "collapse"]
-    case .quote: ["quote", "blockquote"]
-    case .divider: ["divider", "line", "rule", "hr"]
-    case .page: ["page", "subpage", "child"]
-    }
-  }
-
-  /// Whether `query` (what follows a `/`) finds this kind.
-  func paperMatches(_ query: String) -> Bool {
-    guard !query.isEmpty else { return true }
-    let folded = query.lowercased()
-    return paperTitle.lowercased().contains(folded) || paperKeywords.contains { $0.hasPrefix(folded) }
-  }
-
   /// The kinds the block menu offers, in its order.
   static let paperMenuOrder: [PageBlockKind] = [
     .text, .heading1, .heading2, .heading3, .heading4, .bulleted, .numbered, .todo, .toggle, .quote, .divider, .page,

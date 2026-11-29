@@ -55,7 +55,6 @@ private struct PaperPageEditor: View {
           topDropZone
           blocks
           endArea
-          footer
         }
         .padding(.horizontal, 20)
         .readableColumn()
@@ -72,7 +71,7 @@ private struct PaperPageEditor: View {
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
-    .overlay(alignment: .top) { PaperConflictBanner(document: document) }
+    .background { PaperConflictBanner(document: document) }
     .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -143,16 +142,14 @@ private struct PaperPageEditor: View {
       .accessibilityAddTraits(.isButton)
   }
 
-  private var footer: some View {
+  /// When the page was last changed, and by which App's plugin: a line at
+  /// the end of the "…" menu, not on the page (PAPER.md, A page).
+  private var lastEdited: Text {
     let stored = document.stored
     let edited = Date(timeIntervalSince1970: Double(stored.updated) / 1_000)
-    return HStack(spacing: 4) {
-      Text("Edited \(edited, format: .relative(presentation: .named))")
-      if let app = stored.changedBy { Text("by \(app)") }
-    }
-    .font(.caption)
-    .foregroundStyle(.tertiary)
-    .padding(.bottom, 24)
+    let when = Text("Edited \(edited, format: .relative(presentation: .named))")
+    guard let app = stored.changedBy else { return when }
+    return Text("\(when) by \(app)")
   }
 
   // MARK: Bottom
@@ -166,14 +163,6 @@ private struct PaperPageEditor: View {
       } else if document.isSelecting {
         PaperSelectionBar(document: document)
       } else if document.focusedLineID != nil {
-        if let slash = document.slashQuery, slash.lineID == document.focusedLineID {
-          HStack {
-            PaperSlashMenu(choices: document.slashChoices) { kind in
-              Task { await document.choose(kind, at: slash.lineID, turning: true) }
-            }
-            Spacer(minLength: 0)
-          }
-        }
         PaperKeyboardToolbar(
           document: document,
           onAskAI: askAI,
@@ -271,6 +260,8 @@ private struct PaperPageEditor: View {
     Button("Ask AI About This Page", systemImage: "sparkles", action: askAI)
     Divider()
     Button("Delete", systemImage: "trash", role: .destructive) { action = PaperPageAction(kind: .delete, page: page) }
+    Divider()
+    lastEdited
   }
 
   // MARK: Actions

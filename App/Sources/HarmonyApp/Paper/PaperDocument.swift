@@ -52,8 +52,6 @@ final class PaperDocument {
   var mentionUnderCursor: String?
   /// The focused block's text view, for the formatting toolbar.
   @ObservationIgnored weak var activeEditor: (any PaperTextEditing)?
-  /// A slash command being typed.
-  private(set) var slashQuery: PaperSlashQuery?
 
   /// Whether blocks show selection circles (PAPER.md, Selecting and moving blocks).
   var isSelecting = false {
@@ -171,21 +169,7 @@ final class PaperDocument {
   func endEditing() {
     activeEditor?.endEditing()
     focusedLineID = nil
-    slashQuery = nil
   }
-
-  /// Updates the slash command for `lineID`'s shown text.
-  func updateSlashQuery(lineID: String, plain: String) {
-    guard let line = lines.first(where: { $0.id == lineID }), line.kind == .text, plain.hasPrefix("/") else {
-      if slashQuery?.lineID == lineID { slashQuery = nil }
-      return
-    }
-    let query = String(plain.dropFirst())
-    slashQuery = query.contains(where: \.isWhitespace) || query.count > 24 ? nil : PaperSlashQuery(lineID: lineID, query: query)
-  }
-
-  /// Closes the slash command's menu, leaving what was typed.
-  func dismissSlashQuery() { slashQuery = nil }
 
   // MARK: Stored changes
 

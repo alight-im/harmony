@@ -30,11 +30,7 @@ extension PaperDocument {
     if let lineID, let index = index(of: lineID),
       turning || (lines[index].kind == .text && lines[index].text.isEmpty)
     {
-      change {
-        lines[index] = lines[index].turned(into: kind)
-        if slashQuery?.lineID == lineID { lines[index].text = "" }
-      }
-      dismissSlashQuery()
+      change { lines[index] = lines[index].turned(into: kind) }
       if kind == .divider { addTextLine(after: lineID) } else if lines[index].isTextual { focus(.line(lineID), caret: .end) }
       return lineID
     }
@@ -71,13 +67,10 @@ extension PaperDocument {
   /// block at `lineID`, or after it.
   func insertPageLink(to page: String, at lineID: String?) {
     let link = PaperLine(id: newBlockID(), kind: .page, text: page)
-    if let lineID, let index = index(of: lineID), lines[index].kind == .text, lines[index].text.isEmpty
-      || slashQuery?.lineID == lineID
-    {
+    if let lineID, let index = index(of: lineID), lines[index].kind == .text, lines[index].text.isEmpty {
       change {
         lines[index] = PaperLine(id: lines[index].id, kind: .page, text: page, depth: lines[index].depth)
       }
-      dismissSlashQuery()
     } else {
       insert(link, after: lineID)
     }

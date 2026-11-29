@@ -3,10 +3,11 @@ import HarmonyCore
 import HarmonyUI
 import SwiftUI
 
-/// One block of a page (PAPER.md, Blocks): its handle, its marker (bullet,
-/// number, checkbox, disclosure, quote bar) and its content, indented by
-/// depth. Text is edited in place; the handle drags the block and opens its
-/// menu; a block dropped on it lands just under it.
+/// One block of a page (PAPER.md, Blocks): its handle (the Mac's pointer
+/// only), its marker (bullet, number, checkbox, disclosure, quote bar) and
+/// its content, indented by depth. Text is edited in place; the handle drags
+/// the block and opens its menu; on touch a block is dragged in selection
+/// mode; a block dropped on it lands just under it.
 struct PaperBlockRow: View {
   let line: PaperLine
   /// The number a numbered block shows.
@@ -23,7 +24,9 @@ struct PaperBlockRow: View {
     VStack(alignment: .leading, spacing: 2) {
       HStack(alignment: .top, spacing: 4) {
         if document.isSelecting { selectionCircle }
-        handle
+        #if os(macOS)
+          handle
+        #endif
         marker
         content
       }
@@ -36,8 +39,12 @@ struct PaperBlockRow: View {
     }
     .padding(.leading, CGFloat(line.depth) * 24)
     .padding(.top, topSpacing)
-    .padding(.vertical, 2)
-    .background(isSelected ? Color.accentColor.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+    .padding(.vertical, Self.verticalPadding)
+    .frame(minHeight: document.isSelecting ? 44 : nil, alignment: .leading)
+    .padding(.horizontal, document.isSelecting ? 6 : 0)
+    .background(
+      isSelected ? Color.accentColor.opacity(0.12) : Color.clear,
+      in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay(alignment: .bottomLeading) {
       if isTargeted {
         Capsule()
@@ -58,9 +65,14 @@ struct PaperBlockRow: View {
         Color.clear.contentShape(Rectangle()).onTapGesture(perform: toggleSelected)
       }
     }
+    .modifier(PaperTouchBlockDrag(line: line, isEnabled: document.isSelecting))
   }
 
   private var isSelected: Bool { document.selection.contains(line.id) }
+
+  /// The space above and below each block: roomy enough to tap one block
+  /// and not its neighbour, like Notes and Notion.
+  private static let verticalPadding: CGFloat = 5
 
   private var topSpacing: CGFloat {
     switch line.kind {
@@ -86,17 +98,19 @@ struct PaperBlockRow: View {
   private var selectionCircle: some View {
     Button(action: toggleSelected) {
       Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+        .font(.title3)
         .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-        .frame(width: 24, height: firstLineHeight)
+        .frame(width: 30, height: max(firstLineHeight, 30))
     }
     .buttonStyle(.plain)
     .accessibilityLabel(isSelected ? "Deselect block" : "Select block")
   }
 
-  /// The ⋮⋮ handle: shown on hover on the Mac, and on touch while the block
-  /// is edited or the page selects blocks.
+  /// The ☰ handle, on the Mac only: shown while the pointer is over the
+  /// block or the page selects blocks. Touch has the keyboard toolbar and
+  /// the context menus instead.
   private var handle: some View {
-    let shows = isHovered || document.focusedLineID == line.id || document.isSelecting
+    let shows = isHovered || document.isSelecting
     return Image(systemName: "line.3.horizontal")
       .font(.caption.weight(.bold))
       .foregroundStyle(.tertiary)
@@ -198,7 +212,7 @@ struct PaperBlockRow: View {
     let editing = document.focusedLineID == line.id
     switch line.kind {
     case .heading1, .heading2, .heading3, .heading4: return line.kind.paperTitle
-    case .text: return editing ? "Type “/” for commands" : nil
+    case .text: return nil
     case .todo: return editing ? "To-do" : nil
     case .toggle: return editing ? "Toggle" : nil
     case .quote: return editing ? "Quote" : nil
@@ -246,6 +260,28 @@ struct PaperBlockRow: View {
 
   private func toggleSelected() {
     if isSelected { document.selection.remove(line.id) } else { document.selection.insert(line.id) }
+  }
+}
+
+/// On touch, a block in selection mode is dragged by the whole row, as the
+/// Mac drags it by its handle (PAPER.md, Selecting and moving blocks).
+private struct PaperTouchBlockDrag: ViewModifier {
+  let line: PaperLine
+  let isEnabled: Bool
+
+  func body(content: Content) -> some View {
+    #if os(macOS)
+      content
+    #else
+      if isEnabled {
+        content.draggable(PaperDragItem.block(line.id)) {
+          Label(PaperInlineMarkdown.plainText(line.text).prefix(40), systemImage: line.kind.paperSymbol)
+            .padding(8)
+        }
+      } else {
+        content
+      }
+    #endif
   }
 }
 

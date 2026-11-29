@@ -29,7 +29,6 @@ extension PaperDocument {
       return
     }
     change(typingIn: lineID) { lines[index].text = markdown }
-    updateSlashQuery(lineID: lineID, plain: plain)
   }
 
   /// Return: splits the block at the cursor, `before` staying and `after`
