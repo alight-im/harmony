@@ -30,8 +30,11 @@ struct PaperHomeView: View {
         }
         if !recents.isEmpty {
           Section("Recents") {
-            PaperRecentsStrip(pages: recents) { navigation.open($0.page) }
-              .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            ForEach(recents) { page in
+              PaperTreeRow(
+                page: page, depth: 0, library: library, navigation: navigation, showsDisclosure: false,
+                onAction: { action = $0 })
+            }
           }
         }
         Section("Pages") {
@@ -39,17 +42,9 @@ struct PaperHomeView: View {
             emptyState
           }
           ForEach(rows) { row in
-            switch row.content {
-            case .page(let page):
-              PaperTreeRow(
-                page: page, depth: row.depth, library: library, navigation: navigation, showsDisclosure: true,
-                onAction: { action = $0 })
-            case .empty:
-              Text("No pages inside")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .padding(.leading, CGFloat(row.depth) * 16 + 30)
-            }
+            PaperTreeRow(
+              page: row.page, depth: row.depth, library: library, navigation: navigation, showsDisclosure: true,
+              onAction: { action = $0 })
           }
           .dropDestination(for: String.self) { items, index in dropBetween(items, at: index) }
         }
@@ -75,12 +70,19 @@ struct PaperHomeView: View {
     .toolbar { homeMenu }
     .modifier(SidebarButtonUnlessInSheet(isInSheet: isInSheet))
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      if navigation.isCompact {
-        PaperBottomBar(
-          onSearch: { navigation.isSearching = true },
-          onAskAI: { onAskAI(nil) },
-          onNewPage: newPage)
+      // Search owns the screen while it is open: the bar slides away and
+      // back (PAPER.md, Search).
+      VStack(spacing: 0) {
+        if navigation.isCompact, !navigation.isSearching {
+          PaperBottomBar(
+            onSearch: { navigation.isSearching = true },
+            onAskAI: { onAskAI(nil) },
+            onNewPage: newPage
+          )
+          .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
       }
+      .animation(.snappy, value: navigation.isSearching)
     }
     .paperPageActions($action, library: library) { navigation.forget($0) }
   }
@@ -97,13 +99,8 @@ struct PaperHomeView: View {
     var seen: Set<String> = []
     func walk(_ parent: String?, depth: Int) {
       for page in library.children(of: parent) where seen.insert(page.page).inserted {
-        rows.append(PaperTreeEntry(content: .page(page), depth: depth))
-        guard navigation.expanded.contains(page.page) else { continue }
-        if library.hasChildren(page.page) {
-          walk(page.page, depth: depth + 1)
-        } else {
-          rows.append(PaperTreeEntry(content: .empty(under: page.page), depth: depth + 1))
-        }
+        rows.append(PaperTreeEntry(page: page, depth: depth))
+        if navigation.expanded.contains(page.page) { walk(page.page, depth: depth + 1) }
       }
     }
     walk(nil, depth: 0)
@@ -123,11 +120,7 @@ struct PaperHomeView: View {
   @ToolbarContentBuilder
   private var homeMenu: some ToolbarContent {
     ToolbarItem(placement: .primaryAction) {
-      Menu("More", systemImage: "ellipsis") {
-        Button("Expand All", systemImage: "chevron.down") {
-          navigation.expanded = Set(library.pages.map(\.page))
-        }
-        Button("Collapse All", systemImage: "chevron.right") { navigation.expanded = [] }
+      Menu("Sort", systemImage: "arrow.up.arrow.down") {
         Picker("Sort", selection: Bindable(library).sort) {
           ForEach(PaperSort.allCases) { Text($0.title).tag($0) }
         }
@@ -160,29 +153,12 @@ struct PaperHomeView: View {
   }
 }
 
-/// One row of the flattened tree.
+/// One row of the flattened tree: a page at its depth.
 struct PaperTreeEntry: Identifiable {
-  enum Content {
-    case page(PageRecord)
-    /// "No pages inside" under an expanded page.
-    case empty(under: String)
-  }
-
-  var content: Content
+  var page: PageRecord
   var depth: Int
 
-  /// The row's page, for a page row.
-  var page: PageRecord? {
-    if case .page(let page) = content { return page }
-    return nil
-  }
-
-  var id: String {
-    switch content {
-    case .page(let page): page.page
-    case .empty(let parent): "empty-\(parent)"
-    }
-  }
+  var id: String { page.page }
 }
 
 /// The sidebar button on Paper's Home on the main surface, not in a sheet.

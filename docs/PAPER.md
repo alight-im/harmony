@@ -37,17 +37,18 @@ points wide, and the open page beside it; Home's tree highlights that page.
 
 Top to bottom:
 
-- **Title** "Paper", with a **"…" menu**: Expand all, Collapse all, and
-  Sort (Manual, which is the pages' `order`; Title; Last edited).
+- **Title** "Paper", with a **Sort menu**: Manual (the pages' `order`),
+  Title, Last edited. There is no expand-all or collapse-all: the tree is
+  opened page by page.
 - **Favorites**: the pages the person starred, in the order starred, as
   rows (icon, title). Hidden while there are none.
-- **Recents**: the ten pages opened last on this device, newest first, as a
-  horizontal row of cards (icon, title, "Edited <relative time>"). Hidden
-  while there are none.
+- **Recents**: the ten pages opened last on this device, newest first, as
+  rows like Favorites (icon, title), the same context menu. Hidden while
+  there are none.
 - **Pages**: the page tree. Each top-level page is a row (a disclosure
   chevron, icon, title), its children indented under it while expanded;
-  the chevron is dimmed for a page without children. An expanded page
-  without children shows "No pages inside" in secondary text. Tapping a row opens the page. Each row has a context menu:
+  only a page with pages inside has a chevron (the others keep its space,
+  so icons line up), and nothing is shown for an empty page. Tapping a row opens the page. Each row has a context menu:
   Open, Add page inside, Add to Favorites (or Remove from Favorites),
   Rename, Change icon, Duplicate, Move to…, Delete. A page is dragged onto
   another page to move it inside, or between two rows to put it there among
@@ -68,7 +69,9 @@ the account); they do not sync.
 ## Search
 
 The search button opens search over every page: its field takes the
-keyboard, and results update as the person types. A page matches when every
+keyboard, and results update as the person types. While search is open the
+bottom bar slides away (animated, never instantly), and slides back when it
+closes. A page matches when every
 word of the query is in its title or in its blocks' text (case and
 diacritics ignored). Results list title matches first, then content
 matches, each newest edit first; a result shows the page's icon, title, its

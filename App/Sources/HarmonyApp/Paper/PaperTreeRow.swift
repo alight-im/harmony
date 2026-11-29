@@ -2,7 +2,8 @@ import Foundation
 import HarmonyCore
 import SwiftUI
 
-/// One page in Home's tree or favorites: its disclosure, icon and title;
+/// One page in Home's tree, favorites or recents: its disclosure (only
+/// when it has pages inside), icon and title;
 /// tap opens it, its context menu changes it, and another page dropped on
 /// it moves inside it (PAPER.md, Home; Reordering pages).
 struct PaperTreeRow: View {
@@ -17,7 +18,7 @@ struct PaperTreeRow: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      if showsDisclosure {
+      if showsDisclosure, library.hasChildren(page.page) {
         Button {
           withAnimation(.snappy) {
             if isExpanded { navigation.expanded.remove(page.page) } else { navigation.expanded.insert(page.page) }
@@ -26,12 +27,16 @@ struct PaperTreeRow: View {
           Image(systemName: "chevron.right")
             .font(.caption.weight(.semibold))
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
-            .foregroundStyle(library.hasChildren(page.page) ? .secondary : .tertiary)
+            .foregroundStyle(.secondary)
             .frame(width: 22, height: 28)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isExpanded ? "Collapse" : "Expand")
+      } else if showsDisclosure {
+        // A page without pages inside has nothing to expand; the space
+        // keeps its icon in line with its siblings'.
+        Color.clear.frame(width: 22, height: 28)
       }
       Button {
         navigation.open(page.page)
