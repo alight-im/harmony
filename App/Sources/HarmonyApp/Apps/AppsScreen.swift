@@ -40,14 +40,16 @@ struct AppsScreen: View {
       #if os(iOS)
         .toolbar {
           ToolbarItem(placement: .largeTitle) {
+            // At the leading edge, as every large title; the slot centers
+            // what it is given.
             Menu { kindPicker } label: {
-              HStack(spacing: 6) {
+              HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(kind.title).font(.largeTitle.bold())
-                Image(systemName: "chevron.down").font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
               }
               .foregroundStyle(.primary)
-              .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityHint("Shows Apps or Skills")
           }
         }
