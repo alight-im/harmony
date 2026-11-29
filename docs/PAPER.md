@@ -101,14 +101,34 @@ An empty query shows Recents.
 - **Bottom bar**: in a compact width, the same glass bar as Home while no
   block is being edited.
 
-The page saves itself: an edit is saved half a second after the last
-keystroke, when the page closes and when the app goes to the background.
-Each save carries the version it was made on (`expectedVersion`). When the
-page changed elsewhere first (an agent, another device), Paper keeps the
-person's edits and shows a glass banner over the page: "This page changed
-elsewhere." with **Keep mine** (saves without the version check) and **Show
-theirs** (drops the unsaved edits and shows the stored page). A change from
-elsewhere while nothing is unsaved shows at once.
+The page saves itself (Saving and changes from elsewhere, below).
+
+### Saving and changes from elsewhere
+
+Paper works like Notion: the last write wins and a change from elsewhere
+merges in live. There is no conflict banner and nothing to choose.
+
+- An edit is saved half a second after the last keystroke, when the page
+  closes and when the app goes to the background. Each save carries the
+  version it was made on (`expectedVersion`), so the server never stores
+  an edit over a version it did not see.
+- A version stored elsewhere (an agent, another device, Home's rename) while
+  nothing here is unsaved shows at once.
+- One that arrives while edits here are unsaved is merged into them, and
+  the merge is saved on that version. Paper keeps the version its edits
+  started from (the base) and compares both sides with it: the title, the
+  icon and the place (parent and order) each take the side that changed
+  them; blocks are matched by id, each block's content takes the side that
+  changed it, blocks follow the other side's order with the blocks added or
+  moved here placed after the block they follow here, and blocks deleted on
+  either side are gone (a block changed here but deleted there is kept).
+  When both sides changed the same field or block, this device's change
+  wins, as it is the later write.
+- A save refused because the page changed first merges the newer version
+  the same way and saves again (up to three times in a row). Any other
+  failure shows as an error banner with the real error; the edits stay.
+- A page deleted elsewhere while open shows "This page was deleted." over
+  it.
 
 ### Blocks
 

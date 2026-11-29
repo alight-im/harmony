@@ -71,7 +71,7 @@ private struct PaperPageEditor: View {
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
-    .background { PaperConflictBanner(document: document) }
+    .background { PaperPageStatusBanner(document: document) }
     .navigationTitle(document.title.isEmpty ? "Untitled" : document.title)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

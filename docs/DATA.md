@@ -81,7 +81,7 @@ given to both the server and the apps.
 | `files` | `owner, file` | One stored file (attachment or Library text): name, type, size, file store key, where it came from; index `by-created` is `owner, created` |
 | `artifacts` | `owner, artifact` | One artifact: type, title, language, content, the conversation and message that made it, project, times |
 | `app_data` | `owner, app, key` | One app-owned opaque durable value: Kten bytes and update time (Apps and plugins) |
-| `pages` | `owner, page` | One page, as Paper shows it (PAGES.md): parent, title, icon, section, typed blocks, order, project, version, changedBy, legacyBlocks, times |
+| `pages` | `owner, page` | One page, as Paper shows it (PAGES.md): parent, title, icon, section, typed blocks, order, project, version, changedBy, legacyBlocks, times. A save names the `version` it was made on and is refused when the page moved on; Paper then merges that version into its edits by block id, the later write winning, and saves again (PAPER.md, Saving and changes from elsewhere) |
 | `work_folders` | `owner, folder` | The folders Work conversations can act in |
 | `conversation_contexts` | `owner, conversation` | The token use of the conversation's last model call |
 | `memories` | `owner, memory` | A fact kept about the person; index `by-created` is `owner, created` |

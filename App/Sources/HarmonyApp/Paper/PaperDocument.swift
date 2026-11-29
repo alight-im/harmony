@@ -9,8 +9,11 @@ import Observation
 ///
 /// Edits change the document at once and bump ``revision``; the page view
 /// saves half a second after the last one, and when it closes. Each save
-/// carries the version it was made on, so a change made elsewhere first is
-/// never overwritten unseen: it becomes a ``conflict`` the person settles.
+/// carries the version it was made on. A version stored elsewhere meanwhile
+/// (an agent, another device) is merged into the edits here at once
+/// (``PaperMerge``): each block keeps the side that changed it, this
+/// device's change winning when both did, and the merge is saved. Nothing
+/// asks the person to choose (PAPER.md, Saving and changes from elsewhere).
 @MainActor
 @Observable
 final class PaperDocument {
@@ -29,12 +32,11 @@ final class PaperDocument {
   /// Bumped on every change made here; the page view saves once it settles.
   private(set) var revision = 0
   private var savedRevision = 0
-  /// The stored version the edits here are made on.
+  /// The stored version the edits here are made on, and what it held.
   private var baseVersion: Int64
+  private var base: PaperPageState
   /// The version a save in flight was made on, while one is.
   private var savingFrom: Int64?
-  /// A version stored elsewhere while this page had unsaved edits.
-  private(set) var conflict: PageRecord?
   /// The last save's failure, with the real error.
   private(set) var failure: String?
   /// Whether the page was deleted while open.
@@ -81,6 +83,7 @@ final class PaperDocument {
     order = page.order
     lines = PaperOutline.lines(of: page.blocks)
     baseVersion = page.version
+    base = PaperPageState(page)
     self.library = library
   }
 
@@ -108,6 +111,11 @@ final class PaperDocument {
     body()
     lines = PaperOutline.normalized(lines)
     revision += 1
+  }
+
+  /// The page as it is here.
+  private var state: PaperPageState {
+    PaperPageState(title: title, icon: icon, parent: parent, order: order, lines: lines)
   }
 
   private var snapshot: PaperDocumentSnapshot {
@@ -173,9 +181,9 @@ final class PaperDocument {
 
   // MARK: Stored changes
 
-  /// Takes the page as stored now: shows a change made elsewhere at once
-  /// when nothing here is unsaved, else keeps the edits and raises a
-  /// ``conflict``. A save of this document arriving back is not a change.
+  /// Takes the page as stored now: a change made elsewhere shows at once,
+  /// merged into the edits here when there are unsaved ones. A save of
+  /// this document arriving back is not a change.
   func receive(_ record: PageRecord?) {
     guard let record else {
       isDeleted = true
@@ -185,21 +193,25 @@ final class PaperDocument {
     stored = record
     guard record.version > baseVersion else { return }
     if let from = savingFrom, record.version == from + 1 { return }
-    if isDirty { conflict = record } else { adopt(record) }
+    if isDirty { merge(record) } else { adopt(record) }
   }
 
-  /// Settles a ``conflict`` by saving the edits here over the stored page.
-  func keepMine() {
-    guard let conflict else { return }
-    baseVersion = conflict.version
-    self.conflict = nil
+  /// Rebases the unsaved edits here onto `record`, stored elsewhere, and
+  /// counts the result as a change so it is saved.
+  private func merge(_ record: PageRecord) {
+    let theirs = PaperPageState(record)
+    let merged = PaperMerge.merged(base: base, mine: state, theirs: theirs)
+    Self.logger.info(
+      "merged a page changed elsewhere", metadata: ["page": "\(pageID)", "version": "\(record.version)"])
+    title = merged.title
+    icon = merged.icon
+    parent = merged.parent
+    order = merged.order
+    lines = merged.lines
+    base = theirs
+    baseVersion = record.version
+    typingLineID = nil
     revision += 1
-  }
-
-  /// Settles a ``conflict`` by dropping the unsaved edits.
-  func showTheirs() {
-    guard let conflict else { return }
-    adopt(conflict)
   }
 
   private func adopt(_ record: PageRecord) {
@@ -209,9 +221,9 @@ final class PaperDocument {
     parent = record.parent
     order = record.order
     lines = PaperOutline.lines(of: record.blocks)
+    base = PaperPageState(record)
     baseVersion = record.version
     savedRevision = revision
-    conflict = nil
     failure = nil
     typingLineID = nil
   }
@@ -220,17 +232,24 @@ final class PaperDocument {
 
   /// Saves the edits not saved yet, one save at a time, each on the
   /// version it was made on. A save already running saves what follows it.
+  /// A save refused because the page changed elsewhere first merges that
+  /// version and saves again.
   func save() async {
     guard savingFrom == nil else { return }
-    while isDirty, conflict == nil, !isDeleted {
+    var merges = 0
+    while isDirty, !isDeleted {
       let sent = revision
+      let sentState = state
       let from = baseVersion
-      let request = pageSave(expectedVersion: from)
+      let request = pageSave(sentState, expectedVersion: from)
       savingFrom = from
       do {
         try await connection.savePage(request)
         savingFrom = nil
-        baseVersion = max(baseVersion, from + 1)
+        if baseVersion == from {
+          baseVersion = from + 1
+          base = sentState
+        }
         savedRevision = sent
         failure = nil
       } catch is CancellationError {
@@ -240,8 +259,14 @@ final class PaperDocument {
       } catch {
         savingFrom = nil
         Self.logger.warning("saving a page failed", metadata: ["page": "\(pageID)", "error": "\(error)"])
-        // A newer version stored elsewhere is why a versioned save is refused.
-        if stored.version > baseVersion { conflict = stored } else { failure = "\(error)" }
+        // A newer version stored elsewhere is why a versioned save is
+        // refused: merge it (unless that happened while saving) and save again.
+        if stored.version > baseVersion { merge(stored) }
+        if baseVersion > from, merges < Self.mergesPerSave {
+          merges += 1
+          continue
+        }
+        failure = "\(error)"
         return
       }
     }
@@ -262,13 +287,17 @@ final class PaperDocument {
     await save()
   }
 
-  /// The save for the page as it is here.
-  private func pageSave(expectedVersion: Int64) -> PageSave {
-    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+  /// How many times one save merges a newer version and tries again before
+  /// it reports the refusal.
+  private static let mergesPerSave = 3
+
+  /// The save for `state` on `expectedVersion`.
+  private func pageSave(_ state: PaperPageState, expectedVersion: Int64) -> PageSave {
+    let trimmed = state.title.trimmingCharacters(in: .whitespacesAndNewlines)
     return PageSave(
-      page: pageID, parent: parent, title: trimmed.isEmpty ? "Untitled" : trimmed, icon: icon,
-      section: stored.section, blocks: PaperOutline.blocks(of: lines), order: order, project: stored.project,
-      expectedVersion: expectedVersion, at: minter.now())
+      page: pageID, parent: state.parent, title: trimmed.isEmpty ? "Untitled" : trimmed, icon: state.icon,
+      section: stored.section, blocks: PaperOutline.blocks(of: state.lines), order: state.order,
+      project: stored.project, expectedVersion: expectedVersion, at: minter.now())
   }
 
   func dismissFailure() { failure = nil }
