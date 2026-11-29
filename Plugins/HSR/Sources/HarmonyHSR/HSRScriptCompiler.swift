@@ -697,12 +697,12 @@ public actor HSRScriptCompiler {
         if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) { return candidate }
       }
     }
-    for searchPath in (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":") {
-      let candidate = URL(filePath: String(searchPath)).appending(path: "swift")
+    // The person's login PATH, which holds the system folders too.
+    for searchPath in HSRLoginEnvironment.path {
+      let candidate = URL(filePath: searchPath).appending(path: "swift")
       if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) { return candidate }
     }
-    let systemSwift = URL(filePath: "/usr/bin/swift")
-    return FileManager.default.isExecutableFile(atPath: systemSwift.path(percentEncoded: false)) ? systemSwift : nil
+    return nil
   }
 
   private static func findModule(in directory: URL) -> URL? {

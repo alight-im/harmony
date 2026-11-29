@@ -330,9 +330,12 @@ public struct HSRCapabilityRouter: Sendable {
 
   private static var safeEnvironment: [String: String] {
     var environment: [String: String] = [:]
-    if let home = ProcessInfo.processInfo.environment["HOME"] { environment["HOME"] = home }
-    if let path = ProcessInfo.processInfo.environment["PATH"] { environment["PATH"] = path }
-    if let temporary = ProcessInfo.processInfo.environment["TMPDIR"] { environment["TMPDIR"] = temporary }
+    // The person's login environment, so a tool means what it means in their
+    // terminal (HSRLoginEnvironment).
+    let login = HSRLoginEnvironment.values
+    if let home = login["HOME"] { environment["HOME"] = home }
+    if let path = login["PATH"] { environment["PATH"] = path }
+    if let temporary = login["TMPDIR"] { environment["TMPDIR"] = temporary }
     environment["LANG"] = "en_US.UTF-8"
     return environment
   }
@@ -342,14 +345,10 @@ public struct HSRCapabilityRouter: Sendable {
     return found
   }
 
-  /// The first executable called `name` in a `PATH` folder or, for a
-  /// launch agent whose `PATH` is the system's alone, in a usual install
-  /// folder (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`); nil
-  /// when there is none.
+  /// The first executable called `name` in a folder of the person's login
+  /// `PATH` (HSRLoginEnvironment); nil when there is none.
   private static func executableOnPath(named name: String) -> URL? {
-    let installFolders = ["/opt/homebrew/bin", "/usr/local/bin", NSHomeDirectory() + "/.local/bin"]
-    let folders = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init) + installFolders
-    for path in folders {
+    for path in HSRLoginEnvironment.path {
       let candidate = URL(filePath: String(path)).appending(path: name)
       if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) { return candidate }
     }

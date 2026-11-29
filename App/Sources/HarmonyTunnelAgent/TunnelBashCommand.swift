@@ -1,11 +1,12 @@
 import Foundation
 import HarmonyCore
+import HarmonyHSR
 
 /// Runs one experimental bash-mode command on this computer, for a `bash`
 /// tunnel call (docs/BASH_MODE.md, The `bash` tool).
 ///
 /// The command runs with `/bin/bash -c` as the user the agent runs as, in the
-/// call's Work folder, with the agent's environment and standard input
+/// call's Work folder, with the person's login environment (HSRLoginEnvironment) and standard input
 /// closed. Standard output and error are one stream, read while the process
 /// runs so it can never block on a full pipe.
 enum TunnelBashCommand {
@@ -66,6 +67,9 @@ enum TunnelBashCommand {
     process.executableURL = URL(filePath: "/bin/bash")
     process.arguments = ["-c", command]
     process.currentDirectoryURL = directory
+    // The person's login environment, not the launch agent's bare one, so a
+    // command runs as in their terminal (HSRLoginEnvironment).
+    process.environment = HSRLoginEnvironment.values
     let outputPipe = Pipe()
     process.standardOutput = outputPipe
     process.standardError = outputPipe

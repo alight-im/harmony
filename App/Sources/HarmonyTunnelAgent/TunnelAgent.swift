@@ -50,6 +50,14 @@ public struct TunnelAgent: Sendable {
       directory: directory.appending(path: "files", directoryHint: .isDirectory))
     let apps = AppFolder(files: files)
     logger.info("tunnel starting", metadata: ["device": "\(credentials.device)", "host": "\(credentials.host)"])
+    // Commands and Apps' tools run with the person's login environment; a
+    // failure to read it is logged, and they fall back to this agent's own.
+    switch HSRLoginEnvironment.current {
+    case .success(let environment):
+      logger.info("login environment read", metadata: ["path": "\(environment["PATH"] ?? "")"])
+    case .failure(let error):
+      logger.error("login environment unavailable; using the agent's", metadata: ["error": "\(error)"])
+    }
     await withDiscardingTaskGroup { group in
       group.addTask { await connection.run() }
       group.addTask { await beat(connection, device: credentials.device) }
