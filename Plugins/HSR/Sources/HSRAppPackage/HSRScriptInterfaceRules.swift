@@ -43,15 +43,18 @@ public enum HSRScriptInterfaceRules {
       // Order-free calls: Swift requires labeled arguments in declaration
       // order, and models do not keep long orders, so a function takes at
       // most `maximumOptionalParameters` optional ones (its machine aside);
-      // more options are modifiers on a returned value or `var`s of a
-      // request type (PLUGIN_ARCHITECTURE.md, Script interfaces).
+      // more options are modifiers on a returned value, or fields of a
+      // request type (``HSRScriptInterface/DataType/Kind/request(_:)``),
+      // which the function takes as one parameter that counts once
+      // (PLUGIN_ARCHITECTURE.md, Order-free calls).
       let optional = function.parameters.filter { $0.defaultValue != nil && $0.name != function.machine }
       guard optional.count <= maximumOptionalParameters else {
         throw HSRScriptInterfaceError.invalid(
           place,
           "it has \(optional.count) optional parameters (\(optional.map { $0.label ?? $0.name }.joined(separator: ", "))); "
             + "at most \(maximumOptionalParameters) are allowed, since their order must be kept: "
-            + "make the rest modifiers on a returned value, or vars of a request type")
+            + "take the rest as one request parameter (a struct conforming to HSRRequest, all fields defaulted), "
+            + "or make them modifiers on a returned value")
       }
       if let machine = function.machine, !function.parameters.contains(where: { $0.name == machine }) {
         throw HSRScriptInterfaceError.invalid(place, "its machine parameter \(machine) is not one of its parameters")
@@ -73,13 +76,14 @@ public enum HSRScriptInterfaceRules {
         throw HSRScriptInterfaceError.invalid(place, "it may not conform to \(conformance)")
       }
       switch dataType.kind {
-      case .structure(let fields), .union(let fields):
+      case .structure(let fields), .union(let fields), .request(let fields):
         for field in fields {
           try identifier(field.name, place)
           try type(field.type, place)
           if let key = field.key { try plainString(key, place) }
           if let value = field.defaultValue { try expression(value, place) }
         }
+        if case .request(let fields) = dataType.kind { try request(fields, place) }
       case .enumeration(let rawType, let cases):
         try type(rawType, place)
         for item in cases {
@@ -92,6 +96,30 @@ public enum HSRScriptInterfaceRules {
           try expression(item.rawValue, place)
         }
       }
+    }
+  }
+
+  /// The names a request's field may not have: its generated members'.
+  public static let reservedRequestFields: Set<String> = ["init", "self", "Type", "encode"]
+
+  /// A request's fields: each has a default, since a request is made with
+  /// `init()` and changed field by field, and none is boxed or reserved.
+  private static func request(_ fields: [HSRScriptInterface.Field], _ place: String) throws {
+    var names: Set<String> = []
+    for field in fields {
+      let name = field.name.hasPrefix("`") && field.name.hasSuffix("`")
+        ? String(field.name.dropFirst().dropLast()) : field.name
+      guard field.defaultValue != nil || field.type.hasSuffix("?") else {
+        throw HSRScriptInterfaceError.invalid(
+          place, "its field \(field.name) has no default; every field of a request needs one, since it is made with init()")
+      }
+      guard !field.isIndirect else {
+        throw HSRScriptInterfaceError.invalid(place, "its field \(field.name) is indirect, which a request's field may not be")
+      }
+      guard !reservedRequestFields.contains(name) else {
+        throw HSRScriptInterfaceError.invalid(place, "its field \(field.name) has a name its generated members use")
+      }
+      guard names.insert(name).inserted else { throw HSRScriptInterfaceError.duplicate("\(place) field \(name)") }
     }
   }
 

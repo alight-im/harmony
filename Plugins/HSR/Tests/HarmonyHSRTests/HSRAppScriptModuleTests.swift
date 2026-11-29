@@ -52,6 +52,65 @@ struct HSRAppScriptModuleTests {
     #expect(text.contains("public struct Bucket: Codable, Sendable, Equatable {"))
   }
 
+  @Test("a group module keeps only referenced functions and their transitive types")
+  func selectedFunctions() {
+    let interface = HSRScriptInterface(
+      module: "HSRStore",
+      groups: [.init(name: "Buckets", summary: "Buckets.")],
+      functions: [
+        .init(
+          namespace: "Buckets", name: "list", group: "Buckets", parameters: [],
+          returns: "Buckets.Page", description: "Lists buckets.", plugin: "store", operation: "list",
+          request: "Buckets.ListInput()"),
+        .init(
+          namespace: "Buckets", name: "delete", group: "Buckets", parameters: [],
+          returns: "Buckets.Deleted", description: "Deletes a bucket.", plugin: "store", operation: "delete",
+          request: "Buckets.DeleteInput()"),
+      ],
+      types: [
+        .init(name: "Buckets.ListInput", group: "Buckets", kind: .structure([])),
+        .init(name: "Buckets.Page", group: "Buckets", kind: .structure([
+          .init(name: "items", type: "[Buckets.Bucket]"),
+        ])),
+        .init(name: "Buckets.Bucket", group: "Buckets", kind: .structure([
+          .init(name: "name", type: "String"),
+        ])),
+        .init(name: "Buckets.DeleteInput", group: "Buckets", kind: .structure([])),
+        .init(name: "Buckets.Deleted", group: "Buckets", kind: .structure([])),
+      ])
+    let uses = HSRScriptModuleSource.identifiers(in: "let page = try Buckets.list()")
+    let text = HSRScriptModuleSource(interface: interface, group: "Buckets", uses: uses).source
+    #expect(text.contains("public static func list("))
+    #expect(text.contains("public struct ListInput:"))
+    #expect(text.contains("public struct Page:"))
+    #expect(text.contains("public struct Bucket:"))
+    #expect(!text.contains("public static func delete("))
+    #expect(!text.contains("public struct DeleteInput:"))
+    #expect(!text.contains("public struct Deleted:"))
+  }
+
+  @Test("nested types with matching names retain the required dependency")
+  func selectedNestedTypes() {
+    let interface = HSRScriptInterface(
+      module: "HSRStore", groups: [.init(name: "Buckets", summary: "Buckets.")], functions: [],
+      types: [
+        .init(name: "Buckets.First", group: "Buckets", kind: .structure([])),
+        .init(name: "Buckets.First.Result", group: "Buckets", kind: .structure([])),
+        .init(name: "Buckets.Second", group: "Buckets", kind: .structure([])),
+        .init(name: "Buckets.Second.Result", group: "Buckets", kind: .structure([])),
+      ])
+    func selected(returning type: String) -> Set<String> {
+      let function = HSRScriptInterface.Function(
+        namespace: "Buckets", name: "list", group: "Buckets", parameters: [], returns: type,
+        description: "Lists.", plugin: "store", operation: "list", request: "Empty()")
+      return Set(interface.types(in: "Buckets", for: [function], naming: []).map(\.name))
+    }
+    #expect(selected(returning: "Second.Result") == ["Buckets.Second", "Buckets.Second.Result"])
+    #expect(selected(returning: "Result") == [
+      "Buckets.First", "Buckets.First.Result", "Buckets.Second", "Buckets.Second.Result",
+    ])
+  }
+
   @Test(
     "a script importing an installed App's group compiles against modules written on this computer",
     .enabled(if: ProcessInfo.processInfo.environment["HARMONY_APP_MODULE_BUILD"] == "1"))
@@ -108,5 +167,44 @@ struct HSRAppScriptModuleTests {
     let bytes = try await compiler.compile(source, timeoutSeconds: 1500)
     print("packaged modules \(imports) compiled and linked in \(start.duration(to: clock.now)), \(bytes.count) bytes")
     #expect(!bytes.isEmpty)
+  }
+}
+
+/// A request type's module source (PLUGIN_ARCHITECTURE.md, Order-free
+/// calls): `init()`, defaulted `var`s and one modifier per field.
+@Suite("App script module requests")
+struct HSRAppScriptModuleRequestTests {
+  @Test("a request gets init(), a modifier per field and no memberwise initializer")
+  func requestSource() throws {
+    let interface = HSRScriptInterface(
+      module: "HSRBuild",
+      functions: [
+        .init(
+          namespace: "HSRBuild", name: "build",
+          parameters: [
+            .init(label: "_", name: "request", type: "HSRBuild.Build", defaultValue: "HSRBuild.Build()"),
+            .init(label: "on", name: "machine", type: "String?", defaultValue: "nil"),
+          ],
+          returns: "HSRCommandResult", description: "Builds.", plugin: "build-tools", operation: "build",
+          request: "request", machine: "machine"),
+      ],
+      types: [
+        .init(name: "HSRBuild.Toolchain", kind: .union([.init(name: "swiftly", type: "String", defaultValue: "\"\"")])),
+        .init(name: "HSRBuild.Build", kind: .request([
+          .init(name: "package", type: "String", defaultValue: "\".\""),
+          .init(name: "toolchain", type: "HSRBuild.Toolchain?", key: "compiler", defaultValue: "nil"),
+        ])),
+      ])
+    try HSRScriptInterfaceRules.validate(interface)
+    let text = HSRScriptModuleSource(interface: interface).source
+    #expect(text.contains("public struct Build: HSRRequest {"))
+    #expect(text.contains(#"public var package: String = ".""#))
+    #expect(text.contains("public init() {}"))
+    #expect(!text.contains("public init(package:"))
+    #expect(text.contains("public func toolchain(_ value: HSRBuild.Toolchain) -> Self {"))
+    #expect(text.contains("public func package(_ value: String) -> Self {"))
+    #expect(text.contains(#"case toolchain = "compiler""#))
+    #expect(text.contains(#"case swiftly(String = "")"#))
+    #expect(text.contains("public static func build(_ request: HSRBuild.Build = HSRBuild.Build(), on machine: String? = nil)"))
   }
 }

@@ -137,7 +137,8 @@ public struct HSRScriptInterface: Codable, Sendable, Equatable {
   }
 
   /// One data type functions take or answer: its stored fields or cases,
-  /// never code. Harmony gives a structure a memberwise initializer.
+  /// never code. Harmony gives a structure a memberwise initializer, and a
+  /// request an empty initializer and one modifier per field.
   public struct DataType: Codable, Sendable, Equatable {
     /// Its name, qualified by the namespace it is nested in:
     /// `HSRHarmonyServer.Target`.
@@ -169,17 +170,25 @@ public struct HSRScriptInterface: Codable, Sendable, Equatable {
       case stringValue([Case])
       /// Exactly one of several values, each under its own key.
       case union([Field])
+      /// The options of one call (PLUGIN_ARCHITECTURE.md, Order-free
+      /// calls): stored fields that all have defaults, set in any order.
+      /// Harmony gives it `init()` and, per field, a modifier answering a
+      /// changed copy (`Build().product("x").sdk("y")`), never a memberwise
+      /// initializer, whose labels would have to come in order.
+      case request([Field])
     }
   }
 
-  /// One stored field of a structure, or one case of a union.
+  /// One stored field of a structure or request, or one case of a union.
   public struct Field: Codable, Sendable, Equatable {
     public var name: String
     /// Its type; optional fields end in `?`.
     public var type: String
     /// The key it is encoded under, when it is not ``name``.
     public var key: String?
-    /// The memberwise initializer's default value for it.
+    /// The memberwise initializer's default value for it; a request
+    /// field's initial value; a union case's default associated value
+    /// (`.swiftly()` for `case swiftly(String = "")`).
     public var defaultValue: String?
     /// Whether it is stored boxed, for a type that contains itself.
     public var isIndirect: Bool

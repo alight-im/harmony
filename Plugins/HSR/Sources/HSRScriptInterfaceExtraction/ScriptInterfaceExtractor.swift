@@ -27,7 +27,9 @@ import SwiftSyntax
 ///   stored properties (and `CodingKeys`), cases or raw values, and the
 ///   defaults of its public initializer's parameters. Harmony gives it a
 ///   memberwise initializer; methods and computed properties stay private
-///   to the App.
+///   to the App. A structure conforming to `HSRRequest` is a **request**:
+///   its stored properties all have initial values, and Harmony gives it
+///   `init()` and a modifier per field instead (Order-free calls).
 public struct ScriptInterfaceExtractor: Sendable {
   /// The App's id, which its calls name as their plugin.
   public let app: String
@@ -325,7 +327,7 @@ public struct ScriptInterfaceExtractor: Sendable {
     switch declaration.kind {
     case .structure:
       let fields = try storedFields(properties: properties, initializers: bodies.flatMap(\.initializers), keys: keys)
-      if fields.count == 1, fields[0].name == "rawValue", fields[0].type == "String" {
+      if !inherited.contains("HSRRequest"), fields.count == 1, fields[0].name == "rawValue", fields[0].type == "String" {
         return .init(
           name: name, group: group, description: declaration.documentation,
           kind: .stringValue(constants(name, properties: properties)), conformances: conformances)
@@ -333,6 +335,18 @@ public struct ScriptInterfaceExtractor: Sendable {
       if conformances.contains("Identifiable"), !fields.contains(where: { $0.name == "id" }) {
         warnings.append("\(name) is Identifiable through a computed id, which stays in the App; scripts get it without")
         conformances.removeAll { $0 == "Identifiable" }
+      }
+      if inherited.contains("HSRRequest") {
+        // A request's options, set in any order (PLUGIN_ARCHITECTURE.md,
+        // Order-free calls): an optional field without a value starts nil.
+        let defaulted = fields.map { field in
+          var field = field
+          if field.defaultValue == nil, field.type.hasSuffix("?") { field.defaultValue = "nil" }
+          return field
+        }
+        return .init(
+          name: name, group: group, description: declaration.documentation, kind: .request(defaulted),
+          conformances: conformances)
       }
       return .init(
         name: name, group: group, description: declaration.documentation, kind: .structure(fields),
@@ -348,6 +362,7 @@ public struct ScriptInterfaceExtractor: Sendable {
           }
           fields.append(.init(
             name: item.name.text, type: only.type.trimmedDescription, key: keys[item.name.text],
+            defaultValue: only.defaultValue.map { Self.oneLine($0.value) },
             description: documentation[item.name.text] ?? ""))
         }
         return .init(name: name, group: group, description: declaration.documentation, kind: .union(fields), conformances: conformances)

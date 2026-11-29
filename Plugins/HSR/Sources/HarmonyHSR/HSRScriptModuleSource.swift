@@ -9,10 +9,36 @@ public struct HSRScriptModuleSource: Sendable {
   public let interface: HSRScriptInterface
   /// The group whose module this is; nil for the App's own module.
   public let group: String?
+  /// The names a script uses, when only what it uses is written: a group's
+  /// functions it calls and the types they and it need. A group can hold
+  /// thousands of functions (EC2), and compiling them all for one call took
+  /// minutes and overflowed WebAssembly's function table, so a group's
+  /// module holds only those (PLUGIN_ARCHITECTURE.md, Modules on each
+  /// computer). Nil writes everything; the App's own module is always whole.
+  public let uses: Set<String>?
 
-  public init(interface: HSRScriptInterface, group: String? = nil) {
+  public init(interface: HSRScriptInterface, group: String? = nil, uses: Set<String>? = nil) {
     self.interface = interface
     self.group = group
+    self.uses = group == nil ? nil : uses
+  }
+
+  /// The identifiers in a script's `source`: what ``uses`` takes.
+  public static func identifiers(in source: String) -> Set<String> {
+    Set(source.split { !($0.isLetter || $0.isNumber || $0 == "_") }.map(String.init))
+  }
+
+  /// The functions this module holds.
+  var functions: [HSRScriptInterface.Function] {
+    let all = interface.functions(in: group)
+    guard let uses else { return all }
+    return all.filter { uses.contains(Self.bare($0.name)) }
+  }
+
+  /// The data types this module holds.
+  var types: [HSRScriptInterface.DataType] {
+    guard let uses else { return interface.types.filter { $0.group == group } }
+    return interface.types(in: group, for: functions, naming: uses)
   }
 
   /// The module's name: `HSRCairn`, or `HSRAWSEC2` for a group.
@@ -43,13 +69,13 @@ public struct HSRScriptModuleSource: Sendable {
     out += Self.documentation(summary ?? "The functions of the App module \(interface.module).", indent: "")
     out += group == nil ? "public enum \(namespace) {}\n\n" : "public enum \(namespace): HSRToolGroup {}\n\n"
 
-    let functions = interface.functions(in: group)
+    let functions = self.functions
     for owner in Self.ordered(functions.map(\.namespace)) {
       out += "extension \(owner) {\n"
       for function in functions where function.namespace == owner { out += Self.emit(function) }
       out += "}\n\n"
     }
-    for type in interface.types where type.group == group {
+    for type in types {
       let parts = type.name.split(separator: ".")
       let name = String(parts.last ?? "")
       let parent = parts.dropLast().joined(separator: ".")
@@ -97,11 +123,26 @@ public struct HSRScriptModuleSource: Sendable {
       out += "\n\(inner)public init(\(parameters.joined(separator: ", "))) {\n"
       for field in fields { out += "\(inner)  self.\(field.name) = \(field.name)\n" }
       out += "\(inner)}\n"
-      if fields.contains(where: { $0.key != nil }) {
-        out += "\n\(inner)enum CodingKeys: String, CodingKey {\n"
-        for field in fields { out += "\(inner)  case \(field.name) = \"\(field.key ?? bare(field.name))\"\n" }
-        out += "\(inner)}\n"
+      out += codingKeys(fields, indent: inner)
+      out += "\(indent)}\n"
+    case .request(let fields):
+      out += "\(indent)public struct \(name): \(conformances(["HSRRequest"], type)) {\n"
+      for field in fields {
+        out += documentation(field.description, indent: inner)
+        out += "\(inner)public var \(field.name): \(field.type) = \(field.defaultValue ?? "nil")\n"
       }
+      // `init()` and a modifier per field, never a memberwise initializer:
+      // its labels would have to come in order (PLUGIN_ARCHITECTURE.md,
+      // Order-free calls).
+      out += "\n\(inner)public init() {}\n"
+      for field in fields {
+        // An optional field's modifier takes the value itself: `.sdk("x")`.
+        let value = field.type.hasSuffix("?") ? String(field.type.dropLast()) : field.type
+        out += "\n\(inner)/// This request with `\(bare(field.name))` set to `value`.\n"
+        out += "\(inner)public func \(field.name)(_ value: \(value)) -> Self {\n"
+        out += "\(inner)  var copy = self\n\(inner)  copy.\(field.name) = value\n\(inner)  return copy\n\(inner)}\n"
+      }
+      out += codingKeys(fields, indent: inner)
       out += "\(indent)}\n"
     case .enumeration(let rawType, let cases):
       out += "\(indent)public enum \(name): \(conformances([rawType, "Codable", "Sendable"], type)) {\n"
@@ -127,7 +168,7 @@ public struct HSRScriptModuleSource: Sendable {
       out += "\(indent)public indirect enum \(name): \(conformances(["Codable", "Sendable"], type)) {\n"
       for field in fields {
         out += documentation(field.description, indent: inner)
-        out += "\(inner)case \(field.name)(\(field.type))\n"
+        out += "\(inner)case \(field.name)(\(field.type)\(field.defaultValue.map { " = \($0)" } ?? ""))\n"
       }
       out += "\(inner)/// A value under a key this version of the interface does not know.\n"
       out += "\(inner)case unknown(String)\n\n"
@@ -151,6 +192,14 @@ public struct HSRScriptModuleSource: Sendable {
       out += "\(indent)}\n"
     }
     return out
+  }
+
+  /// The `CodingKeys` of `fields` when one is encoded under another name.
+  private static func codingKeys(_ fields: [HSRScriptInterface.Field], indent: String) -> String {
+    guard fields.contains(where: { $0.key != nil }) else { return "" }
+    var out = "\n\(indent)enum CodingKeys: String, CodingKey {\n"
+    for field in fields { out += "\(indent)  case \(field.name) = \"\(field.key ?? bare(field.name))\"\n" }
+    return out + "\(indent)}\n"
   }
 
   /// `Codable, Sendable` and the type's own conformances, once each.
