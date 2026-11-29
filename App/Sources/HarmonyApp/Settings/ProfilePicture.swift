@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// The account's picture: the photo it chose (`preferences.avatar`, a file

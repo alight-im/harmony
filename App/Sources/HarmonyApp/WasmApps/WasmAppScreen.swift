@@ -1,3 +1,4 @@
+import HarmonyCore
 import HSRAppPackage
 import HarmonyClient
 import HarmonyPluginWire

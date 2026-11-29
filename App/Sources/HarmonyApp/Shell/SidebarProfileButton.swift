@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// The round profile button at the sidebar's bottom: a glass button with the

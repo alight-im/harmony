@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// An App's page (PLUGIN_ARCHITECTURE.md, The Plugins page): its icon, name

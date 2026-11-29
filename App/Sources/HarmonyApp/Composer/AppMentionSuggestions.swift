@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// The Apps matching an `@` being typed, listed over the composer as

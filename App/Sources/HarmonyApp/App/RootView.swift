@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import AlightAccountUI
 import HarmonyUI
 import SwiftUI

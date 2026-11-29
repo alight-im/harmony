@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 extension View {

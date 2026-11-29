@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 #if os(iOS)
   import UIKit
 

@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// Sets up a computer for Work. On the Mac: use this Mac, or show a code for

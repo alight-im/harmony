@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// The top of Settings, as the Apple Account page draws it: the person's

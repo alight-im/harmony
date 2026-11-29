@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import HarmonyUI
 import PhotosUI
 import SwiftUI

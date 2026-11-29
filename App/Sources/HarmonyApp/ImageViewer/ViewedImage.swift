@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import CoreGraphics
 import Foundation
 

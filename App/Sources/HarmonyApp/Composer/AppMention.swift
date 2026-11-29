@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 /// An `@App` mention being typed in the composer (docs/PLUGINS.md, App UIs
 /// in chats): the `@` word at the end of the draft, and what a picked App
 /// becomes in the message.

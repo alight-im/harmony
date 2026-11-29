@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// A person's initials in a circle, as Contacts draws someone without a

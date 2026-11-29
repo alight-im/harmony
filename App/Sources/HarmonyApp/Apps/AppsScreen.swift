@@ -1,3 +1,5 @@
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
 /// The Apps page: Apps or skills, picked from the large title's menu (the

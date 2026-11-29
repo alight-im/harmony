@@ -1,3 +1,4 @@
+import HarmonyClient
 import Foundation
 import HarmonyCore
 
@@ -34,14 +35,14 @@ enum PaperMerge {
     // a line whose neighbour above changed was moved here.
     let mineAbove = linesAbove(in: mine) { baseByID[$0] != nil }
     let baseAbove = linesAbove(in: base) { mineByID[$0] != nil }
-    let movedHere = Set(mine.compactMap { line in
+    let movedHere = Set(mine.compactMap { (line: PaperLine) -> String? in
       guard let old = baseByID[line.id] else { return nil }
       return mineAbove[line.id] != baseAbove[line.id] || old.depth != line.depth ? line.id : nil
     })
 
     // Their lines, without the ones deleted or moved here, each with the
     // content of the side that changed it.
-    var result: [PaperLine] = theirs.compactMap { their in
+    var result: [PaperLine] = theirs.compactMap { (their: PaperLine) -> PaperLine? in
       guard let original = baseByID[their.id] else { return their }
       guard let my = mineByID[their.id] else { return nil }
       if movedHere.contains(their.id) { return nil }

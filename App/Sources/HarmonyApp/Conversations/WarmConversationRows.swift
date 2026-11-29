@@ -1,3 +1,4 @@
+import HarmonyCore
 import HarmonyClient
 import SwiftUI
 

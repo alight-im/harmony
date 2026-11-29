@@ -1,3 +1,5 @@
+import HarmonyClient
+import HarmonyCore
 import SwiftUI
 
 /// Opens a page from a page card (PAPER.md, Pages in chats): a chat puts it
