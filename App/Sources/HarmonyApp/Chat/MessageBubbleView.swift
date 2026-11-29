@@ -27,6 +27,9 @@ struct MessageBubbleView: View {
   @State private var presentedGroup: Int?
   /// Thinking stays up a moment even when the reply starts at once.
   @State private var showsThinkingAtLeast = false
+  @State private var userTextHeight: CGFloat = 0
+  @State private var userTextExpanded = false
+  private static let collapsedUserTextHeight: CGFloat = 240
 
   var body: some View {
     Group {
@@ -45,6 +48,14 @@ struct MessageBubbleView: View {
       }
       await Task.sleepUnlessCancelled(for: .milliseconds(900))
       showsThinkingAtLeast = false
+    }
+    .onChange(of: message.id) { _, _ in
+      userTextExpanded = false
+      userTextHeight = 0
+    }
+    .onChange(of: message.text) { _, _ in
+      userTextExpanded = false
+      userTextHeight = 0
     }
     .sheet(
       isPresented: Binding(
@@ -70,10 +81,7 @@ struct MessageBubbleView: View {
         Spacer(minLength: 28)
         // The person's own words, as typed or pasted. Markdown here turned a
         // pasted log into hundreds of nested texts and overflowed the stack.
-        Text(verbatim: message.text.isEmpty ? " " : message.text)
-          .font(.system(size: ChatTypography.bodySize))
-          .lineSpacing(ChatTypography.lineSpacing)
-          .fixedSize(horizontal: false, vertical: true)
+        userText
           .opacity(flight?.hides(message.id) == true ? 0 : 1)
           .padding(messageDensity.bubblePadding)
           .background {
@@ -111,6 +119,41 @@ struct MessageBubbleView: View {
           }
       }
     }
+  }
+
+  @ViewBuilder
+  private var userText: some View {
+    if !userTextExpanded && userTextHeight > Self.collapsedUserTextHeight {
+      ScrollView {
+        userTextContent
+      }
+      .scrollDisabled(true)
+      .scrollIndicators(.hidden)
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      .safeAreaBar(edge: .bottom) {
+        HStack {
+          Spacer()
+          Button("Show more") {
+            withAnimation(.easeInOut(duration: 0.2)) { userTextExpanded = true }
+          }
+          .buttonStyle(.plain)
+          .font(.footnote.weight(.medium))
+          .foregroundStyle(.secondary)
+        }
+        .padding(.bottom, 2)
+      }
+      .frame(height: Self.collapsedUserTextHeight)
+    } else {
+      userTextContent
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { userTextHeight = $0 }
+    }
+  }
+
+  private var userTextContent: some View {
+    Text(verbatim: message.text.isEmpty ? " " : message.text)
+      .font(.system(size: ChatTypography.bodySize))
+      .lineSpacing(ChatTypography.lineSpacing)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   // MARK: The assistant's reply
