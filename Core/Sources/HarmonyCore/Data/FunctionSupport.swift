@@ -21,8 +21,15 @@ enum Check {
   static let maximumText = 500_000
 
   /// Decodes a function's arguments, refusing malformed ones.
+  ///
+  /// No arguments (`null`, what a client sends for a function that took none)
+  /// reads as an empty document, so a function that later gains optional
+  /// fields still answers the clients that send none.
   static func arguments<T: Decodable>(_ type: T.Type, from value: Value) throws -> T {
-    do { return try ValueDecoder().decode(type, from: value) } catch {
+    do {
+      if case .null = value { return try ValueDecoder().decode(type, from: .document(try Document())) }
+      return try ValueDecoder().decode(type, from: value)
+    } catch {
       throw FunctionFailure.refused("invalid arguments")
     }
   }

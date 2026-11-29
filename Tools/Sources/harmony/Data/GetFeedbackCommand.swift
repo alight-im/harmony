@@ -16,10 +16,16 @@ struct GetFeedbackCommand: AsyncParsableCommand {
     abstract: "List the account's feedback reports, newest first, with whether each is resolved."
   )
 
-  @Option(name: .shortAndLong, help: "At most this many (default 50).")
-  var limit = 50
+  @Argument(help: "One report, by id.")
+  var report: String?
 
-  @Flag(help: "Every report, without the limit.")
+  @Option(name: [.customLong("last"), .customShort("n")], help: "The newest this many (default 20).")
+  var last = 20
+
+  @Option(help: "The next page: reports older than this report (the id the previous page ends with).")
+  var before: String?
+
+  @Flag(help: "Every report, without --last.")
   var all = false
 
   @Flag(help: "Only reports not yet resolved.")
@@ -40,23 +46,28 @@ struct GetFeedbackCommand: AsyncParsableCommand {
 
   func run() async throws {
     if everyAccount { return try await printJournal() }
-    let limit = all ? Int.max : limit
-    let unresolved = unresolved
+    // One more than shown, to know whether a next page exists.
+    let page = all ? nil : last
+    let query = FeedbackReportsQuery(
+      report: report, latest: page.map { $0 + 1 }, before: before, unresolved: unresolved ? true : nil)
     let folder = screenshots.map { URL(filePath: $0, directoryHint: .isDirectory) }
     let server = try connection.resolve()
-    let listed = try await server.connect(timeout: folder == nil ? .seconds(30) : .seconds(600)) { connection in
-      let reports = try await connection.feedbackReports().synced()
-      let shown = Array(reports.filter { !unresolved || $0.resolution == nil }.prefix(limit))
+    let (listed, more) = try await server.connect(timeout: folder == nil ? .seconds(30) : .seconds(600)) { connection in
+      let found = try await connection.feedbackReports(query).synced()
+      let shown = Array(found.prefix(page ?? found.count))
       if let folder { try await FeedbackScreenshots(server: server).download(shown, into: folder) }
-      return shown
+      return (shown, found.count > shown.count)
     }
     try output.print(listed) {
-      listed.isEmpty ? "(no reports)" : listed.map(\.text).joined(separator: "\n\n")
+      guard !listed.isEmpty else { return "(no reports)" }
+      var text = listed.map(\.text).joined(separator: "\n\n")
+      if more, let lastShown = listed.last { text += "\n\nmore: --before \(lastShown.report.report)" }
+      return text
     }
   }
 
   private func printJournal() async throws {
-    let script = BoxScript.logs(since: since, grep: "feedback report", lines: all ? 20_000 : limit)
+    let script = BoxScript.logs(since: since, grep: "feedback report", lines: all ? 20_000 : last)
     let result: BoxOutput
     do {
       result = try await BoxConnection.production().run(script, timeout: .seconds(60))

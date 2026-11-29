@@ -17,15 +17,26 @@ enum InspectionQueries {
     .tunnelDevices: ["keyHash"],
   ]
 
-  /// The caller's feedback reports, newest first, each with its resolution.
-  static let feedbackReports = QueryFunction(name: HarmonyQueryName.feedbackReports.rawValue) { run, caller, _ in
+  /// The caller's feedback reports, newest first, each with its resolution:
+  /// one by id, the newest `latest`, the page `before` a report, or only the
+  /// unresolved ones (``FeedbackReportsQuery``; no arguments, every one).
+  static let feedbackReports = QueryFunction(name: HarmonyQueryName.feedbackReports.rawValue) { run, caller, arguments in
     let owner = try caller.owner
+    // An older client sends no fields: every report.
+    let query = try Check.arguments(FeedbackReportsQuery.self, from: arguments)
     let rows = HarmonyRows(run)
-    let reports = try await rows.all(FeedbackReportRecord.self, where: [.equals("owner", owner)])
-    let resolutions = try await rows.all(FeedbackResolutionRecord.self, where: [.equals("owner", owner)])
+    var named: [Condition] = [.equals("owner", owner)]
+    if let report = query.report { named.append(.equals("report", report)) }
+    let reports = try await rows.all(FeedbackReportRecord.self, where: named)
+    let resolutions = try await rows.all(FeedbackResolutionRecord.self, where: named)
     let byReport = Dictionary(resolutions.map { ($0.report, $0) }, uniquingKeysWith: { first, _ in first })
-    let listed = reports.sorted { ($0.created, $0.report) > ($1.created, $1.report) }
+    var listed = reports.sorted { ($0.created, $0.report) > ($1.created, $1.report) }
       .map { FeedbackReportListing(report: $0, resolution: byReport[$0.report]) }
+    if query.unresolved == true { listed.removeAll { $0.resolution != nil } }
+    if let before = query.before, let index = listed.firstIndex(where: { $0.report.report == before }) {
+      listed.removeFirst(index + 1)
+    }
+    if let latest = query.latest { listed = Array(listed.prefix(max(latest, 1))) }
     return try Check.answer(listed)
   }
 

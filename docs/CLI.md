@@ -127,10 +127,14 @@ call's input, output and error, and failures; the active branch unless
 calls [--device] [--conversation]` (the calls not done, or a
 conversation's script calls with their scripts and outputs), `memory`,
 `search <words>`, `artifacts [--content]`, `pages`, `preferences`,
-`feedback [--limit n | --all] [--unresolved] [--screenshots <dir>]`.
+`feedback [<report>] [--last n | --all] [--before <report>] [--unresolved] [--screenshots <dir>]`.
 
 `harmony get feedback` reads the caller's own reports
-(`harmony-feedback-reports`), newest first: id, time, kind, severity,
+(`harmony-feedback-reports`, `FeedbackReportsQuery`), newest first, 20 at
+a time: one by id, the newest `--last n`, the next page with `--before`
+the last id shown (the listing ends with `more: --before <id>` while there
+are more), or `--unresolved` only. The server pages them, so a long list
+is never read whole. Each shows id, time, kind, severity,
 screen, app, device, text, screenshot key and whether it is resolved (with
 the note). `--screenshots <dir>` downloads each listed report's screenshot
 from the file store, over HTTP like the apps (docs/DATA.md, Moving bytes),
