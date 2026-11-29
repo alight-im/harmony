@@ -173,7 +173,7 @@ struct DockedComposer: View {
           .padding(.bottom, 14)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
-      if let conversation = model.conversation, conversation.kind == .work {
+      if let conversation = model.conversation {
         RunningTasksLink(conversation: conversation.conversation, messages: model.messages)
           .readableColumn()
           .padding(.horizontal, Platform.isMac ? 4 : 24)

@@ -2,9 +2,9 @@ import HarmonyClient
 import HarmonyCore
 import SwiftUI
 
-/// "N running tasks" over a Work conversation's composer while any of its
-/// scripts runs in the background or any of its sub-agents works; opens
-/// ``BackgroundTasksSheet`` (docs/DATA.md, Background jobs, Sub-agents).
+/// "N running tasks" over a conversation's composer while any of its tool
+/// calls runs, any of its scripts runs in the background or any of its
+/// sub-agents works; opens ``TasksSheet`` (docs/DATA.md, Tasks).
 struct RunningTasksLink: View {
   let conversation: String
   /// The conversation's messages, whose tool calls give each script its
@@ -16,8 +16,19 @@ struct RunningTasksLink: View {
   @State private var failure: String?
   @State private var isShowingSheet = false
 
+  /// The conversation's tool calls, less the scripts listed as their
+  /// background jobs.
+  private var toolCalls: [MessagePart] {
+    let jobScripts = Set(jobs.compactMap(\.input.script))
+    return messages.flatMap(\.parts).filter { part in
+      guard let script = part.fields?.first(where: { $0.name == "script" })?.value else { return true }
+      return !jobScripts.contains(script)
+    }
+  }
+
   private var runningCount: Int {
     jobs.filter(\.isActive).count + agents.filter { $0.runState != .idle }.count
+      + toolCalls.filter { $0.state == .running }.count
   }
 
   var body: some View {
@@ -33,14 +44,15 @@ struct RunningTasksLink: View {
         }
         .buttonStyle(.plain)
         .animation(.snappy, value: runningCount)
-        .accessibilityHint("Shows the scripts and sub-agents running in the background")
+        .accessibilityHint("Shows the conversation's tasks: tool calls, scripts and sub-agents")
       }
     }
     .task(id: conversation) { await followJobs() }
     .task(id: conversation) { await followAgents() }
     .sheet(isPresented: $isShowingSheet) {
-      BackgroundTasksSheet(
-        jobs: jobs, agents: agents, purposes: ScriptPurposes(messages: messages), failure: failure)
+      TasksSheet(
+        jobs: jobs, agents: agents, toolCalls: toolCalls, purposes: ScriptPurposes(messages: messages),
+        failure: failure)
     }
   }
 

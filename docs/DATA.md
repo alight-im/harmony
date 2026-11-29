@@ -1053,7 +1053,7 @@ conversation can wait on them.
 
 The apps show a Work conversation's jobs the way they run: while any runs,
 they count in "N running tasks" above the composer (Sub-agents), whose
-**Background tasks** sheet lists the running ones (each its description,
+**Tasks** sheet lists the running ones (each its description,
 "Script", how long it has run, and a stop button) over the finished ones. A job opens as its script
 with its output streaming live (`harmony-tunnel-call`), as does the tool
 call that started it. Stopping one is `harmony-tunnel-job-stop`.
@@ -1235,10 +1235,13 @@ first, the worker takes the conversation's `steering` and adds it to the
 history as a user message after the last tool results, then clears it. Steering
 an idle conversation is sending it a message.
 
-The apps' "N running tasks" over a Work composer counts its running scripts
-and its sub-agents that are not idle (`harmony-subagents`), and opens
-**Background tasks** as a blurred half sheet that pulls up to full height: running sub-agents and scripts over the finished
-ones.
+**Tasks.** Every tool call is a task, as are background scripts and
+sub-agents. The apps' "N running tasks" over a conversation's composer, in
+blue, counts its running tool calls, its running scripts and its sub-agents
+that are not idle (`harmony-subagents`); a script that runs as a background
+job counts once, as the job. It opens **Tasks** as a blurred half sheet that
+pulls up to full height: the running tasks over the finished ones (finished
+tool calls newest first). A tool call opens as its input and result.
 A sub-agent opens as its conversation, history and composer, inside the
 sheet; the person can write to it there like to any conversation.
 
