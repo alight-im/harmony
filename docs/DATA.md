@@ -1204,12 +1204,12 @@ with the owner's own functions (`harmony-send`, `harmony-stop`,
 
 | Function | Does |
 | --- | --- |
-| `HSR.agents.spawn(name:task:model:effort:)` | Starts a sub-agent named `name` on `task` (its first message), with `model` (`provider/model`, from `HSR.models()`), and answers its id, the first 8 characters of its conversation's id. `effort` is optional, one the model takes; without it the model's default. The function's description tells the model to set `effort` only when the person asked for one |
+| `HSR.agents.spawn(name:task:model:effort:)` | Starts a sub-agent named `name` on `task` (its first message) and answers its id, the first 8 characters of its conversation's id. Without `model` it runs on the conversation's own model (the home model when it has none); `model` is `provider/model` or what the person called it, resolved as `HSR.models(matching:)` finds it. Without `effort` it takes the conversation's own effort when its model has it, else its model's default. The function's description tells the model to set neither unless the person asked |
 | `HSR.agents.wait(_:seconds:)` | Waits until the sub-agent is idle or `seconds` pass (30 by default, 1 to 300), then answers its state, its last reply (at most 4,000 characters, the first and last 2,000) and its failure, if any |
 | `HSR.agents.message(_:_:)` | Steers the sub-agent, whatever its state: an idle one (ended or stopped) gets it as its next message, which starts its next reply; a working one reads it at its next step (`harmony-steer`), between tool rounds |
 | `HSR.agents.stop(_:)` | Stops a sub-agent's reply |
 | `HSR.agents.list()` | Every sub-agent the conversation started, ended ones included: id, name, state |
-| `HSR.models()` | Each available provider's models: `provider/model`, display name and the efforts it takes |
+| `HSR.models(matching:)` | At most 12 models the account can use, each `provider/model`, display name and the efforts it takes: with `matching`, the ones it names without the exact string (`ModelSearch`: its words, split also between letters and digits, looked for in each model's id and name with separators taken out; those holding every word first, shortest name first, else those holding the most), else the first 12 |
 | `HSR.librarian.ask(_:)` | Asks the librarian in plain words and answers a small summary with at most five exact excerpts and their pages (Asking the librarian) |
 
 `harmony-send` takes the new conversation's `parent` and refuses one that is

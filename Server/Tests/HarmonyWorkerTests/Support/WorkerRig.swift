@@ -99,6 +99,12 @@ struct WorkerRig: Sendable {
     ## tool.search_memories
     Searches memory.
 
+    ## tool.list_models
+    Lists models.
+
+    ## tool.switch_to_work
+    Switches to Work.
+
     ## tool.page_list
     Lists pages.
 

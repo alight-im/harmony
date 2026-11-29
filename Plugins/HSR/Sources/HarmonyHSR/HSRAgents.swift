@@ -8,10 +8,14 @@ extension HSR {
   /// Sub-agents of this conversation (docs/DATA.md, Sub-agents).
   public static var agents: HSRAgents { HSRAgents() }
 
-  /// The models a sub-agent may use: each available provider's models, with
-  /// the efforts they take.
-  public static func models() throws -> [HSRModel] {
-    try HSRRemoteCall.call(plugin: "HSR", operation: "models.list", request: HSRNoArguments(), as: [HSRModel].self)
+  /// The models a sub-agent may use, at most 12: with `matching`, the ones
+  /// it names, found without the exact string ("luna 6" finds `Luna-6.0`),
+  /// best first. Each is `provider/model`, its name and the efforts it
+  /// takes. A sub-agent uses your own model unless you give it another, so
+  /// list only when the person names one.
+  public static func models(matching: String? = nil) throws -> [HSRModel] {
+    try HSRRemoteCall.call(
+      plugin: "HSR", operation: "models.list", request: HSRAgentRequest(text: matching), as: [HSRModel].self)
   }
 }
 
@@ -20,10 +24,13 @@ extension HSR {
 /// their own when they end (docs/DATA.md, Sub-agents).
 public struct HSRAgents: Sendable {
   /// Starts a sub-agent named `name` on `task`, a self-contained brief (it
-  /// sees only this), with `model` as `provider/model` from `HSR.models()`.
-  /// Set `effort` only when the person asked for one; without it the
-  /// model's default. Answers the sub-agent's id.
-  public func spawn(name: String, task: String, model: String, effort: String? = nil) throws -> String {
+  /// sees only this). Without `model` it runs on your own model and effort;
+  /// give `model` (`provider/model`, or what the person called it, as
+  /// `HSR.models(matching:)` finds it) only when the person asked for
+  /// another. Set `effort` only when the person asked for one: without it
+  /// the sub-agent takes yours when its model has it, else its model's
+  /// default. Answers the sub-agent's id.
+  public func spawn(name: String, task: String, model: String? = nil, effort: String? = nil) throws -> String {
     try call("agents.spawn", HSRAgentRequest(name: name, text: task, model: model, effort: effort), as: String.self)
   }
 

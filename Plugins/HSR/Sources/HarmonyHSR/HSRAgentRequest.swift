@@ -2,7 +2,8 @@
 public struct HSRAgentRequest: Codable, Sendable {
   public var agent: String?
   public var name: String?
-  /// The task of a spawn, or the message of a steer.
+  /// The task of a spawn, the message of a steer, or what a models list
+  /// searches for.
   public var text: String?
   public var model: String?
   public var effort: String?

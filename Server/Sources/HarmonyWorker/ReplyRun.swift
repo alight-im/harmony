@@ -227,6 +227,9 @@ struct ReplyRun: Sendable {
     if let web = configuration.web {
       profile.tools += web.tools(model: start.command.modelRoute?.model ?? "")
     }
+    if let conversation, ModelListTool.offered(to: conversation) {
+      profile.tools.append(ModelListTool(owner: conversation.owner, database: database).tool)
+    }
     if let conversation, WorkSwitchTool.offered(to: conversation) {
       let workSwitch = WorkSwitchTool(
         owner: conversation.owner, conversation: conversation.conversation, reply: start.reply,
