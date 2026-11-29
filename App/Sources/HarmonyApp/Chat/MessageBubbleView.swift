@@ -83,7 +83,6 @@ struct MessageBubbleView: View {
         // pasted log into hundreds of nested texts and overflowed the stack.
         userText
           .opacity(flight?.hides(message.id) == true ? 0 : 1)
-          .padding(messageDensity.bubblePadding)
           .background {
             let hidden = flight?.hides(message.id) == true
             RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -91,6 +90,7 @@ struct MessageBubbleView: View {
               .opacity(hidden ? 0 : 1)
               .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
           }
+          .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
           .onGeometryChange(for: CGRect.self) {
             #if os(iOS)
               $0.frame(in: .named(SendFlight.contentSpaceName))
@@ -124,28 +124,19 @@ struct MessageBubbleView: View {
   @ViewBuilder
   private var userText: some View {
     if !userTextExpanded && userTextHeight > Self.collapsedUserTextHeight {
-      ScrollView {
+      let padding = messageDensity.bubblePadding
+      ClampedContent(
+        limit: Self.collapsedUserTextHeight + 2 * padding,
+        insets: EdgeInsets(top: padding, leading: padding, bottom: padding, trailing: padding),
+        label: "Show more", style: .plain,
+        onMore: { withAnimation(.easeInOut(duration: 0.2)) { userTextExpanded = true } }
+      ) {
         userTextContent
       }
-      .scrollDisabled(true)
-      .scrollIndicators(.hidden)
-      .scrollEdgeEffectStyle(.soft, for: .bottom)
-      .safeAreaBar(edge: .bottom) {
-        HStack {
-          Spacer()
-          Button("Show more") {
-            withAnimation(.easeInOut(duration: 0.2)) { userTextExpanded = true }
-          }
-          .buttonStyle(.plain)
-          .font(.footnote.weight(.medium))
-          .foregroundStyle(.secondary)
-        }
-        .padding(.bottom, 2)
-      }
-      .frame(height: Self.collapsedUserTextHeight)
     } else {
       userTextContent
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { userTextHeight = $0 }
+        .padding(messageDensity.bubblePadding)
     }
   }
 
