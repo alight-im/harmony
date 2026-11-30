@@ -9,7 +9,7 @@ import SwiftUI
 
 /// The sidebar: the header, the page rows (Projects, Library, Apps, Images),
 /// the conversations in a folding Pinned group and in Recents, and the bottom
-/// bar with the profile picture, the search field and the compose button.
+/// bar with the new-chat button and the profile picture.
 struct SidebarLayerView: View {
   /// Asks the shell to show something once the sidebar has closed.
   var navigate: (PendingNavigation) -> Void
@@ -32,28 +32,29 @@ struct SidebarLayerView: View {
   @State private var recentsShown = 40
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 18) {
-        SidebarHeaderView(
-          // Switching between Chat and Work keeps the sidebar open, so the
-          // new mode's conversations can be picked straight away.
-          onSwitch: { show(.newConversation) })
+    VStack(spacing: 0) {
+      SidebarHeaderView(
+        // Switching between Chat and Work keeps the sidebar open, so the
+        // new mode's conversations can be picked straight away.
+        onSwitch: { show(.newConversation) },
+        onSearch: { showSearch = true })
+        .padding(.horizontal, 18)
+        .padding(.top, topInset)
+        .padding(.bottom, 18)
+      ScrollView {
         // The first section title brings its own space above it, as it
         // does between Pinned and Recents: no extra gap after the pages.
         VStack(spacing: 0) {
           pages
           conversations
         }
+        .padding(.horizontal, 18)
       }
-      .padding(.horizontal, 18)
-      .padding(.top, topInset)
+      .scrollIndicators(.hidden)
+      // Rows blur away under the fixed bottom controls.
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      .safeAreaBar(edge: .bottom) { bottomArea }
     }
-    .scrollIndicators(.hidden)
-    // The system's soft edge: rows blur away under the buttons, as in
-    // Apple's and Claude's sidebars. The bar also keeps the last rows
-    // scrollable clear of the buttons.
-    .scrollEdgeEffectStyle(.soft, for: .bottom)
-    .safeAreaBar(edge: .bottom) { bottomArea }
     // No outer safe area at all, the keyboard's included: the page's
     // keyboard stays up while the sidebar is open, and neither the list's
     // edge nor the buttons may move with it. The top and the buttons are
@@ -200,18 +201,17 @@ struct SidebarLayerView: View {
   // MARK: Bottom bar
 
   /// The bottom bar, over the system's soft edge, pinned to the window's
-  /// bottom: the profile picture (settings), the search field and the
-  /// compose button.
+  /// bottom: a new chat on the left and the profile picture on the right.
   private var bottomArea: some View {
     HStack(spacing: 10) {
+      newChatButton
+      Spacer(minLength: 8)
       SidebarProfileButton(user: currentUser, action: { showSettings = true })
         #if os(iOS)
           .matchedTransitionSource(id: Self.profileZoomID, in: profileZoom)
         #endif
-      searchButton
-      newChatButton
     }
-    .padding(.horizontal, 12)
+    .padding(.horizontal, 18)
     .padding(.top, 8)
     // The bar hangs below the window with the list; the buttons do not.
     .padding(.bottom, buttonsBottom + Self.bottomOverhang)
@@ -256,38 +256,18 @@ struct SidebarLayerView: View {
     if case .signedIn(let user) = session.state { user } else { nil }
   }
 
-  /// A search field between the buttons; tapping it opens search.
-  private var searchButton: some View {
-    Button {
-      showSearch = true
-    } label: {
-      HStack(spacing: 8) {
-        Image(systemName: "magnifyingglass")
-        Text("Search")
-        Spacer(minLength: 0)
-      }
-      .font(.body)
-      .foregroundStyle(.secondary)
-      .padding(.horizontal, 16)
-      .frame(maxWidth: .infinity)
-      .frame(height: Constants.floatingButtonSize)
-      .glassEffect(.regular.interactive(), in: Capsule())
-      .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Search chats")
-  }
-
   /// The compose button: a new chat.
   private var newChatButton: some View {
     Button {
       navigate(.newConversation)
     } label: {
-      Image(systemName: "square.and.pencil")
+      Label("Chat", systemImage: "square.and.pencil")
         .font(.body.weight(.semibold))
         .foregroundStyle(Color.harmonyPrimaryButtonForeground)
-        .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
-        .glassEffect(.regular.tint(Color.harmonyPrimaryButtonBackground).interactive(), in: Circle())
+        .padding(.horizontal, 18)
+        .frame(height: Constants.floatingButtonSize)
+        .glassEffect(.regular.tint(Color.harmonyPrimaryButtonBackground).interactive(), in: Capsule())
+        .contentShape(Capsule())
         .expandedTapArea(Constants.floatingButtonTapOutset)
     }
     .buttonStyle(.plain)

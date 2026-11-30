@@ -1,0 +1,51 @@
+import SwiftUI
+
+/// A person's message, with long text softly clamped until it is expanded.
+struct UserMessageText: View {
+  var id: String
+  var text: String
+  var padding: CGFloat
+
+  private static let collapsedHeight: CGFloat = 240
+  @State private var textHeight: CGFloat = 0
+  @State private var expanded = false
+
+  var body: some View {
+    Group {
+      if !expanded && textHeight > Self.collapsedHeight {
+        ClampedContent(
+          limit: Self.collapsedHeight + 2 * padding,
+          insets: EdgeInsets(top: padding, leading: padding, bottom: padding, trailing: padding),
+          label: "Show more", style: .plain,
+          onMore: { withAnimation(.easeInOut(duration: 0.2)) { expanded = true } }
+        ) {
+          content
+        }
+        .background {
+          // Keep measuring while clamped: an early narrow layout must not
+          // leave a short message stuck at the collapsed height.
+          measuredContent
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hidden()
+            .accessibilityHidden(true)
+        }
+      } else {
+        measuredContent.padding(padding)
+      }
+    }
+    .onChange(of: id) { _, _ in expanded = false }
+    .onChange(of: text) { _, _ in expanded = false }
+  }
+
+  private var measuredContent: some View {
+    content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+  }
+
+  private var content: some View {
+    Text(verbatim: text.isEmpty ? " " : text)
+      .font(.system(size: ChatTypography.bodySize))
+      .lineSpacing(ChatTypography.lineSpacing)
+      .fixedSize(horizontal: false, vertical: true)
+  }
+}

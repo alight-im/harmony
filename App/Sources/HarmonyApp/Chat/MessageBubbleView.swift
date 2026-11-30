@@ -27,10 +27,6 @@ struct MessageBubbleView: View {
   @State private var presentedGroup: Int?
   /// Thinking stays up a moment even when the reply starts at once.
   @State private var showsThinkingAtLeast = false
-  @State private var userTextHeight: CGFloat = 0
-  @State private var userTextExpanded = false
-  private static let collapsedUserTextHeight: CGFloat = 240
-
   var body: some View {
     Group {
       if message.role == .assistant {
@@ -48,14 +44,6 @@ struct MessageBubbleView: View {
       }
       await Task.sleepUnlessCancelled(for: .milliseconds(900))
       showsThinkingAtLeast = false
-    }
-    .onChange(of: message.id) { _, _ in
-      userTextExpanded = false
-      userTextHeight = 0
-    }
-    .onChange(of: message.text) { _, _ in
-      userTextExpanded = false
-      userTextHeight = 0
     }
     .sheet(
       isPresented: Binding(
@@ -81,7 +69,7 @@ struct MessageBubbleView: View {
         Spacer(minLength: 28)
         // The person's own words, as typed or pasted. Markdown here turned a
         // pasted log into hundreds of nested texts and overflowed the stack.
-        userText
+        UserMessageText(id: message.id, text: message.text, padding: messageDensity.bubblePadding)
           .opacity(flight?.hides(message.id) == true ? 0 : 1)
           .background {
             let hidden = flight?.hides(message.id) == true
@@ -119,32 +107,6 @@ struct MessageBubbleView: View {
           }
       }
     }
-  }
-
-  @ViewBuilder
-  private var userText: some View {
-    if !userTextExpanded && userTextHeight > Self.collapsedUserTextHeight {
-      let padding = messageDensity.bubblePadding
-      ClampedContent(
-        limit: Self.collapsedUserTextHeight + 2 * padding,
-        insets: EdgeInsets(top: padding, leading: padding, bottom: padding, trailing: padding),
-        label: "Show more", style: .plain,
-        onMore: { withAnimation(.easeInOut(duration: 0.2)) { userTextExpanded = true } }
-      ) {
-        userTextContent
-      }
-    } else {
-      userTextContent
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { userTextHeight = $0 }
-        .padding(messageDensity.bubblePadding)
-    }
-  }
-
-  private var userTextContent: some View {
-    Text(verbatim: message.text.isEmpty ? " " : message.text)
-      .font(.system(size: ChatTypography.bodySize))
-      .lineSpacing(ChatTypography.lineSpacing)
-      .fixedSize(horizontal: false, vertical: true)
   }
 
   // MARK: The assistant's reply
