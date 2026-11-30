@@ -40,14 +40,16 @@ struct HSRWasmtimeContractTests {
     #expect(String(decoding: requests[0], as: UTF8.self).contains("pages.list"))
   }
 
-  @Test("an answer over the buffer becomes a readable error")
+  @Test("an answer over the buffer is kept and named with its size")
   func oversizedAnswer() throws {
     let module = try HSRWasmModule(bytes: Data(try wat2wasm(Self.forwardingPlugin)))
     let answer = try module.invokeHSRPlugin(appID: "notes", operation: "pages.list", payload: Data()) { _ in
       Data(repeating: 0x61, count: 1000)
     }
     let text = String(decoding: answer, as: UTF8.self)
-    #expect(text.contains("The answer is 1000 bytes, over the 512 bytes one HSR call can return."), "\(text)")
+    // The host keeps it for `hsr:collect-pending-answer` (PLUGIN_ARCHITECTURE.md, Engine).
+    #expect(text.contains("The answer is 1000 bytes, over the 512 bytes this module's buffer holds"), "\(text)")
+    #expect(text.contains("\"pending\":1000"), "\(text)")
   }
 
   @Test("a run out of fuel stops with Wasmtime's reason")
@@ -60,6 +62,21 @@ struct HSRWasmtimeContractTests {
       Issue.record("an endless loop finished on a million units of fuel")
     } catch HSRWasmError.scriptCrashed(let report) {
       #expect(report.hasPrefix("The script stopped: "), "\(report)")
+    }
+  }
+
+  @Test("a trap says what the script did, not Wasmtime's frame addresses")
+  func trapReport() async throws {
+    // What a Swift fatal error ends a script with: `unreachable`.
+    let module = try HSRWasmModule(bytes: Data(try wat2wasm(#"(module (func (export "_start") unreachable))"#)))
+    let folder = try Self.temporaryFolder()
+    defer { Self.remove(folder) }
+    do {
+      _ = try await module.runWASI(in: folder)
+      Issue.record("a module that only traps finished")
+    } catch HSRWasmError.scriptCrashed(let report) {
+      #expect(report.hasPrefix("The script stopped: its own code hit a Swift runtime error"), "\(report)")
+      #expect(!report.contains("wasm backtrace"), "\(report)")
     }
   }
 

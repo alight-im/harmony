@@ -31,7 +31,7 @@ struct GetFeedbackCommand: AsyncParsableCommand {
   @Flag(help: "Only reports not yet resolved.")
   var unresolved = false
 
-  @Option(help: "Download each listed report's screenshot into this folder as <report>.jpg.")
+  @Option(help: "Download report screenshots into this folder as <report>.jpg, <report>-2.jpg, etc.")
   var screenshots: String?
 
   @Flag(help: "Every account's reports, from harmonyd's journal on the box (the operator's view; text cut at 500 characters).")
@@ -45,6 +45,9 @@ struct GetFeedbackCommand: AsyncParsableCommand {
   @OptionGroup var output: OutputOptions
 
   func run() async throws {
+    guard !everyAccount || screenshots == nil else {
+      throw ValidationError("--screenshots downloads only the signed-in account's reports, not --every-account.")
+    }
     if everyAccount { return try await printJournal() }
     // One more than shown, to know whether a next page exists.
     let page = all ? nil : last
@@ -90,7 +93,7 @@ extension FeedbackReportListing {
       "  screen \(report.screen)  app \(report.app)  device \(report.device) (\(report.system))",
     ]
     if let conversation = report.conversation { lines.append("  conversation \(conversation)") }
-    if let screenshot = report.screenshot { lines.append("  screenshot \(screenshot)") }
+    for screenshot in report.allScreenshots { lines.append("  screenshot \(screenshot)") }
     lines.append("  " + report.text.replacingOccurrences(of: "\n", with: "\n  "))
     return lines.joined(separator: "\n")
   }

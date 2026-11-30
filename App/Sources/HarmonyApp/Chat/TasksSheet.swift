@@ -29,7 +29,9 @@ struct TasksSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      // The shared sheet list, as every sheet in Harmony: grouped rows on
+      // the system sheet's own page, never a custom material.
+      SheetList {
         Section("Running") {
           if runningAgents.isEmpty && runningJobs.isEmpty && runningCalls.isEmpty {
             Text("Nothing is running.").foregroundStyle(.secondary)
@@ -49,7 +51,6 @@ struct TasksSheet: View {
           }
         }
       }
-      .scrollContentBackground(.hidden)
       .navigationTitle("Tasks")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -63,11 +64,9 @@ struct TasksSheet: View {
     #if os(macOS)
       .frame(minWidth: 520, minHeight: 520)
     #else
-      // A blurred half sheet over the conversation that pulls up, as every
-      // sheet in Harmony: the list draws no background of its own.
+      // A half sheet over the conversation that pulls up to full height.
       .presentationDetents([.medium, .large])
       .presentationDragIndicator(.visible)
-      .presentationBackground(.ultraThinMaterial)
     #endif
     .errorBanner(failure)
   }

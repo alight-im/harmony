@@ -160,25 +160,31 @@ struct MessageListView: View {
   }
 
   private var rows: some View {
-    VStack(spacing: messageDensity.messageSpacing) {
-      ForEach(shown, id: \.rowIdentity) { message in
-        row(message)
-        if let workSwitch, workSwitch.upgrade.after == message.id {
-          WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)
+    VStack(spacing: 0) {
+      VStack(spacing: messageDensity.messageSpacing) {
+        ForEach(shown, id: \.rowIdentity) { message in
+          row(message)
+          if let workSwitch, workSwitch.upgrade.after == message.id {
+            WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)
+          }
+        }
+        if let notice {
+          ComposerNoticeBanner(text: notice, onDismiss: onDismissNotice)
+            .transition(.opacity)
         }
       }
-      if let notice {
-        ComposerNoticeBanner(text: notice, onDismiss: onDismissNotice)
-          .transition(.opacity)
-      }
-      // At the end of the reply, part of the conversation: it scrolls with
-      // it rather than riding on the composer.
+      // At the end of the reply and part of it: it sits under the reply's
+      // last row at the reply's own spacing, not a message's, and scrolls
+      // with the conversation rather than riding on the composer.
       if let conversation {
-        RunningTasksLink(conversation: conversation, messages: messages)
-          .padding(.horizontal, 4)
+        RunningTasksLink(
+          conversation: conversation, messages: messages, spacingAbove: messageDensity.bubbleInternalSpacing
+        )
+        .padding(.horizontal, 4)
       }
       Color.clear
         .frame(height: 1)
+        .padding(.top, messageDensity.messageSpacing)
         .id(Self.bottomID)
     }
     .coordinateSpace(.named(Self.space))

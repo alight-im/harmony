@@ -10,6 +10,9 @@ struct RunningTasksLink: View {
   /// The conversation's messages, whose tool calls give each script its
   /// description.
   let messages: [ChatMessage]
+  /// Room above the link while it shows: the reply's own spacing between
+  /// its rows, since the link ends the reply.
+  var spacingAbove: CGFloat = 0
   @Environment(AppModel.self) private var app
   @State private var jobs: [TunnelCallRecord] = []
   @State private var agents: [ConversationRecord] = []
@@ -43,6 +46,7 @@ struct RunningTasksLink: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
+        .padding(.top, spacingAbove)
         .animation(.snappy, value: runningCount)
         .accessibilityHint("Shows the conversation's tasks: tool calls, scripts and sub-agents")
         // Fades in as the first task starts and out after the last ends,

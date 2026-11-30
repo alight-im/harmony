@@ -3,14 +3,12 @@ import Foundation
 import HarmonyClient
 import HarmonyCore
 
-/// `harmony feedback resolve <report> --note "…"`: marks one of the
-/// account's feedback reports resolved (docs/CLI.md, Data). Reading them is
-/// `harmony get feedback`.
+/// Send or resolve feedback. Reading reports is `harmony get feedback`.
 struct FeedbackCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "feedback",
-    abstract: "Resolve feedback reports (read them with `harmony get feedback`).",
-    subcommands: [Resolve.self]
+    abstract: "Send or resolve feedback reports (read them with `harmony get feedback`).",
+    subcommands: [Send.self, Resolve.self]
   )
 
   struct Resolve: AsyncParsableCommand {

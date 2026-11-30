@@ -2,7 +2,7 @@
 
 Status: agreed with the owner on 2026-11-15; being built. Built: `build`, `install`, `server …` (with
 `device-logs`, from harmonyd's journal), `record`, the Data commands, Live
-debugging, `wait reply`/`wait call`, `feedback resolve`, and the owner's
+debugging, `wait reply`/`wait call`, `feedback send`/`feedback resolve`, and the owner's
 `account` changes. Not yet: `login`, `tokens`, `account usage reset`, the
 daemon (`harmony-agentd`, `daemon start`, detached waits, `wait log`/`wait
 deploy`, `audit`, buffered log tails) and HSRHarmony with its gate and
@@ -180,7 +180,10 @@ is never read whole. Each shows id, time, kind, severity,
 screen, app, device, text, screenshot key and whether it is resolved (with
 the note). `--screenshots <dir>` downloads each listed report's screenshot
 from the file store, over HTTP like the apps (docs/DATA.md, Moving bytes),
-as `<report>.jpg`. `harmony feedback resolve <report> --note "…"` marks
+as `<report>.jpg`, then `<report>-2.jpg` and so on for a report with
+several. `harmony feedback send "text" [--kind bug|idea] [--image <jpeg>]…
+[--screen …] [--conversation …] [--severity 1-4]` sends a report the way
+the apps do, with any number of JPEG images. `harmony feedback resolve <report> --note "…"` marks
 one resolved (`harmony-feedback-resolve`, a row in `feedback_resolutions`).
 `harmony publisher rename <publisher> <name>` renames an App publisher on
 every App it publishes (`harmony-publisher-rename`, docs/DATA.md,

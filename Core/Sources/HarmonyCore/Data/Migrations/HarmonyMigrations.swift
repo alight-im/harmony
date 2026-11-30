@@ -43,6 +43,13 @@ public enum HarmonyMigrations {
     // every function is in app_functions, read a page at a time
     // (docs/DATA.md, App functions).
     AppFunctionGroupsMigration(),
+    // Ids 14, 15, 16 and 18 belong to changes production already applied
+    // that land separately (conversation events, tunnel host tools,
+    // monitor progress, Work folder sync); this one keeps the id
+    // production recorded it under.
+    // Feedback reports may carry more than one screenshot (docs/DATA.md,
+    // Feedback reports).
+    TableColumnsMigration(id: 17, name: "feedback-screenshots", tables: [.feedbackReports]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

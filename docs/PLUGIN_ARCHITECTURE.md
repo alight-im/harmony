@@ -411,8 +411,14 @@ The runtime keeps this contract:
 - cancellation: a stop is seen at every `hsr.call` and, through Wasmtime's
   epoch, which advances every 10 ms while a run is under way, inside code
   that never calls the host;
-- errors with Wasmtime's own message (a trap, fuel running out), after
-  everything the script printed.
+- errors after everything the script printed. A trap says what the code
+  did, from its trap code: "its own code hit a Swift runtime error" for the
+  `unreachable` a Swift fatal error ends with (its message, such as "Array
+  index out of range", is in the output above it), a stack overflow, memory
+  outside its own, an integer overflow or division by zero, or running out
+  of fuel. Wasmtime's frame list is left out: a script's module is
+  stripped, so its frames have no names. Other failures keep Wasmtime's
+  own message.
 
 Wasmtime compiles in two tiers, for scripts and App plugins alike:
 

@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// Picks a page from the account's tree, searchable by title: where to
@@ -21,7 +22,7 @@ struct PaperPagePicker: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      SheetList {
         if case .move = purpose, query.isEmpty {
           Button {
             pick(nil)

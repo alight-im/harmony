@@ -37,25 +37,33 @@ points wide, and the open page beside it; Home's tree highlights that page.
 
 Top to bottom:
 
+Home is a plain list on iPhone (a sidebar list on the Mac): its rows and
+section titles sit at the system's layout margins, in line with the title
+and the search field.
+
 - **Title** "Paper", with a **Sort menu**: Manual (the pages' `order`),
   Title, Last edited. There is no expand-all or collapse-all: the tree is
   opened page by page.
 - **Favorites**: the pages the person starred, in the order starred, as
-  rows (icon, title). Hidden while there are none.
+  rows (icon, title). Hidden while there are none. A page shows an icon
+  only when one was set for it; a page without one shows its title alone.
 - **Recents**: the ten pages opened last on this device, newest first, as
   rows like Favorites (icon, title), the same context menu. Hidden while
   there are none.
-- **Pages**: the page tree. Each top-level page is a row (a disclosure
-  chevron, icon, title), its children indented under it while expanded;
-  only a page with pages inside has a chevron (the others keep its space,
-  so icons line up), and nothing is shown for an empty page. Tapping a row opens the page. Each row has a context menu:
+- **Pages**: the page tree. Each top-level page is a row (icon, title,
+  and a disclosure chevron at the trailing edge), its children indented
+  under it while expanded. Only a page with pages inside has a chevron, and
+  no room is kept for one, so top-level pages line up with Recents. Tapping
+  a row opens the page. Each row has a context menu:
   Open, Add page inside, Add to Favorites (or Remove from Favorites),
   Rename, Change icon, Duplicate, Move to…, Delete. A page is dragged onto
   another page to move it inside, or between two rows to put it there among
   those siblings (Reordering, below).
-- **Bottom bar** floating over the content in a compact width, glass: a
-  circular **search** button, an **Ask AI** capsule, and a circular **new
-  page** button (creates "Untitled" at the top level and opens it). In two
+- **Bottom bar** floating over the content in a compact width: a narrow
+  **+ New page** capsule at the trailing edge, filled with the label color
+  like Claude's new-session button (creates "Untitled" at the top level and
+  opens it). On Home that is all; an open page also has an **Ask AI** glass
+  capsule before it. Search is the field at the top of Home. In two
   columns Home's toolbar has **New page** and the search field is at its
   top.
 
@@ -68,8 +76,8 @@ the account); they do not sync.
 
 ## Search
 
-The search button opens search over every page: its field takes the
-keyboard, and results update as the person types. While search is open the
+The search field at the top of Home searches every page: tapped, it takes
+the keyboard, and results update as the person types. While search is open the
 bottom bar slides away (animated, never instantly), and slides back when it
 closes. A page matches when every
 word of the query is in its title or in its blocks' text (case and
@@ -244,12 +252,12 @@ searchable.
 
 ### Ask AI
 
-**Ask AI** (Home, a page, the keyboard toolbar) starts a new chat: Harmony
+**Ask AI** (a page, the keyboard toolbar) starts a new chat: Harmony
 leaves Paper (closing the sheet when Paper is in one), shows its new-chat
 screen with an empty composer, the keyboard up. Nothing is mentioned:
 Paper is part of Harmony, not an App, and every chat already has the page
-tools. From a page it also attaches the page (Pages in chats, below), so
-the chat has it in context.
+tools. It also attaches the page (Pages in chats, below), so the chat has
+it in context. Home has no Ask AI: there is no page to ask about.
 
 ### Pages in chats
 

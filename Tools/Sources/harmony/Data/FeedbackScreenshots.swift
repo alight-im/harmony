@@ -8,7 +8,7 @@ import HarmonyCore
 struct FeedbackScreenshots: Sendable {
   var server: AccountServer
 
-  /// Writes each listed report's screenshot to `folder` as `<report>.jpg`.
+  /// Writes the first image as `<report>.jpg`, followed by `<report>-2.jpg`, etc.
   func download(_ listed: [FeedbackReportListing], into folder: URL) async throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let cache = FileManager.default.temporaryDirectory
@@ -26,14 +26,16 @@ struct FeedbackScreenshots: Sendable {
     let transfer = FileTransfer(
       base: FileTransfer.base(forSyncHost: server.host), credentials: { credentials }, directory: cache)
     for item in listed {
-      guard let key = item.report.screenshot else { continue }
-      // The report holds the store key, `files/<owner>/<file>`; the route takes the file.
-      let file = String(key.split(separator: "/").last ?? Substring(key))
-      let data: Data
-      do { data = try await transfer.data(for: file) } catch {
-        throw FeedbackScreenshotFailure(report: item.report.report, key: key, reason: "\(error)")
+      for (index, key) in item.report.allScreenshots.enumerated() {
+        // The report holds the store key, `files/<owner>/<file>`; the route takes the file.
+        let file = String(key.split(separator: "/").last ?? Substring(key))
+        let data: Data
+        do { data = try await transfer.data(for: file) } catch {
+          throw FeedbackScreenshotFailure(report: item.report.report, key: key, reason: "\(error)")
+        }
+        let suffix = index == 0 ? "" : "-\(index + 1)"
+        try data.write(to: folder.appending(path: "\(item.report.report)\(suffix).jpg"), options: .atomic)
       }
-      try data.write(to: folder.appending(path: "\(item.report.report).jpg"), options: .atomic)
     }
   }
 }

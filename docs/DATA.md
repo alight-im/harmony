@@ -1101,17 +1101,21 @@ logins.
 Shaking an iPhone or iPad opens the feedback sheet in every build,
 production included: a translucent glass sheet over the app, with a
 screenshot of the app taken as the device was shaken. The person picks a
-problem or an idea, writes what happened, and can look at the screenshot or
-leave it out. Internal (debug) builds add a severity menu for problems:
+problem or an idea, writes what happened, can look at the screenshot or
+leave it out, and can add any number of images from Photos; each picture
+opens whole and can be removed. Internal (debug) builds add a severity menu
+for problems:
 minor, moderate, major or critical.
 
-The screenshot is uploaded first as a file (Moving bytes); then
+Each picture is uploaded first as a file (Moving bytes), in order; then
 `harmony-feedback-send` (`FeedbackReportSave`: `report`, `kind` `bug` or
-`idea`, `text`, `screenshot?` file store key, `device`, `system`, `app`,
+`idea`, `text`, `screenshot?` the first picture's file store key,
+`additionalScreenshots?` the others' keys in order, `device`, `system`, `app`,
 `screen`, `conversation?`, `severity?` 1–4, internal builds only, `at`) stores a row in
 `feedback_reports` (primary key `owner`, `report`) and writes a
 `harmony.feedback` line to the server's log. A report needs text or a
-screenshot; sending the same `report` twice keeps the first. The apps read
+picture; sending the same `report` twice keeps the first. Reports from
+before migration 17 have at most `screenshot`. The apps read
 no reports; `harmony-feedback-reports` answers the caller's own, newest
 first, each with its resolution, for `harmony get feedback` (CLI.md, Data).
 
@@ -1699,6 +1703,7 @@ while `harmonyd` has the database open.
 | 11 | `harmony-publisher` | Adds the `harmony` publisher, named Harmony (Publishers), and has every `app_catalog` and `app_versions` row whose details name "Sunday" name `harmony`, in place. |
 | 12 | `unlisted-subagents` | Takes every sub-agent (a conversation with a `parent`) out of `conversation_index` and `project_conversation_index`, in place: sub-agents show only in their parent's Tasks (Sub-agents). |
 | 13 | `app-function-groups` | In place, every `app_catalog` and `app_versions` row of an App with groups keeps only its ungrouped functions, with `functionCount` and each group's count; every function of that version moves to `app_functions` (App functions). |
+| 17 | `feedback-screenshots` | Adds the optional `additionalScreenshots` list to feedback reports (Feedback reports). Ids 14–16 and 18 are changes production applied that land separately. |
 
 ## Tool calls as the person sees them
 

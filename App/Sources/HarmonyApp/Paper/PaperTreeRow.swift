@@ -3,8 +3,9 @@ import Foundation
 import HarmonyCore
 import SwiftUI
 
-/// One page in Home's tree, favorites or recents: its disclosure (only
-/// when it has pages inside), icon and title;
+/// One page in Home's tree, favorites or recents: its icon (when it has
+/// one), title and, at the trailing edge, its disclosure (only when it has
+/// pages inside);
 /// tap opens it, its context menu changes it, and another page dropped on
 /// it moves inside it (PAPER.md, Home; Reordering pages).
 struct PaperTreeRow: View {
@@ -18,27 +19,7 @@ struct PaperTreeRow: View {
   @State private var isTargeted = false
 
   var body: some View {
-    HStack(spacing: 6) {
-      if showsDisclosure, library.hasChildren(page.page) {
-        Button {
-          withAnimation(.snappy) {
-            if isExpanded { navigation.expanded.remove(page.page) } else { navigation.expanded.insert(page.page) }
-          }
-        } label: {
-          Image(systemName: "chevron.right")
-            .font(.caption.weight(.semibold))
-            .rotationEffect(.degrees(isExpanded ? 90 : 0))
-            .foregroundStyle(.secondary)
-            .frame(width: 22, height: 28)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isExpanded ? "Collapse" : "Expand")
-      } else if showsDisclosure {
-        // A page without pages inside has nothing to expand; the space
-        // keeps its icon in line with its siblings'.
-        Color.clear.frame(width: 22, height: 28)
-      }
+    HStack(spacing: 8) {
       Button {
         navigation.open(page.page)
       } label: {
@@ -52,6 +33,25 @@ struct PaperTreeRow: View {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
+      // The disclosure sits at the trailing edge, as in the system's
+      // outline lists, so a top-level page lines up with Recents and the
+      // title instead of leaving room for a chevron it may not have.
+      if showsDisclosure, library.hasChildren(page.page) {
+        Button {
+          withAnimation(.snappy) {
+            if isExpanded { navigation.expanded.remove(page.page) } else { navigation.expanded.insert(page.page) }
+          }
+        } label: {
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .foregroundStyle(.tertiary)
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isExpanded ? "Collapse" : "Expand")
+      }
     }
     .padding(.leading, CGFloat(depth) * 16)
     .listRowBackground(rowBackground)

@@ -11,7 +11,6 @@ struct PaperHomeView: View {
   let library: PaperLibrary
   /// Whether Paper is in a chat's sheet, where the sidebar button does not belong.
   var isInSheet = false
-  let onAskAI: (PageRecord?) -> Void
   @State private var query = ""
   @State private var results: [PaperSearchResult] = []
   @State private var action: PaperPageAction?
@@ -57,7 +56,11 @@ struct PaperHomeView: View {
     #if os(macOS)
       .listStyle(.sidebar)
     #else
-      .listStyle(.insetGrouped)
+      // A plain list, as Notes, Mail and Files list their items: rows and
+      // section titles at the system's layout margins, in line with the
+      // large title and the search field. The rows have no cards to inset
+      // them for, so an inset grouped list only pushed them inward.
+      .listStyle(.plain)
     #endif
     .searchable(text: $query, isPresented: $navigation.isSearching, prompt: "Search pages")
     .task(id: query) {
@@ -74,11 +77,8 @@ struct PaperHomeView: View {
       // back (PAPER.md, Search).
       VStack(spacing: 0) {
         if navigation.isCompact, !navigation.isSearching {
-          PaperBottomBar(
-            onSearch: { navigation.isSearching = true },
-            onAskAI: { onAskAI(nil) },
-            onNewPage: newPage
-          )
+          // Home is not a page: no Ask AI, only a new page (PAPER.md, Home).
+          PaperBottomBar(onNewPage: newPage)
           .transition(.move(edge: .bottom).combined(with: .opacity))
         }
       }

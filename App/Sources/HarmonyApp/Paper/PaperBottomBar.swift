@@ -3,44 +3,45 @@ import HarmonyCore
 import HarmonyUI
 import SwiftUI
 
-/// The glass bar floating over Home and a page (PAPER.md, Home): search,
-/// Ask AI and a new page.
+/// The actions floating over Home and a page in a compact width (PAPER.md,
+/// Home): a narrow **New page** capsule at the trailing edge, filled like
+/// Claude's new-session button, and on a page an **Ask AI** glass capsule
+/// before it. Search is the field at the top of Home, not a button here.
 struct PaperBottomBar: View {
-  let onSearch: () -> Void
-  let onAskAI: () -> Void
+  /// Asks AI about the open page; nil on Home, which has no page to ask about.
+  var onAskAI: (() -> Void)?
   let onNewPage: () -> Void
 
   var body: some View {
     GlassEffectContainer(spacing: 12) {
       HStack(spacing: 12) {
-        Button(action: onSearch) {
-          Image(systemName: "magnifyingglass")
-            .font(.title3.weight(.medium))
-            .frame(width: 48, height: 48)
+        Spacer(minLength: 0)
+        if let onAskAI {
+          Button(action: onAskAI) {
+            Label("Ask AI", systemImage: "sparkles")
+              .font(.body.weight(.semibold))
+              .padding(.horizontal, 16)
+              .frame(height: 44)
+          }
+          .buttonStyle(.plain)
+          .foregroundStyle(.primary)
+          .glassEffect(.regular.interactive(), in: Capsule())
         }
-        .glassEffect(.regular.interactive(), in: Circle())
-        .accessibilityLabel("Search pages")
-
-        Button(action: onAskAI) {
-          Label("Ask AI", systemImage: "sparkles")
-            .font(.body.weight(.semibold))
-            .padding(.horizontal, 22)
-            .frame(height: 48)
-        }
-        .glassEffect(.regular.interactive(), in: Capsule())
-
         Button(action: onNewPage) {
-          Image(systemName: "square.and.pencil")
-            .font(.title3.weight(.medium))
-            .frame(width: 48, height: 48)
+          Label("New page", systemImage: "plus")
+            .font(.body.weight(.semibold))
+            .padding(.horizontal, 6)
+            .frame(height: 32)
         }
-        .glassEffect(.regular.interactive(), in: Circle())
-        .accessibilityLabel("New page")
+        // Filled with the label color and lettered in the background's, so
+        // it reads as the screen's one primary action in light and dark.
+        .buttonStyle(.glassProminent)
+        .tint(Color.primary)
+        .foregroundStyle(.background)
         .keyboardShortcut("n", modifiers: [.command, .shift])
       }
-      .buttonStyle(.plain)
-      .foregroundStyle(.primary)
     }
+    .padding(.horizontal, 20)
     .padding(.bottom, 8)
     .frame(maxWidth: .infinity)
   }

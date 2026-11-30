@@ -8,6 +8,7 @@ extension HarmonyColumns {
         name: HarmonyTable.feedbackReports.name,
         columns: [
           text("owner"), text("report"), text("kind"), text("text"), text("screenshot", optional: true),
+          list("additionalScreenshots", optional: true),
           text("device"), text("system"), text("app"), text("screen"), text("conversation", optional: true),
           number("severity", optional: true), number("created"),
         ],

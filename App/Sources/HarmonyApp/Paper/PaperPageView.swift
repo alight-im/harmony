@@ -174,13 +174,7 @@ private struct PaperPageEditor: View {
           onOpenPage: { navigation.open($0) },
           onHideKeyboard: endEditing)
       } else if navigation.isCompact, !document.isTitleFocused {
-        PaperBottomBar(
-          onSearch: {
-            navigation.goHome()
-            navigation.isSearching = true
-          },
-          onAskAI: askAI,
-          onNewPage: newPage)
+        PaperBottomBar(onAskAI: askAI, onNewPage: newPage)
       }
     }
     .animation(.snappy, value: menu)

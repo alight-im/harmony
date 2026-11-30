@@ -60,7 +60,7 @@ struct PaperScreen: View {
   }
 
   private var home: some View {
-    PaperHomeView(navigation: navigation, library: library, isInSheet: isInSheet, onAskAI: askAI)
+    PaperHomeView(navigation: navigation, library: library, isInSheet: isInSheet)
   }
 
   /// Ask AI (PAPER.md, Ask AI): a new chat with an empty composer (every

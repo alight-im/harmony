@@ -53,12 +53,6 @@ final class PaperNavigation {
     selection = page
   }
 
-  /// Back to Home.
-  func goHome() {
-    path = []
-    selection = nil
-  }
-
   /// Keeps the stack and the selection showing the same page when the
   /// width changes.
   func adapt(toCompact compact: Bool) {

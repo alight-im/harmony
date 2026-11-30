@@ -13,6 +13,8 @@ public struct FeedbackReportRecord: Codable, Sendable, Equatable {
   public var text: String
   /// The screenshot's file store key, unless the person left it out.
   public var screenshot: String?
+  /// Further screenshot keys, after the legacy first screenshot.
+  public var additionalScreenshots: [String]?
   /// The device's model, such as `iPhone18,1`.
   public var device: String
   /// The operating system and its version, such as `iOS 27.0`.
@@ -35,6 +37,7 @@ public struct FeedbackReportRecord: Codable, Sendable, Equatable {
     kind = save.kind
     text = save.text
     screenshot = save.screenshot
+    additionalScreenshots = save.additionalScreenshots
     device = save.device
     system = save.system
     app = save.app
@@ -42,6 +45,11 @@ public struct FeedbackReportRecord: Codable, Sendable, Equatable {
     conversation = save.conversation
     severity = save.severity
     created = save.at
+  }
+
+  /// All screenshot keys in the order attached.
+  public var allScreenshots: [String] {
+    (screenshot.map { [$0] } ?? []) + (additionalScreenshots ?? [])
   }
 }
 

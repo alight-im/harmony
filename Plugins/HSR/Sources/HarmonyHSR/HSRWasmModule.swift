@@ -132,8 +132,9 @@ public struct HSRWasmModule: Sendable {
   }
 
   /// What a run that ended without an exit status says: everything the
-  /// script printed, then the error that stopped it (a trap, such as an
-  /// uncaught Swift error's `unreachable`).
+  /// script printed (a Swift fatal error's message among it), then why it
+  /// stopped, such as "its own code hit a Swift runtime error" for the
+  /// `unreachable` Swift's runtime ends a failed precondition with.
   private static func crashReport(_ error: any Error, output: String) -> String {
     var report = output
     if !report.isEmpty, !report.hasSuffix("\n") { report += "\n" }

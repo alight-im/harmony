@@ -6,11 +6,11 @@
   import SwiftUI
   import UIKit
 
-  /// The sheet a shake opens: a bug or an idea, what the person writes, and
-  /// the screenshot taken as they shook, which they can look at or leave
-  /// out. A translucent glass sheet over the app it reports on. Internal
-  /// (debug) builds add a severity menu for problems and let a developer
-  /// send an image from the photo library instead of the screenshot.
+  /// The sheet a shake opens: a bug or an idea, what the person writes, the
+  /// screenshot taken as they shook (which they can look at or leave out)
+  /// and any images they add from Photos. A translucent glass sheet over the
+  /// app it reports on. Internal (debug) builds add a severity menu for
+  /// problems (docs/DATA.md, Feedback reports).
   struct FeedbackSheet: View {
     let screenshot: UIImage?
     let context: FeedbackContext
@@ -25,10 +25,11 @@
     /// The picture shown whole in the shared viewer.
     @State private var viewed: ViewedImage?
     @Namespace private var zoom
-    /// An image a developer picked from the photo library in an internal
-    /// build, sent instead of the screenshot.
-    @State private var libraryImage: UIImage?
-    @State private var libraryItem: PhotosPickerItem?
+    /// The images added from Photos, in the order added.
+    @State private var addedImages: [FeedbackImage] = []
+    /// What the Photos picker just chose; read into ``addedImages`` and
+    /// cleared, so the picker opens empty each time.
+    @State private var pickedItems: [PhotosPickerItem] = []
     @State private var sending = false
     @FocusState private var writing: Bool
 
@@ -68,72 +69,86 @@
       // Detents and grabber are set where UIKit presents it
       // (FeedbackPresenter).
       .imageViewer($viewed, in: zoom)
-      .task(id: libraryItem) { await loadLibraryImage() }
+      .task(id: pickedItems) { await addPickedImages() }
       .onAppear { writing = true }
     }
 
-    /// The screenshot beside what the person writes, in one card.
+    /// What the person writes over the pictures the report carries, in one
+    /// card: each picture opens whole and can be left out, and more can be
+    /// added from Photos.
     private var report: some View {
-      HStack(alignment: .top, spacing: 14) {
-        if let screenshot = picture, includesScreenshot {
-          Button {
-            if let cgImage = screenshot.cgImage {
-              viewed = ViewedImage(id: "feedback-screenshot", content: .picture(cgImage), filename: "Screenshot")
-            }
-          } label: {
-            Image(uiImage: screenshot)
-              .resizable()
-              .scaledToFit()
-              .frame(height: 148)
-              .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-              .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                  .strokeBorder(.white.opacity(0.18), lineWidth: 1)
+      VStack(alignment: .leading, spacing: 12) {
+        TextField(prompt, text: $text, axis: .vertical)
+          .lineLimit(5...12)
+          .focused($writing)
+          .font(.body)
+        if !pictures.isEmpty {
+          ScrollView(.horizontal) {
+            HStack(spacing: 14) {
+              ForEach(pictures) { picture in
+                thumbnail(picture)
+                  .transition(.scale(scale: 0.8).combined(with: .opacity))
               }
-              .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
-          }
-          .buttonStyle(.plain)
-          .imageViewerSource("feedback-screenshot", in: zoom)
-          .overlay(alignment: .topTrailing) {
-            Button {
-              withAnimation(.snappy) { includesScreenshot = false }
-            } label: {
-              Image(systemName: "xmark")
-                .font(.caption2.weight(.bold))
-                .frame(width: 24, height: 24)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .offset(x: 8, y: -8)
-            .accessibilityLabel("Leave out the screenshot")
+            // Room for each picture's shadow and its remove button.
+            .padding(.vertical, 10)
+            .padding(.trailing, 10)
           }
-          .transition(.scale(scale: 0.8).combined(with: .opacity))
+          .scrollIndicators(.hidden)
+          .scrollClipDisabled()
         }
-        VStack(alignment: .leading, spacing: 10) {
-          TextField(prompt, text: $text, axis: .vertical)
-            .lineLimit(5...12)
-            .focused($writing)
-            .font(.body)
-          if picture != nil, !includesScreenshot {
-            Button("Add the screenshot back", systemImage: "photo") {
+        HStack(spacing: 16) {
+          if screenshot != nil, !includesScreenshot {
+            Button("Add the Screenshot Back", systemImage: "photo") {
               withAnimation(.snappy) { includesScreenshot = true }
             }
-            .font(.footnote)
-            .buttonStyle(.borderless)
           }
-          #if DEBUG
-            // Developers only: report on an image from the library.
-            PhotosPicker(selection: $libraryItem, matching: .images) {
-              Label(libraryImage == nil ? "Use an Image from Photos" : "Choose Another Image", systemImage: "photo.on.rectangle")
-            }
-            .font(.footnote)
-            .buttonStyle(.borderless)
-          #endif
+          PhotosPicker(selection: $pickedItems, matching: .images) {
+            Label("Add Images", systemImage: "photo.badge.plus")
+          }
+          .disabled(sending)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.footnote)
+        .buttonStyle(.borderless)
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(16)
       .background(.background.secondary.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    /// One picture: tapped, it opens whole; its button leaves it out.
+    private func thumbnail(_ picture: FeedbackImage) -> some View {
+      Button {
+        if let cgImage = picture.image.cgImage {
+          viewed = ViewedImage(id: picture.id, content: .picture(cgImage), filename: "Screenshot")
+        }
+      } label: {
+        Image(uiImage: picture.image)
+          .resizable()
+          .scaledToFit()
+          .frame(height: 148)
+          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+          .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+              .strokeBorder(.white.opacity(0.18), lineWidth: 1)
+          }
+          .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+      }
+      .buttonStyle(.plain)
+      .imageViewerSource(picture.id, in: zoom)
+      .overlay(alignment: .topTrailing) {
+        Button {
+          withAnimation(.snappy) { remove(picture) }
+        } label: {
+          Image(systemName: "xmark")
+            .font(.caption2.weight(.bold))
+            .frame(width: 24, height: 24)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .offset(x: 8, y: -8)
+        .accessibilityLabel(picture.id == FeedbackImage.screenshotID ? "Leave out the screenshot" : "Remove the image")
+      }
     }
 
     #if DEBUG
@@ -172,25 +187,43 @@
 
 
 
-    /// The picture the report carries: a developer's library image, else
-    /// the screenshot.
-    private var picture: UIImage? { libraryImage ?? screenshot }
+    /// The pictures the report carries, in order: the screenshot unless
+    /// left out, then the images added from Photos.
+    private var pictures: [FeedbackImage] {
+      let shot = screenshot.flatMap { includesScreenshot ? FeedbackImage(id: FeedbackImage.screenshotID, image: $0) : nil }
+      return (shot.map { [$0] } ?? []) + addedImages
+    }
 
-    /// Reads the image a developer picked into ``libraryImage``.
-    private func loadLibraryImage() async {
-      guard let item = libraryItem else { return }
-      do {
-        guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
-          toasts.showError("Couldn't use that image: it has no picture this device can read.")
-          return
-        }
-        withAnimation(.snappy) {
-          libraryImage = image
-          includesScreenshot = true
-        }
-      } catch {
-        toasts.showError("Couldn't read the image: \(error.localizedDescription)")
+    /// Leaves `picture` out of the report.
+    private func remove(_ picture: FeedbackImage) {
+      if picture.id == FeedbackImage.screenshotID {
+        includesScreenshot = false
+      } else {
+        addedImages.removeAll { $0.id == picture.id }
       }
+    }
+
+    /// Reads the images just picked in Photos into ``addedImages``, after
+    /// the ones already there, then clears the picker's selection. It is
+    /// cleared only once every image is read: clearing changes this task's
+    /// id, which would cancel the reading still under way.
+    private func addPickedImages() async {
+      guard !pickedItems.isEmpty else { return }
+      for item in pickedItems {
+        do {
+          guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
+            toasts.showError("Couldn't add an image: it has no picture this device can read.")
+            continue
+          }
+          withAnimation(.snappy) { addedImages.append(FeedbackImage(id: app.minter.id(), image: image)) }
+        } catch is CancellationError {
+          // The sheet closed or the person picked again; the new pick is read instead.
+          return
+        } catch {
+          toasts.showError("Couldn't read an image from Photos: \(error.localizedDescription)")
+        }
+      }
+      pickedItems = []
     }
 
     private var prompt: String {
@@ -199,12 +232,12 @@
 
     private var footnote: String {
       var parts = ["your device model", "the app version"]
-      if picture != nil, includesScreenshot { parts.insert("the screenshot", at: 0) }
+      if !pictures.isEmpty { parts.insert(pictures.count == 1 ? "the picture" : "the pictures", at: 0) }
       return "Sent with \(ListFormatter.localizedString(byJoining: parts)), so we can see what you saw."
     }
 
     private var canSend: Bool {
-      !sending && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (picture != nil && includesScreenshot))
+      !sending && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pictures.isEmpty)
     }
 
     private func send() async {
@@ -212,14 +245,21 @@
       defer { sending = false }
       do {
         let report = app.minter.id()
-        var location: String?
-        if let screenshot = picture, includesScreenshot, let files = app.files, let data = screenshot.jpegData(compressionQuality: 0.8) {
-          location = try await files.upload(data, file: app.minter.id())
+        // Each picture is uploaded first, in order; the report names the
+        // first as its screenshot and the rest after it.
+        var locations: [String] = []
+        for picture in pictures {
+          guard let files = app.files else { throw FeedbackSendFailure.noFileStore }
+          guard let data = picture.image.jpegData(compressionQuality: 0.8) else {
+            throw FeedbackSendFailure.unencodableImage
+          }
+          locations.append(try await files.upload(data, file: app.minter.id()))
         }
         try await app.connection.sendFeedback(FeedbackReportSave(
-          report: report, kind: kind, text: text, screenshot: location, device: context.device,
+          report: report, kind: kind, text: text, screenshot: locations.first, device: context.device,
           system: context.system, app: context.app, screen: context.screen, conversation: context.conversation,
-          severity: Self.isInternal && kind == .bug ? severity : nil, at: Int64((Date().timeIntervalSince1970 * 1000).rounded())))
+          severity: Self.isInternal && kind == .bug ? severity : nil, at: Int64((Date().timeIntervalSince1970 * 1000).rounded()),
+          additionalScreenshots: locations.count > 1 ? Array(locations.dropFirst()) : nil))
         toasts.show(kind == .bug ? "Thanks, your report is on its way" : "Thanks for the idea")
         dismiss()
       } catch {
