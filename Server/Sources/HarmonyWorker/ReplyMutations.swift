@@ -36,6 +36,8 @@ public enum ServerFunctions {
       function(.librarianAskFinish, LibrarianAskWorkerMutations.finish),
       function(.librarianAsksPrune, LibrarianAskWorkerMutations.prune),
       function(.deviceLogsPrinted, DeviceLogWorkerMutations.deletePrinted),
+      function(.modelUsageRecord, ModelUsageWorkerMutations.record),
+      function(.modelUsagePrune, ModelUsageWorkerMutations.prune),
       function(.modelLoginSave, ModelLoginWorkerMutations.save),
       function(.modelLoginsPrune, ModelLoginWorkerMutations.prune),
       function(.modelLoginUsage, ModelLoginWorkerMutations.usage),

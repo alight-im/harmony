@@ -73,16 +73,15 @@ public struct ConversationTitler: Sendable {
     for attempt in 0..<Self.attempts {
       let model = models[min(attempt, models.count - 1)]
       do {
-        let answer = try await harness.ask(
-          model: model,
-          instructions: try prompts.render(section: "title"),
-          prompt: try prompts.render(section: "title.prompt", values: [
-            // The newest end: a long conversation is titled by where it went.
-            "user": String(job.user.suffix(Self.exchangePart)),
-            "assistant": String(job.answer.prefix(Self.exchangePart)),
-          ]),
-          maximumRounds: 1
-        )
+        let instructions = try prompts.render(section: "title")
+        let prompt = try prompts.render(section: "title.prompt", values: [
+          // The newest end: a long conversation is titled by where it went.
+          "user": String(job.user.suffix(Self.exchangePart)),
+          "assistant": String(job.answer.prefix(Self.exchangePart)),
+        ])
+        let answer = try await ModelUsageAttribution.$current.withValue(ModelUsageAttribution(purpose: .title)) {
+          try await harness.ask(model: model, instructions: instructions, prompt: prompt, maximumRounds: 1)
+        }
         guard let title = ConversationTitleText.cleaned(answer) else { continue }
         let written = try await server.call(.conversationTitle, ConversationTitleWrite(
           owner: job.owner, conversation: job.conversation, replacing: job.replacing, title: title

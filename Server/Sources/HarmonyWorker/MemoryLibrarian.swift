@@ -113,14 +113,19 @@ public actor MemoryLibrarian {
   private static let logger = Logger(label: "harmony.memory")
 
   private static func metadata(_ job: MemoryJob, since started: ContinuousClock.Instant) -> Logger.Metadata {
-    let (kind, owner): (String, String) = switch job {
+    let (kind, owner) = kindAndOwner(of: job)
+    return ["job": "\(kind)", "owner": "\(owner)", "ms": "\((ContinuousClock.now - started).milliseconds)"]
+  }
+
+  /// The job's kind as logs and usage rows name it, and its account.
+  private static func kindAndOwner(of job: MemoryJob) -> (String, String) {
+    switch job {
     case .mine(let owner, _, _, let work): (work ? "mine-work" : "mine", owner)
     case .remember(let owner, _, _, _, let work): (work ? "remember-work" : "remember", owner)
     case .fold(let owner, let work): (work ? "fold-work" : "fold", owner)
     case .revise(let owner, _, _, let work): (work ? "revise-work" : "revise", owner)
     case .revoice(let owner): ("revoice", owner)
     }
-    return ["job": "\(kind)", "owner": "\(owner)", "ms": "\((ContinuousClock.now - started).milliseconds)"]
   }
 
   /// The model that works for `owner`: the background model, or the
@@ -160,21 +165,24 @@ public actor MemoryLibrarian {
     case .remember(let owner, _, _, _, _), .fold(let owner, _), .revise(let owner, _, _, _), .revoice(let owner):
       ModelLoginScope(owner: owner)
     }
-    try await ModelLoginScope.$current.withValue(scope) {
-      do {
-        try await performOnce(job, owner: scope.owner)
-      } catch is CancellationError {
-        throw CancellationError()
-      } catch {
-        // A job that failed on the background model runs once more on the
-        // fallback model (docs/DATA.md, Background and fallback models).
-        guard let fallback = try await fallbackRoute(scope.owner) else { throw error }
-        var metadata = Self.metadata(job, since: .now)
-        metadata["error"] = "\(error)"
-        metadata["fallback"] = "\(fallback.provider)/\(fallback.model)"
-        Self.logger.warning("memory job failed on the background model; running it on the fallback model", metadata: metadata)
-        try await BackgroundModelChoice.$current.withValue(.fallback) {
+    let usage = ModelUsageAttribution(purpose: .memory, job: Self.kindAndOwner(of: job).0)
+    try await ModelUsageAttribution.$current.withValue(usage) {
+      try await ModelLoginScope.$current.withValue(scope) {
+        do {
           try await performOnce(job, owner: scope.owner)
+        } catch is CancellationError {
+          throw CancellationError()
+        } catch {
+          // A job that failed on the background model runs once more on the
+          // fallback model (docs/DATA.md, Background and fallback models).
+          guard let fallback = try await fallbackRoute(scope.owner) else { throw error }
+          var metadata = Self.metadata(job, since: .now)
+          metadata["error"] = "\(error)"
+          metadata["fallback"] = "\(fallback.provider)/\(fallback.model)"
+          Self.logger.warning("memory job failed on the background model; running it on the fallback model", metadata: metadata)
+          try await BackgroundModelChoice.$current.withValue(.fallback) {
+            try await performOnce(job, owner: scope.owner)
+          }
         }
       }
     }
@@ -671,19 +679,23 @@ public actor MemoryLibrarian {
     let started = ContinuousClock.now
     var finish = LibrarianAskFinish(owner: ask.owner, ask: ask.ask, at: 0)
     do {
-      finish.answer = try await ModelLoginScope.$current.withValue(
-        ModelLoginScope(owner: ask.owner, conversation: ask.conversation)
+      finish.answer = try await ModelUsageAttribution.$current.withValue(
+        ModelUsageAttribution(purpose: .memory, job: "ask")
       ) {
-        do {
-          return try await answerOnce(ask)
-        } catch is CancellationError {
-          throw CancellationError()
-        } catch {
-          guard let fallback = try await fallbackRoute(ask.owner) else { throw error }
-          Self.logger.warning(
-            "librarian ask failed on the background model; asking the fallback model",
-            metadata: ["owner": "\(ask.owner)", "fallback": "\(fallback.provider)/\(fallback.model)", "error": "\(error)"])
-          return try await BackgroundModelChoice.$current.withValue(.fallback) { try await answerOnce(ask) }
+        try await ModelLoginScope.$current.withValue(
+          ModelLoginScope(owner: ask.owner, conversation: ask.conversation)
+        ) {
+          do {
+            return try await answerOnce(ask)
+          } catch is CancellationError {
+            throw CancellationError()
+          } catch {
+            guard let fallback = try await fallbackRoute(ask.owner) else { throw error }
+            Self.logger.warning(
+              "librarian ask failed on the background model; asking the fallback model",
+              metadata: ["owner": "\(ask.owner)", "fallback": "\(fallback.provider)/\(fallback.model)", "error": "\(error)"])
+            return try await BackgroundModelChoice.$current.withValue(.fallback) { try await answerOnce(ask) }
+          }
         }
       }
       Self.logger.info(

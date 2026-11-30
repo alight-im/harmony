@@ -88,11 +88,14 @@ enum HarmonyServerMain {
       openAITokens: IDTokenVerifier(issuer: OpenAISignIn.issuer, keySet: OpenAISignIn.keySetURL))
     let providers = CatalogPublisher.providers(for: gateway, harmonyServes: configuration.harmonyOpenRouterKey != nil)
     let prompts = try AgentPromptLibrary.loadBundled()
+    // Every model request, priced and its cache judged (docs/USAGE.md).
+    let usageLedger = ModelUsageLedger(server: server, prices: prices)
     let harness = AgentHarness(
       gateway: gateway,
       tools: try AgentToolRegistry(tools: [], promptLibrary: prompts),
       sessionStore: WorkerSessionStore(server: server, database: database),
-      promptLibrary: prompts
+      promptLibrary: prompts,
+      usage: usageLedger
     )
     let resolver = ModelResolver(gateway: gateway, fallback: GatewayFactory.defaultRoute())
     let librarian = MemoryLibrarian(
@@ -133,7 +136,7 @@ enum HarmonyServerMain {
     router.get("health") { _, _ in "ok" }
     FileRoutes(signIn: signIn, store: fileStore).add(to: router)
     AccountRoutes(signIn: signIn).add(to: router)
-    ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows).add(to: router)
+    ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows, usage: usageLedger).add(to: router)
     let application = Application(
       router: router,
       configuration: .init(address: .hostname(configuration.httpHost, port: configuration.httpPort))
@@ -181,6 +184,7 @@ enum HarmonyServerMain {
           group.addTask { await reviews.run() }
           group.addTask { await ServedModelsRefresher(gateway: gateway, rows: loginRows).run() }
           group.addTask { await prices.run() }
+          group.addTask { await usageLedger.run() }
           group.addTask {
             await AppCatalogPublisher(
               dataDirectory: configuration.dataDirectory,

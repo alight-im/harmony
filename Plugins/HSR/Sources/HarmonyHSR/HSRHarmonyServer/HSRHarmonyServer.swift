@@ -49,6 +49,41 @@ public enum HSRHarmonyServer {
       on: machine)
   }
 
+  /// The options of `usage`, set in any order:
+  /// `HSRHarmonyServer.Usage().since("7d").by("cause")`.
+  public struct Usage: HSRRequest, Equatable {
+    /// How far back: `30m`, `6h`, `7d`, `2w` or an ISO 8601 time.
+    public var since: String = "24h"
+    /// Group by `purpose`, `model`, `provider`, `login`, `conversation`,
+    /// `reply`, `day`, `hour`, `outcome` or `cause`.
+    public var by: String = "purpose"
+    /// Only this conversation: an id, the start of one, or a title fragment.
+    public var conversation: String?
+    /// Only requests for this purpose: `reply`, `work`, `subagent`,
+    /// `compaction`, `title`, `memory`, `proxy` or `other`.
+    public var purpose: String?
+    /// How many of the costliest requests to list.
+    public var top: Int = 10
+    /// Every request instead of a report.
+    public var calls: Bool = false
+    /// Answer JSON (the whole report) instead of text.
+    public var json: Bool = false
+
+    public init() {}
+  }
+
+  /// What the account's model requests cost, what for, which subscription
+  /// window points they used, and why the prompt cache broke
+  /// (docs/USAGE.md): `usage(HSRHarmonyServer.Usage().since("7d").by("cause"))`.
+  public static func usage(_ request: Usage = Usage(), on machine: String? = nil) throws -> HSRCommandResult {
+    try call(
+      "usage",
+      HSRHarmonyServerRequest(
+        json: request.json, since: request.since, by: request.by, conversation: request.conversation,
+        purpose: request.purpose, top: request.top, calls: request.calls),
+      on: machine)
+  }
+
   /// Builds harmonyd for Linux, deploys it, and rolls back if it does not become healthy.
   public static func deploy(on machine: String? = nil) throws -> HSRCommandResult {
     try call("deploy", HSRHarmonyServerRequest(), on: machine)
@@ -117,10 +152,16 @@ public struct HSRHarmonyServerRequest: Codable, Sendable {
   public var lines: Int?
   public var name: String?
   public var value: String?
+  public var by: String?
+  public var conversation: String?
+  public var purpose: String?
+  public var top: Int?
+  public var calls: Bool?
 
   public init(
     targets: [HSRHarmonyServer.Target]? = nil, release: Bool? = nil, json: Bool? = nil,
-    since: String? = nil, grep: String? = nil, lines: Int? = nil, name: String? = nil, value: String? = nil
+    since: String? = nil, grep: String? = nil, lines: Int? = nil, name: String? = nil, value: String? = nil,
+    by: String? = nil, conversation: String? = nil, purpose: String? = nil, top: Int? = nil, calls: Bool? = nil
   ) {
     self.targets = targets
     self.release = release
@@ -130,5 +171,10 @@ public struct HSRHarmonyServerRequest: Codable, Sendable {
     self.lines = lines
     self.name = name
     self.value = value
+    self.by = by
+    self.conversation = conversation
+    self.purpose = purpose
+    self.top = top
+    self.calls = calls
   }
 }

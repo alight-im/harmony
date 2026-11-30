@@ -3,7 +3,7 @@ import KwiftDB
 /// The queries the `harmony` CLI reads with that the apps do not need
 /// (docs/CLI.md, Data). Like every query, each reads only the caller's rows.
 enum InspectionQueries {
-  static var all: [QueryFunction] { [feedbackReports, rows] }
+  static var all: [QueryFunction] { [feedbackReports, rows, modelUsage] }
 
   /// The most rows `harmony-rows` answers.
   static let rowLimit = 500
@@ -38,6 +38,29 @@ enum InspectionQueries {
     }
     if let latest = query.latest { listed = Array(listed.prefix(max(latest, 1))) }
     return try Check.answer(listed)
+  }
+
+  /// The caller's model requests from `since` until `until`, oldest first,
+  /// a page of at most ``ModelUsageQuery/maximumLimit`` after `after`
+  /// (docs/USAGE.md, Reading usage). Calls sort by their start, so the page
+  /// is one range of the table's key.
+  static let modelUsage = QueryFunction(name: HarmonyQueryName.modelUsage.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let query = try Check.arguments(ModelUsageQuery.self, from: arguments)
+    var conditions: [Condition] = [.equals("owner", owner)]
+    if let after = query.after {
+      conditions.append(.compare(Comparison(column: "call", relation: .greater, value: .text(after))))
+    } else {
+      let first = ModelUsageRecord.callID(at: query.since, suffix: "")
+      conditions.append(.compare(Comparison(column: "call", relation: .greaterOrEqual, value: .text(first))))
+    }
+    if let until = query.until {
+      conditions.append(.compare(Comparison(column: "at", relation: .less, value: .number(Number(until)))))
+    }
+    if let conversation = query.conversation { conditions.append(.equals("conversation", conversation)) }
+    let limit = min(max(query.limit ?? ModelUsageQuery.maximumLimit, 1), ModelUsageQuery.maximumLimit)
+    return try Check.answer(try await HarmonyRows(run).all(
+      ModelUsageRecord.self, where: conditions, orderedBy: [Order(column: "call")], limit: limit))
   }
 
   /// Up to ``rowLimit`` raw rows of one of the caller's tables (one with an

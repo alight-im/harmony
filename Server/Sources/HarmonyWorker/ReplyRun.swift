@@ -515,9 +515,15 @@ struct ReplyRun: Sendable {
   ) async throws -> StreamedRun {
     let attachments = await AttachmentLoader(store: configuration.files, logger: configuration.logger)
       .load(records)
-    let events = harness.run(
-      sessionID: start.reply, continuing: base, userText: userText, attachments: attachments,
-      profile: profile)
+    // The run's requests are counted for its reply (docs/USAGE.md); the
+    // harness's run task keeps the attribution it starts with.
+    let usage = ModelUsageAttribution(
+      purpose: profile.isSubagent ? .subagent : profile.work == nil ? .reply : .work, reply: start.reply)
+    let events = ModelUsageAttribution.$current.withValue(usage) {
+      harness.run(
+        sessionID: start.reply, continuing: base, userText: userText, attachments: attachments,
+        profile: profile)
+    }
     let interval = configuration.flushInterval
     var answer: String?
     var handedOff = false

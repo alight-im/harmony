@@ -81,6 +81,9 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   /// Every function of every published App version, for everyone, read a
   /// group's page at a time (docs/DATA.md, App functions).
   case appFunctions = "app_functions"
+  /// One row per model request the server made, what it cost and why
+  /// (docs/USAGE.md); read through `harmony-model-usage`.
+  case modelUsage = "model_usage"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -133,6 +136,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .feedbackResolutions: try HarmonyColumns.feedbackResolutions
       case .publishers: try HarmonyColumns.publishers
       case .appFunctions: try HarmonyColumns.appFunctions
+      case .modelUsage: try HarmonyColumns.modelUsage
       }
     }
   }

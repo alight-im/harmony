@@ -40,6 +40,10 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case librarianAsksPrune = "harmony-librarian-asks-prune"
   /// Deletes device log lines the server has written to its log.
   case deviceLogsPrinted = "harmony-device-logs-printed"
+  /// Writes one model request's usage row (docs/USAGE.md).
+  case modelUsageRecord = "harmony-model-usage-record"
+  /// Removes usage rows past their ninety days.
+  case modelUsagePrune = "harmony-model-usage-prune"
   /// Creates or replaces a `model_logins` row (sign-in, refresh).
   case modelLoginSave = "harmony-model-login-save"
   /// Deletes rows of `model_logins` nothing can read, hourly.

@@ -199,6 +199,13 @@ column's type). Secret columns are never answered: `model_logins`'
 `oauthState`, `nonce`, `code` and `returnedState`, `tunnel_devices`'
 `keyHash`.
 
+`harmony usage [--since 24h] [--until …] [--by purpose|model|provider|login|conversation|reply|day|hour|outcome|cause]
+[--conversation <conv>] [--purpose <purpose>] [--top 10] [--calls]` reports
+what the account's model requests cost, what they were for, the
+subscription window points they used, and why the prompt cache broke
+(docs/USAGE.md); `--calls` lists the requests. `HSRHarmonyServer.usage`
+runs it from a Work script.
+
 ### Live debugging
 
 | Command | Does |

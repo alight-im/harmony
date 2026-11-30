@@ -15,6 +15,8 @@ public actor AgentHarness {
   private let sessionStore: any AgentSessionStore
   private let promptLibrary: AgentPromptLibrary
   private let retryPolicy: AgentRetryPolicy
+  /// Told about every model request, for usage analytics (docs/USAGE.md).
+  private let usageRecorder: (any ModelUsageRecording)?
   private let aiBoundary = AgentAIBoundary()
   private let logger = Logger(label: "harmony.agent")
   private var activeSessions = Set<String>()
@@ -25,13 +27,15 @@ public actor AgentHarness {
     tools: AgentToolRegistry,
     sessionStore: any AgentSessionStore,
     promptLibrary: AgentPromptLibrary,
-    retryPolicy: AgentRetryPolicy = AgentRetryPolicy()
+    retryPolicy: AgentRetryPolicy = AgentRetryPolicy(),
+    usage: (any ModelUsageRecording)? = nil
   ) {
     self.gateway = gateway
     self.toolRegistry = tools
     self.sessionStore = sessionStore
     self.promptLibrary = promptLibrary
     self.retryPolicy = retryPolicy
+    self.usageRecorder = usage
   }
 
   /// The prompt library's section `section`, rendered without values, such
@@ -532,16 +536,27 @@ public actor AgentHarness {
     for attempt in 1...retryPolicy.maximumAttempts {
       try Task.checkCancellation()
       continuation.yield(.generationStarted(round: round, attempt: attempt))
+      let receipt = ModelCallReceipt()
+      let started = Date()
+      let sent = ContinuousClock.now
+      var firstOutput: Duration?
+      var reported: AI.Usage?
       do {
         var completed: AI.Response?
-        for try await event in gateway.stream(request) {
+        // The gateway's producer task starts here and keeps the receipt,
+        // which the login transport fills in.
+        let events = ModelCallReceipt.$current.withValue(receipt) { gateway.stream(request) }
+        for try await event in events {
           try Task.checkCancellation()
           switch event {
           case .textDelta(let part):
+            if firstOutput == nil { firstOutput = .now - sent }
             continuation.yield(.textDelta(round: round, text: part.text))
           case .reasoningDelta(let reasoning):
+            if firstOutput == nil { firstOutput = .now - sent }
             continuation.yield(.reasoningDelta(round: round, text: reasoning.text))
           case .usage(let value):
+            reported = value
             continuation.yield(.usage(round: round, value: value))
           case .completed(let response):
             completed = response
@@ -553,8 +568,14 @@ public actor AgentHarness {
           }
         }
         guard let completed else { throw AgentHarnessError.missingCompletion }
+        await report(
+          request, usage: completed.usage, round: round, attempt: attempt, started: started, sent: sent,
+          firstOutput: firstOutput, ending: .completed, receipt: receipt)
         return completed
       } catch {
+        await report(
+          request, usage: reported, round: round, attempt: attempt, started: started, sent: sent,
+          firstOutput: firstOutput, ending: Self.ending(of: error), receipt: receipt)
         if Task.isCancelled { throw CancellationError() }
         guard
           let aiError = error as? AI.AIError,
@@ -706,6 +727,22 @@ public actor AgentHarness {
     return base + Self.estimatedTokens(in: transcript)
   }
 
+  /// Tells the usage recorder about one request (docs/USAGE.md).
+  private func report(
+    _ request: AI.Request, usage: AI.Usage?, round: Int, attempt: Int, started: Date, sent: ContinuousClock.Instant,
+    firstOutput: Duration?, ending: ModelCallObservation.Ending, receipt: ModelCallReceipt, compaction: Bool = false
+  ) async {
+    guard let usageRecorder else { return }
+    await usageRecorder.record(ModelCallObservation(
+      request: request, usage: usage, round: round, attempt: attempt, started: started, duration: .now - sent,
+      firstOutput: firstOutput, ending: ending, served: await receipt.served, compaction: compaction))
+  }
+
+  private static func ending(of error: any Error) -> ModelCallObservation.Ending {
+    if error is CancellationError || Task.isCancelled { return .cancelled }
+    return .failed(error.localizedDescription)
+  }
+
   private func generateSummary(
     _ prompt: String,
     with model: ModelBoard.Model,
@@ -715,8 +752,22 @@ public actor AgentHarness {
     let request = AI.Request(model: model, messages: [.user(text: prompt)])
     for attempt in 1...retryPolicy.maximumAttempts {
       try Task.checkCancellation()
+      let receipt = ModelCallReceipt()
+      let started = Date()
+      let sent = ContinuousClock.now
       do {
-        let response = try await gateway.generate(request)
+        let response: AI.Response
+        do {
+          response = try await ModelCallReceipt.$current.withValue(receipt) { try await gateway.generate(request) }
+        } catch {
+          await report(
+            request, usage: nil, round: round, attempt: attempt, started: started, sent: sent, firstOutput: nil,
+            ending: Self.ending(of: error), receipt: receipt, compaction: true)
+          throw error
+        }
+        await report(
+          request, usage: response.usage, round: round, attempt: attempt, started: started, sent: sent,
+          firstOutput: nil, ending: .completed, receipt: receipt, compaction: true)
         let summary = response.output.compactMap { output -> String? in
           guard case .text(let part) = output else { return nil }
           return part.text

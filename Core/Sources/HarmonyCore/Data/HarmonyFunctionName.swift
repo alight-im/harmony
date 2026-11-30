@@ -56,6 +56,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case feedbackReports = "harmony-feedback-reports"
   /// Raw rows of one of the caller's tables, secrets left out (docs/CLI.md, Data).
   case rows = "harmony-rows"
+  /// The caller's model requests over a time, oldest first (docs/USAGE.md).
+  case modelUsage = "harmony-model-usage"
 }
 
 /// The names of Harmony's mutations.

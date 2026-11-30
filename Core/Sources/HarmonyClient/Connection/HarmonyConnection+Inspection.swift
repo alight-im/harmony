@@ -14,4 +14,9 @@ extension HarmonyConnection {
   public nonisolated func rows(_ query: RowsQuery) -> LiveQuery<[Value]> {
     LiveQuery(connection: self, name: .rows, arguments: query)
   }
+
+  /// One page of the caller's model requests, oldest first (docs/USAGE.md).
+  public nonisolated func modelUsage(_ query: ModelUsageQuery) -> LiveQuery<[ModelUsageRecord]> {
+    LiveQuery(connection: self, name: .modelUsage, arguments: query)
+  }
 }
