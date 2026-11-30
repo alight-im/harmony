@@ -111,6 +111,7 @@ fragment (an ambiguous fragment fails and lists the matches).
 | `enable <app>` / `disable <app>` | enables or disables one of the account's Apps (`harmony-app-enable`) |
 | `current <app> <version>` | makes a kept version current (`harmony-app-current`) |
 | `remove <app>` | removes it from the account (`harmony-app-remove`) |
+| `tools [<app>]` | lists the executables the account's enabled Apps (or one) need on its computers, each computer's last report as `installed`, `missing` or `unreported` (PLUGIN_ARCHITECTURE.md, Required host tools) |
 
 `harmony publisher members <publisher> [--add <account>]… [--remove
 <account>]… [--add-me]` changes the accounts that may publish as a
@@ -209,6 +210,17 @@ subscription window points they used, and why the prompt cache broke
 (docs/USAGE.md); `--calls` lists the requests. `HSRHarmonyServer.usage`
 runs it from a Work script.
 
+### Hooks (`harmony hooks …`)
+
+The public hooks other Alight services called for the account (HOOKS.md):
+
+- `harmony hooks list`: the newest 50, newest first: key, time, caller,
+  kind, organization and seat, and the review each started.
+- `harmony hooks show <hook>`: one hook and its review's state, failure or
+  decision.
+- `harmony hooks review <system> <repository> <change>`: asks for a review
+  as the signed-in person, like the hook does for a service.
+
 ### Live debugging
 
 | Command | Does |
@@ -216,9 +228,13 @@ runs it from a Work script.
 | `harmony send <conv|--new> "text" [--model] [--thinking] [--work <folder> [--device]] [--title] [--no-wait]` | sends as the account and prints the reply as it streams: text, thinking, each tool call with its input and output; exits when the reply ends, non-zero when it failed |
 | `harmony follow <conv>` | streams whatever happens in a conversation from now on, until interrupted |
 | `harmony stop <conv>` | stops the running reply |
+| `harmony steer <conv> "text" [--next-step]` | sends a message into a running reply, interrupting a waiting script by default; `--next-step` waits instead |
 | `harmony retry <conv> [--message] [--model]` | answers a user message again (the active branch's last without `--message`; a reply's id retries its user message) and prints the reply as it streams |
 | `harmony replay <conv> --message <id> [--model]` | re-sends the same input to a new conversation of the same kind, Work folder, computer, model and effort, to reproduce a failure |
 | `harmony work run [--device <d>] --folder <f> --script <file|->` | runs a Swift script through that computer's tunnel like a Work reply's `run_script` (`harmony-tunnel-script-run`, a call with no conversation), prints its output |
+| `harmony work jobs <conv> [--running]` | lists the conversation's script and monitor jobs |
+| `harmony work stop <job>` | stops a running script or monitor job |
+| `harmony work auto-sync [on|off]` | shows or changes the account's automatic Work folder sync preference |
 | `harmony tunnel status` | the local tunnel agent: running (launchd's view), version (its app bundle), last heartbeat (the device's `seen`), calls in flight, compiler cache state (HSR's cache folder: size, files, last write) |
 | `harmony tunnel restart` | restarts the local tunnel agent (`launchctl kickstart -k`; macOS only so far) |
 

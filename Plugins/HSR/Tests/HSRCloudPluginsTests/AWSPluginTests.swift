@@ -11,19 +11,35 @@ struct AWSPluginTests {
     String(decoding: try AWSPlugin.handle(operation, payload: Data(request.utf8), run: host.run), as: UTF8.self)
   }
 
-  @Test func runsATypedOperationWithItsInputOnStandardInputAndItsSettingsOutOfIt() throws {
+  @Test func runsATypedOperationWithItsInputInAPrivateFileAndItsSettingsOutOfIt() throws {
     let host = RecordingHost { _ in try CloudPluginFixtures.output("aws-ec2-describe-instances.json") }
     let request = #"{"Filters":[{"Name":"instance-state-name","Values":["running"]}],"hsr.region":"us-east-1","hsr.profile":"ops","hsr.maxItems":5}"#
     let output = try typed("ec2 describe-instances", request, host: host)
     #expect(output.contains("i-0123456789abcdef0"))
     let command = try #require(host.commands.first)
-    #expect(Array(command.arguments.prefix(6)) == ["ec2", "describe-instances", "--cli-input-json", "file:///dev/stdin", "--max-items", "5"])
+    #expect(Array(command.arguments.prefix(6)) == ["ec2", "describe-instances", "--cli-input-json", "file://{hsr-input-file}", "--max-items", "5"])
     #expect(Array(command.arguments.suffix(4)) == ["--region", "us-east-1", "--profile", "ops"])
+    // A file, since the CLI reads --cli-input-json twice and a pipe once.
+    #expect(command.inputAsFile)
     let bytes = try #require(command.input)
     let input = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
     #expect(input.keys.sorted() == ["Filters"])
     #expect(!command.arguments.joined().contains("running"))
     #expect(command.environment["AWS_PAGER"] == "")
+  }
+
+  @Test func lightsailInstancesPassesEmptyInputInAFile() throws {
+    let host = RecordingHost { _ in HSRCommandResult(exitCode: 0, output: #"{"instances":[]}"#) }
+    let output = try typed("lightsail get-instances", #"{"hsr.region":"us-east-1"}"#, host: host)
+    #expect(output.contains(#""instances":[]"#))
+    let command = try #require(host.commands.first)
+    #expect(Array(command.arguments.prefix(4)) == [
+      "lightsail", "get-instances", "--cli-input-json", "file://{hsr-input-file}",
+    ])
+    #expect(command.inputAsFile)
+    let data = try #require(command.input)
+    let input = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(input.isEmpty)
   }
 
   @Test func refusesADestructiveOperationWithoutConfirmation() throws {

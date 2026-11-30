@@ -107,7 +107,7 @@ given to both the server and the apps.
 | `model_login_requests` | `owner, request` | A sign-in in progress (Model logins) |
 | `librarian_asks` | `owner, ask` | Requests Work scripts made of the librarian, and their answers (Asking the librarian) |
 | `prompt_caches` | `owner, model` | The prefix one model was last sent: the shared instructions (`instructions`), the memory they hold (`profile`, `pages`) and how many `memory_history` entries it includes (`memoryEntries`), the tool names (`tools`), when that prefix leaves the provider's cache (`expires`), `updated` (Memory in prompts). Server-only; no query reads it |
-| `tunnel_devices` | `owner, device` | A computer the account set up to run Work's tools (Tunnel): `name`, `platform`, `keyHash`, `seen`, `created` |
+| `tunnel_devices` | `owner, device` | A computer the account set up to run Work's tools (Tunnel): `name`, `platform`, `keyHash`, `seen`, `created`, `hostTools`, `missingTools` |
 | `tunnel_calls` | `owner, call` | One tool call sent to a computer (Tunnel): `device`, `conversation`, `input`, `state`, `output`, times |
 | `device_logs` | `owner, device, entry` | A debug build's log line until the server has written it to its own log: `level`, `label`, `message`, `metadata` (`key=value` pairs), `at` (Device logs). No query reads it, so it never syncs to a device |
 | `model_usage` | `owner, call` | One model request the server made: purpose, conversation, reply, round, provider, model, login, status, fresh, cache-read, cache-write, output and reasoning tokens, API-price cost, the login's usage windows, and the cache diagnosis (outcome, cause, detail, missed tokens). Kept ninety days; read by `harmony-model-usage` (docs/USAGE.md) |
@@ -646,6 +646,16 @@ different model, and the warning says so. Compaction tries `backgroundModel`,
 then `fallbackModel`, then the reply's own model; naming tries `titleModel`,
 then `fallbackModel`, then the reply's model. A route that does not resolve is
 skipped as if it failed.
+
+A reply does not stop when its own model fails. A transient failure (a
+timeout, a 5xx, a rate limit) is retried with backoff; a login that is out of
+usage (`429` of kind `model_login`) is not retried, since it stays out for
+hours. When the failure is final, or retries run out, the same history goes to
+the owner's `fallbackModel`, then `backgroundModel`, skipping a route that does
+not resolve or is the model already in use, and the reply carries on there
+without its reasoning effort. The person sees a retry notice naming the
+model. A bad request (`400`, `413`, `422`) does not move on, since the next
+model would fail the same way. The reply fails only when every model has.
 - `conversation_contexts`: `prompt` (tokens, cached ones included), `output`, `route` (the model of the call), `at`.
 
 ### Accounts
@@ -1002,7 +1012,11 @@ finds `running` that it did not start (it restarted meanwhile) it answers
   lowercase letters and digits derived from `device` (FNV-1a 64 of its
   UTF-8, in base 36, the last six digits), so every replica computes the
   same one and devices saved before machine ids have one. A device is
-  online while `seen` is under 60 seconds old.
+  online while `seen` is under 60 seconds old. `hostTools` and
+  `missingTools` (migration 15, `tunnel-host-tools`) are the installed
+  Apps' declared host tools the computer has and lacks, from its last
+  heartbeat; nil before an agent that reports them (PLUGIN_ARCHITECTURE.md,
+  Required host tools).
 - `tunnel_calls`: `call` (random id), `device`, `conversation`, `input` (the
   tool, Swift `script`, optional V4A `patch`, optional `timeout`, optional
   `patches` with `path`, `find`, `replace`, and expected occurrence count, and
@@ -1028,6 +1042,8 @@ conversation works):
 | --- | --- |
 | `run_script` | Compiles a Swift script without optimizations and runs it in the local WASM runtime with the selected Work folder as its only filesystem capability |
 | `patch_and_run_script` | Applies exact find/replace edits to the conversation's previous script (its latest script call's, which keeps the patched script) and runs it again; never edits files |
+| `run_monitor_script` | Starts a script as a background monitor, with a required `maxSeconds` from 1 to 1,800 |
+| `patch_and_run_monitor_script` | Patches the previous monitor script and starts it again with a new `maxSeconds` |
 | `apply_patch_v4a` | No longer offered (scripts call `ApplyPatchV4A.apply`); stored calls keep it, and the tunnel answers one that still arrives with where V4A went |
 
 A conversation with experimental bash mode on also gets the `bash` tool,
@@ -1087,6 +1103,27 @@ the next `wait_script` on it and answered "The computer did not answer in
 time."; a job nobody waits on is left to the agent, which stops a script at
 its timeout. Jobs outlive the reply that started them: a later reply in the
 conversation can wait on them.
+
+**Monitor scripts.** A monitor starts as a job immediately, so the model
+continues while it runs. Its printed lines become `monitor-output` events;
+its completion, failure, timeout or stop becomes a `monitor-ended` event.
+Output does not wake an idle conversation; an ending does. The computer
+sends complete lines with progress and flushes the final partial line before
+finishing. A batch stays pending until acknowledged; its sequence is stored
+as `tunnel_calls.monitorSequence`, so a retry cannot deliver it twice. The
+conversation keeps the newest 8,000 characters of adjacent waiting output
+from one monitor. Tasks shows the monitor's elapsed and maximum time and a
+stop button.
+
+**Automatic Work folder sync.** The account's optional
+`autoSyncWorkspaces` preference defaults to off (migration 18). After a
+completed top-level Work reply, the worker queues a sync on its selected
+computer only when no reply, steering message, script or sub-agent is
+waiting or running. The computer rechecks before claiming it; new work
+prevents the sync. The installed Cairn or Git App performs `cairn sync` or
+`git pull --ff-only`. Its result is a quiet `workspace-sync` event; an
+offline computer, conflict or failed command is shown as a failure, with
+the reason.
 
 The apps show a Work conversation's jobs the way they run: while any runs,
 they count in "N running tasks" above the composer (Sub-agents), whose
@@ -1311,7 +1348,7 @@ with the owner's own functions (`harmony-send`, `harmony-stop`,
 | --- | --- |
 | `HSR.agents.spawn(name:task:model:effort:)` | Starts a sub-agent named `name` on `task` (its first message) and answers its id, the first 8 characters of its conversation's id. Without `model` it runs on the conversation's own model (the home model when it has none); `model` is `provider/model` or what the person called it, resolved as `HSR.models(matching:)` finds it. Without `effort` it takes the conversation's own effort when its model has it, else its model's default. The function's description tells the model to set neither unless the person asked |
 | `HSR.agents.wait(_:seconds:)` | Waits until the sub-agent is idle or `seconds` pass (30 by default, 1 to 300), then answers its state, its last reply (at most 4,000 characters, the first and last 2,000) and its failure, if any |
-| `HSR.agents.message(_:_:)` | Steers the sub-agent, whatever its state: an idle one (ended or stopped) gets it as its next message, which starts its next reply; a working one reads it at its next step (`harmony-steer`), between tool rounds |
+| `HSR.agents.message(_:_:interrupts:)` | Steers the sub-agent, whatever its state: an idle one gets its next message; a working one reads it immediately by default, or at its next step when `interrupts` is false |
 | `HSR.agents.stop(_:)` | Stops a sub-agent's reply |
 | `HSR.agents.list()` | Every sub-agent the conversation started, ended ones included: id, name, state |
 | `HSR.models(matching:)` | At most 12 models the account can use, each `provider/model`, display name and the efforts it takes: with `matching`, the ones it names without the exact string (`ModelSearch`: its words, split also between letters and digits, looked for in each model's id and name with separators taken out; those holding every word first, shortest name first, else those holding the most), else the first 12 |
@@ -1330,15 +1367,26 @@ they work; a script waiting on one is a background job like any other past
 stopped), the worker reports it to the parent with `harmony-agent-report`:
 "Sub-agent `<id>` (<name>) finished:" and its reply (at most 4,000
 characters, the first and last 2,000), or "failed:" and why, or "was
-stopped.". A working parent gets it as steering, at its next step; an idle
-one, for example one that ended its turn to wait for its sub-agents, gets it
-as a new message from the person, which starts its next reply.
+stopped.". A report is a `subagent-report` event, not a message from the
+person. A working parent takes it at its next step; an idle parent starts a
+reply to a system message holding it.
 
-**Steering.** `harmony-steer` (`conversation`, `text`, `at`) adds `text` to
-a working conversation's `steering`; before each model request after the
-first, the worker takes the conversation's `steering` and adds it to the
-history as a user message after the last tool results, then clears it. Steering
-an idle conversation is sending it a message.
+**Conversation events.** A working conversation keeps events in
+`conversations.events`, oldest first. The reply takes them before a model
+request; a report or monitor event is labelled as an event, not a person's
+turn. Events that arrive after the reply's last read are settled atomically
+when it ends: waking events start a new reply, and non-waking output is shown
+and waits for the next turn. The app shows events in compact rows separate
+from tool calls; events arriving together share a row and open in a sheet.
+Existing `steering` is still read for compatibility.
+
+**Steering.** `harmony-steer` (`conversation`, `text`, `at`, optional
+`message` and `interrupts`) queues a message event for a working reply.
+By default a waiting script becomes a background job and `wait_script`
+stops waiting so the model reads the message; `interrupts: false` waits for
+the next step. Other tools finish normally. The composer sends immediately
+or offers the next-step choice on long press. An idle conversation needs a
+normal send instead.
 
 **Tasks.** Every tool call is a task, as are background scripts and
 sub-agents. The apps' "N running tasks" over a conversation's composer, in
@@ -1463,7 +1511,7 @@ everything so far and every later chunk.
 | `harmony-send` | Adds the user's message (new, edited version, or retry target), lists its stored attachments in `files` (Moving bytes) and queues a `reply` command; clears the conversation's `failure` and `unsent`; creates the conversation when it is new |
 | `harmony-stop` | Queues a `stop` command for a conversation's running reply |
 | `harmony-conversation-retitle` | Queues a `title` command: the worker names the conversation again from its current branch (Titles) |
-| `harmony-steer` | Adds a message to a working conversation's `steering`, for its reply's next step (Sub-agents) |
+| `harmony-steer` | Adds a message event to a working conversation, interrupting a waiting script by default (Sub-agents) |
 | `harmony-preferences-save` | Replaces the caller's preferences |
 | `harmony-artifact-save` | Creates or replaces an artifact, including moving it to a project (or out of one) |
 | `harmony-artifact-delete` | Deletes an artifact |
@@ -1547,8 +1595,8 @@ these), with typed `Codable` arguments:
 | `harmony-account-owner` | Sets `serverOwner` on `owner`'s row (made on `max20x` when missing) and clears it on every other row (Accounts) |
 | `harmony-conversation-loaded-tools` | Adds HSR tool names to a conversation's `loadedTools`, keeping order and skipping ones already there (Tool discovery) |
 | `harmony-conversation-context` | Sets a conversation's `contextTokens`, model `contextLimit` and `compactionTarget` (Context) |
-| `harmony-agent-report` | Reports a sub-agent's ended reply to its parent: as steering while the parent works, else as its next message (Sub-agents) |
-| `harmony-steering-take` | Answers a working conversation's `steering` and clears it (Sub-agents) |
+| `harmony-agent-report` | Delivers a sub-agent's ended reply as a conversation event (Sub-agents) |
+| `harmony-steering-take` | Answers and clears a working conversation's waiting events and legacy steering (Sub-agents) |
 | `harmony-review-call-start` | Sends a code review's adapter call (`vcs.snapshot` or `vcs.publish`) to the Work folder's computer as a `host_call` in that folder, unless one is out (Code reviews) |
 | `harmony-review-call-failed` | Ends a code review's failed adapter call: retried later, or the review `failed` after five attempts |
 | `harmony-review-wait` | Sets or clears why a code review waits (`waiting`) |
@@ -1741,7 +1789,11 @@ while `harmonyd` has the database open.
 | 11 | `harmony-publisher` | Adds the `harmony` publisher, named Harmony (Publishers), and has every `app_catalog` and `app_versions` row whose details name "Sunday" name `harmony`, in place. |
 | 12 | `unlisted-subagents` | Takes every sub-agent (a conversation with a `parent`) out of `conversation_index` and `project_conversation_index`, in place: sub-agents show only in their parent's Tasks (Sub-agents). |
 | 13 | `app-function-groups` | In place, every `app_catalog` and `app_versions` row of an App with groups keeps only its ungrouped functions, with `functionCount` and each group's count; every function of that version moves to `app_functions` (App functions). |
-| 17 | `feedback-screenshots` | Adds the optional `additionalScreenshots` list to feedback reports (Feedback reports). Ids 14–16 and 18 are changes production applied that land separately. |
+| 14 | `conversation-events` | Adds the optional `events` column to conversations (Conversation events). |
+| 15 | `tunnel-host-tools` | Adds optional host-tool reports to tunnel devices (Required host tools). |
+| 16 | `monitor-progress-sequence` | Adds the optional last committed monitor batch sequence to tunnel calls (Monitor scripts). |
+| 17 | `feedback-screenshots` | Adds the optional list of additional screenshots to feedback reports (Feedback reports). |
+| 18 | `workspace-sync-preference` | Adds the optional automatic Work folder sync preference (Automatic Work folder sync). |
 
 ## Tool calls as the person sees them
 

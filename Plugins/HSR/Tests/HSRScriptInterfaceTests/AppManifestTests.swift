@@ -23,6 +23,9 @@ struct AppManifestTests {
               <string>HSRCairn.status</string>
               <string>HSRCairn.push</string>
           </array>
+          <array key="HostTools">
+              <string>cairn</string>
+          </array>
           <dict key="VersionControl">
               <string key="System">cairn</string>
               <string key="Name">Cairn</string>
@@ -47,6 +50,7 @@ struct AppManifestTests {
     #expect(manifest.harmonyRelease == true)
     #expect(manifest.version == nil)
     #expect(manifest.coreTools == ["HSRCairn.status", "HSRCairn.push"])
+    #expect(manifest.hostTools == ["cairn"])
     #expect(manifest.versionControl == .init(system: "cairn", name: "Cairn"))
     #expect(manifest.moduleFiles == ["CairnHSR.wasm"])
   }

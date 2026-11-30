@@ -13,6 +13,7 @@ struct AppCommand: AsyncParsableCommand {
     abstract: "Publish Apps on the box, and add, enable, disable or remove the account's Apps.",
     subcommands: [
       Publish.self, Unpublish.self, BuiltIn.self, Add.self, Enable.self, Disable.self, Current.self, Remove.self, Functions.self,
+      Tools.self,
     ]
   )
 
@@ -115,6 +116,51 @@ struct AppCommand: AsyncParsableCommand {
   /// `harmony app functions <app> [--group <group>] [--search <words>]
   /// [--after <cursor>]`: one page of an App's functions (docs/DATA.md, App
   /// functions), as `harmony-app-functions` answers the apps.
+  struct Tools: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+      abstract: "List the executables the account's enabled Apps need on its computers, and which computers lack them.")
+
+    @Argument(help: "One App's id, such as meshscale; all enabled Apps when left out.")
+    var app: String?
+
+    @OptionGroup var connection: AccountConnectionOptions
+    @OptionGroup var output: OutputOptions
+
+    /// One tool on one computer, as its last heartbeat reported it:
+    /// `installed`, `missing`, or `unreported` (no report, or the App is
+    /// not on that computer).
+    struct Row: Encodable {
+      var app: String
+      var tool: String
+      var machine: String
+      var computer: String
+      var state: String
+    }
+
+    func run() async throws {
+      let (listings, devices) = try await connection.resolve().connect { connection in
+        (try await connection.apps().synced(), try await connection.tunnelDevices().synced())
+      }
+      let apps = listings.filter { $0.enabled && (app == nil || $0.app == app) }
+      if let app, apps.isEmpty { throw ValidationError("\(app) is not one of the account's enabled Apps.") }
+      var rows: [Row] = []
+      for listing in apps.sorted(by: { $0.app < $1.app }) {
+        for tool in listing.details.hostTools ?? [] {
+          for device in devices.sorted(by: { $0.name < $1.name }) {
+            let state =
+              device.missingTools?.contains(tool) == true ? "missing"
+              : device.hostTools?.contains(tool) == true ? "installed" : "unreported"
+            rows.append(Row(app: listing.app, tool: tool, machine: device.machine, computer: device.name, state: state))
+          }
+        }
+      }
+      try output.print(rows) {
+        rows.isEmpty ? "No enabled App needs a host tool."
+          : rows.map { "\($0.app)  \($0.tool)  \($0.machine) \($0.computer)  \($0.state)" }.joined(separator: "\n")
+      }
+    }
+  }
+
   struct Functions: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
       abstract: "List an App's functions a page at a time: one group's, the ungrouped ones (--group \"\") or all, searched.")

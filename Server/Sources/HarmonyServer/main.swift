@@ -165,6 +165,7 @@ enum HarmonyServerMain {
               at: Int64((Date().timeIntervalSince1970 * 1_000).rounded()), logger: Logger(label: "harmony.sign-in"))
           }
           await alight.attach(identityLinks)
+          await alight.attach(programs: AccountProgramsStore(links: identityLinks.links))
         }
         await ClaudeLoginImport(environment: ProcessInfo.processInfo.environment)?
           .run(rows: loginRows, transport: network, logger: Logger(label: "harmony.model-login-import"))

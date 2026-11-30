@@ -57,10 +57,16 @@ public actor AgentHarness {
   /// Cancelling the task that consumes the returned stream cancels provider
   /// activity. A second active turn using the same session identifier fails
   /// before modifying the saved conversation.
+  ///
+  /// `events` are a turn's events in place of or before the person's text:
+  /// a reply that answers a `system` message is started by them
+  /// (docs/DATA.md, Conversation events). Events waiting in the
+  /// conversation (``AgentProfile/steering``) join the turn too.
   public nonisolated func run(
     sessionID: String,
     continuing base: String? = nil,
     userText: String,
+    events: [ConversationEvent] = [],
     attachments: [AgentAttachment] = [],
     profile: AgentProfile
   ) -> AsyncThrowingStream<AgentEvent, any Error> {
@@ -72,6 +78,7 @@ public actor AgentHarness {
             sessionID: sessionID,
             base: base,
             userText: userText,
+            events: events,
             attachments: attachments,
             profile: profile,
             continuation: continuation
@@ -89,6 +96,7 @@ public actor AgentHarness {
     sessionID: String,
     base: String?,
     userText: String,
+    events: [ConversationEvent],
     attachments: [AgentAttachment],
     profile: AgentProfile,
     continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
@@ -143,7 +151,13 @@ public actor AgentHarness {
         }
       }
     }
-    if !userText.isEmpty || attachments.isEmpty { turn.append(.text(AI.TextPart(userText))) }
+    // Events that waited for this turn come before the person's text.
+    let waiting = try await profile.steering?() ?? []
+    let shown = waiting.filter { $0.displayed != true }
+    if !shown.isEmpty { continuation.yield(.eventsTaken(round: 0, events: shown)) }
+    let eventText = try render(events + waiting)
+    if let eventText { turn.append(.text(AI.TextPart(eventText))) }
+    if !userText.isEmpty || (attachments.isEmpty && eventText == nil) { turn.append(.text(AI.TextPart(userText))) }
     for attachment in attachments { turn.append(try attachment.input(prompts: promptLibrary)) }
     conversation.messages.append(.user(turn))
     conversation.lastModel = profile.model.identity
@@ -199,6 +213,9 @@ public actor AgentHarness {
     var round = 1
     // Tool calls since the model last wrote to the person (Commentary).
     var callsSinceCommentary = 0
+    // Which model answers: 0 is the profile's own, n the nth fallback; once a
+    // reply moves on, later rounds stay there.
+    var modelIndex = 0
     while true {
       if let maximumToolRounds = profile.maximumToolRounds, round > maximumToolRounds {
         throw AgentHarnessError.toolRoundLimit(maximumToolRounds)
@@ -230,22 +247,19 @@ public actor AgentHarness {
       caching.key = profile.cacheKey
       let requestMessageCount = conversation.messages.count
       let request = AI.Request(
-        model: profile.model,
+        model: modelIndex == 0 ? profile.model : profile.fallbackModels[modelIndex - 1],
         messages: conversation.messages,
         instructions: systemPrompt,
         tools: try aiBoundary.toolDefinitions(
           tools.definitions,
           purpose: try promptLibrary.render(section: AgentPromptLibrary.toolCallDescriptionSection, values: [:])),
         maxTokens: profile.maximumOutputTokens,
-        reasoningEffort: profile.reasoningEffort,
+        reasoningEffort: modelIndex == 0 ? profile.reasoningEffort : nil,
         caching: caching
       )
       if let observer = profile.requestObserver { await observer(request, round) }
-      let response = try await streamResponse(
-        request,
-        round: round,
-        continuation: continuation
-      )
+      let response = try await streamWithFailover(
+        request, profile: profile, modelIndex: &modelIndex, round: round, continuation: continuation)
       usage.append(response.usage)
       conversation.contextTokens = AgentContextPolicy.contextTokens(
         response.usage, provider: profile.model.identity.provider)
@@ -266,7 +280,7 @@ public actor AgentHarness {
       guard !calls.isEmpty else {
         // Messages that arrived while it answered start one more step
         // instead of being left for no one (docs/DATA.md, Steering).
-        if try await takeSteering(into: &conversation, profile: profile) {
+        if try await takeSteering(into: &conversation, profile: profile, round: round, continuation: continuation) {
           estimatedContextTokens = try estimateContextAfterAppend(
             conversation, from: requestMessageCount, base: conversation.contextTokens)
           round += 1
@@ -293,24 +307,32 @@ public actor AgentHarness {
       if let maximumToolRounds = profile.maximumToolRounds, round >= maximumToolRounds {
         throw AgentHarnessError.toolRoundLimit(maximumToolRounds)
       }
-      // Commentary: the person always sees what the model is doing. A
-      // response with text to the person starts the count again; calls past
-      // `commentaryInterval` without any are answered, not run, so the model
-      // writes a short update before calling more.
+      // Commentary: the person should see what the model is doing. A
+      // response with text to the person starts the count again; after
+      // `commentaryInterval` calls without any, the calls still run and a
+      // short reminder follows their results. A call is never refused for
+      // it: a refusal invites a text-only reply, which ends the turn.
       let wroteToPerson = response.output.contains { output in
         if case .text(let part) = output { !part.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } else { false }
       }
       if wroteToPerson { callsSinceCommentary = 0 }
-      let allowed = max(0, Self.commentaryInterval - callsSinceCommentary)
-      var results = try await execute(Array(calls.prefix(allowed)), tools: tools, round: round, continuation: continuation)
-      callsSinceCommentary += min(allowed, calls.count)
-      for call in calls.dropFirst(allowed) {
-        let message = AgentHarnessError.commentaryDue(Self.commentaryInterval).localizedDescription
-        continuation.yield(.toolStarted(round: round, call: AgentToolCall(id: call.id, name: call.name, arguments: .string(""))))
-        continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
-        results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message))))
+
+      // A message that goes in at once makes the tool the reply waits on
+      // step aside (docs/DATA.md, Steering).
+      let interruption = AgentToolInterruption()
+      var results = try await withThrowingTaskGroup(of: Void.self) { group in
+        group.addTask { await self.watch(profile, raising: interruption) }
+        defer { group.cancelAll() }
+        return try await AgentToolInterruption.$current.withValue(interruption) {
+          try await execute(calls, tools: tools, round: round, continuation: continuation)
+        }
       }
+      callsSinceCommentary += calls.count
       conversation.messages.append(.toolResults(results))
+      if callsSinceCommentary >= Self.commentaryInterval {
+        conversation.messages.append(.user(text: Self.commentaryReminder))
+        callsSinceCommentary = 0
+      }
       conversation.updatedAt = .now
       try await sessionStore.save(conversation)
       // A tool asked for the rest of the turn to run with another profile
@@ -325,24 +347,76 @@ public actor AgentHarness {
         return
       }
       // The next step reads what was sent while the tools ran.
-      _ = try await takeSteering(into: &conversation, profile: profile)
+      _ = try await takeSteering(into: &conversation, profile: profile, round: round, continuation: continuation)
       estimatedContextTokens = try estimateContextAfterAppend(
         conversation, from: requestMessageCount, base: conversation.contextTokens)
       round += 1
     }
   }
 
-  /// Adds the conversation's waiting steering messages to the history as a
-  /// user message, and answers whether there were any (docs/DATA.md,
-  /// Sub-agents, Steering).
-  private func takeSteering(into conversation: inout AgentConversation, profile: AgentProfile) async throws -> Bool {
+  /// Adds the conversation's waiting events to the history as one user
+  /// message, tells the caller to show them, and answers whether there were
+  /// any (docs/DATA.md, Conversation events).
+  private func takeSteering(
+    into conversation: inout AgentConversation, profile: AgentProfile, round: Int,
+    continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
+  ) async throws -> Bool {
     guard let steering = profile.steering else { return false }
-    let messages = try await steering()
-    guard !messages.isEmpty else { return false }
-    conversation.messages.append(.user(text: messages.joined(separator: "\n\n")))
+    let events = try await steering()
+    guard let text = try render(events) else { return false }
+    conversation.messages.append(.user(text: text))
     conversation.updatedAt = .now
     try await sessionStore.save(conversation)
+    let shown = events.filter { $0.displayed != true }
+    if !shown.isEmpty { continuation.yield(.eventsTaken(round: round, events: shown)) }
     return true
+  }
+
+  /// `events` as the model reads them, oldest first: a message as its text,
+  /// any other event through the `agent.event` section, which says it is
+  /// not the person's turn. Nil when there are none.
+  private func render(_ events: [ConversationEvent]) throws -> String? {
+    guard !events.isEmpty else { return nil }
+    return try events.map { event in
+      guard event.kind != .message else { return event.text }
+      return try promptLibrary.render(
+        section: AgentPromptLibrary.eventSection, values: ["kind": event.kind.rawValue, "text": event.text])
+    }.joined(separator: "\n\n")
+  }
+
+  /// How often the harness asks ``AgentProfile/interruption`` while tools run.
+  public static let interruptionInterval = Duration.milliseconds(400)
+
+  /// Raises `interruption` once `profile`'s ``AgentProfile/interruption``
+  /// answers true; runs until cancelled. A failed check is logged and the
+  /// next one tried: the tools then simply finish as usual.
+  private nonisolated func watch(
+    _ profile: AgentProfile, raising interruption: AgentToolInterruption
+  ) async {
+    guard let check = profile.interruption else { return }
+    while !Task.isCancelled {
+      do {
+        if try await check() {
+          await interruption.raise()
+          return
+        }
+        try await Task.sleep(for: Self.interruptionInterval)
+      } catch is CancellationError {
+        logger.debug("interruption watcher cancelled")
+        return
+      } catch {
+        logger.warning("checking for an interrupting message failed", metadata: ["error": "\(error)"])
+        do {
+          try await Task.sleep(for: Self.interruptionInterval)
+        } catch is CancellationError {
+          logger.debug("interruption watcher cancelled during retry")
+          return
+        } catch {
+          logger.warning("waiting to retry interruption check failed", metadata: ["error": "\(error)"])
+          return
+        }
+      }
+    }
   }
 
   /// Starts the kept history when a compaction cut inside one turn: the
@@ -350,10 +424,17 @@ public actor AgentHarness {
   static let continuingNote =
     "(The conversation so far, my request included, is summarized in your instructions. Continue the work from there.)"
 
-  /// What a call left unanswered by a stopped reply answers.
-  /// The most tool calls a reply makes between two messages to the person
-  /// (Commentary); further calls are answered with ``AgentHarnessError/commentaryDue(_:)``.
+  /// How many tool calls a reply makes between two messages to the person
+  /// before ``commentaryReminder`` follows the results (Commentary).
   static let commentaryInterval = 5
+
+  /// A calm reminder, never a refusal: the work goes on, and the update
+  /// travels in the same reply as the next call.
+  static let commentaryReminder =
+    "(Reminder: the person has not heard from you for a few steps. In your next reply, put one or two short "
+    + "sentences on what you found and what you do next, together with your next tool call, and keep working.)"
+
+  /// What a call left unanswered by a stopped reply answers.
   static let stoppedCallResult = "Stopped: the person stopped the reply before this call answered."
 
   /// `messages` with a result for every tool call no result follows: each
@@ -526,6 +607,39 @@ public actor AgentHarness {
       }
     }
     return results
+  }
+
+  /// Streams `request`. When its model fails for good, or its retries run
+  /// out, the same history goes to the next of `profile.fallbackModels` and
+  /// the reply carries on instead of failing; `modelIndex` remembers where it
+  /// moved to. The person is told through a `retrying` event.
+  private func streamWithFailover(
+    _ first: AI.Request, profile: AgentProfile, modelIndex: inout Int, round: Int,
+    continuation: AsyncThrowingStream<AgentEvent, any Error>.Continuation
+  ) async throws -> AI.Response {
+    var request = first
+    while true {
+      do {
+        return try await streamResponse(request, round: round, continuation: continuation)
+      } catch {
+        if Task.isCancelled { throw CancellationError() }
+        guard let aiError = error as? AI.AIError, retryPolicy.shouldFailOver(aiError),
+          modelIndex < profile.fallbackModels.count
+        else { throw error }
+        let next = profile.fallbackModels[modelIndex]
+        modelIndex += 1
+        logger.warning(
+          "model failed; continuing on the fallback model",
+          metadata: ["error": "\(aiError)", "fallback": "\(next.displayName)"])
+        continuation.yield(
+          .retrying(
+            round: round, nextAttempt: 1, delaySeconds: 0,
+            message: "\(aiError.localizedDescription) Continuing on \(next.displayName)."))
+        request = AI.Request(
+          model: next, messages: request.messages, instructions: request.instructions, tools: request.tools,
+          maxTokens: request.maxTokens, reasoningEffort: nil, caching: request.caching)
+      }
+    }
   }
 
   private func streamResponse(

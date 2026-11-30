@@ -39,6 +39,8 @@ enum TunnelMutations {
       return .bool(false)
     }
     record.seen = seen.at
+    if let hostTools = seen.hostTools { record.hostTools = hostTools }
+    if let missingTools = seen.missingTools { record.missingTools = missingTools }
     try await rows.save(record)
     return .bool(true)
   }
@@ -49,6 +51,15 @@ enum TunnelMutations {
     let rows = HarmonyRows(run)
     guard var record = try await rows.find(TunnelCallRecord.Key(owner: owner, call: claim.call)),
           record.state == .queued else { return .null }
+    if record.input.tool == TunnelTool.syncWorkspace.rawValue {
+      let conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: record.conversation))
+      guard let conversation, try await WorkspaceSyncEligibility.allows(conversation, rows: rows, excludingCall: record.call) else {
+        record.state = .cancelled
+        record.updated = claim.at
+        try await rows.save(record)
+        return .null
+      }
+    }
     record.state = .running
     record.updated = claim.at
     try await rows.save(record)
@@ -69,6 +80,15 @@ enum TunnelMutations {
     record.loaded = finish.loaded
     record.updated = finish.at
     try await rows.save(record)
+    if record.isMonitor {
+      try await MonitorEvents.ended(record, output: record.output ?? "", at: finish.at, rows: rows)
+    } else if record.input.tool == TunnelTool.syncWorkspace.rawValue {
+      let failed = finish.failed ?? true
+      let event = ConversationEvent(
+        event: "workspace-sync:\(record.call)", kind: .workspaceSync, source: record.call,
+        text: finish.output, failed: failed ? true : nil, at: finish.at)
+      _ = try await ConversationEventDelivery.deliver(event, to: record.conversation, owner: owner, rows: rows)
+    }
     return .bool(true)
   }
 
@@ -81,9 +101,17 @@ enum TunnelMutations {
     let rows = HarmonyRows(run)
     guard var record = try await rows.find(TunnelCallRecord.Key(owner: owner, call: progress.call)),
           record.state == .running else { return .bool(false) }
+    if record.isMonitor, let sequence = progress.sequence {
+      guard sequence >= 0 else { throw FunctionFailure.refused("invalid monitor progress sequence") }
+      if let committed = record.monitorSequence, sequence <= committed { return .bool(true) }
+      record.monitorSequence = sequence
+    }
     record.output = String(progress.output.suffix(TunnelCallRecord.liveOutputLimit))
     record.updated = progress.at
     try await rows.save(record)
+    if record.isMonitor, let lines = progress.lines, !lines.isEmpty {
+      try await MonitorEvents.printed(lines, by: record, at: progress.at, rows: rows)
+    }
     return .bool(true)
   }
 
@@ -99,6 +127,9 @@ enum TunnelMutations {
     record.state = .cancelled
     record.updated = stop.at
     try await rows.save(record)
+    if record.isMonitor {
+      try await MonitorEvents.stopped(record, by: "the person", at: stop.at, rows: rows)
+    }
     return .bool(true)
   }
 

@@ -17,5 +17,8 @@
         <string>HSRMeshScale.down</string>
         <string>HSRMeshScale.enroll</string>
     </array>
+    <array key="HostTools">
+        <string>meshscale</string>
+    </array>
 </dict>
 </klist>

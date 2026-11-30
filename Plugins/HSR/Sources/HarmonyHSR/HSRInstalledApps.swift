@@ -26,6 +26,8 @@ public enum HSRInstalledApps {
     public var name: String
     public var summary: String
     public var interface: HSRScriptInterface
+    /// The executables its plugin runs as host processes (`HostTools`).
+    public var hostTools: [String] = []
   }
 
   /// The script interfaces of the Apps installed in `directories`, by App
@@ -63,7 +65,9 @@ public enum HSRInstalledApps {
       throw HSRInstalledAppsError.unreadable(file.lastPathComponent, "\(error)")
     }
     return package.scriptInterface.map {
-      Interface(app: package.id, name: package.name, summary: package.summary, interface: $0)
+      Interface(
+        app: package.id, name: package.name, summary: package.summary, interface: $0,
+        hostTools: package.hostTools ?? [])
     }
   }
 }

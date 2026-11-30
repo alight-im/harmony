@@ -15,73 +15,124 @@
 /// the S3 transfers and a cost summary. Credentials stay on the computer;
 /// destructive calls need `confirmed: true`.
 public enum HSRAWS {
+  /// The options of `call`, set in any order: `HSRAWS.Call().region("eu-west-1")`.
+  public struct Call: HSRRequest, Equatable {
+    /// The AWS region; the profile's when nil.
+    public var region: String?
+    /// The AWS CLI profile; the default credential chain when nil.
+    public var profile: String?
+    /// Whether the person agreed to a destructive operation.
+    public var confirmed: Bool = false
+
+    public init() {}
+  }
+
+  /// The options of `copy` and `removeObjects`, set in any order:
+  /// `HSRAWS.Transfer().recursive(true).profile("prod")`.
+  public struct Transfer: HSRRequest, Equatable {
+    /// Everything under a prefix, not one object.
+    public var recursive: Bool = false
+    /// The AWS region; the profile's when nil.
+    public var region: String?
+    /// The AWS CLI profile; the default credential chain when nil.
+    public var profile: String?
+
+    public init() {}
+  }
+
+  /// Where and as whom a call runs, set in any order:
+  /// `HSRAWS.Account().region("eu-west-1").profile("prod")`.
+  public struct Account: HSRRequest, Equatable {
+    /// The AWS region; the profile's when nil.
+    public var region: String?
+    /// The AWS CLI profile; the default credential chain when nil.
+    public var profile: String?
+
+    public init() {}
+  }
+
+  /// The options of `costSummary`, set in any order:
+  /// `HSRAWS.CostSummary().granularity(.daily).byService(false)`.
+  public struct CostSummary: HSRRequest, Equatable {
+    /// By month or by day.
+    public var granularity: AWSCostGranularity = .monthly
+    /// Split each period by service.
+    public var byService: Bool = true
+    /// The AWS CLI profile; the default credential chain when nil.
+    public var profile: String?
+
+    public init() {}
+  }
+
   /// Any operation by its CLI names (`call(service: "ec2", operation:
   /// "describe-regions")`) with `input` as JSON in AWS's member names; the
   /// CLI checks the input against the model before calling AWS. Answers
   /// the output as JSON text. Prefer the typed groups; this is for what
-  /// they make awkward. Destructive operations need `confirmed: true`.
+  /// they make awkward. Destructive operations need the options'
+  /// `confirmed`: `HSRAWS.Call().confirmed(true)`.
   public static func call(
-    service: String, operation: String, input: String = "{}", region: String? = nil, profile: String? = nil,
-    confirmed: Bool = false, on machine: String? = nil
+    service: String, operation: String, input: String = "{}", _ options: Call = Call(), on machine: String? = nil
   ) throws -> String {
     try HSRRemoteCall.call(
       plugin: "aws", operation: "call",
       request: HSRAWSCallRequest(
-        service: service, operation: operation, input: input, region: region, profile: profile, confirmed: confirmed),
+        service: service, operation: operation, input: input, region: options.region, profile: options.profile,
+        confirmed: options.confirmed),
       on: machine, as: String.self)
   }
 
   /// Copies between S3 and the Work folder, or within S3 (`aws s3 cp`):
   /// each side an `s3://bucket/key` URI or a Work-folder path; large files
-  /// go up in parts by themselves. `recursive` copies everything under a
-  /// prefix. Overwrites the destination.
+  /// go up in parts by themselves. `HSRAWS.Transfer().recursive(true)`
+  /// copies everything under a prefix. Overwrites the destination.
   public static func copy(
-    from source: String, to destination: String, recursive: Bool = false, region: String? = nil,
-    profile: String? = nil, on machine: String? = nil
+    from source: String, to destination: String, _ options: Transfer = Transfer(), on machine: String? = nil
   ) throws {
     _ = try HSRRemoteCall.call(
       plugin: "aws", operation: "s3.copy",
       request: HSRAWSTransferRequest(
-        source: source, destination: destination, recursive: recursive, region: region, profile: profile),
+        source: source, destination: destination, recursive: options.recursive, region: options.region,
+        profile: options.profile),
       on: machine, as: HSRNoAnswer.self)
   }
 
   /// A presigned GET URL for an `s3://` object, valid `expiresIn` seconds
   /// (at most 7 days): anyone holding it can read the object.
   public static func presign(
-    _ uri: String, expiresIn: Int = 3600, region: String? = nil, profile: String? = nil, on machine: String? = nil
+    _ uri: String, expiresIn: Int = 3600, _ account: Account = Account(), on machine: String? = nil
   ) throws -> String {
     try HSRRemoteCall.call(
       plugin: "aws", operation: "s3.presign",
-      request: HSRAWSTransferRequest(source: uri, expiresIn: expiresIn, region: region, profile: profile),
+      request: HSRAWSTransferRequest(
+        source: uri, expiresIn: expiresIn, region: account.region, profile: account.profile),
       on: machine, as: String.self)
   }
 
-  /// Deletes an `s3://` object, or with `recursive` every object under the
-  /// prefix (`aws s3 rm`). Destructive: pass `confirmed: true` only after
-  /// the person agreed; unversioned objects are gone.
+  /// Deletes an `s3://` object, or with `HSRAWS.Transfer().recursive(true)`
+  /// every object under the prefix (`aws s3 rm`). Destructive: pass
+  /// `confirmed: true` only after the person agreed; unversioned objects are gone.
   public static func removeObjects(
-    _ uri: String, recursive: Bool = false, confirmed: Bool, region: String? = nil, profile: String? = nil,
-    on machine: String? = nil
+    _ uri: String, confirmed: Bool, _ options: Transfer = Transfer(), on machine: String? = nil
   ) throws {
     _ = try HSRRemoteCall.call(
       plugin: "aws", operation: "s3.remove",
       request: HSRAWSTransferRequest(
-        source: uri, recursive: recursive, region: region, profile: profile, confirmed: confirmed),
+        source: uri, recursive: options.recursive, region: options.region, profile: options.profile,
+        confirmed: confirmed),
       on: machine, as: HSRNoAnswer.self)
   }
 
   /// Unblended cost from `start` up to `end` (`end` excluded), by month or
-  /// day, split by service when `byService`: Cost Explorer's answer summed
-  /// into numbers.
+  /// day, split by service unless the options say otherwise: Cost
+  /// Explorer's answer summed into numbers.
   public static func costSummary(
-    from start: Date, to end: Date, granularity: AWSCostGranularity = .monthly, byService: Bool = true,
-    profile: String? = nil, on machine: String? = nil
+    from start: Date, to end: Date, _ options: CostSummary = CostSummary(), on machine: String? = nil
   ) throws -> [HSRAWSCostPeriod] {
     try HSRRemoteCall.call(
       plugin: "aws", operation: "costSummary",
       request: AWSCostSummaryRequest(
-        start: start, end: end, granularity: granularity, byService: byService, profile: profile),
+        start: start, end: end, granularity: options.granularity, byService: options.byService,
+        profile: options.profile),
       on: machine, as: [HSRAWSCostPeriod].self)
   }
 }
@@ -92,7 +143,7 @@ public enum AWSCostGranularity: String, Codable, Sendable {
   case monthly = "MONTHLY"
 }
 
-/// The arguments of ``HSRAWS/costSummary(from:to:granularity:byService:profile:on:)``.
+/// The arguments of ``HSRAWS/costSummary(from:to:_:on:)``.
 public struct AWSCostSummaryRequest: Codable, Sendable, Equatable {
   public var start: Date
   public var end: Date
@@ -113,22 +164,32 @@ public struct AWSCostSummaryRequest: Codable, Sendable, Equatable {
 
 /// The request of an operation that takes no input: only the call's
 /// settings, under the keys the AWS plugin takes out (`AWSCallSettings` in
-/// `HSRAWSCatalog`).
-public struct AWSCallOptions: Codable, Sendable, Equatable {
-  public var hsrRegion: String?
-  public var hsrProfile: String?
+/// `HSRAWSCatalog`), set in any order: `AWSCallOptions().region("us-east-1")`.
+public struct AWSCallOptions: HSRRequest, Equatable {
+  /// The AWS region; the profile's when nil.
+  public var region: String?
+  /// The AWS CLI profile; the default credential chain when nil.
+  public var profile: String?
+  /// Whether the person agreed to a destructive operation.
   public var hsrConfirmed: Bool?
-  public var hsrMaxItems: Int?
+  /// At most this many items, over every page.
+  public var maxItems: Int?
+  /// The Work-folder file the streamed output is written to.
   public var hsrDownload: String?
+  /// The Work-folder file the streamed input is read from.
   public var hsrUpload: String?
+  /// The CLI option that streamed input goes to.
   public var hsrUploadArgument: String?
+  /// The longest the call may take, in seconds.
   public var hsrTimeoutSeconds: Int?
 
+  public init() {}
+
   enum CodingKeys: String, CodingKey {
-    case hsrRegion = "hsr.region"
-    case hsrProfile = "hsr.profile"
+    case region = "hsr.region"
+    case profile = "hsr.profile"
     case hsrConfirmed = "hsr.confirmed"
-    case hsrMaxItems = "hsr.maxItems"
+    case maxItems = "hsr.maxItems"
     case hsrDownload = "hsr.download"
     case hsrUpload = "hsr.upload"
     case hsrUploadArgument = "hsr.uploadArgument"

@@ -139,7 +139,35 @@ public struct HSRApp: Sendable {
   }
 }
 
+/// One executable an installed App declares in `HostTools`, on one computer.
+public struct HSRHostTool: Codable, Sendable, Equatable {
+  /// The App's id, such as `meshscale`.
+  public var app: String
+  public var appName: String
+  /// The executable's name, such as `meshscale`.
+  public var tool: String
+  /// Where the computer's login `PATH` finds it; nil when it is missing.
+  public var path: String?
+  public var isAvailable: Bool { path != nil }
+
+  public init(app: String, appName: String, tool: String, path: String?) {
+    self.app = app
+    self.appName = appName
+    self.tool = tool
+    self.path = path
+  }
+}
+
 extension HSR {
+  /// The executables the computer's installed Apps (only `app`'s when given)
+  /// need on the host, each with where it was found or nil when missing: an
+  /// App whose tool is missing fails its calls there until it is installed.
+  public static func hostTools(app: String? = nil, on machine: String? = nil) throws -> [HSRHostTool] {
+    try HSRRemoteCall.call(
+      plugin: "HSR", operation: "hostTools", request: [app].compactMap { $0 }, on: machine,
+      as: [HSRHostTool].self)
+  }
+
   /// Selects an installed App plugin by its stable manifest id.
   public static func app(_ id: String) -> HSRApp { HSRApp(id: id) }
 
@@ -304,13 +332,16 @@ public struct HSRPackageRequest: Codable, Sendable {
   public var arguments: [String]?
   /// Which page of a long answer, from 1.
   public var page: Int?
+  /// A toolchain's name, such as a rustup toolchain's.
+  public var toolchain: String?
 
   public init(
     package: String? = nil, target: String? = nil, product: String? = nil,
     filter: String? = nil, triple: String? = nil, configuration: String? = nil,
-    arguments: [String]? = nil, page: Int? = nil
+    arguments: [String]? = nil, page: Int? = nil, toolchain: String? = nil
   ) {
     self.page = page
+    self.toolchain = toolchain
     self.package = package
     self.target = target
     self.product = product
@@ -336,10 +367,20 @@ public struct HSRProcessRequest: Codable, Sendable {
   public var input: Data?
   /// At most this long, and never past the script's own limit.
   public var timeoutSeconds: Int64?
+  /// Hand `input` over as a file instead of on standard input: the host
+  /// writes it to a temporary file only the person can read, puts the file's
+  /// path where an argument holds ``inputFilePlaceholder``, and removes the
+  /// file when the process ends. For a tool that reads its input twice, as
+  /// the AWS CLI does `--cli-input-json`, which a pipe cannot give it.
+  public var inputAsFile: Bool?
+
+  /// What an argument holds where the input file's path goes:
+  /// `file://{hsr-input-file}`.
+  public static let inputFilePlaceholder = "{hsr-input-file}"
 
   public init(
     executable: String, arguments: [String], directory: String? = nil, environment: [String: String]? = nil,
-    input: Data? = nil, timeoutSeconds: Int64? = nil
+    input: Data? = nil, timeoutSeconds: Int64? = nil, inputAsFile: Bool? = nil
   ) {
     self.executable = executable
     self.arguments = arguments
@@ -347,6 +388,7 @@ public struct HSRProcessRequest: Codable, Sendable {
     self.environment = environment
     self.input = input
     self.timeoutSeconds = timeoutSeconds
+    self.inputAsFile = inputAsFile
   }
 }
 
@@ -354,16 +396,18 @@ public struct HSRProcessRequest: Codable, Sendable {
 public enum HSRProcess {
   /// Runs `executable` with `arguments` in `directory` and answers its exit
   /// status and output (stdout and stderr together, the end kept). `input` is
-  /// written to standard input and is never put in the argument list.
+  /// written to standard input, or with `inputAsFile` to a private file whose
+  /// path replaces ``HSRProcessRequest/inputFilePlaceholder`` in the
+  /// arguments, and is never put in the argument list itself.
   public static func run(
     _ executable: String, _ arguments: [String], in directory: String? = nil,
-    environment: [String: String]? = nil, input: Data? = nil, timeoutSeconds: Int64? = nil
+    environment: [String: String]? = nil, input: Data? = nil, timeoutSeconds: Int64? = nil, inputAsFile: Bool = false
   ) throws -> HSRCommandResult {
     try HSRRemoteCall.call(
       plugin: "HSR", operation: "process.run",
       request: HSRProcessRequest(
         executable: executable, arguments: arguments, directory: directory, environment: environment,
-        input: input, timeoutSeconds: timeoutSeconds),
+        input: input, timeoutSeconds: timeoutSeconds, inputAsFile: inputAsFile ? true : nil),
       as: HSRCommandResult.self)
   }
 }

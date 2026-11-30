@@ -87,6 +87,11 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// Messages waiting for a working reply's next step, oldest first; nil
   /// when none (docs/DATA.md, Sub-agents, Steering).
   public var steering: [String]?
+  /// Events waiting for the reply's next step, oldest first: messages sent
+  /// into a running reply, sub-agent reports, monitor output and endings,
+  /// workspace sync results; nil when none (docs/DATA.md, Conversation
+  /// events). `steering` is what older servers wrote, still taken.
+  public var events: [ConversationEvent]?
   /// How this chat became Work; nil for every conversation that did not
   /// (docs/DATA.md, Where a conversation works).
   public var upgrade: WorkUpgrade?

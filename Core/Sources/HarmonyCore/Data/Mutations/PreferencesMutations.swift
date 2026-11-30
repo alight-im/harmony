@@ -36,7 +36,8 @@ enum PreferencesMutations {
       updated: save.at,
       loginAffinity: save.loginAffinity,
       // Nil keeps the picture (an older app's save); empty removes it.
-      avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? existing?.avatar
+      avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? existing?.avatar,
+      autoSyncWorkspaces: save.autoSyncWorkspaces ?? existing?.autoSyncWorkspaces
     )
     try await rows.save(record)
     return try Check.answer(record)

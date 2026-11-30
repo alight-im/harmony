@@ -22,6 +22,11 @@ public struct AgentProfile: Sendable {
   /// provider cache (OpenAI's `prompt_cache_key`); nil sends none.
   public var cacheKey: String?
 
+  /// The models a reply moves to, in order, when its own model fails for good
+  /// or runs out of retries; empty keeps the reply on its own model
+  /// (docs/DATA.md, Background and fallback models).
+  public var fallbackModels: [ModelBoard.Model] = []
+
   /// The maximum number of model responses allowed in one user turn; nil is unlimited.
   public var maximumToolRounds: Int?
 
@@ -46,9 +51,17 @@ public struct AgentProfile: Sendable {
   /// Whether the conversation is a sub-agent's: its replies get the
   /// `agent.subagent` prompt (docs/DATA.md, Sub-agents).
   public var isSubagent = false
-  /// Takes the messages sent to the conversation while its reply works,
-  /// clearing them; nil when nothing can be (docs/DATA.md, Steering).
-  public var steering: (@Sendable () async throws -> [String])?
+  /// Takes the events waiting for the reply's next step (messages sent
+  /// into it, sub-agent reports, monitor output and endings), clearing them;
+  /// nil when nothing can be (docs/DATA.md, Conversation events).
+  public var steering: (@Sendable () async throws -> [ConversationEvent])?
+  /// Answers whether a waiting event asks the tool the reply waits on to
+  /// step aside now (``ConversationEvent/interrupts``). While tools run the
+  /// harness asks it every ``AgentHarness/interruptionInterval`` and, once
+  /// it answers true, raises ``AgentToolInterruption`` for the round's tools:
+  /// a script or a wait then becomes a background job (docs/DATA.md,
+  /// Steering). Nil never interrupts.
+  public var interruption: (@Sendable () async throws -> Bool)?
   /// Asked after each round's tools have answered: true ends the run there,
   /// with ``AgentRunResult/handedOff`` set, instead of another model request,
   /// so the caller can continue the same transcript with another profile.
@@ -289,6 +302,11 @@ public enum AgentEvent: Codable, Sendable {
   /// capacity, and the separate history compaction target.
   case contextUsed(tokens: Int, contextLimit: Int, compactionTarget: Int)
 
+  /// The reply took waiting events into its history, after `round`'s tool
+  /// results or with its turn (round 0): the caller shows them in the reply
+  /// (docs/DATA.md, Conversation events).
+  case eventsTaken(round: Int, events: [ConversationEvent])
+
   /// Completes a turn with its final assistant response.
   case completed(AgentRunResult)
 }
@@ -375,9 +393,6 @@ public enum AgentHarnessError: Error, Sendable, Equatable, LocalizedError {
   /// A tool has no matching description section in the prompt library.
   case missingToolDescription(String)
 
-  /// The model called more tools than `Int` without writing to the person:
-  /// the call is answered with this, not run (Commentary).
-  case commentaryDue(Int)
 
   /// The error text suitable for logs and a typed server response.
   public var errorDescription: String? {
@@ -397,9 +412,6 @@ public enum AgentHarnessError: Error, Sendable, Equatable, LocalizedError {
     case .unresolvedPromptValue(let name): "The Markdown prompt still contains \(name)."
     case .missingPromptResource: "The harness-owned Markdown prompt resource is unavailable."
     case .missingToolDescription(let name): "The Markdown prompt library has no description for \(name)."
-    case .commentaryDue(let interval):
-      "Not run: you made \(interval) tool calls without writing to the person. Write one or two short sentences saying "
-        + "what you found and what you are doing next, then call this again."
     }
   }
 }

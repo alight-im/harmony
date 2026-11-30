@@ -26,6 +26,10 @@ public struct AgentPromptLibrary: Sendable {
   public static let machinesSection = "agent.machines"
   public static let compactedSummarySection = "agent.compacted-summary"
   public static let subagentSection = "agent.subagent"
+  /// One event that is not the person's message (a sub-agent report, a
+  /// monitor's output or end, a workspace sync), as the model reads it:
+  /// values `kind` and `text` (docs/DATA.md, Conversation events).
+  public static let eventSection = "agent.event"
   /// The user turn a reply continues with once its chat has switched to
   /// Work (docs/DATA.md, Chats that switch to Work).
   public static let workSwitchContinueSection = "agent.work-switch-continue"

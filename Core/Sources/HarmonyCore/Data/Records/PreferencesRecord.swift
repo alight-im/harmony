@@ -35,6 +35,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
   /// (`files/<owner>/<avatar>`, docs/DATA.md, Files), or nil for its
   /// initials.
   public var avatar: String?
+  /// Whether to sync a Work folder after an otherwise idle turn; nil is off.
+  public var autoSyncWorkspaces: Bool?
 
   /// Whether `provider`'s conversations stay on the login they started on.
   public func keepsConversations(on provider: ModelLoginProvider) -> Bool {
@@ -53,7 +55,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     personality: Personality? = nil,
     updated: Int64 = 0,
     loginAffinity: [ModelLoginProvider]? = nil,
-    avatar: String? = nil
+    avatar: String? = nil,
+    autoSyncWorkspaces: Bool? = nil
   ) {
     self.owner = owner
     self.homeModel = homeModel
@@ -67,5 +70,6 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     self.updated = updated
     self.loginAffinity = loginAffinity
     self.avatar = avatar
+    self.autoSyncWorkspaces = autoSyncWorkspaces
   }
 }

@@ -57,6 +57,10 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case pluginHooks = "plugin_hooks"
   /// The scheduler's timers (SCHEDULER.md).
   case timers
+  /// Owner-scoped bot definitions (BOTS.md).
+  case bots
+  /// Durable, server-written Agent Bot wake requests, separate from plugin runs.
+  case botWakes = "bot_wakes"
   /// The scheduler's runs: timers' plugin runs and hook runs (SCHEDULER.md).
   case scheduledRuns = "scheduled_runs"
   /// Requests Work scripts made of the librarian (docs/DATA.md, Asking the
@@ -127,6 +131,8 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .recordings: try HarmonyColumns.recordings
       case .pluginHooks: try HarmonyColumns.pluginHooks
       case .timers: try HarmonyColumns.timers
+      case .bots: try HarmonyColumns.bots
+      case .botWakes: try HarmonyColumns.botWakes
       case .scheduledRuns: try HarmonyColumns.scheduledRuns
       case .librarianAsks: try HarmonyColumns.librarianAsks
       case .accountIdentities: try HarmonyColumns.accountIdentities

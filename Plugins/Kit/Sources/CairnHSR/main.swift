@@ -11,7 +11,8 @@ HSRVersionControlPlugin.run(
   let input = try JSONDecoder().decode(HSRPackageRequest.self, from: request.payload)
   let arguments = try CairnArguments.arguments(for: request.operation, input)
   let result = try HSRProcess.run("cairn", arguments)
-  return try JSONEncoder().encode(CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
+  return try JSONEncoder().encode(
+    request.operation == "sync" ? result : CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
 }
 
 /// Long answers (status, diff, changesets) come a page at a time, so a model
@@ -36,7 +37,7 @@ enum CairnPages {
 enum CairnArguments {
   static func arguments(for operation: String, _ request: HSRPackageRequest) throws -> [String] {
     switch operation {
-    case "status", "diff":
+    case "status", "diff", "sync":
       return [operation]
     case "changesets":
       return ["changesets", try HSRToolName.checked(request.package ?? "")]

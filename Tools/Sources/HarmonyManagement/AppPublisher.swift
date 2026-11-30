@@ -41,7 +41,7 @@ public struct AppPublisher: Sendable {
         publisher: publisher ?? "", icon: iconKey,
         hasUI: package.ui?.phone != nil || package.ui?.desktop != nil, hasPlugin: package.plugin != nil || package.module != nil,
         hasHelper: package.helper != nil, functions: functions,
-        module: package.module, coreTools: package.coreTools,
+        module: package.module, coreTools: package.coreTools, hostTools: package.hostTools,
         versionControl: package.versionControl.map { VersionControlDeclaration(system: $0.system, name: $0.name) },
         groups: Self.groups(of: package), skill: package.skill, build: package.build
       ).listing(of: functions),

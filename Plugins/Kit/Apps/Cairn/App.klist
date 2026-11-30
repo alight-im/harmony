@@ -10,6 +10,9 @@
     <true key="HarmonyRelease"/>
     <string key="Skill">Skill.md</string>
     <string key="Plugin">CairnHSR.wasm</string>
+    <array key="HostTools">
+        <string>cairn</string>
+    </array>
     <dict key="VersionControl">
         <string key="System">cairn</string>
         <string key="Name">Cairn</string>

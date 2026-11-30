@@ -13,7 +13,6 @@ struct AWSServicePlan: Sendable {
   var operations: [AWSPlannedOperation]
   var resources: [AWSPlannedResource]
   var waiters: [AWSPlannedWaiter]
-  var extras: [String]
 
   /// The script module the service's API lives in.
   var moduleName: String { "HSRAWS" + typeName }

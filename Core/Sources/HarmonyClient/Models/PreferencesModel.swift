@@ -187,7 +187,8 @@ public final class PreferencesModel {
         owner: current.owner, homeModel: save.homeModel, homeThinking: save.homeThinking, favorites: save.favorites,
         titleModel: save.titleModel, fallbackModel: save.fallbackModel, backgroundModel: save.backgroundModel,
         profile: save.profile, personality: save.personality ?? current.personality, updated: save.at,
-        loginAffinity: save.loginAffinity, avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? current.avatar)
+        loginAffinity: save.loginAffinity, avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? current.avatar,
+        autoSyncWorkspaces: save.autoSyncWorkspaces ?? current.autoSyncWorkspaces)
     } catch is CancellationError {
       return
     } catch {

@@ -61,6 +61,19 @@ struct TunnelTools: Sendable {
         // The call keeps the patched script, so the next patch edits it.
         return try await run(TunnelCallInput(tool: .patchAndRunScript, script: script, timeout: input.timeout))
       },
+      AgentTool<TunnelMonitorInput, String>(name: TunnelTool.runMonitorScript.rawValue) { input in
+        try await monitor(TunnelCallInput(tool: .runMonitorScript, script: input.script, timeout: input.maxSeconds))
+      },
+      AgentTool<TunnelPatchAndRunMonitorInput, String>(name: TunnelTool.patchAndRunMonitorScript.rawValue) { input in
+        guard let previous = try await previousScript(monitor: true) else { return Self.noPreviousMonitor }
+        let script: String
+        do throws(PreviousScriptPatch.Failure) {
+          script = try PreviousScriptPatch.apply(input.patches, to: previous)
+        } catch {
+          return error.description
+        }
+        return try await monitor(TunnelCallInput(tool: .patchAndRunMonitorScript, script: script, timeout: input.maxSeconds))
+      },
       AgentTool<TunnelJobWaitInput, String>(name: Self.waitScript) { input in
         try await wait(job: input.job, seconds: min(max(input.seconds ?? 15, 1), 120))
       },
@@ -73,17 +86,22 @@ struct TunnelTools: Sendable {
 
   static let noPreviousScript =
     "This conversation has no recent script to patch. Run one with `run_script` first."
+  static let noPreviousMonitor =
+    "This conversation has no recent monitor script to patch. Run one with `run_monitor_script` first."
 
   /// The script of this conversation's latest script call (`run_script`, or
-  /// a `patch_and_run_script`, which keeps its patched script); nil when
-  /// there is none, or it was pruned (a day after it ended).
-  func previousScript() async throws -> String? {
+  /// a `patch_and_run_script`, which keeps its patched script), or with
+  /// `monitor` its latest monitor's; nil when there is none, or it was
+  /// pruned (a day after it ended).
+  func previousScript(monitor: Bool = false) async throws -> String? {
     let owner = owner
     let conversation = conversation
     let calls = try await WorkerReads.read(database) { rows in
       try await rows.all(TunnelCallRecord.self, where: [.equals("owner", owner), .equals("conversation", conversation)])
     }
-    let scripts: Set<String> = [TunnelTool.runScript.rawValue, TunnelTool.patchAndRunScript.rawValue]
+    let scripts: Set<String> = monitor
+      ? [TunnelTool.runMonitorScript.rawValue, TunnelTool.patchAndRunMonitorScript.rawValue]
+      : [TunnelTool.runScript.rawValue, TunnelTool.patchAndRunScript.rawValue]
     return calls.filter { scripts.contains($0.input.tool) && $0.input.script != nil }
       .max { $0.created < $1.created }?.input.script
   }
@@ -100,21 +118,45 @@ struct TunnelTools: Sendable {
   /// cancels the call, so the computer stops it too.
   func run(_ input: TunnelCallInput) async throws -> String {
     guard let call = try await start(input) else { return Self.offline }
+    let followed: Followed
     do {
-      if let answer = try await follow(call, for: Self.foreground) { return answer }
+      followed = try await follow(call, for: Self.foreground)
     } catch {
       await cancel(call)
       throw error
     }
     // Still running: a background job from here on (docs/DATA.md, Background jobs).
+    let why: String
+    switch followed {
+    case .ended(let answer): return answer
+    case .running: why = "Still running after 30 seconds, now in the background"
+    case .interrupted: why = "The person sent a message, so this script goes on in the background"
+    }
     let current = try await find(call)
     return """
-      Still running after 30 seconds, now in the background as job `\(Self.job(call))`. \
-      Output so far:
+      \(why) as job `\(Self.job(call))`. Output so far:
       \(Self.live(current?.output))
 
       Call `wait_script` with this job to wait for more output or its end, run other scripts meanwhile, \
       or `stop_script` to stop it.
+      """
+  }
+
+  /// The longest a monitor may run, in seconds (docs/DATA.md, Monitor scripts).
+  static let longestMonitor = TunnelCallInput.longestTimeout
+
+  /// Starts `input` as a monitor and answers at once: its lines and its end
+  /// reach the conversation as events (docs/DATA.md, Monitor scripts).
+  func monitor(_ input: TunnelCallInput) async throws -> String {
+    guard let seconds = input.timeout, seconds >= 1 else { return "Give `maxSeconds`: how long the monitor may run." }
+    guard seconds <= Self.longestMonitor else {
+      return "`maxSeconds` is at most \(Self.longestMonitor). Give the time the work needs, with a small margin."
+    }
+    guard let call = try await start(input) else { return Self.offline }
+    return """
+      Monitor started as job `\(Self.job(call))` (at most \(seconds) seconds). Each line it prints reaches you \
+      as an event, and so does its end, with its final output or error. Go on with other work; \
+      `stop_script` stops it.
       """
   }
 
@@ -132,14 +174,24 @@ struct TunnelTools: Sendable {
     return call
   }
 
-  /// Waits on `call` for at most `duration`: its answer once it ended,
-  /// nil while it still runs. Cancels it once its timeout plus
-  /// ``grace`` passed.
-  private func follow(_ call: String, for duration: Duration) async throws -> String? {
+  /// Where a call is after ``follow(_:for:)``.
+  enum Followed {
+    /// It ended: its answer.
+    case ended(String)
+    /// Still running when the wait was over.
+    case running
+    /// Still running when a message that goes in at once arrived
+    /// (``AgentToolInterruption``, docs/DATA.md, Steering).
+    case interrupted
+  }
+
+  /// Waits on `call` for at most `duration`, or until the reply's tools are
+  /// interrupted. Cancels it once its timeout plus ``grace`` passed.
+  private func follow(_ call: String, for duration: Duration) async throws -> Followed {
     let clock = ContinuousClock()
     let end = clock.now + duration
     while true {
-      guard let current = try await find(call) else { return "The call is gone." }
+      guard let current = try await find(call) else { return .ended("The call is gone.") }
       switch current.state {
       case .done:
         if let loaded = current.loaded, !loaded.isEmpty {
@@ -147,16 +199,17 @@ struct TunnelTools: Sendable {
           try await server.call(
             .conversationLoadedTools, ConversationToolsLoad(owner: owner, conversation: conversation, tools: loaded))
         }
-        return current.output ?? ""
+        return .ended(current.output ?? "")
       case .cancelled:
-        return "The call was cancelled."
+        return .ended("The call was cancelled.")
       case .queued, .running:
         if now() > current.created + (current.input.allowedSeconds + Self.grace) * 1000 {
           await cancel(call)
-          return Self.lateAnswer
+          return .ended(Self.lateAnswer)
         }
       }
-      if clock.now >= end { return nil }
+      if clock.now >= end { return .running }
+      if let interruption = AgentToolInterruption.current, await interruption.isRaised { return .interrupted }
       try await Task.sleep(for: Self.pollInterval)
     }
   }
@@ -164,13 +217,16 @@ struct TunnelTools: Sendable {
   /// Waits until job `job` ends or `seconds` pass (docs/DATA.md, Background jobs).
   func wait(job: String, seconds: Int64) async throws -> String {
     guard let call = try await resolve(job) else { return Self.unknown(job) }
-    if let answer = try await follow(call.call, for: .seconds(seconds)) {
-      return "Job `\(job)` ended:\n\(answer)"
+    let lead: String
+    switch try await follow(call.call, for: .seconds(seconds)) {
+    case .ended(let answer): return "Job `\(job)` ended:\n\(answer)"
+    case .running: lead = "Job `\(job)` is still running"
+    case .interrupted: lead = "Stopped waiting because the person sent a message; job `\(job)` is still running"
     }
     let current = try await find(call.call) ?? call
     let running = max(0, now() - current.created) / 1000
     return """
-      Job `\(job)` is still running (\(running) seconds since it started). Output so far:
+      \(lead) (\(running) seconds since it started). Output so far:
       \(Self.live(current.output))
       """
   }

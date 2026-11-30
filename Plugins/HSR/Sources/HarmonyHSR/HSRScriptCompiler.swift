@@ -5,7 +5,9 @@ import Foundation
 /// The HSR SDK source is copied to the cache once and SwiftPM keeps its object
 /// files there, so plugin code is not rebuilt for every operation.
 public actor HSRScriptCompiler {
-  private static let wasmSDK = "swift-6.4.2-RELEASE_wasm"
+  /// The Swift version scripts compile with: their WebAssembly SDK's.
+  static let swiftVersion = "6.4.2"
+  private static let wasmSDK = "swift-\(swiftVersion)-RELEASE_wasm"
   private let packageDirectory: URL
   let buildDirectory: URL
   private let swiftExecutable: URL?
@@ -552,11 +554,6 @@ public actor HSRScriptCompiler {
     }
   }
 
-  static func locateSwift() throws -> URL {
-    guard let swift = try findSwift() else { throw HSRScriptCompilerError.swiftUnavailable }
-    return swift
-  }
-
   /// Writes the script package's SDK sources and manifest where they
   /// differ; answers whether anything changed (the prebuilt modules are then
   /// stale).
@@ -679,30 +676,24 @@ public actor HSRScriptCompiler {
     #endif
   }
 
+  /// The `swift` of the toolchain scripts compile with, ``swiftVersion``:
+  /// as configured (`HARMONY_SWIFT_EXECUTABLE`), else swiftly's toolchain of
+  /// that version, else the login `PATH`'s `swift` when it is that version
+  /// (HSRSwiftToolchains, the resolution Swift Tools uses); nil when none is.
   private static func findSwift() throws -> URL? {
     if let configured = ProcessInfo.processInfo.environment["HARMONY_SWIFT_EXECUTABLE"] {
       let swift = URL(filePath: configured)
       if FileManager.default.isExecutableFile(atPath: swift.path(percentEncoded: false)) { return swift }
     }
-    if let home = ProcessInfo.processInfo.environment["HOME"] {
-      let toolchains = URL(filePath: home).appending(path: "Library/Developer/Toolchains")
-      // No toolchains folder means none installed; the search moves on to PATH.
-      let installed =
-        FileManager.default.fileExists(atPath: toolchains.path(percentEncoded: false))
-        ? try FileManager.default.contentsOfDirectory(at: toolchains, includingPropertiesForKeys: nil) : []
-      for toolchain in installed.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-        where toolchain.lastPathComponent.contains("6.4.2")
-      {
-        let candidate = toolchain.appending(path: "usr/bin/swift")
-        if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) { return candidate }
-      }
+    let toolchains = HSRSwiftToolchains(run: HSRHostProcess.run)
+    if let installed = HSRSwiftToolchains.swiftly(swiftVersion, in: try toolchains.swiftlyToolchains()) {
+      let swift = URL(filePath: installed.location).appending(path: "usr/bin/swift")
+      if FileManager.default.isExecutableFile(atPath: swift.path(percentEncoded: false)) { return swift }
     }
-    // The person's login PATH, which holds the system folders too.
-    for searchPath in HSRLoginEnvironment.path {
-      let candidate = URL(filePath: searchPath).appending(path: "swift")
-      if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) { return candidate }
-    }
-    return nil
+    guard try toolchains.isAvailable("swift"),
+      try toolchains.version(of: nil).contains("(swift-\(swiftVersion)-RELEASE)")
+    else { return nil }
+    return URL(filePath: try toolchains.swiftExecutable(nil))
   }
 
   private static func findModule(in directory: URL) -> URL? {
@@ -737,7 +728,9 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .cacheUnavailable: "Harmony could not make a script build cache."
-    case .swiftUnavailable: "Swift 6.4.2 was not found. Install the toolchain with its WebAssembly SDK."
+    case .swiftUnavailable:
+      "Swift \(HSRScriptCompiler.swiftVersion) was not found. Install it with `swiftly install \(HSRScriptCompiler.swiftVersion)`, "
+        + "and its WebAssembly SDK."
     case .sourceTooLarge(let size): "The Swift script is too large (\(size) bytes)."
     case .couldNotStart(let reason): "SwiftPM could not start: \(reason)"
     case .timedOut: "The Swift script build timed out."
@@ -745,7 +738,8 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
     case .moduleMissing: "SwiftPM built successfully but did not produce a WebAssembly script."
     case .moduleTooLarge(let size): "The compiled Swift module is too large (\(size) bytes)."
     case .swiftLookupFailed(let reason): "Harmony could not look for the Swift toolchain: \(reason)"
-    case .appModulesNeedSDK: "App modules need the swift-6.4.2-RELEASE_wasm SDK and the prepared script package."
+    case .appModulesNeedSDK:
+      "App modules need the swift-\(HSRScriptCompiler.swiftVersion)-RELEASE_wasm SDK and the prepared script package."
     }
   }
 }

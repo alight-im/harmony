@@ -74,9 +74,10 @@ public enum SendMutations {
     return answered
   }
 
-  /// Adds a message to a working conversation's `steering`, which its reply
-  /// reads at its next step (docs/DATA.md, Sub-agents, Steering). Answers
-  /// false for an idle conversation: that one is sent a message instead.
+  /// Sends a message into a working conversation's reply as a `message`
+  /// event (docs/DATA.md, Steering): by default it goes in at once, and the
+  /// tool the reply waits on becomes a background job. Answers false for an
+  /// idle conversation: that one is sent a message instead.
   static let steer = MutationFunction(name: HarmonyMutationName.steer.rawValue) { run, caller, arguments in
     let owner = try caller.owner
     let steer = try Check.arguments(SteerMessage.self, from: arguments)
@@ -84,15 +85,16 @@ public enum SendMutations {
       throw FunctionFailure.refused("message must not be empty")
     }
     guard steer.text.count <= Check.maximumText else { throw FunctionFailure.refused("message too long") }
+    if let message = steer.message { try Check.id(message, "message") }
     let rows = HarmonyRows(run)
-    guard var conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: steer.conversation)) else {
+    guard let conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: steer.conversation)) else {
       throw FunctionFailure.refused("no such conversation")
     }
     guard conversation.runState != .idle else { return .bool(false) }
-    conversation.steering = (conversation.steering ?? []) + [steer.text]
-    conversation.updated = steer.at
-    try await rows.save(conversation)
-    return .bool(true)
+    let event = ConversationEvent(
+      event: steer.message ?? "steer-\(steer.at)", kind: .message, text: steer.text,
+      interrupts: steer.isInterrupting ? true : nil, at: steer.at)
+    return .bool(try await ConversationEventDelivery.deliver(event, to: steer.conversation, owner: owner, rows: rows))
   }
 
   static let stop = MutationFunction(name: HarmonyMutationName.stop.rawValue) { run, caller, arguments in

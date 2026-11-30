@@ -8,8 +8,11 @@ import HarmonyHSR
 /// `<cli service> wait <waiter>`) whose request is the operation's input in
 /// AWS's member names, with the call's settings under `hsr.` keys
 /// (``AWSCallSettings``): the plugin takes those out and runs `aws <service>
-/// <operation> --cli-input-json file:///dev/stdin` with the rest on standard
-/// input, answering the CLI's JSON as it is. `call` does the same for any
+/// <operation> --cli-input-json file://<input>` with the rest in a private
+/// file the host writes, never in the arguments, answering the CLI's JSON as
+/// it is. Not standard input: the CLI reads the input parameter twice (its
+/// file loader, then `--cli-input-json`), and a pipe's second read is empty,
+/// which failed every call with "Invalid JSON received" (aws-cli 2.38). `call` does the same for any
 /// operation by name, `s3.*` runs the `aws s3` transfers and `costSummary`
 /// sums Cost Explorer's answer. It refuses a destructive operation unless
 /// the request says the person confirmed it. `run` runs one process on the
@@ -76,7 +79,7 @@ public enum AWSPlugin {
   }
 
   /// One CLI call: `aws <service> <command…> --cli-input-json`, the input
-  /// on standard input; answers its JSON output.
+  /// in the host's private input file; answers its JSON output.
   static func call(
     service: String, command: [String], input: Data, settings: Settings,
     run: @escaping (CloudCommand) throws -> HSRCommandResult
@@ -91,7 +94,7 @@ public enum AWSPlugin {
         message: "\(operation) is destructive: ask the person, then pass confirmed: true.")
     }
     let aws = try AWSCommandLine(region: settings.region, profile: settings.profile, run: run)
-    var arguments = [service] + command + ["--cli-input-json", "file:///dev/stdin"]
+    var arguments = [service] + command + ["--cli-input-json", "file://" + HSRProcessRequest.inputFilePlaceholder]
     if let maxItems = settings.maxItems { arguments += ["--max-items", String(max(1, maxItems))] }
     if let upload = settings.upload {
       let argument = settings.uploadArgument ?? ""
@@ -101,7 +104,7 @@ public enum AWSPlugin {
     }
     if let download = settings.download { arguments.append(try CloudArgument.workPath(download, "download file")) }
     let timeout = Int64(max(30, min(settings.timeoutSeconds ?? Int(AWSCommandLine.timeoutSeconds), 3600)))
-    let result = try aws.result(arguments, input: input, timeoutSeconds: timeout)
+    let result = try aws.result(arguments, input: input, inputAsFile: true, timeoutSeconds: timeout)
     if result.output.hasPrefix("[Earlier output omitted") {
       throw AWSError(
         kind: .unexpectedOutput, code: "OutputTooLarge", service: service, operation: operation,

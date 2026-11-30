@@ -1,22 +1,22 @@
 {
-  "originHash" : "bf932e876a47f5dc23af8776a92b3122806c09f5526ad7ffd2ac30d6435df770",
+  "originHash" : "bb1e0666a1656c16a0893827724f26d177e35699a34a2caace6961f330fa15c9",
   "pins" : [
     {
-      "identity" : "swift-argument-parser",
+      "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-argument-parser",
+      "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
-        "version" : "1.8.2"
+        "revision" : "97fd57437fc94cfa6b62f2b8f84c50f433534e17",
+        "version" : "1.7.5"
       }
     },
     {
-      "identity" : "wasmkit",
+      "identity" : "swift-crypto",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swiftwasm/WasmKit.git",
+      "location" : "https://github.com/apple/swift-crypto.git",
       "state" : {
-        "revision" : "a7455cb8474b96b2c58f0adc1f70d0270b8010bf",
-        "version" : "0.4.2"
+        "revision" : "b0b1963823fe828065ef49c09c8c9489f43cf7be",
+        "version" : "5.2.0"
       }
     }
   ],

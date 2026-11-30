@@ -1,6 +1,6 @@
 /// Hand-made choices for one service where the model alone does not make a
 /// good Swift API: resources it names by a plain member (`Bucket`), clearer
-/// names for some operations, and extra Swift added to the module.
+/// names for some operations, and defaults for required members.
 struct AWSServiceOverride: Sendable {
   /// A resource the handle API reaches by a member that holds its name.
   struct Resource: Sendable {
@@ -16,8 +16,6 @@ struct AWSServiceOverride: Sendable {
   /// Operation → the items a page yields, where the model's result key is
   /// a wrapper (`Reservations[].Instances`: instances, not reservations).
   var resultKeys: [String: String] = [:]
-  /// Operation → member → the Swift default a required parameter gets.
+  /// Operation → member → the Swift default a required member gets.
   var defaults: [String: [String: String]] = [:]
-  /// Swift source added to the service's module.
-  var extras: [String] = []
 }

@@ -10,7 +10,7 @@ struct WorkCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "work",
     abstract: "Run Work scripts on a computer.",
-    subcommands: [Run.self]
+    subcommands: [Run.self, Jobs.self, Stop.self, SyncPreference.self]
   )
 
   struct Run: AsyncParsableCommand {

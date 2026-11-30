@@ -58,6 +58,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case rows = "harmony-rows"
   /// The caller's model requests over a time, oldest first (docs/USAGE.md).
   case modelUsage = "harmony-model-usage"
+  /// The caller's bots, oldest first (docs/BOTS.md, Definitions).
+  case bots = "harmony-bots"
 }
 
 /// The names of Harmony's mutations.
@@ -142,4 +144,6 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case reviewSettingsSave = "harmony-review-settings-save"
   /// Records a code review of a change (REVIEW.md, Requesting a review).
   case reviewRequest = "harmony-review-request"
+  /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
+  case botSave = "harmony-bot-save"
 }

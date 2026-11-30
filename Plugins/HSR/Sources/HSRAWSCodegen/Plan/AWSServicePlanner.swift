@@ -72,7 +72,7 @@ struct AWSServicePlanner {
     return AWSServicePlan(
       modelName: models.name, cliName: models.cli.service, typeName: typeName,
       fullName: service.metadata.serviceFullName ?? typeName, types: types, operations: operations,
-      resources: resources, waiters: waiters, extras: override.extras)
+      resources: resources, waiters: waiters)
   }
 
   /// `EC2`, `S3`, `CloudWatchLogs`: the service's id as one type name.

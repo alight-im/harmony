@@ -1,0 +1,1 @@
+KCode lets Harmony work with Swift packages through the `kcode` command line tool: build, run and test them for the host, a simulator or a KiOS SDK, build the KiOS SDK itself, list the installed SDKs and check the setup with `kcode doctor`. It needs `kcode` on PATH. It has no screen of its own; Harmony uses it in Work sessions.

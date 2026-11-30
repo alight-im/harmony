@@ -116,7 +116,7 @@ enum PackageCommand {
       },
       ui: phone == nil && desktop == nil ? nil : .init(phone: phone, desktop: desktop),
       plugin: try module(manifest.plugin, base?.plugin), helper: try module(manifest.helper, base?.helper),
-      skill: try text(manifest.skill), module: manifest.module, coreTools: manifest.coreTools,
+      skill: try text(manifest.skill), module: manifest.module, coreTools: manifest.coreTools, hostTools: manifest.hostTools,
       versionControl: manifest.versionControl.map { .init(system: $0.system, name: $0.name) },
       scriptInterface: interface)
     try package.validate()

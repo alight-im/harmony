@@ -98,20 +98,22 @@ struct ReplyRun: Sendable {
         guard let conversation = try await WorkerReads.read(database, { rows in try await rows.find(key) }),
           let parent = conversation.parent
         else { return }
-        let who = "Sub-agent `\(conversation.conversation.prefix(8))` (\(conversation.title))"
+        let agent = String(conversation.conversation.prefix(8))
+        let who = "Sub-agent `\(agent)` (\(conversation.title))"
         let text: String
+        var failed = false
         switch ending {
         case .completed(let answer, _, _, _):
           text = "\(who) finished:\n\(TunnelCallRecord.clipped(answer ?? ""))"
         case .failed(let reason):
           text = "\(who) failed: \(reason)"
+          failed = true
         case .cancelled:
           text = "\(who) was stopped."
         }
-        let id = UUID().uuidString.lowercased()
         _ = try await server.call(.agentReport, SubagentReport(
-          owner: conversation.owner, parent: parent, text: text, command: id, message: id,
-          at: configuration.now()), answer: Bool.self)
+          owner: conversation.owner, parent: parent, agent: agent, text: text, failed: failed,
+          event: "report-\(start.reply)", at: configuration.now()), answer: Bool.self)
       } catch {
         configuration.logger.error(
           "reporting a sub-agent to its parent failed", metadata: ["conversation": "\(key)", "error": "\(error)"])
@@ -132,8 +134,8 @@ struct ReplyRun: Sendable {
         harmonyServes: configuration.harmonyServes, database: database, now: configuration.now())
       var prepared = try await prepare(for: conversation)
       var run = try await stream(
-        prepared.profile, userText: start.userText, continuing: start.base, attachments: start.attachments,
-        into: &writer, claimed: claimed)
+        prepared.profile, userText: start.userText, events: start.events ?? [], continuing: start.base,
+        attachments: start.attachments, into: &writer, claimed: claimed)
       var pins = [prepared.pin].compactMap { $0 }
       if run.handedOff {
         // The chat switched to Work (docs/DATA.md, Chats that switch to
@@ -177,7 +179,8 @@ struct ReplyRun: Sendable {
             user: asked.joined(separator: "\n\n"), answer: answer, replyModel: profile.model,
             reply: start.reply, timing: timing)
         }
-        if configuration.librarian != nil, conversation.temporary == nil {
+        // A reply started by events has no exchange with the person to learn from.
+        if configuration.librarian != nil, conversation.temporary == nil, start.events == nil {
           outcome.mining = .mine(
             owner: conversation.owner, conversation: conversation.conversation,
             exchange: "User: \(start.userText)\n\nAssistant: \(answer)", work: conversation.kind == .work)
@@ -218,12 +221,19 @@ struct ReplyRun: Sendable {
     // summarizes it.
     profile.contextPolicy = .forModel(profile.model.identity)
     profile.contextPolicy.summaryModels = await summaryModels(owner: start.command.owner)
+    profile.fallbackModels = await replyFallbackModels(
+      owner: start.command.owner, replying: start.command.modelRoute ?? conversation?.modelRoute)
     // Sub-agents (docs/DATA.md, Sub-agents): their prompt, and the
     // messages steering any reply between its steps.
     profile.isSubagent = conversation?.parent != nil
     let steeringTake = ConversationSteeringTake(owner: start.command.owner, conversation: start.command.conversation)
     let server = server
-    profile.steering = { try await server.call(.steeringTake, steeringTake, answer: [String].self) }
+    profile.steering = { try await server.call(.steeringTake, steeringTake, answer: [ConversationEvent].self) }
+    let database = database
+    let key = start.conversationKey
+    profile.interruption = {
+      SubagentWorkerMutations.interrupting(try await WorkerReads.read(database) { rows in try await rows.find(key) })
+    }
     if let web = configuration.web {
       profile.tools += web.tools(model: start.command.modelRoute?.model ?? "")
     }
@@ -276,7 +286,8 @@ struct ReplyRun: Sendable {
         loaded: loadedNames, apps: apps, grouped: grouped,
         editsWithV4A: profile.model.identity.family == .gpt,
         machines: Self.machineLines(
-          devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now()))
+          devices: devices, folders: folders, folder: conversation?.folder, at: configuration.now(), apps: apps),
+        missingTools: Self.missingTools(on: devices))
     }
     if bashMode {
       // Commands run on the conversation's computer, never here
@@ -348,7 +359,7 @@ struct ReplyRun: Sendable {
   ///     `app_functions` (``groupedFunctions(_:of:rows:)``).
   static func workTools(
     loaded names: [String], apps: [AppDetails], grouped: [String: [AppDetails.Function]] = [:],
-    editsWithV4A: Bool = false, machines: [String] = []
+    editsWithV4A: Bool = false, machines: [String] = [], missingTools: [String: [String]] = [:]
   ) throws -> AgentWorkTools {
     let base = try HSRToolList.plugins()
     let otherEditing = editsWithV4A ? ["StringReplace.", "StringReplaceBatch."] : ["ApplyPatchV4A."]
@@ -371,6 +382,10 @@ struct ReplyRun: Sendable {
         line += groups.map { $0.name.split(separator: ".").last.map(String.init) ?? $0.name }.joined(separator: ", ") + "."
       } else if !groups.isEmpty {
         line += " Groups, loaded by name: " + groups.map { "`\($0.name)` (\($0.summary))" }.joined(separator: "; ") + "."
+      }
+      for tool in app.hostTools ?? [] {
+        guard let machines = missingTools[tool], !machines.isEmpty else { continue }
+        line += " Needs `\(tool)` on the computer, missing on \(machines.joined(separator: ", ")): its calls fail there until it is installed."
       }
       plugins.append(line)
     }
@@ -445,14 +460,61 @@ struct ReplyRun: Sendable {
   /// platform, whether it is online, and the conversation's Work folder on
   /// it (PLUGIN_ARCHITECTURE.md, Calls on another machine).
   static func machineLines(
-    devices: [TunnelDeviceRecord], folders: [WorkFolderRecord], folder: String?, at now: Int64
+    devices: [TunnelDeviceRecord], folders: [WorkFolderRecord], folder: String?, at now: Int64,
+    apps: [AppDetails] = []
   ) -> [String] {
-    devices.sorted { $0.name < $1.name }.map { device in
+    // In the order people read names (iMac before Server), not by code
+    // point, where every capital sorts first.
+    devices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map { device in
       let state = device.isOnline(at: now) ? "online" : "offline"
       let here = folders.contains { $0.device == device.device && $0.path == folder }
       let work = here ? ", Work folder `\(folder ?? "")`" : ", no Work folder of this conversation"
-      return "`\(device.machine)`: \(device.name) (\(device.platform.rawValue), \(state)\(work))"
+      var line = "`\(device.machine)`: \(device.name) (\(device.platform.rawValue), \(state)\(work))"
+      let missing = (device.missingTools ?? []).map { tool in
+        let needing = apps.filter { $0.hostTools?.contains(tool) == true }.map(\.name)
+        return needing.isEmpty ? "`\(tool)`" : "`\(tool)` (\(needing.joined(separator: ", ")))"
+      }
+      if !missing.isEmpty { line += "; missing host tools: " + missing.joined(separator: ", ") }
+      return line
     }
+  }
+
+  /// Each host tool a computer reported missing, with the computers lacking
+  /// it as the prompt names them (PLUGIN_ARCHITECTURE.md, Required host
+  /// tools).
+  static func missingTools(on devices: [TunnelDeviceRecord]) -> [String: [String]] {
+    var missing: [String: [String]] = [:]
+    for device in devices.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
+      for tool in device.missingTools ?? [] {
+        missing[tool, default: []].append("\(device.name) (`\(device.machine)`)")
+      }
+    }
+    return missing
+  }
+
+  /// The models a reply moves to, in order, when its own model fails: the
+  /// owner's fallback model, then the background model, skipping the one the
+  /// reply already runs on and any route that does not resolve.
+  private func replyFallbackModels(owner: String, replying route: ModelRoute?) async -> [ModelBoard.Model] {
+    guard let resolve = configuration.resolveModel else { return [] }
+    let key = PreferencesRecord.Key(owner: owner)
+    let preferences: PreferencesRecord?
+    do { preferences = try await WorkerReads.read(database) { rows in try await rows.find(key) } } catch {
+      configuration.logger.error(
+        "reading the fallback model failed; the reply has none",
+        metadata: ["owner": "\(owner)", "error": "\(error)"])
+      return []
+    }
+    var models: [ModelBoard.Model] = []
+    var seen: [ModelRoute] = route.map { [$0] } ?? []
+    for fallback in [preferences?.fallbackModel, preferences?.backgroundModel].compactMap({ $0 }) where !seen.contains(fallback) {
+      seen.append(fallback)
+      do { models.append(try resolve(fallback)) } catch {
+        configuration.logger.notice(
+          "fallback model unavailable; skipping it", metadata: ["route": "\(fallback)", "error": "\(error)"])
+      }
+    }
+    return models
   }
 
   /// The models that summarize a long history, in the order to try them:
@@ -510,8 +572,8 @@ struct ReplyRun: Sendable {
   /// - Throws: `CancellationError` when the run was cancelled, or what the
   ///   harness or the database throws.
   private func stream(
-    _ profile: AgentProfile, userText: String, continuing base: String?, attachments records: [AttachmentRecord],
-    into writer: inout ReplyStreamWriter, claimed: Int64
+    _ profile: AgentProfile, userText: String, events turnEvents: [ConversationEvent] = [], continuing base: String?,
+    attachments records: [AttachmentRecord], into writer: inout ReplyStreamWriter, claimed: Int64
   ) async throws -> StreamedRun {
     let attachments = await AttachmentLoader(store: configuration.files, logger: configuration.logger)
       .load(records)
@@ -521,7 +583,7 @@ struct ReplyRun: Sendable {
       purpose: profile.isSubagent ? .subagent : profile.work == nil ? .reply : .work, reply: start.reply)
     let events = ModelUsageAttribution.$current.withValue(usage) {
       harness.run(
-        sessionID: start.reply, continuing: base, userText: userText, attachments: attachments,
+        sessionID: start.reply, continuing: base, userText: userText, events: turnEvents, attachments: attachments,
         profile: profile)
     }
     let interval = configuration.flushInterval

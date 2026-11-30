@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">kcode</string>
+    <string key="Name">KCode</string>
+    <string key="Summary">Build, run and test Swift packages for KiOS</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRKcode</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">KCodeHSR.wasm</string>
+    <array key="HostTools">
+        <string>kcode</string>
+    </array>
+</dict>
+</klist>

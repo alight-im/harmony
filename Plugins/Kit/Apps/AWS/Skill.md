@@ -1,9 +1,17 @@
-HSRAWS: all of AWS — every service and operation the computer's AWS CLI knows, as typed Swift. Each service is a group: load one with `HSR.loadTools(["HSRAWS.EC2"])` (`HSR.searchTools("lambda")` finds them) and import its module, `import HSRAWSEC2`.
+HSRAWS: AWS services and operations as typed Swift, through the computer's AWS CLI. Search with `HSR.searchTools("lightsail")`, then load a single function with `HSR.loadTools(["Lightsail.instances"])`. In a later script import its service module, `import HSRAWSLightsail`.
 
-A group's functions are static and named after the operation in Swift (`EC2.describeInstances`, `EC2.stopInstances(_:)`, `S3.listObjectsV2(bucket:)`); each takes `region:` and `profile:` (nil: the computer's defaults) and answers the operation's output type with AWS's members in Swift names (`output.reservations`). Identifiers and enumerations are open string types (`InstanceID`, `.t3Micro`; a string literal works), timestamps are ISO 8601 `String`s, tags and filters are AWS's own lists (`[EC2.Filter(name: "instance-state-name", values: ["running"])]`). Calls are `throws` and fail with AWS's error code in the message (`InvalidInstanceID.NotFound`).
+Functions take required arguments and one request whose options are set in any order. For example:
 
-Operations that page fetch every page and merge them; pass `maxItems:` to stop early (the output's `nextToken` then says where it stopped). Waiters are `EC2.waitUntilInstanceRunning(instanceIDs: [id])`. Streamed bodies go through Work-folder files (`S3.getObject(bucket:key:to:)`, `S3.putObject(bucket:key:from:)`).
+```swift
+import HSRAWSLightsail
+let result = try Lightsail.instances(Lightsail.GetInstancesRequest().region("us-east-1").maxItems(20))
+print(result)
+```
+
+The request's `region` and `profile` default to the computer's configuration. Outputs retain the AWS members in their generated Swift names; identifiers and enumerations are open string types, and timestamps are ISO 8601 strings. Calls throw AWS errors with their codes.
+
+The CLI fetches and merges pages; set the request's `maxItems` to stop early. Streamed bodies use Work-folder files; inspect each loaded function's header for its required arguments.
 
 Destructive operations (delete, terminate, remove, revoke, deregister, disable, purge, …) take `confirmed: Bool` with no default and are refused without `true`: ask the person first. Credentials come from the computer (AWS_* environment, ~/.aws profiles, SSO); an expired SSO session fails with a credentials error: ask the person to sign in again.
 
-`HSRAWS.call(service: "ec2", operation: "describe-regions", input: "{}")` runs any CLI operation with JSON input. Also in `HSRAWS`: `HSRAWS.copy(from:to:)` (S3 ⇄ Work folder, any size), `HSRAWS.presign(_:)`, `HSRAWS.removeObjects(_:recursive:confirmed:)`, `HSRAWS.costSummary(from:to:)`.
+`HSRAWS.call(service: "ec2", operation: "describe-regions", input: "{}")` runs any CLI operation with JSON input. The ungrouped module also provides `HSRAWS.copy`, `HSRAWS.presign`, `HSRAWS.removeObjects` and `HSRAWS.costSummary`; their request values carry options such as `HSRAWS.Transfer().recursive(true)`.

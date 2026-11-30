@@ -66,6 +66,7 @@ public enum HarmonyFunctions {
         ReviewMutations.request,
         RecordingMutations.start,
         RecordingMutations.stop,
+        BotMutations.save,
       ]
     )
   }

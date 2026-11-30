@@ -115,7 +115,26 @@ public final class ConversationModel {
   /// the worker's reply takes its place when it starts. A send the server
   /// refuses is undone on the replica, and the waiting reply goes with it.
   public var shownMessages: [ChatMessage] {
-    guard let conversation, conversation.runState != .idle, let last = messages.last, last.role == .user else {
+    let waiting = waitingMessages
+    guard let conversation, !waiting.isEmpty else { return branchWithWaitingReply }
+    // Messages sent into the running reply show after it until it reads
+    // them (docs/DATA.md, Steering).
+    let pending = MessageRecord(
+      owner: conversation.owner, conversation: id, message: Self.waitingMessagesID, parent: messages.last?.id,
+      role: .system, text: "", parts: waiting.map(MessagePart.init(event:)), state: .sent,
+      created: waiting[0].at, updated: waiting[waiting.count - 1].at)
+    return branchWithWaitingReply
+      + [ChatMessage(record: pending, position: BranchPosition(versions: [pending.message], index: 0))]
+  }
+
+  /// The id of the row holding ``waitingMessages`` in ``shownMessages``.
+  public static let waitingMessagesID = "waiting-messages"
+
+  /// ``messages``, and the reply that has not started yet.
+  private var branchWithWaitingReply: [ChatMessage] {
+    // A `system` message (events, docs/DATA.md, Conversation events) is
+    // answered like the person's.
+    guard let conversation, conversation.runState != .idle, let last = messages.last, last.role != .assistant else {
       return messages
     }
     let waiting = MessageRecord(
@@ -256,6 +275,33 @@ public final class ConversationModel {
       message: nil, parent: nil, text: "", retry: userMessage,
       modelRoute: modelRoute, thinking: thinking, at: minter.now()
     ))
+  }
+
+  /// The messages sent into the running reply that it has not read yet,
+  /// oldest first: shown after it, as the person's, until its next step
+  /// takes them (docs/DATA.md, Steering).
+  public var waitingMessages: [ConversationEvent] {
+    guard isReplying else { return [] }
+    return (conversation?.events ?? []).filter { $0.kind == .message }
+  }
+
+  /// Sends `text` into the running reply (docs/DATA.md, Steering): with
+  /// `interrupts` (the default) it goes in at once and the tool the reply
+  /// waits on becomes a background job; without, at the reply's next step.
+  /// A reply that ended meanwhile is sent `text` as a new message instead.
+  ///
+  /// - Returns: Whether the server took it.
+  @discardableResult
+  public func steer(_ text: String, interrupts: Bool = true) async -> Bool {
+    do {
+      let steered = try await connection.steer(SteerMessage(
+        conversation: id, text: text, at: minter.now(), message: minter.id(), interrupts: interrupts))
+      if steered { return true }
+    } catch {
+      record(error)
+      return false
+    }
+    return await send(text)
   }
 
   /// Asks the worker to stop the running reply.

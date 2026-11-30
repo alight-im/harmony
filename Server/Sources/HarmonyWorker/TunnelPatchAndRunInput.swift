@@ -14,7 +14,7 @@ struct TunnelPatchAndRunInput: KtenSchemaProviding {
     var expectedOccurrences: Int64?
   }
 
-  private static let editSchema = KtenSchema.object(fields: [
+  static let editSchema = KtenSchema.object(fields: [
     KtenField("find", schema: .string),
     KtenField("replace", schema: .string),
     KtenField("expectedOccurrences", schema: .optional(.integer), required: false),

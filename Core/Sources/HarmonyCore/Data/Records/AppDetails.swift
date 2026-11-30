@@ -74,6 +74,9 @@ public struct AppDetails: Codable, Sendable, Equatable {
   /// The functions the Work prompt lists for it (PLUGIN_ARCHITECTURE.md,
   /// Tool discovery); nil for its first 10.
   public var coreTools: [String]?
+  /// The executables its plugin runs as host processes (`HostTools`); nil
+  /// when it needs none (PLUGIN_ARCHITECTURE.md, Required host tools).
+  public var hostTools: [String]?
   /// The version control system whose code review adapter the App's plugin
   /// is (docs/REVIEW.md, Adapters); nil for most Apps.
   public var versionControl: VersionControlDeclaration?
@@ -90,9 +93,11 @@ public struct AppDetails: Codable, Sendable, Equatable {
   public init(
     name: String, summary: String, description: String, publisher: String, icon: String?,
     hasUI: Bool, hasPlugin: Bool, hasHelper: Bool, functions: [Function], module: String? = nil,
-    coreTools: [String]? = nil, versionControl: VersionControlDeclaration? = nil, groups: [Group]? = nil,
+    coreTools: [String]? = nil, hostTools: [String]? = nil,
+    versionControl: VersionControlDeclaration? = nil, groups: [Group]? = nil,
     skill: String? = nil, build: String? = nil, functionCount: Int? = nil
   ) {
+    self.hostTools = hostTools
     self.functionCount = functionCount
     self.build = build
     self.groups = groups
@@ -113,7 +118,7 @@ public struct AppDetails: Codable, Sendable, Equatable {
 
   enum CodingKeys: String, CodingKey {
     case name, summary, description, icon, hasUI, hasPlugin, hasHelper, functions, module, coreTools, versionControl
-    case groups, skill, build, functionCount
+    case groups, skill, build, functionCount, hostTools
     case publisher = "developer"
   }
 

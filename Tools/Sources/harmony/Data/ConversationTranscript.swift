@@ -85,6 +85,8 @@ extension MessageRecord {
 extension MessagePart {
   /// The call's tool, state, input, output and error.
   var transcriptText: String {
+    // An event the reply took (docs/DATA.md, Conversation events).
+    if let event { return "[event \(event.kind.rawValue) \(event.event)]\n\(event.text)" }
     var lines = ["[tool \(tool) \(call) \(state.rawValue)]" + (purpose.map { " \($0)" } ?? "")]
     lines.append("input:\n\(input)")
     if let output { lines.append("output:\n\(output)") }

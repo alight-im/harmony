@@ -72,6 +72,14 @@ struct ReplyPrinter {
       state.thinking = thinking.count
     }
     for part in message.parts {
+      // An event the reply took (docs/DATA.md, Conversation events).
+      if let event = part.event {
+        if state.startedCalls.insert(part.call).inserted {
+          state.endedCalls.insert(part.call)
+          line("[event \(event.kind.rawValue)]\n\(event.text)")
+        }
+        continue
+      }
       if !state.startedCalls.contains(part.call) {
         state.startedCalls.insert(part.call)
         line("[tool \(part.tool) \(part.call)]" + (part.purpose.map { " \($0)" } ?? ""))

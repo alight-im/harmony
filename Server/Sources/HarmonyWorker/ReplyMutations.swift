@@ -135,8 +135,19 @@ enum ReplyMutations {
     conversation.activeLeaf = claim.reply
     conversation.updated = claim.at
     try await rows.save(conversation)
+    // A `system` message (events, docs/DATA.md, Conversation events) holds
+    // no transcript: the reply continues the assistant message before it.
+    var base = message.parent
+    while let id = base,
+      let above = try await rows.find(MessageRecord.Key(owner: claim.owner, conversation: current.conversation, message: id)),
+      above.role == .system
+    {
+      base = above.parent
+    }
+    let events = message.role == .system ? message.parts.compactMap(\.event) : nil
     return ReplyStart(
-      command: current, reply: claim.reply, userText: message.text, attachments: message.attachments, base: message.parent,
+      command: current, reply: claim.reply, userText: events == nil ? message.text : "",
+      attachments: message.attachments, base: base, events: events,
       textStream: textStream, thinkingStream: thinkingStream
     )
   }
@@ -251,17 +262,23 @@ enum ReplyMutations {
       case .completed:
         conversation.unread = true
         conversation.lastReply = finish.at
-        conversation.failure = nil
-        conversation.unsent = nil
+        if start.events == nil {
+          conversation.failure = nil
+          conversation.unsent = nil
+        }
       case .failed:
         conversation.failure = finish.failure ?? "The reply failed."
-        conversation.unsent = unsent?.message
+        if start.events == nil { conversation.unsent = unsent?.message }
         conversation.activeLeaf = unsent.map { $0.parent } ?? start.command.message
       case .cancelled:
         break
       }
       conversation.updated = finish.at
+      try await ConversationEventDelivery.settlePending(in: &conversation, rows: rows)
       try await rows.save(conversation)
+      if finish.outcome == .completed {
+        try await WorkspaceSyncScheduling.schedule(conversation, reply: start.reply, at: finish.at, rows: rows)
+      }
     }
   }
 
@@ -272,7 +289,7 @@ enum ReplyMutations {
   ) async throws -> (message: UnsentMessage, parent: String?)? {
     guard let answered = start.command.message else { return nil }
     let key = MessageRecord.Key(owner: start.command.owner, conversation: start.command.conversation, message: answered)
-    guard let message = try await rows.find(key) else { return nil }
+    guard let message = try await rows.find(key), message.role == .user else { return nil }
     let replies = try await rows.all(MessageRecord.self, where: [
       .equals("owner", key.owner), .equals("conversation", key.conversation), .equals("parent", answered),
     ])
@@ -304,6 +321,7 @@ enum ReplyMutations {
     }
     conversation.runState = .idle
     conversation.updated = completion.at
+    try await ConversationEventDelivery.settlePending(in: &conversation, rows: rows)
     try await rows.save(conversation)
   }
 

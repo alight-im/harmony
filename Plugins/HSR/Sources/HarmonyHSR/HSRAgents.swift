@@ -42,10 +42,10 @@ public struct HSRAgents: Sendable {
   }
 
   /// Steers sub-agent `agent` with `text`, whatever its state: a working one
-  /// reads it at its next step, an idle one (ended or stopped) gets it as its
-  /// next message.
-  public func message(_ agent: String, _ text: String) throws {
-    _ = try call("agents.message", HSRAgentRequest(agent: agent, text: text), as: Bool.self)
+  /// reads it immediately by default, an idle one gets it as its next
+  /// message. Set `interrupts` to false to wait for the next step.
+  public func message(_ agent: String, _ text: String, interrupts: Bool = true) throws {
+    _ = try call("agents.message", HSRAgentRequest(agent: agent, text: text, interrupts: interrupts), as: Bool.self)
   }
 
   /// Stops sub-agent `agent`'s reply; it can be steered again later.

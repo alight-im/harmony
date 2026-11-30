@@ -18,7 +18,9 @@ struct HSRScriptExtraModules: Sendable {
 /// interfaces): each App's module and each of its groups' is written from
 /// the App's interface and compiled the first time a script imports it,
 /// then kept for this program's build and that exact source, so enabling,
-/// disabling or updating one App rebuilds only that App's modules.
+/// disabling or updating one App rebuilds only that App's modules. A
+/// group's module holds only the functions the script uses and the types
+/// they need, so each set a script uses is its own small build.
 extension HSRScriptCompiler {
   /// The modules `source` imports: `import HSRSwift`, `@_exported import
   /// HSRSwift`, `import HSRSwift.Foo`, `import struct HSRSwift.Foo` all
@@ -43,10 +45,12 @@ extension HSRScriptCompiler {
   func appModules(importedBy source: String) throws -> [HSRScriptModuleSource] {
     let imported = Self.importedModules(source)
     guard !imported.isEmpty else { return [] }
+    // A group's module holds only what the script uses (HSRScriptModuleSource.uses).
+    let uses = HSRScriptModuleSource.identifiers(in: source)
     var available: [String: HSRScriptModuleSource] = [:]
     for installed in try installedInterfaces() {
       for module in installed.interface.modules {
-        available[module.name] = HSRScriptModuleSource(interface: installed.interface, group: module.group)
+        available[module.name] = HSRScriptModuleSource(interface: installed.interface, group: module.group, uses: uses)
       }
     }
     var ordered: [HSRScriptModuleSource] = []
@@ -102,16 +106,15 @@ extension HSRScriptCompiler {
         try FileManager.default.removeItem(at: entry)
       }
     }
-    if FileManager.default.fileExists(atPath: modules.path(percentEncoded: false)) {
-      for entry in try FileManager.default.contentsOfDirectory(at: modules, includingPropertiesForKeys: nil)
-      where entry.lastPathComponent.hasPrefix("\(name)-") && entry.lastPathComponent != folderName {
-        try FileManager.default.removeItem(at: entry)
-      }
-    }
     let folder = modules.appending(path: folderName, directoryHint: .isDirectory)
     let object = folder.appending(path: "\(name).o")
     let ready = folder.appending(path: "ready")
-    if FileManager.default.fileExists(atPath: ready.path(percentEncoded: false)) { return (folder, object) }
+    if FileManager.default.fileExists(atPath: ready.path(percentEncoded: false)) {
+      // Marks it used now, so the oldest of this module's builds go first.
+      try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: ready.path(percentEncoded: false))
+      return (folder, object)
+    }
+    try removeOldBuilds(of: name, in: modules)
 
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let file = folder.appending(path: "\(name).swift")
@@ -124,6 +127,29 @@ extension HSRScriptCompiler {
       log: folder.appending(path: "compiler.log"))
     try Data(name.utf8).write(to: ready)
     return (folder, object)
+  }
+
+  /// The most builds of one module kept: a group's module differs with the
+  /// functions each script uses, and scripts of one task use a few sets.
+  static let maximumModuleBuilds = 8
+
+  /// Removes `name`'s least recently used builds in `modules` beyond
+  /// ``maximumModuleBuilds`` less one, making room for a new one.
+  private func removeOldBuilds(of name: String, in modules: URL) throws {
+    guard FileManager.default.fileExists(atPath: modules.path(percentEncoded: false)) else { return }
+    var builds: [(folder: URL, used: Date)] = []
+    for entry in try FileManager.default.contentsOfDirectory(at: modules, includingPropertiesForKeys: nil)
+    where entry.lastPathComponent.hasPrefix("\(name)-") {
+      let ready = entry.appending(path: "ready")
+      // A build that never finished is removed first.
+      let used = FileManager.default.fileExists(atPath: ready.path(percentEncoded: false))
+        ? try ready.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast
+        : .distantPast
+      builds.append((entry, used))
+    }
+    for build in builds.sorted(by: { $0.used < $1.used }).dropLast(Self.maximumModuleBuilds - 1) {
+      try FileManager.default.removeItem(at: build.folder)
+    }
   }
 }
 #endif

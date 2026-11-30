@@ -19,6 +19,17 @@ nothing is lost when the server restarts or every computer is off. A
 plugin's payload is opaque bytes (its own Kten, typically); nothing of the
 scheduler is JSON.
 
+### Agent Bot wake queue
+
+The worker can persist a pending Agent Bot wake in `bot_wakes`, separate
+from `scheduled_runs`. The key is `(owner, bot, timer, due)`, where `due`
+is the scheduled occurrence, not the attempt time. Re-enqueueing the same
+occurrence preserves the first row and its `created` timestamp. New wakes
+require an enabled Agent Bot under that owner.
+
+This is enqueue infrastructure only. There is no wake receiver yet, so
+Bot timer creation and firing are not enabled.
+
 ## Timers
 
 A timer is something that fires later, once or on a schedule. A delayed

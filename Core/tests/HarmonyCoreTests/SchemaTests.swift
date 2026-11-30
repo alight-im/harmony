@@ -29,7 +29,7 @@ struct SchemaTests {
       for table in HarmonyTable.allCases {
         #expect(try await catalog.table(named: table.name) != nil)
       }
-      #expect(HarmonyTable.allCases.count == 40)
+      #expect(HarmonyTable.allCases.count == 42)
     }
   }
 
@@ -164,7 +164,10 @@ struct SchemaTests {
         owner: "u", page: "p", title: "T",
         blocks: [PageBlock(id: "t", kind: .toggle, text: "More", open: true, children: [PageBlock(id: "c", kind: .todo, text: "Do", checked: false)])],
         order: 0.1, project: "w", version: 3, changedBy: "notes", created: 1, updated: 2)
+      let bot = BotRecord(owner: "u", bot: "b", kind: .agent, name: "Daily brief",
+                          instructions: "Summarize my notes", enabled: false, created: 1, updated: 2)
       for (name, document) in [
+        (HarmonyTable.bots, try Document(encoding: bot)),
         (HarmonyTable.messages, try Document(encoding: message)),
         (HarmonyTable.pages, try Document(encoding: page)),
       ] {
@@ -174,6 +177,7 @@ struct SchemaTests {
         #expect(rows.count == 1)
         if name == .messages { #expect(try rows[0].decode(MessageRecord.self) == message) }
         if name == .pages { #expect(try rows[0].decode(PageRecord.self) == page) }
+        if name == .bots { #expect(try rows[0].decode(BotRecord.self) == bot) }
       }
     }
   }

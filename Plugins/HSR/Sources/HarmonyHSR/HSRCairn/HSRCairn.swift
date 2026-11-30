@@ -6,6 +6,12 @@
 /// Each takes an optional `on:` machine (PLUGIN_ARCHITECTURE.md, Calls on
 /// another machine).
 public enum HSRCairn {
+  /// Syncs the Work folder's Cairn workspace, reporting conflicts and
+  /// other failures in the command result.
+  public static func sync(on machine: String? = nil) throws -> HSRCommandResult {
+    try call("sync", HSRPackageRequest(), on: machine)
+  }
+
   /// The Work folder's changed files against its workspace's base, 40 lines
   /// a page; the last line says which page comes next.
   public static func status(page: Int = 1, on machine: String? = nil) throws -> HSRCommandResult {

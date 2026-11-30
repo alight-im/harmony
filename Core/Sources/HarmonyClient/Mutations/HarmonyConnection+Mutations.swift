@@ -178,6 +178,11 @@ extension HarmonyConnection {
     _ = try await perform(.workFolderDelete, target)
   }
 
+  /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
+  public func saveBot(_ bot: BotSave) async throws {
+    _ = try await perform(.botSave, bot)
+  }
+
   /// Replaces the account's code review settings (docs/REVIEW.md, Settings).
   public func saveReviewSettings(_ settings: ReviewSettingsSave) async throws {
     _ = try await perform(.reviewSettingsSave, settings)

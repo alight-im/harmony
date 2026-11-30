@@ -13,8 +13,33 @@ public enum AWSCallSettings: String, CaseIterable, Sendable {
   /// The key it is encoded under: `hsr.region`.
   public var key: String { "hsr.\(rawValue)" }
 
-  /// The input types' field for it: `hsrRegion`.
-  public var field: String { "hsr" + rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+  /// The input types' field for it: `region`, `profile` and `maxItems`,
+  /// which scripts set (`.region("us-east-1")`); `hsrConfirmed` and the
+  /// other settings the functions set from their own parameters.
+  public var field: String {
+    switch self {
+    case .region, .profile, .maxItems: rawValue
+    default: prefixedField
+    }
+  }
+
+  /// Its field with the `hsr` prefix, `hsrRegion`: what an input type
+  /// whose own AWS member is already called ``field`` uses instead.
+  public var prefixedField: String { "hsr" + rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+
+  /// What it does, the field's documentation.
+  public var summary: String {
+    switch self {
+    case .region: "The AWS region; the profile's when nil."
+    case .profile: "The AWS CLI profile; the default credential chain when nil."
+    case .confirmed: "Whether the person agreed to a destructive operation."
+    case .maxItems: "At most this many items, over every page."
+    case .download: "The Work-folder file the streamed output is written to."
+    case .upload: "The Work-folder file the streamed input is read from."
+    case .uploadArgument: "The CLI option that streamed input goes to."
+    case .timeoutSeconds: "The longest the call may take, in seconds."
+    }
+  }
 
   /// Its Swift type, optional in every input.
   public var swiftType: String {

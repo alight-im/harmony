@@ -28,10 +28,12 @@ struct AWSCommandLine {
   }
 
   /// Runs `aws arguments…` and answers its exit status and output.
-  func result(_ arguments: [String], input: Data? = nil, timeoutSeconds: Int64 = timeoutSeconds) throws -> HSRCommandResult {
+  func result(
+    _ arguments: [String], input: Data? = nil, inputAsFile: Bool = false, timeoutSeconds: Int64 = timeoutSeconds
+  ) throws -> HSRCommandResult {
     try run(
       CloudCommand(
         arguments: arguments + common, environment: ["AWS_PAGER": "", "AWS_CLI_AUTO_PROMPT": "off"], input: input,
-        timeoutSeconds: timeoutSeconds))
+        timeoutSeconds: timeoutSeconds, inputAsFile: inputAsFile))
   }
 }

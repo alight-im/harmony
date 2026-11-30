@@ -117,7 +117,7 @@ list, read with `Klist` (`swift-packages/klist`, shared with KCode) into
 | `Skill` | optional: the file of its skill (Markdown) |
 | `Plugin`, `Helper`, `PhoneUI`, `DesktopUI` | optional: its WebAssembly modules' files |
 | `CoreTools` | optional: at most 10 functions the Work prompt lists |
-| `HostTools` | optional: an array of the executables its plugin runs as host processes, such as `kcode` (Host processes) |
+| `HostTools` | optional: an array of the executables its plugin runs as host processes, such as `kcode` (Required host tools) |
 | `VersionControl` | optional: a dict of `System` and `Name`, for a code review adapter |
 | `ToolGroups` | optional: a dict of group names to one-line summaries, replacing the groups' doc comments |
 | `Internal` | optional: `build-harmony-apps.sh` builds it only when named |
@@ -317,8 +317,8 @@ The script SDK is `HarmonyHSR` and includes these typed APIs:
 struct Empty: Codable {}
 
 let files = HSR.files
-let result = try HSRSwift.build(package: "Sources/Widget", triple: "arm64-apple-macosx27.0", configuration: .debug)
-let cargo = try HSRCargo.test(package: "Tools/Indexer", profile: .release)
+let result = try HSRSwift.build(HSRSwift.Build().package("Sources/Widget").triple("arm64-apple-macosx27.0"))
+let cargo = try HSRCargo.test(HSRCargo.Test().profile(.release).package("Tools/Indexer"))
 let changes = try HSRCairn.push(title: "Fix page order", paths: ["Sources/Pages.swift"])
 let rooms: [String] = try HSR.app("aven").call("rooms", request: Empty(), as: [String].self)
 ```
@@ -501,10 +501,14 @@ WebAssembly, inside the `.hsr`, does the work and stays private.
 order, and models reliably get long orders wrong. So every script-facing
 function, Harmony's and every App's, takes its essential arguments and at
 most two optional ones (besides `on:`); further options are modifiers on a
-returned value (`HSR.files.search(…).glob(…).limit(…).run()`) or `var`s of a
-request type set one by one. One concept keeps one name everywhere (`find`
-and `replace` in every edit). `hsr-package` refuses an interface whose
-function breaks the limit, so third-party Apps follow it too.
+returned value (`HSR.files.search(…).glob(…).limit(…).run()`) or fields of a
+request type. For an App, declare a public structure conforming to
+`HSRRequest`, with defaulted stored fields and `init()`. Its generated
+client has a modifier for each field, returning a modified copy, and no
+memberwise initializer: `HSRSwift.Build().product("x").toolchain(.swiftly("6.4.2")).sdk("x86_64-swift-linux-musl")`.
+Fields can also be set as `var`s. One concept keeps one name everywhere
+(`find` and `replace` in every edit). `hsr-package` refuses an interface
+whose function breaks the limit, so third-party Apps follow it too.
 
 **The interface.** A `.hsr`'s `scriptInterface` (Kten, like the rest of the
 file) declares those clients as data (`HSRScriptInterface`,
@@ -522,13 +526,15 @@ file) declares those clients as data (`HSRScriptInterface`,
   as `HSRPackageRequest(package: workspace, page: page)`) and `machine` (the
   `on:` parameter);
 - `types`: the data types those functions take and answer, fields and cases
-  only, never code: a structure (`fields`: name, type, `key` when it is
+  only, never code: a structure or request (`fields`: name, type, `key` when it is
   encoded under another name, default value, `isIndirect` for a type that
   contains itself), an enumeration with raw values, a string value (an open
   set of strings, `rawValue`, with the known ones as constants), or a union
   (exactly one of several values, each under its own key). Each may conform
   to `Equatable`, `Hashable`, `Identifiable` or `CaseIterable` besides
-  `Codable` and `Sendable`, and gets a memberwise initializer.
+  `Codable` and `Sendable`. A structure gets a memberwise initializer; a
+  request gets `init()` and a modifier for each field, not a memberwise
+  initializer.
 
 Names are Swift identifiers, types are type spellings, and expressions
 (requests, defaults, raw values) are simple: names, literals without
@@ -562,8 +568,9 @@ compiles into the App's own plugin, so publishers write nothing extra
 - every other public structure or enumeration in those files is a **data
   type**: its stored properties (their `CodingKeys` raw values become
   keys), the defaults its public initializer gives them, its cases and raw
-  values. Methods and computed properties stay in the App (`hsr-package`
-  notes them).
+  values. An `HSRRequest` structure becomes a request type; every field must
+  have a default. Methods and computed properties stay in the App
+  (`hsr-package` notes them).
 
 A body that is code, not one call, is refused with its name: a local helper
 becomes a plugin operation (Aven's `direct`). `hsr-package --from <old.hsr>`
@@ -574,7 +581,10 @@ without rebuilding its modules.
 interface on the computer that runs the script (`HSRScriptModuleSource`):
 the App's module (`HSRCairn`: its namespace, ungrouped functions and
 ungrouped types) and one per group (`HSRAWSEC2`: the group's functions and
-types, built on and re-exporting the App's module). Each is compiled with
+types, built on and re-exporting the App's module). A group module includes
+the functions named by the script and the types reachable from those
+functions or named directly by the script, rather than the entire group.
+Each is compiled with
 one `swiftc` for WebAssembly the first time a script imports it, against the
 prebuilt base modules, and kept under the tunnel's build stamp and a hash of
 its source: enabling, disabling or updating an App rebuilds only that App's
@@ -734,12 +744,36 @@ status and the output, bounded and with the end kept. The script itself
 still has no `Process` or shell API: only App plugins do.
 
 An App whose plugin runs a tool that Harmony does not ship names it in
-`HostTools` in its `App.klist` (KCode declares `kcode`). The host finds
-an executable on `PATH` or in the usual install folders, and fails a
-call whose tool is missing with "the required tool is unavailable"; the
-plugin turns that into a sentence naming its App, such as "KCode needs
-`kcode` on PATH." The manifest's list does not yet gate the App before
-a call.
+`HostTools` in its `App.klist` (Required host tools). The host finds an
+executable in a folder of the person's login `PATH` (`HSRHostTools.locate`),
+and fails a call whose tool is missing with "the required tool is
+unavailable"; the plugin turns that into a sentence naming its App, such
+as "KCode needs `kcode` on PATH."
+
+#### Required host tools
+
+`HostTools` (KCode declares `kcode`, MeshScale `meshscale`; bare names,
+which `hsr-package` checks) travels with the App: the `.hsr` keeps it as
+`hostTools`, and publishing copies it into the App's details.
+
+- **Each computer reports.** Every tunnel heartbeat (`harmony-tunnel-seen`)
+  carries `hostTools` and `missingTools`: of the tools the installed Apps
+  declare, the ones the login `PATH` finds and the ones it does not, by the
+  same lookup a call uses. The agent rereads the declarations only when
+  the plugin folders' `.hsr` files change, and looks the tools up on every
+  beat, so installing one shows within 20 seconds. `tunnel_devices` keeps
+  the last report (docs/DATA.md).
+- **The model sees it.** The Work prompt's line for an App ends "Needs
+  `meshscale` on the computer, missing on <computer> (`id`)", and each
+  machine line lists its missing host tools with the Apps that need them.
+- **The App page shows it.** An App with host tools has a Required tools
+  section: each tool, the computers that reported it missing and the ones
+  that have it.
+- **Scripts and the CLI read it.** `HSR.hostTools(app:on:)` checks the
+  computer live (the `HSR` plugin's `hostTools` operation), each tool with
+  the path it was found at or nil; `harmony app tools [<app>]` lists every
+  enabled App's tools on every computer as `installed`, `missing` or
+  `unreported`.
 
 A host process gets `HOME`, `PATH`, `TMPDIR` and `LANG`, the variables its
 plugin adds, and nothing else of the computer's environment, except the
@@ -762,15 +796,9 @@ it is called; the Swift API is ours.
   own command names, read from its command table) and `VERSION` (the CLI
   they came from). `Plugins/HSR/scripts/pin-aws-models.sh` re-pins them in
   one command; nothing generated is checked in.
-- **Generator.** `HSRAWSCodegen` (CLI: `hsr-aws-codegen generate|tools|stats`)
-  turns a service's models into a Swift module: Swift API Design Guidelines
-  names (`Describe`/`Get`/`List` dropped, `instanceIDs`), typed identifiers
-  (`InstanceID`), open enumerations, `Date`, `Data`, tags as
-  `[String: String]`, filters as `[String: [String]]`, unions as enums,
-  pagination as `AWSPaginated` (an `AsyncSequence` with `collect()`),
-  waiters, resource handles (`ec2.instance(id).stop()`,
-  `s3.bucket(name).objects()`), and an override table for the most used
-  services (`AWSOverrides`). Destructive operations take `confirmed: Bool`.
+- **Generator.** `HSRAWSCodegen` plans names, types and operations from the
+  service models, with an override table for the most used services
+  (`AWSOverrides`). Destructive operations take `confirmed: Bool`.
 - **Script interface.** `hsr-aws-codegen interface <models> <file>` writes
   the AWS App's services, at packaging time, straight as script interface
   data (the generator knows every function and type already, so nothing
@@ -779,7 +807,8 @@ it is called; the Swift API is ours.
   operation's input in AWS's member names, and the service's shapes as
   data types (identifiers and enumerations as string values, timestamps as
   ISO 8601 strings, documents as `HSRJSONValue`, tags and filters as AWS's
-  own lists). The App folder's `generate-script-api.sh` writes it to
+  own lists). Each operation takes a request whose fields and call settings
+  are set in any order. The App folder's `generate-script-api.sh` writes it to
   `<built>/HSRAWS.interface`, and `hsr-package` merges that part as is with
   the hand-written `HSRAWS` API it extracts. Harmony has nothing
   AWS-specific.
@@ -788,9 +817,10 @@ it is called; the Swift API is ours.
   maxItems, download, upload, timeoutSeconds).
 - **Calls.** The plugin answers the operation `<service> <operation>` (or
   `<service> wait <waiter>`): it takes the `hsr.` keys out and runs `aws
-  <service> <operation> --cli-input-json file:///dev/stdin --output json`
-  with the rest on standard input, answering the CLI's JSON as it is. The
-  CLI fetches every page itself (`maxItems` stops it early). The plugin
+  <service> <operation> --cli-input-json file://<private-file> --output json`
+  with the rest in a host-created private temporary file. The CLI reads its
+  input twice, so a pipe cannot supply it. It fetches every page itself
+  (`maxItems` stops it early). The plugin
   refuses destructive operations without confirmation and fails with
   `AWSError` carrying AWS's error code.
 

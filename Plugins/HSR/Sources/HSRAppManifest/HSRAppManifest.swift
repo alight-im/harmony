@@ -28,6 +28,11 @@ public struct HSRAppManifest: Decodable, Sendable, Equatable {
   public var skill: String?
   /// The functions the Work prompt lists for it, at most 10.
   public var coreTools: [String]?
+  /// The executables its plugin runs as host processes, such as `kcode`:
+  /// each computer reports which it has, and the Work prompt, the App page,
+  /// `HSR.app(id).hostTools()` and `harmony app tools` show the missing ones
+  /// (PLUGIN_ARCHITECTURE.md, Required host tools).
+  public var hostTools: [String]?
   /// The version control system whose code review adapter its plugin is.
   public var versionControl: VersionControl?
   /// Its modules' files: looked for in the App folder, then in the folder
@@ -70,6 +75,7 @@ public struct HSRAppManifest: Decodable, Sendable, Equatable {
     case harmonyRelease = "HarmonyRelease"
     case skill = "Skill"
     case coreTools = "CoreTools"
+    case hostTools = "HostTools"
     case versionControl = "VersionControl"
     case plugin = "Plugin"
     case helper = "Helper"

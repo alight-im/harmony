@@ -15,6 +15,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
   /// stored one (an app built before pictures never sends it) and an empty
   /// id removes it.
   public var avatar: String?
+  /// Whether to sync a Work folder after an idle turn; nil keeps the stored choice.
+  public var autoSyncWorkspaces: Bool?
 
   public init(
     homeModel: ModelRoute? = nil,
@@ -27,7 +29,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     personality: Personality? = nil,
     at: Int64,
     loginAffinity: [ModelLoginProvider]? = nil,
-    avatar: String? = nil
+    avatar: String? = nil,
+    autoSyncWorkspaces: Bool? = nil
   ) {
     self.homeModel = homeModel
     self.homeThinking = homeThinking
@@ -40,6 +43,7 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     self.at = at
     self.loginAffinity = loginAffinity
     self.avatar = avatar
+    self.autoSyncWorkspaces = autoSyncWorkspaces
   }
 
   /// A save of `record` as it is, at `at`: the starting point for changing
@@ -49,6 +53,6 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
       homeModel: record.homeModel, homeThinking: record.homeThinking, favorites: record.favorites,
       titleModel: record.titleModel, fallbackModel: record.fallbackModel, backgroundModel: record.backgroundModel,
       profile: record.profile, personality: record.personality, at: at, loginAffinity: record.loginAffinity,
-      avatar: record.avatar)
+      avatar: record.avatar, autoSyncWorkspaces: record.autoSyncWorkspaces)
   }
 }

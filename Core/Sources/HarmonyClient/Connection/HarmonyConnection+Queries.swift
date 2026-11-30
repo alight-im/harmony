@@ -93,6 +93,11 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .workFolders, arguments: NoArguments())
   }
 
+  /// The caller's bots, oldest first.
+  public nonisolated func bots() -> LiveQuery<[BotRecord]> {
+    LiveQuery(connection: self, name: .bots, arguments: NoArguments())
+  }
+
   /// The facts kept about the caller, newest first.
   public nonisolated func memories() -> LiveQuery<[MemoryRecord]> {
     LiveQuery(connection: self, name: .memories, arguments: NoArguments())

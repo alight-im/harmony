@@ -100,7 +100,7 @@ public struct HSRCapabilityRouter: Sendable {
          request.operation.hasPrefix("appData.") || request.operation.hasPrefix("pages.")
            || request.operation.hasPrefix("hooks.") || request.operation.hasPrefix("runs.")
            || request.operation.hasPrefix("agents.") || request.operation == "models.list"
-           || request.operation.hasPrefix("librarian.")
+           || request.operation.hasPrefix("librarian.") || request.operation.hasPrefix("settings.")
       {
         guard let appData else { throw HSRCapabilityError.appDataUnavailable }
         let needsApp = ["appData.", "hooks.", "runs."].contains { request.operation.hasPrefix($0) }
@@ -109,6 +109,12 @@ public struct HSRCapabilityRouter: Sendable {
         }
         let value = try appData(request.appID ?? "", request.operation, request.payload)
         return try JSONEncoder().encode(HSRHostResponse(payload: value, error: nil))
+      }
+      if request.plugin == "HSR", request.operation == "hostTools" {
+        // Required host tools (PLUGIN_ARCHITECTURE.md): checked live, here.
+        let app = try JSONDecoder().decode([String].self, from: request.payload).first
+        let installed = try installedApps ?? HSRInstalledApps.interfaces(in: pluginDirectories)
+        return try JSONEncoder().encode(HSRHostResponse.success(HSRHostTools.statuses(of: installed, app: app)))
       }
       if request.plugin == "HSR", request.operation == "process.run" {
         guard let app else { throw HSRCapabilityError.processNotAllowed }
@@ -137,24 +143,38 @@ public struct HSRCapabilityRouter: Sendable {
   /// Runs `request` for the HSR plugin of `app` (PLUGIN_ARCHITECTURE.md,
   /// Host processes): the executable by name, the argument array as given
   /// (never through a shell), in a folder inside the Work folder.
-  private func run(_ request: HSRProcessRequest, for app: String) throws -> HSRCommandResult {
+  func run(_ request: HSRProcessRequest, for app: String) throws -> HSRCommandResult {
     let directory = try folder(request.directory)
-    let executable: URL
-    switch request.executable {
-    case "swift": executable = try Self.swiftExecutable()
-    case "cairn": executable = try Self.cairnExecutable()
-    case "harmony": executable = try Self.harmonyExecutable()
-    default: executable = try Self.executable(named: try safeName(request.executable))
-    }
+    let executable = try Self.executable(named: try safeName(request.executable))
     var environment = Self.safeEnvironment
     for name in Self.inheritedCredentials[app] ?? [] {
       if let value = ProcessInfo.processInfo.environment[name] { environment[name] = value }
     }
     for (name, value) in request.environment ?? [:] { environment[try safeName(name)] = value }
     let seconds = min(timeoutSeconds, max(1, request.timeoutSeconds ?? timeoutSeconds))
-    return try execute(
-      executable, arguments: request.arguments, in: directory, environment: environment, input: request.input,
-      timeoutSeconds: seconds)
+    guard request.inputAsFile == true, let input = request.input else {
+      return try execute(
+        executable, arguments: request.arguments, in: directory, environment: environment, input: request.input,
+        timeoutSeconds: seconds)
+    }
+    // The input as a file only the person can read, named in the arguments.
+    let file = URL.temporaryDirectory.appending(path: "harmony-hsr-input-\(UUID().uuidString)")
+    guard FileManager.default.createFile(
+      atPath: file.path(percentEncoded: false), contents: input, attributes: [.posixPermissions: 0o600])
+    else { throw HSRCapabilityError.inputFileUnavailable }
+    let arguments = request.arguments.map {
+      $0.replacingOccurrences(of: HSRProcessRequest.inputFilePlaceholder, with: file.path(percentEncoded: false))
+    }
+    let result: HSRCommandResult
+    do {
+      result = try execute(executable, arguments: arguments, in: directory, environment: environment, input: nil, timeoutSeconds: seconds)
+    } catch {
+      throw HSRCleanup.error(after: error, doing: "removing \(file.lastPathComponent)") {
+        try FileManager.default.removeItem(at: file)
+      }
+    }
+    try FileManager.default.removeItem(at: file)
+    return result
   }
 
   /// A folder inside the Work folder.
@@ -304,9 +324,7 @@ public struct HSRCapabilityRouter: Sendable {
   }
 
   private func safeName(_ value: String) throws -> String {
-    guard !value.isEmpty, value.utf8.allSatisfy({
-      ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 46 || $0 == 95
-    }) else { throw HSRCapabilityError.invalidName(value) }
+    guard HSRAppPackage.isValidHostTool(value) else { throw HSRCapabilityError.invalidName(value) }
     return value
   }
 
@@ -328,6 +346,11 @@ public struct HSRCapabilityRouter: Sendable {
     ],
   ]
 
+  /// swiftly's and rustup's own variables, which hold folders, never secrets.
+  private static let toolchainManagerVariables = [
+    "SWIFTLY_HOME_DIR", "SWIFTLY_BIN_DIR", "SWIFTLY_TOOLCHAINS_DIR", "RUSTUP_HOME", "CARGO_HOME", "RUSTUP_TOOLCHAIN",
+  ]
+
   private static var safeEnvironment: [String: String] {
     var environment: [String: String] = [:]
     // The person's login environment, so a tool means what it means in their
@@ -336,57 +359,18 @@ public struct HSRCapabilityRouter: Sendable {
     if let home = login["HOME"] { environment["HOME"] = home }
     if let path = login["PATH"] { environment["PATH"] = path }
     if let temporary = login["TMPDIR"] { environment["TMPDIR"] = temporary }
+    // Where the person's toolchain managers keep their toolchains, when not
+    // in their usual folders: `swiftly run` and `rustup run` read them.
+    for name in toolchainManagerVariables { if let value = login[name] { environment[name] = value } }
     environment["LANG"] = "en_US.UTF-8"
     return environment
   }
 
   private static func executable(named name: String) throws -> URL {
-    guard let found = executableOnPath(named: name) else { throw HSRCapabilityError.executableUnavailable(name) }
+    guard let found = HSRHostTools.locate(name) else { throw HSRCapabilityError.executableUnavailable(name) }
     return found
   }
 
-  /// The first executable called `name` in a folder of the person's login
-  /// `PATH` (HSRLoginEnvironment); nil when there is none.
-  private static func executableOnPath(named name: String) -> URL? {
-    for path in HSRLoginEnvironment.path {
-      let candidate = URL(filePath: String(path)).appending(path: name)
-      if FileManager.default.isExecutableFile(atPath: candidate.path(percentEncoded: false)) { return candidate }
-    }
-    return nil
-  }
-
-  private static func swiftExecutable() throws -> URL {
-    try HSRScriptCompiler.locateSwift()
-  }
-
-  /// Harmony's own CLI, which the Harmony Server App runs: as configured
-  /// (`HARMONY_CLI_EXECUTABLE`), on `PATH`, or where it installs itself,
-  /// `~/.local/share/harmony-cli/harmony` (docs/CLI.md).
-  private static func harmonyExecutable() throws -> URL {
-    if let path = ProcessInfo.processInfo.environment["HARMONY_CLI_EXECUTABLE"] {
-      let executable = URL(filePath: path)
-      if FileManager.default.isExecutableFile(atPath: executable.path(percentEncoded: false)) { return executable }
-    }
-    if let path = executableOnPath(named: "harmony") { return path }
-    let installed = URL.homeDirectory.appending(path: ".local/share/harmony-cli/harmony")
-    guard FileManager.default.isExecutableFile(atPath: installed.path(percentEncoded: false)) else {
-      throw HSRCapabilityError.executableUnavailable("harmony")
-    }
-    return installed
-  }
-
-  private static func cairnExecutable() throws -> URL {
-    if let path = ProcessInfo.processInfo.environment["HARMONY_CAIRN_EXECUTABLE"] {
-      let executable = URL(filePath: path)
-      if FileManager.default.isExecutableFile(atPath: executable.path(percentEncoded: false)) { return executable }
-    }
-    if let path = executableOnPath(named: "cairn") { return path }
-    let installed = URL.homeDirectory.appending(path: "Applications/Cairn.app/Contents/Helpers/cairn")
-    guard FileManager.default.isExecutableFile(atPath: installed.path(percentEncoded: false)) else {
-      throw HSRCapabilityError.executableUnavailable("cairn")
-    }
-    return installed
-  }
 }
 
 public enum HSRCapabilityError: Error, Equatable, Sendable, LocalizedError {
@@ -403,6 +387,7 @@ public enum HSRCapabilityError: Error, Equatable, Sendable, LocalizedError {
   case couldNotStart(String, String)
   case timedOut(String, Int64)
   case outputUnavailable
+  case inputFileUnavailable
   case appDataUnavailable
   case cancelled
 
@@ -421,6 +406,7 @@ public enum HSRCapabilityError: Error, Equatable, Sendable, LocalizedError {
     case .couldNotStart(let name, let reason): "Could not start \(name): \(reason)"
     case .timedOut(let name, let seconds): "\(name) exceeded its \(seconds)-second time limit."
     case .outputUnavailable: "Harmony could not create a temporary tool output file."
+    case .inputFileUnavailable: "Harmony could not create a temporary file for a tool's input."
     case .appDataUnavailable: "The App's KwiftDB connection is unavailable."
     case .cancelled: "The HSR operation was cancelled."
     }

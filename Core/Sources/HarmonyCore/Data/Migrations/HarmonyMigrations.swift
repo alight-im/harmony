@@ -43,13 +43,16 @@ public enum HarmonyMigrations {
     // every function is in app_functions, read a page at a time
     // (docs/DATA.md, App functions).
     AppFunctionGroupsMigration(),
-    // Ids 14, 15, 16 and 18 belong to changes production already applied
-    // that land separately (conversation events, tunnel host tools,
-    // monitor progress, Work folder sync); this one keeps the id
-    // production recorded it under.
-    // Feedback reports may carry more than one screenshot (docs/DATA.md,
-    // Feedback reports).
+    // Events waiting for a reply's next step: steering, sub-agent reports,
+    // monitor output and endings (docs/DATA.md, Conversation events).
+    TableColumnsMigration(id: 14, name: "conversation-events", tables: [.conversations]),
+    TableColumnsMigration(id: 15, name: "tunnel-host-tools", tables: [.tunnelDevices]),
+    // Monitor progress batches are retried without reporting lines twice.
+    TableColumnsMigration(id: 16, name: "monitor-progress-sequence", tables: [.tunnelCalls]),
+    // Feedback reports may contain more than one screenshot.
     TableColumnsMigration(id: 17, name: "feedback-screenshots", tables: [.feedbackReports]),
+    // Account-wide automatic Work folder sync.
+    TableColumnsMigration(id: 18, name: "workspace-sync-preference", tables: [.preferences]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

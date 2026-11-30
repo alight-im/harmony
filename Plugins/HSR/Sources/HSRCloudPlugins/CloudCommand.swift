@@ -14,12 +14,20 @@ public struct CloudCommand: Sendable, Equatable {
   public var input: Data?
   /// The longest the process may run before the host stops it.
   public var timeoutSeconds: Int64
+  /// Hand `input` over as a private file whose path replaces
+  /// `HSRProcessRequest.inputFilePlaceholder` in the arguments, for a tool
+  /// that reads its input twice and so cannot read a pipe.
+  public var inputAsFile: Bool
 
   /// A command from its parts.
-  public init(arguments: [String], environment: [String: String] = [:], input: Data? = nil, timeoutSeconds: Int64) {
+  public init(
+    arguments: [String], environment: [String: String] = [:], input: Data? = nil, timeoutSeconds: Int64,
+    inputAsFile: Bool = false
+  ) {
     self.arguments = arguments
     self.environment = environment
     self.input = input
     self.timeoutSeconds = timeoutSeconds
+    self.inputAsFile = inputAsFile
   }
 }

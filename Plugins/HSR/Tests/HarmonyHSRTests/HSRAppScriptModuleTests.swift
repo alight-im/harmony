@@ -1,8 +1,8 @@
 import Foundation
 import HSRAppPackage
-import HarmonyHSR
 import Kten
 import Testing
+@testable import HarmonyHSR
 
 /// App script modules written from interfaces (PLUGIN_ARCHITECTURE.md,
 /// Script interfaces): the source Harmony writes, and, opt-in, a script
@@ -111,6 +111,30 @@ struct HSRAppScriptModuleTests {
     ])
   }
 
+  @Test("the compiler selects the functions used by an installed group")
+  func compilerSelectsFunctions() async throws {
+    let root = URL.temporaryDirectory.appending(path: "hsr-selection-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let interface = HSRScriptInterface(
+      module: "HSRStore", groups: [.init(name: "Buckets", summary: "Buckets.")],
+      functions: [
+        .init(namespace: "Buckets", name: "list", group: "Buckets", parameters: [], returns: nil,
+          description: "Lists.", plugin: "store", operation: "list", request: "Empty()"),
+        .init(namespace: "Buckets", name: "delete", group: "Buckets", parameters: [], returns: nil,
+          description: "Deletes.", plugin: "store", operation: "delete", request: "Empty()"),
+      ])
+    let package = HSRAppPackage(
+      id: "store", name: "Store", version: "26.11.5", summary: "A store", description: "A store.",
+      plugin: Data([0, 97, 115, 109, 1, 0, 0, 0]), module: "HSRStore", scriptInterface: interface)
+    try KtenEncoder().encode(package).write(to: root.appending(path: "store.hsr"))
+    let compiler = HSRScriptCompiler(cacheDirectory: root, swiftExecutable: root, pluginDirectories: [root])
+    let modules = try await compiler.appModules(importedBy: "import HSRStoreBuckets\ntry Buckets.list()")
+    let group = try #require(modules.first { $0.moduleName == "HSRStoreBuckets" })
+    #expect(group.source.contains("public static func list("))
+    #expect(!group.source.contains("public static func delete("))
+    try FileManager.default.removeItem(at: root)
+  }
+
   @Test(
     "a script importing an installed App's group compiles against modules written on this computer",
     .enabled(if: ProcessInfo.processInfo.environment["HARMONY_APP_MODULE_BUILD"] == "1"))
@@ -139,6 +163,7 @@ struct HSRAppScriptModuleTests {
   /// A packaged App's modules, named by `HARMONY_APP_MODULE_PACKAGE` (a
   /// `.hsr`, or a folder of them) and `HARMONY_APP_MODULE_IMPORTS` (modules, comma-separated),
   /// written and compiled as a computer would before the App is published.
+  /// `HARMONY_APP_MODULE_SOURCE` may name calls the compiled script uses.
   @Test(
     "a packaged App's modules compile",
     .enabled(if: ProcessInfo.processInfo.environment["HARMONY_APP_MODULE_PACKAGE"] != nil))
@@ -161,7 +186,8 @@ struct HSRAppScriptModuleTests {
       plugins = package
     }
     let compiler = HSRScriptCompiler(cacheDirectory: root.appending(path: "cache"), pluginDirectories: [plugins])
-    let source = imports.map { "import \($0)" }.joined(separator: "\n") + "\nprint(\"compiled\")\n"
+    let body = environment["HARMONY_APP_MODULE_SOURCE"] ?? #"print("compiled")"#
+    let source = imports.map { "import \($0)" }.joined(separator: "\n") + "\n" + body + "\n"
     let clock = ContinuousClock()
     let start = clock.now
     let bytes = try await compiler.compile(source, timeoutSeconds: 1500)

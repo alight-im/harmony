@@ -5,8 +5,12 @@
     <string key="Name">Git</string>
     <string key="Summary">Code review for plain git branches</string>
     <string key="Description">Description.md</string>
+    <string key="Module">HSRGit</string>
     <true key="HarmonyRelease"/>
     <string key="Plugin">GitHSR.wasm</string>
+    <array key="HostTools">
+        <string>git</string>
+    </array>
     <dict key="VersionControl">
         <string key="System">git</string>
         <string key="Name">Git</string>

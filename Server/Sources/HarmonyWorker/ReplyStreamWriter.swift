@@ -91,6 +91,15 @@ struct ReplyStreamWriter: Sendable {
       try await server.call(.conversationContext, ConversationContextUse(
         owner: start.command.owner, conversation: start.command.conversation,
         tokens: Int64(tokens), contextLimit: Int64(contextLimit), compactionTarget: Int64(compactionTarget)))
+    case .eventsTaken(_, let events):
+      // Shown in the reply where the model read them (docs/DATA.md,
+      // Conversation events).
+      try await flush()
+      for event in events {
+        parts.append(MessagePart(event: event))
+        blocks.append(MessageBlock(kind: .call, call: event.event))
+      }
+      try await writeParts()
     case .started, .generationStarted, .retrying, .contextCompacted, .completed:
       break
     }
