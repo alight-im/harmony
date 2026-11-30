@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyCore
 import HarmonyClient
 import SwiftUI
@@ -14,7 +15,7 @@ struct ProfilePicture: View {
       if let avatar = app.preferences.avatar {
         AttachmentImageView(file: avatar, maxPixels: size * 3)
       } else {
-        AccountAvatar(name: name, size: size)
+        AlightAccountAvatar(name: name, size: size)
       }
     }
     .frame(width: size, height: size)

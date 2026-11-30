@@ -1,4 +1,5 @@
 import HarmonyClient
+import AlightUI
 import HarmonyUI
 import SwiftUI
 
@@ -10,24 +11,24 @@ struct ConnectionBanner: View {
 
   var body: some View {
     VStack(spacing: 6) {
-      // The connection's state and the list's failure, as toasts: the state
-      // stays while it lasts, the failure until it is dismissed.
+      // The connection's state and the list's failure, as banners: the
+      // state stays while it lasts, the failure until it is dismissed.
       if let status {
-        ToastBanner(
+        AlightBannerCard(
           text: status.text, systemImage: status.isBusy ? nil : "wifi.slash", showsProgress: status.isBusy,
           tint: .secondary
         )
         .transition(.move(edge: .top).combined(with: .opacity))
       }
       if let failure = model.list.failure {
-        ToastBanner(
+        AlightBannerCard(
           text: Self.message(for: failure), systemImage: "exclamationmark.triangle", tint: .red,
           onClose: { model.list.dismissFailure() }
         )
         .transition(.move(edge: .top).combined(with: .opacity))
       }
     }
-    .toastRowPlacement()
+    .alightBannerPlacement()
     .animation(.snappy(duration: 0.25), value: status)
   }
 

@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -19,7 +20,7 @@ struct ModelSettingsView: View {
         preferences.preferences?.titleModel, preferences.preferences?.fallbackModel,
         preferences.preferences?.backgroundModel,
       ])
-    SettingsPage {
+    AlightSettingsPage {
       Section {
         Picker("Fallback model", selection: selection(preferences.preferences?.fallbackModel, groups) {
           edit = PreferenceEdit(.fallback($0))

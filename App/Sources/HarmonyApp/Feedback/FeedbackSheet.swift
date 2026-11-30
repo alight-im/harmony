@@ -1,4 +1,5 @@
 #if os(iOS)
+  import AlightUI
   import HarmonyClient
   import HarmonyCore
   import HarmonyUI
@@ -15,7 +16,7 @@
     let screenshot: UIImage?
     let context: FeedbackContext
     @Environment(AppModel.self) private var app
-    @Environment(ToastCenter.self) private var toasts
+    @Environment(\.showBanner) private var showBanner
     @Environment(\.dismiss) private var dismiss
     @State private var kind = FeedbackKind.bug
     @State private var text = ""
@@ -212,7 +213,7 @@
       for item in pickedItems {
         do {
           guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
-            toasts.showError("Couldn't add an image: it has no picture this device can read.")
+            showBanner(.error("Couldn't add an image: it has no picture this device can read."))
             continue
           }
           withAnimation(.snappy) { addedImages.append(FeedbackImage(id: app.minter.id(), image: image)) }
@@ -220,7 +221,7 @@
           // The sheet closed or the person picked again; the new pick is read instead.
           return
         } catch {
-          toasts.showError("Couldn't read an image from Photos: \(error.localizedDescription)")
+          showBanner(.error("Couldn't read an image from Photos: \(error.localizedDescription)"))
         }
       }
       pickedItems = []
@@ -260,10 +261,10 @@
           system: context.system, app: context.app, screen: context.screen, conversation: context.conversation,
           severity: Self.isInternal && kind == .bug ? severity : nil, at: Int64((Date().timeIntervalSince1970 * 1000).rounded()),
           additionalScreenshots: locations.count > 1 ? Array(locations.dropFirst()) : nil))
-        toasts.show(kind == .bug ? "Thanks, your report is on its way" : "Thanks for the idea")
+        showBanner(kind == .bug ? "Thanks, your report is on its way" : "Thanks for the idea")
         dismiss()
       } catch {
-        toasts.showError("Couldn't send it: \(error.localizedDescription)")
+        showBanner(.error("Couldn't send it: \(error.localizedDescription)"))
       }
     }
   }
@@ -316,7 +317,7 @@
 
   private struct ShakeToSendFeedback: ViewModifier {
     @Environment(AppModel.self) private var app
-    @Environment(ToastCenter.self) private var toasts
+    @Environment(\.showBanner) private var showBanner
 
     func body(content: Content) -> some View {
       content
@@ -325,7 +326,7 @@
         .onAppear { UIApplication.shared.applicationSupportsShakeToEdit = false }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { note in
           guard let window = note.object as? UIWindow else { return }
-          FeedbackPresenter.present(from: window, app: app, toasts: toasts)
+          FeedbackPresenter.present(from: window, app: app, showBanner: showBanner)
         }
     }
   }
@@ -338,7 +339,7 @@
   /// "shown", so after one shake over a sheet no shake worked again.
   @MainActor
   enum FeedbackPresenter {
-    static func present(from window: UIWindow, app: AppModel, toasts: ToastCenter) {
+    static func present(from window: UIWindow, app: AppModel, showBanner: ShowBannerAction) {
       guard var top = window.rootViewController else { return }
       while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
       // One feedback sheet at a time.
@@ -349,7 +350,7 @@
         rootView: AnyView(
           FeedbackSheet(screenshot: screenshot, context: FeedbackContext(app: app))
             .environment(app)
-            .environment(toasts)))
+            .environment(\.showBanner, showBanner)))
       sheet.modalPresentationStyle = .pageSheet
       if let presentation = sheet.sheetPresentationController {
         presentation.detents = [.medium(), .large()]

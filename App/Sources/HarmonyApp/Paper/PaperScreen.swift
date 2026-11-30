@@ -1,3 +1,4 @@
+import AlightUI
 import Foundation
 import HarmonyClient
 import HarmonyCore
@@ -26,12 +27,12 @@ struct PaperScreen: View {
     .onChange(of: isCompact, initial: true) { _, compact in navigation.adapt(toCompact: compact) }
     .onChange(of: library.failure) { _, failure in
       guard let failure else { return }
-      toastCenter.show(failure)
+      showBanner(.error(failure))
       library.failure = nil
     }
   }
 
-  @Environment(ToastCenter.self) private var toastCenter
+  @Environment(\.showBanner) private var showBanner
 
   private var stack: some View {
     NavigationStack(path: Bindable(navigation).path) {

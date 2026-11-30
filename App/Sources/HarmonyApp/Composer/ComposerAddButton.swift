@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyCore
 import HarmonyUI
 import PhotosUI
@@ -21,14 +22,14 @@ struct ComposerAddButton: View {
   @State private var photoItems: [PhotosPickerItem] = []
   /// Files picked in the importer; `.task(id:)` below reads them.
   @State private var pickedFiles: [URL] = []
-  @Environment(ToastCenter.self) private var toasts
+  @Environment(\.showBanner) private var showBanner
 
   var body: some View {
     menu
       .fileImporter(isPresented: $importingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
         switch result {
         case .success(let urls): pickedFiles = urls
-        case .failure(let error): toasts.show("Couldn't open the files: \(error.localizedDescription)")
+        case .failure(let error): showBanner(.error("Couldn't open the files: \(error.localizedDescription)"))
         }
       }
       .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: nil, matching: .images)
@@ -111,7 +112,7 @@ struct ComposerAddButton: View {
     do {
       attachments?.add(try await AttachmentImports.attachments(from: pickedFiles))
     } catch {
-      toasts.show("Couldn't read the files: \(error.localizedDescription)")
+      showBanner(.error("Couldn't read the files: \(error.localizedDescription)"))
     }
     pickedFiles = []
   }
@@ -124,7 +125,7 @@ struct ComposerAddButton: View {
         guard let data = try await item.loadTransferable(type: Data.self) else { continue }
         imported.append(AttachmentImports.photo(data, type: item.supportedContentTypes.first))
       } catch {
-        toasts.show("Couldn't read a photo: \(error.localizedDescription)")
+        showBanner(.error("Couldn't read a photo: \(error.localizedDescription)"))
       }
     }
     attachments?.add(imported)

@@ -1,16 +1,16 @@
+import AlightUI
 import HarmonyCore
 import HarmonyClient
 import SwiftUI
 
-/// The top of Settings, as the Apple Account page draws it: the person's
-/// picture, large, with Edit on it (``ProfilePictureSheet``), then their
-/// name and, when it differs, their email address.
+/// The top of Settings (AlightUI's ``AlightSettingsProfileHeader``) with the
+/// account's own picture, large, and Edit on it (``ProfilePictureSheet``).
 struct SettingsProfileHeader: View {
   let user: HarmonyUser
   @State private var isEditingPicture = false
 
   var body: some View {
-    VStack(spacing: 12) {
+    AlightSettingsProfileHeader(name: user.displayName, email: user.email) {
       Button { isEditingPicture = true } label: {
         ProfilePicture(name: user.displayName, size: 96)
           .overlay(alignment: .bottom) {
@@ -24,21 +24,9 @@ struct SettingsProfileHeader: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Edit profile picture")
-      VStack(spacing: 2) {
-        Text(user.displayName)
-          .font(.title2.weight(.bold))
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
-        if let email = user.email, email != user.displayName {
-          Text(email)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        }
+      .sheet(isPresented: $isEditingPicture) {
+        ProfilePictureSheet(name: user.displayName)
       }
-    }
-    .frame(maxWidth: .infinity)
-    .sheet(isPresented: $isEditingPicture) {
-      ProfilePictureSheet(name: user.displayName)
     }
   }
 }

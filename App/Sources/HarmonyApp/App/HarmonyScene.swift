@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyUI
 import SwiftUI
 
@@ -5,7 +6,9 @@ import SwiftUI
 public struct HarmonyScene: Scene {
   @State private var session = SessionManager()
   @State private var settings = DeviceSettings()
-  @State private var toasts = ToastCenter()
+  /// Where the toolbar's button row is, which the composer and the
+  /// banners are placed against.
+  @State private var composerMetrics = DockedComposerMetrics()
   @State private var background = BackgroundTime()
   @Environment(\.scenePhase) private var scenePhase
 
@@ -20,12 +23,6 @@ public struct HarmonyScene: Scene {
       #if os(iOS)
         NavigationBarMarginLog.install()
       #endif
-    #endif
-    #if os(iOS)
-      // Before any tab bar exists, and after device logging starts so the
-      // hook's lines reach the server: the hook rewrites the layout entries
-      // the bar sizes itself from.
-      FloatingTabBarLayoutHook.install()
     #endif
   }
 
@@ -46,7 +43,11 @@ public struct HarmonyScene: Scene {
     RootView()
       .environment(session)
       .environment(settings)
-      .environment(toasts)
+      .environment(composerMetrics)
+      // The app's banners, signed in or not, on the toolbar's button row as
+      // the composer measures it.
+      .alightBanners()
+      .environment(\.alightBannerTop, .toolbarRow(composerMetrics))
       .onChange(of: scenePhase) { _, phase in background.handle(phase) }
   }
 }

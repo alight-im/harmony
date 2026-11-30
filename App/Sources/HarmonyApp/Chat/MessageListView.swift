@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import HarmonyUI
@@ -36,7 +37,7 @@ struct MessageListView: View {
   static let bottomID = "message-list-bottom"
 
   @State private var scrollDriver = MessageListScrollDriver()
-  @Environment(ToastCenter.self) private var toastCenter
+  @Environment(\.showBanner) private var showBanner
   @Environment(SendFlight.self) private var flight: SendFlight?
   @State private var didInitialScroll = false
   @State private var tailTop: CGFloat = 0
@@ -203,7 +204,7 @@ struct MessageListView: View {
         first: shown.first?.id,
         hasEarlier: messages.count > windowSize,
         contains: { id in shown.contains { $0.id == id } },
-        content: rows.environment(toastCenter).environment(flight)
+        content: rows.environment(\.showBanner, showBanner).environment(flight)
       )
       .ignoresSafeArea()
     }

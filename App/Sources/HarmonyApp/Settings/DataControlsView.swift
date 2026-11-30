@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// Exporting everything in the account as a zip, and deleting the account.
@@ -6,12 +7,12 @@ import SwiftUI
 /// are disabled.
 struct DataControlsView: View {
   var body: some View {
-    SettingsPage {
-      SettingsCard(footer: "Export and account deletion aren't available yet.") {
+    AlightSettingsPage {
+      AlightSettingsSection(footer: "Export and account deletion aren't available yet.") {
         Button {
         } label: {
-          SettingsLabel(
-            systemImage: "square.and.arrow.up", title: "Export data",
+          AlightSettingsLabel("Export data",
+            systemImage: "square.and.arrow.up",
             subtitle: "A zip of everything in your account, including files.")
         }
         .disabled(true)

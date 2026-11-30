@@ -1,3 +1,4 @@
+import AlightUI
 import StoreKit
 import SwiftUI
 
@@ -13,14 +14,14 @@ struct PlansView: View {
   @Environment(\.openURL) private var openURL
 
   var body: some View {
-    SettingsPage {
+    AlightSettingsPage {
       if planStore.products.isEmpty, planStore.error == nil {
         Section { ProgressView().frame(maxWidth: .infinity) }
       }
       ForEach(planStore.products, id: \.id) { product in
         PlanCard(product: product, current: false, busy: false, disabled: true) {}
       }
-      SettingsCard(
+      AlightSettingsSection(
         footer: planStore.error
           ?? "Plans renew every month until cancelled in your App Store account settings. Buying a plan isn't available yet."
       ) {

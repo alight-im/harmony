@@ -1,5 +1,6 @@
 import HarmonyCore
 import HarmonyClient
+import AlightUI
 import HarmonyUI
 import SwiftUI
 
@@ -23,7 +24,7 @@ final class DockedComposerMetrics {
   static let dockGap: CGFloat = 8
 
   /// The space between the composer's bottom edge and the tab bar
-  /// platter's top edge, as HarmonyUI's ``FloatingTabBarGeometry`` measures
+  /// platter's top edge, as AlightUI's ``FloatingTabBarGeometry`` measures
   /// the platter.
   static let tabBarSpacing: CGFloat = 10
 

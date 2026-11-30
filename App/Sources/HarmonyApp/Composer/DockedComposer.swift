@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import HarmonyUI
@@ -44,7 +45,7 @@ struct DockedComposer: View {
   @State private var stopRequests = 0
   @State private var replyRequests = ReplyFailureRequests()
   @Environment(SendFlight.self) private var flight: SendFlight?
-  @Environment(ToastCenter.self) private var toastCenter
+  @Environment(\.showBanner) private var showBanner
   @Environment(DeviceSettings.self) private var settings
 
   private var canSend: Bool {
@@ -62,7 +63,7 @@ struct DockedComposer: View {
       KeyboardDock(
         link: dock,
         metrics: composerMetrics,
-        content: composerWithWorkContext.environment(app).environment(flight).environment(toastCenter).environment(settings)
+        content: composerWithWorkContext.environment(app).environment(flight).environment(\.showBanner, showBanner).environment(settings)
           .environment(composerMetrics)
       )
       .ignoresSafeArea()
@@ -135,7 +136,7 @@ struct DockedComposer: View {
       // Focus changed again before the bar opened: the next run decides.
       return
     } catch {
-      toastCenter.show("Composer focus wait failed: \(error)")
+      showBanner(.error("Composer focus wait failed: \(error)"))
       return
     }
     #if os(iOS) && DEBUG
@@ -242,7 +243,7 @@ struct DockedComposer: View {
         attachments.add(dropped)
         for file in files { try file.discard() }
       } catch {
-        toastCenter.show("Attaching failed: \(error.localizedDescription)")
+        showBanner(.error("Attaching failed: \(error.localizedDescription)"))
       }
     }
   }
@@ -287,7 +288,7 @@ struct DockedComposer: View {
 
   private var sendTasks: SendTasks {
     SendTasks(
-      model: model, text: $text, sending: $sending, attachments: attachments, files: app.files, toasts: toastCenter,
+      model: model, text: $text, sending: $sending, attachments: attachments, files: app.files, showBanner: showBanner,
       stopRequests: stopRequests, replyRequests: replyRequests, onAccepted: onAccepted)
   }
 
@@ -328,7 +329,7 @@ private struct SendTasks: ViewModifier {
   @Binding var sending: OutgoingMessage?
   let attachments: ComposerAttachments
   let files: FileTransfer?
-  let toasts: ToastCenter
+  let showBanner: ShowBannerAction
   let stopRequests: Int
   let replyRequests: ReplyFailureRequests
   let onAccepted: () -> Void
@@ -342,7 +343,7 @@ private struct SendTasks: ViewModifier {
           uploaded = try await ComposerAttachments.records(for: outgoing.attachments, through: files)
         } catch {
           guard !Task.isCancelled else { return }
-          toasts.show("Couldn't upload the files: \(error)")
+          showBanner(.error("Couldn't upload the files: \(error)"))
           if text.isEmpty { text = outgoing.text }
           attachments.restore(outgoing.attachments)
           sending = nil

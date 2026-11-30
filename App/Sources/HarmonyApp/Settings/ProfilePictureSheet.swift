@@ -1,8 +1,10 @@
+import AlightUI
 import HarmonyCore
 import HarmonyClient
 import HarmonyUI
 import PhotosUI
 import SwiftUI
+import _PhotosUI_SwiftUI
 
 /// Where the person picks their own picture, as the Apple Account page does:
 /// the picture large, then choosing a photo from the library or going back

@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -23,7 +24,7 @@ struct TunnelSettingsView: View {
   @State private var failure: String?
 
   var body: some View {
-    SettingsPage {
+    AlightSettingsPage {
       #if os(macOS)
         thisMac
       #endif

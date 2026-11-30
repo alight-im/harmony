@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import HarmonyUI
@@ -18,7 +19,7 @@ struct MessageBubbleView: View {
   var onSelectVersion: (String) -> Void
   var onOpenArtifact: (ArtifactView) -> Void = { _ in }
 
-  @Environment(ToastCenter.self) private var toastCenter
+  @Environment(\.showBanner) private var showBanner
   @Environment(AppModel.self) private var app
   private var speaker: ReplySpeaker { .shared }
   @Environment(SendFlight.self) private var flight: SendFlight?
@@ -351,6 +352,6 @@ struct MessageBubbleView: View {
 
   private func copy() {
     MessageClipboard.copy(message.text)
-    toastCenter.show("Copied")
+    showBanner("Copied")
   }
 }

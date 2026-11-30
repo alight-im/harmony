@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import HarmonyUI
@@ -28,7 +29,7 @@ struct DeveloperSettingsView: View {
   }
 
   var body: some View {
-    SettingsPage {
+    AlightSettingsPage {
       DevSection {
         DevNavRow(title: "Endpoint", detail: "\(settings.serverHost):\(settings.serverPort)") {
           ServerSettingsView()

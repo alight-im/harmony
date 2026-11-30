@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import HarmonyUI
@@ -12,14 +13,14 @@ struct UsageDetailView: View {
   @State private var loginsFailure: String?
 
   var body: some View {
-    SettingsPage {
+    AlightSettingsPage {
       if let account = app.account {
         // Windows close with time, not with a change on the server.
         TimelineView(.periodic(from: .now, by: 60)) { context in
           planCards(account, now: Int64(context.date.timeIntervalSince1970 * 1000))
         }
       } else {
-        SettingsCard(title: "Plan", footer: app.accountFailure.map { "Couldn't load your plan: \($0)" }) {
+        AlightSettingsSection("Plan", footer: app.accountFailure.map { "Couldn't load your plan: \($0)" }) {
           LabeledContent("Plan", value: "Loading…")
         }
       }
@@ -27,10 +28,10 @@ struct UsageDetailView: View {
         SubscriptionQuotaSection(login: login)
       }
       if let loginsFailure {
-        SettingsCard(title: "Model logins", footer: "Couldn't load them: \(loginsFailure)") { EmptyView() }
+        AlightSettingsSection("Model logins", footer: "Couldn't load them: \(loginsFailure)") { EmptyView() }
       }
       if let spend = app.account?.spend {
-        SettingsCard(title: "At API prices", footer: "Every reply, whatever login served it.") {
+        AlightSettingsSection("At API prices", footer: "Every reply, whatever login served it.") {
           UsageValueRow(title: "This month", value: Double(spend.monthUsed) / 1_000_000)
           UsageValueRow(title: "All time", value: Double(spend.total) / 1_000_000)
         }
@@ -59,7 +60,7 @@ struct UsageDetailView: View {
     let footer = account.limited
       ? "Counts only models Harmony serves. Your own logins have their limits below."
       : "Your limits don't stop you unless enforced on the Developer page."
-    SettingsCard(title: account.planName, footer: footer) {
+    AlightSettingsSection(account.planName, footer: footer) {
       row("Current session", account.fiveHour, now: now)
       row("Weekly", account.weekly, now: now)
     }

@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyCore
 import HarmonyClient
 import HarmonyUI
@@ -12,7 +13,7 @@ struct PluginDetailView: View {
   let plugin: Plugin
   let open: (AppsDestination) -> Void
   @Environment(AppModel.self) private var app
-  @Environment(ToastCenter.self) private var toasts
+  @Environment(\.showBanner) private var showBanner
   @State private var isRenamingPublisher = false
   @State private var publisherName = ""
 
@@ -170,7 +171,7 @@ extension PluginDetailView {
         publisher: plugin.publisherID, name: publisherName,
         at: Int64((Date().timeIntervalSince1970 * 1000).rounded())))
     } catch {
-      toasts.showError("Couldn't rename the publisher: \(error.localizedDescription)")
+      showBanner(.error("Couldn't rename the publisher: \(error.localizedDescription)"))
     }
   }
 }

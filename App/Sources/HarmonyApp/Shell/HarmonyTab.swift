@@ -22,9 +22,9 @@ enum HarmonyTab: String, CaseIterable, Hashable {
     }
   }
 
-  /// The tab's icon: always the outline symbol, selected or not, so the
-  /// bar never fills it.
-  func systemImage(selected: Bool) -> String {
+  /// The tab's icon, an outline symbol (AlightUI's ``AlightTab`` keeps it
+  /// outlined, selected or not).
+  var systemImage: String {
     switch self {
     case .chat: "bubble.left.and.bubble.right"
     case .projects: "folder"

@@ -1,13 +1,12 @@
+import AlightUI
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
 import SwiftUI
 
-/// The touch-device navigation: a native tab bar over the five sections —
-/// Chat, Projects, Work, Apps and Library — icon-only (HarmonyUI's
-/// ``HarmonyTabView``, its outline icons drawn small). Drawn inside the main
-/// surface, bar and all, it slides away with the page when the sidebar
-/// opens.
+/// The touch-device navigation: AlightUI's ``AlightTabView`` (the native tab
+/// bar, icon-only and made smaller) over the five sections — Chat,
+/// Projects, Work, Apps and Library. Drawn inside the main surface, bar and
+/// all, it slides away with the page when the sidebar opens.
 ///
 /// The route still decides what the live tab shows — a page, a conversation
 /// or the new-chat screen — just as on the Mac; Catalyst keeps the sidebar.
@@ -18,8 +17,12 @@ struct TouchTabView: View {
   @Environment(AppModel.self) private var model
 
   var body: some View {
-    HarmonyTabView(HarmonyTab.allCases, selection: selection, iconStyle: .compact) { tab in
-      content(tab)
+    AlightTabView(selection: selection) {
+      ForEach(HarmonyTab.allCases, id: \.self) { tab in
+        AlightTab(tab.title, systemImage: tab.systemImage, value: tab) {
+          content(tab)
+        }
+      }
     }
   }
 

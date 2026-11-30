@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import HarmonyUI
@@ -12,7 +13,7 @@ struct PluginGroupFunctionsView: View {
   let group: AppDetails.Group
   let open: (AppsDestination) -> Void
   @Environment(AppModel.self) private var app
-  @Environment(ToastCenter.self) private var toasts
+  @Environment(\.showBanner) private var showBanner
   @State private var functions: [AppDetails.Function] = []
   @State private var next: String?
   @State private var loading = false
@@ -65,7 +66,7 @@ struct PluginGroupFunctionsView: View {
       // A newer search replaced this one; it loads its own page.
       return
     } catch {
-      toasts.showError("Couldn't load \(title)'s functions: \(error.localizedDescription)")
+      showBanner(.error("Couldn't load \(title)'s functions: \(error.localizedDescription)"))
     }
   }
 }

@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import HarmonyUI
@@ -20,7 +21,7 @@ struct LibraryScreen: View {
 /// The Library page, built around one ``LibraryModel``.
 private struct LibraryContent: View {
   @Environment(AppModel.self) private var app
-  @Environment(ToastCenter.self) private var toasts
+  @Environment(\.showBanner) private var showBanner
   /// The account's library, which ``AppModel`` keeps subscribed.
   let library: LibraryModel
   @State private var section: LibrarySection = .photos
@@ -196,7 +197,7 @@ private struct LibraryContent: View {
           return
         }
       } catch {
-        toasts.showError("Couldn't open the chat: \(error.localizedDescription)")
+        showBanner(.error("Couldn't open the chat: \(error.localizedDescription)"))
       }
     }
   }
