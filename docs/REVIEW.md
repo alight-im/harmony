@@ -166,10 +166,12 @@ already running (it answers that review's id instead). A finished review
 does not block another: asking again reviews the change's latest revision
 afresh.
 
-**Planned:** automatic reviews. An adapter's plugin watches its system
-(`HSR.runs.schedule`, every 5 minutes) and requests a review for every new
-revision of the requests the person chose, and Cairn's Harmony gate (Cairn
-DESIGN.md, Relic) asks for one on every push; see Gating landing.
+**Automatic reviews from Cairn** go through the review hook (HOOKS.md):
+Cairn calls `harmony-hook-review` on every pushed revision, as the person
+who pushed, through their organization seat. **Planned:** an adapter's
+plugin watching a system that cannot call hooks (`HSR.runs.schedule`, every
+5 minutes) and requesting a review for every new revision of the requests
+the person chose.
 
 ## Settings
 
@@ -300,17 +302,21 @@ for Cairn's side, in this order:
    app client id) and keeps an `(issuer, subject) → account` link, written
    once, with an operator list for existing accounts like
    `HARMONY_ACCOUNT_LINKS`.
-2. Cairn's Harmony gate (Gating landing) then names the person's Harmony
-   account by the shared Alight subject: Harmony answers which of its
-   accounts that subject is linked to, so Cairn's pushes are reviewed in the
-   pusher's own Harmony account with their own settings.
+2. Cairn's pushes are reviewed in the pusher's own Harmony account, with
+   their own settings: Cairn calls the review hook with an Alight
+   delegation token naming the pusher's subject and seat, and Harmony
+   resolves the subject through `account_identities` (HOOKS.md). The
+   decision returns to Cairn through the hook's callback, not the
+   adapter.
 
 ## Gating landing
 
 Planned, and not built now: the self-approval process of AGENTS.md stays
 as it is until the owner switches it.
 
-Cairn already specifies a Harmony gate (Cairn DESIGN.md, Relic): every
+The review hook (HOOKS.md) makes every pushed revision get a Harmony
+review and records the decision under `agent:harmony-review`. The gate is
+the step after it, per repository: every
 revision gets a Harmony review, and a changeset lands only when Harmony has
 approved that same revision. With this pipeline that becomes: Cairn asks
 Harmony for a review of each new revision (for the pusher's linked Harmony

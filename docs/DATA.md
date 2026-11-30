@@ -54,6 +54,15 @@ given to both the server and the apps.
     Clerk user id (`sub`). It ends at `HARMONY_CLERK_SIGN_IN_ENDS` (a UTC
     date) or when `CLERK_PUBLISHABLE_KEY` is removed. A token's unverified
     `iss` only picks the verifier.
+  - A token starting `adt1.` is an Alight delegation token: another
+    Alight service calling a hook for the person (HOOKS.md). The identity
+    is the account the token's subject is linked to, never a new one, and
+    the session may call only the hook functions its scopes name.
+  - The access token's `alight:programs` claim (the person's Alight
+    program memberships, infrastructure/alight-cloud-services/docs/PROGRAMS.md)
+    is read at every `hello` and kept server-only in `account_programs`
+    (`owner`: `programs`, `verified`), so the worker can check a program
+    without the token (Model logins, Devin).
   - Fixed `token=account` pairs in `HARMONY_ACCOUNT_TOKENS` serve
     development and service clients. At least one way to sign in is set.
 - **Ids.** Rows are named by ids the app makes (lowercase UUID text), so a
@@ -106,6 +115,8 @@ given to both the server and the apps.
 | `review_settings` | `owner` | The account's code review settings: `reviewers` (one to five `model`/`thinking` choices), `judge`, `folder` (the Work folder reviews run in), `updated` (REVIEW.md, Settings) |
 | `code_reviews` | `owner, review` | One code review of one change: the change (`system`, `repository`, `change`, `revision`, `title`, `url`, `snapshot`), the settings it started with (`folder`, `reviewers`, `judge`), `state`, `sessions`, `reports`, `decision`, `publication`, the adapter call out (`call`, `attempts`, `due`), `waiting`, `failure`, times (REVIEW.md, Data) |
 | `account_identities` | `issuer, subject` | Server-only: an outside sign-in identity (the Alight Account pool and the person's Cognito `sub`) and the Harmony account it signs in as: `owner`, `linked` (`operator` or `new`), `created` (Rules, Sign-in). No query reads it |
+| `account_programs` | `owner` | Server-only: the Alight programs the account's last verified token carried, `programs` and `verified` (Rules, Sign-in). No query reads it |
+| `hook_requests` | `owner, hook` | One hook another service called for the account (HOOKS.md): `actor`, `kind`, `review`, `organization`, `seat`, `subject`, `at`; index `hook_requests_by_time` is `owner, at` |
 
 ### App data
 
@@ -800,6 +811,31 @@ them as "Claude", "OpenAI", "NVIDIA NIM" and "OpenRouter". An OpenRouter
 login is added like a NIM key. The curated Nemotron 3 Super and Ultra models have direct
 NIM routes; their existing OpenRouter routes remain available separately.
 
+**Devin** (`devin`, shown as "Devin") is a Devin subscription, through the
+Windsurf/Codeium language server's Connect RPC at
+`https://server.codeium.com` (`exa.api_server_pb.ApiServerService`:
+`GetChatMessage`, a server stream, for replies; `GetCascadeModelConfigs`
+for the models it serves; `GetUserStatus` for quota), hand-written
+protobuf in `swift-packages/ai-subscriptions` (`DevinSubscription`), auth
+`Basic <token>-<token>` with the person's `devin-session-token$…`. It is an
+unofficial internal surface, allowed for personal use under Devin's terms,
+so it is offered **only to Alight Accounts with the `internal-developer`
+program** and never to anyone else:
+
+- `harmony-models` lists the `devin` provider only to an account whose
+  `account_programs` holds `internal-developer`; to every other account it
+  does not exist (not "unavailable": absent).
+- `harmony-model-login-key` with `provider` `devin` (the session token,
+  pasted like a NIM key; its label is the Devin account's email, read with
+  `GetUserStatus` before it is saved) is refused without the program:
+  "Devin is available only to Alight internal developers."
+- Every reply routed to a `devin` login checks `account_programs` again
+  when it starts; an account that lost the program keeps its login row,
+  which serves nothing until the program is back.
+- Served models come from `GetCascadeModelConfigs`; quota windows from
+  `GetUserStatus` (`windows`: `name` the plan's credit pool, `used` percent
+  of its credits, `resets` the cycle end).
+
 Served models: when the server starts and every hour after, it asks each
 login which models it serves, through the provider's model-list endpoint
 called with that login's own credentials, and keeps the listed ids on the
@@ -1409,6 +1445,7 @@ everything so far and every later chunk.
 | `harmony-version-control-systems` | — | The systems the caller can review: each enabled App whose current version adapts one, with the system's id and name (REVIEW.md, Adapters) |
 | `harmony-code-reviews` | — | The caller's 50 newest code reviews, without their snapshots |
 | `harmony-code-review` | `review` | One code review, whole |
+| `harmony-hooks` | — | The caller's 50 newest `hook_requests`, newest first (HOOKS.md) |
 | `harmony-recording` | — | The caller's context export state: `started`, `session` (Context export); nothing when never recorded |
 | `harmony-feedback-reports` | — | The caller's feedback reports, newest first, each as `report` and its `resolution` from `feedback_resolutions`, nil while unresolved (Feedback reports; CLI.md, Data) |
 | `harmony-rows` | `table`, `conditions` (`column`, `value` as text) | Up to 500 raw rows of one of the caller's tables (one with a text `owner` column), the caller's only, matching every condition (a value read as its column's type; text, number and bool columns only), without `model_logins`' `access`, `refresh`, `idToken`, `model_login_requests`' `verifier`, `oauthState`, `nonce`, `code`, `returnedState` or `tunnel_devices`' `keyHash` (CLI.md, Data) |
@@ -1460,6 +1497,7 @@ everything so far and every later chunk.
 | `harmony-device-log` | Saves a debug build's log lines (at most 500) to `device_logs` (Device logs) |
 | `harmony-review-settings-save` | Replaces the caller's code review settings: one to five reviewers, a final review model, a Work folder of the caller's (REVIEW.md, Settings) |
 | `harmony-review-request` | Records a `requested` code review of a change (`review`, `system`, `repository`, `change`, `at`), with the caller's settings; answers the review's id, or the running review of the same change (REVIEW.md, Requesting a review) |
+| `harmony-hook-review` | Hook sessions only (HOOKS.md): records a review another service asked for, idempotent by `hook`, superseding the running review of an older revision of the same change; answers a `HookReceipt` |
 | `harmony-recording-start` | Starts a context export session (`session`, `at`); answers the session's id. Refused without the `context_export` entitlement |
 | `harmony-recording-stop` | Ends the account's context export session (`at`) |
 
