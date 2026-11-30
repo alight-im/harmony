@@ -112,7 +112,10 @@ struct SubagentOperations: Sendable {
       throw SubagentError.missing("text")
     }
     let fromMain = "From the main agent: \(text)"
-    if try await connection.steer(SteerMessage(conversation: agent.conversation, text: fromMain, at: TunnelAgent.now())) {
+    if try await connection.steer(SteerMessage(
+      conversation: agent.conversation, text: fromMain, at: TunnelAgent.now(),
+      message: UUID().uuidString.lowercased(), interrupts: request.interrupts))
+    {
       return
     }
     // Idle: ended or stopped, so the message starts its next reply.

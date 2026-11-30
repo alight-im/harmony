@@ -118,9 +118,11 @@ let package = Package(
       name: "HarmonyAppTests",
       dependencies: [
         "HarmonyApp",
+        .target(name: "HarmonyTunnelAgent", condition: .when(platforms: [.macOS])),
         .product(name: "HarmonyClient", package: "Core"),
         .product(name: "HarmonyCore", package: "Core"),
         .product(name: "KwiftDB", package: "kwift-db"),
+        .product(name: "Logging", package: "swift-log"),
       ],
       swiftSettings: quicSettings,
       plugins: errorHandling

@@ -71,7 +71,7 @@ struct WorkConversationRow: View {
     case .switchedFromChat: parts.append("From Chat")
     case .work: break
     }
-    if conversation.archived != nil { parts.append("Archived") }
+    if conversation.archived != nil { parts.append("Settled") }
     parts.append(DateFormattingService().relative(Date(milliseconds: conversation.updated)))
     return parts.joined(separator: " · ")
   }

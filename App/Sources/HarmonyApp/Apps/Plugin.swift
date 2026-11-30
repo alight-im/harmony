@@ -28,6 +28,8 @@ struct Plugin: Identifiable, Hashable, Sendable {
   /// Its components: a UI, an HSR plugin.
   var hasUI: Bool
   var hasPlugin: Bool
+  /// The executables its plugin runs on the computer (`HostTools`).
+  var hostTools: [String] = []
   /// Its HSR plugin's functions: all of them for an App without groups,
   /// the ungrouped ones for an App with groups.
   var functions: [AppDetails.Function]
@@ -70,6 +72,7 @@ struct Plugin: Identifiable, Hashable, Sendable {
   init(_ listing: AppListing, icon picture: Data? = nil) {
     id = listing.app
     name = listing.details.name
+    hostTools = listing.details.hostTools ?? []
     tagline = listing.details.summary
     publisher = listing.publisherDisplayName
     publisherID = listing.details.publisher

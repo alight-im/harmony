@@ -1,4 +1,5 @@
 import Foundation
+import AlightDelegation
 import HarmonyAuth
 import HarmonyCore
 import KwiftDB
@@ -13,6 +14,9 @@ import Logging
 /// which every Harmony function uses as the owner of what it reads and writes.
 struct SignIn: Sendable {
   let alight: AlightAccountSignIn?
+  /// Verifies the delegation tokens hook sessions sign in with
+  /// (docs/HOOKS.md); nil turns hooks off.
+  var hooks: HookTokenVerifier? = nil
   let clerk: ClerkSessionVerifier?
   /// When Clerk session tokens stop being accepted; nil while they are.
   let clerkEnds: Date?
@@ -32,6 +36,9 @@ struct SignIn: Sendable {
     if token.hasPrefix("tunnel:") {
       return try await tunnel(token)
     }
+    if token.hasPrefix(DelegationToken.prefix) {
+      return try await hook(token)
+    }
     if let account = tokens?.account(for: token) {
       logger.info("signed in", metadata: ["account": "\(account)", "by": "token"])
       return .text(account)
@@ -43,7 +50,7 @@ struct SignIn: Sendable {
     }
     if let alight, issuer == alight.verifier.pool.issuer.absoluteString {
       let account: String
-      do { account = try await alight.owner(for: token) } catch {
+      do { account = try await alight.signIn(token).owner } catch {
         logger.notice("sign in refused", metadata: ["error": "\(error)", "by": "alight"])
         throw FunctionFailure.refused("sign in required: \(error)")
       }
@@ -51,6 +58,37 @@ struct SignIn: Sendable {
       return .text(account)
     }
     return try await clerkAccount(token)
+  }
+
+  /// A hook session's grant (docs/HOOKS.md, Transport): a document, so no
+  /// function that needs an account (`Caller.owner`) accepts it. The
+  /// token's subject must already have a Harmony account.
+  private func hook(_ token: String) async throws -> Value {
+    guard let hooks, let alight else {
+      logger.notice("hook sign in refused", metadata: ["error": "hooks are not configured"])
+      throw FunctionFailure.refused("hooks are off on this server")
+    }
+    let verified: (claims: DelegationClaims, callbackOrigins: [String])
+    do { verified = try await hooks.verify(token) } catch {
+      logger.notice("hook sign in refused", metadata: ["error": "\(error)"])
+      throw FunctionFailure.refused("sign in required: \(error)")
+    }
+    let claims = verified.claims
+    let owner: String?
+    do { owner = try await alight.existingOwner(ofSubject: claims.subject) } catch {
+      throw FunctionFailure.refused("sign in required: \(error)")
+    }
+    guard let owner else {
+      logger.notice("hook sign in refused: no Harmony account", metadata: ["subject": "\(claims.subject)", "actor": "\(claims.actor)"])
+      throw FunctionFailure.refused("no-harmony-account: the person who asked has never signed in to Harmony")
+    }
+    let grant = HookGrant(
+      owner: owner, actor: claims.actor, subject: claims.subject, organization: claims.organization, seat: claims.seat,
+      scopes: claims.scopes, resource: claims.resource, callbackOrigins: verified.callbackOrigins, token: claims.id)
+    logger.info("hook signed in", metadata: [
+      "account": "\(owner)", "actor": "\(claims.actor)", "token": "\(claims.id)", "resource": "\(claims.resource)",
+    ])
+    return try ValueEncoder().encode(grant)
   }
 
   /// The Clerk user `token` signs in as, while Clerk sign-in lasts.

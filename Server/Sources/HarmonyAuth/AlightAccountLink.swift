@@ -35,3 +35,10 @@ public protocol AlightAccountLinkStore: Sendable {
   /// that holds, so racing first sign-ins agree on one account.
   func save(_ link: AlightAccountLink) async throws -> AlightAccountLink
 }
+
+/// Where the Alight programs each account's last token carried are kept
+/// (`account_programs`, docs/DATA.md, Sign-in).
+public protocol AlightAccountProgramsStore: Sendable {
+  /// Records that `owner`'s token carried `programs` at `at` (ms).
+  func save(programs: [String], of owner: String, at: Int64) async throws
+}

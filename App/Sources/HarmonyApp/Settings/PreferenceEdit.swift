@@ -14,6 +14,7 @@ struct PreferenceEdit: Hashable {
     case background(ModelRoute?)
     case profile(String)
     case personality(Personality)
+    case autoSyncWorkspaces(Bool)
 
     var isPersonality: Bool {
       if case .personality = self { return true }
@@ -38,6 +39,7 @@ struct PreferenceEdit: Hashable {
     case .background(let route): await preferences.update { $0.backgroundModel = route }
     case .profile(let text): await preferences.setProfile(text)
     case .personality(let personality): await preferences.setPersonality(personality)
+    case .autoSyncWorkspaces(let enabled): await preferences.update { $0.autoSyncWorkspaces = enabled }
     }
   }
 }

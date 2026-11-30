@@ -2,7 +2,7 @@ import KwiftDB
 
 /// The code review queries (docs/REVIEW.md, Data).
 enum ReviewQueries {
-  static var all: [QueryFunction] { [settings, versionControlSystems, reviews, review] }
+  static var all: [QueryFunction] { [settings, versionControlSystems, reviews, review, HookQueries.hooks] }
 
   /// The newest reviews `harmony-code-reviews` answers.
   static let listedReviews = 50

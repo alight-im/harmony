@@ -21,7 +21,8 @@ struct ReviewCallStart: Codable, Sendable {
 struct ReviewCallFailed: Codable, Sendable {
   var owner: String
   var review: String
-  var call: String
+  /// The adapter call that failed; nil for a hook review's call to its caller.
+  var call: String?
   var error: String
   var at: Int64
 }
@@ -50,7 +51,8 @@ struct ReviewSessionStart: Codable, Sendable {
 struct ReviewSnapshotStore: Codable, Sendable {
   var owner: String
   var review: String
-  var call: String
+  /// The adapter call that answered; nil when a hook review's caller did.
+  var call: String?
   var snapshot: ChangeSnapshot
   /// The Work folder's path, every session's folder.
   var folder: String
@@ -91,7 +93,8 @@ struct ReviewDecide: Codable, Sendable {
 struct ReviewPublishedStore: Codable, Sendable {
   var owner: String
   var review: String
-  var call: String
+  /// The adapter call that published; nil when a hook review's caller took it.
+  var call: String?
   var publication: ReviewPublication
   var at: Int64
 }

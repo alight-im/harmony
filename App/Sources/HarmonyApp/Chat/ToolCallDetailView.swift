@@ -60,10 +60,14 @@ struct ToolCallDetailView: View {
   /// ("… in the background as job `1a2b3c4d`."); nil for any other call
   /// (docs/DATA.md, Background jobs).
   static func backgroundJob(_ call: MessagePart) -> String? {
-    guard call.tool == TunnelTool.runScript.rawValue || call.tool == TunnelTool.patchAndRunScript.rawValue,
-      let output = call.output,
-      let marker = output.range(of: "in the background as job `")
-    else { return nil }
+    // A monitor is a background job from the start (docs/DATA.md, Monitor scripts).
+    let marker: Range<String.Index>?
+    switch TunnelTool(rawValue: call.tool) {
+    case .runScript, .patchAndRunScript: marker = call.output?.range(of: "in the background as job `")
+    case .runMonitorScript, .patchAndRunMonitorScript: marker = call.output?.range(of: "Monitor started as job `")
+    default: marker = nil
+    }
+    guard let output = call.output, let marker else { return nil }
     let job = output[marker.upperBound...].prefix { $0 != "`" }
     return job.isEmpty ? nil : String(job)
   }

@@ -23,7 +23,7 @@ struct HSRConnectionBridge: Sendable {
             .perform(operation, payload: payload)))
           return
         }
-        if operation.hasPrefix("reviews.") {
+        if operation.hasPrefix("reviews.") || operation.hasPrefix("serviceHooks.") {
           reply.complete(.success(try await ReviewOperations(connection: connection).perform(operation, payload: payload)))
           return
         }
@@ -74,6 +74,18 @@ struct HSRConnectionBridge: Sendable {
     appID: String, operation: String, payload: Data, connection: HarmonyConnection
   ) async throws -> Data {
     switch operation {
+    case "settings.autoSyncWorkspaces":
+      let preferences = try await Self.preferences(connection)
+      return try JSONEncoder().encode(preferences.autoSyncWorkspaces ?? false)
+
+    case "settings.setAutoSyncWorkspaces":
+      let enabled = try JSONDecoder().decode(Bool.self, from: payload)
+      let current = try await Self.preferences(connection)
+      var save = PreferencesSave(keeping: current, at: TunnelAgent.now())
+      save.autoSyncWorkspaces = enabled
+      try await connection.savePreferences(save)
+      return try JSONEncoder().encode(true)
+
     case "appData.read":
       guard !appID.isEmpty else { throw HSRConnectionBridgeError.appIDMissing }
       let request = try JSONDecoder().decode(HSRAppDataReadRequest.self, from: payload)
@@ -127,6 +139,12 @@ struct HSRConnectionBridge: Sendable {
     default:
       throw HSRConnectionBridgeError.unsupportedOperation(operation)
     }
+  }
+
+  /// The first preferences the server confirms.
+  private static func preferences(_ connection: HarmonyConnection) async throws -> PreferencesRecord {
+    for try await snapshot in connection.preferences() where snapshot.isSynced { return snapshot.value }
+    throw HSRConnectionBridgeError.queryEnded
   }
 
   /// The page `id` as the replica holds it once synced, or nil.

@@ -15,10 +15,10 @@ public struct ReviewCoordinator: Sendable {
   /// How often it looks.
   public static let interval: Duration = .seconds(5)
 
-  private static let logger = Logger(label: "harmony.review")
+  static let logger = Logger(label: "harmony.review")
 
-  private let server: SyncServer
-  private let database: Database
+  let server: SyncServer
+  let database: Database
   private let messages: ReviewMessages
   private let now: @Sendable () -> Int64
 
@@ -68,6 +68,7 @@ public struct ReviewCoordinator: Sendable {
     guard (review.due ?? 0) <= time else { return }
     switch review.state {
     case .requested:
+      if let origin = review.origin { return try await hookSnapshot(review, origin: origin, at: time) }
       try await sendCall(review, .snapshot, request: review.reference, at: time)
     case .reviewing:
       try await judgeWhenReviewed(review, at: time)
@@ -78,6 +79,9 @@ public struct ReviewCoordinator: Sendable {
         return try await fail(review, "The review has no decision to publish.", at: time)
       }
       let titles = try await sessionTitles(review)
+      if let origin = review.origin {
+        return try await hookPublish(review, origin: origin, revision: revision, decision: decision, sessions: titles, at: time)
+      }
       try await sendCall(review, .publish, request: ReviewPublishing(
         review: review.review, reference: review.reference, revision: revision, decision: decision,
         sessions: titles), at: time)
@@ -164,8 +168,8 @@ public struct ReviewCoordinator: Sendable {
   // MARK: Sessions
 
   /// Checks the snapshot and starts one session per reviewer.
-  private func startReviewers(
-    _ review: CodeReviewRecord, snapshot: ChangeSnapshot, call: String, at time: Int64
+  func startReviewers(
+    _ review: CodeReviewRecord, snapshot: ChangeSnapshot, call: String?, at time: Int64
   ) async throws {
     do throws(ReviewRefusal) {
       try snapshot.validate()
@@ -318,16 +322,19 @@ public struct ReviewCoordinator: Sendable {
       answer: ReviewStepOutcome.self)
   }
 
-  private func fail(_ review: CodeReviewRecord, _ failure: String, at time: Int64) async throws {
+  func fail(_ review: CodeReviewRecord, _ failure: String, at time: Int64) async throws {
     Self.logger.warning("code review failed", metadata: metadata(review).merging(
       ["failure": "\(failure)"], uniquingKeysWith: { $1 }))
     try await server.call(.reviewFail, ReviewFail(owner: review.owner, review: review.review, failure: failure, at: time),
       answer: ReviewStepOutcome.self)
+    if let origin = review.origin {
+      await hookReport(review, origin: origin, HookCallbackClient.Result(review: review.review, revision: review.revision, state: "failed", failure: failure))
+    }
   }
 
   private static func newID() -> String { UUID().uuidString.lowercased() }
 
-  private func metadata(_ review: CodeReviewRecord) -> Logger.Metadata {
+  func metadata(_ review: CodeReviewRecord) -> Logger.Metadata {
     ["owner": "\(review.owner)", "review": "\(review.review)", "change": "\(review.reference.label)"]
   }
 }

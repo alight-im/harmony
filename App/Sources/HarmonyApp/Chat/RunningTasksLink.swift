@@ -21,7 +21,10 @@ struct RunningTasksLink: View {
 
   /// The conversation's tool calls, less the scripts listed as their
   /// background jobs.
-  private var toolCalls: [MessagePart] {
+  private var toolCalls: [MessagePart] { Self.toolCalls(in: messages, less: jobs) }
+
+  /// `messages`' tool calls, less the scripts listed as `jobs`.
+  static func toolCalls(in messages: [ChatMessage], less jobs: [TunnelCallRecord]) -> [MessagePart] {
     let jobScripts = Set(jobs.compactMap(\.input.script))
     return messages.flatMap(\.parts).filter { part in
       guard let script = part.fields?.first(where: { $0.name == "script" })?.value else { return true }
@@ -29,16 +32,14 @@ struct RunningTasksLink: View {
     }
   }
 
-  private var runningCount: Int {
-    jobs.filter(\.isActive).count + agents.filter { $0.runState != .idle }.count
-      + toolCalls.filter { $0.state == .running }.count
-  }
+  /// What runs and what only waits on it (docs/DATA.md, Tasks).
+  private var counts: TaskCounts { TaskCounts(jobs: jobs, agents: agents, toolCalls: toolCalls) }
 
   var body: some View {
     Group {
-      if runningCount > 0 || isShowingSheet {
+      if !counts.isEmpty || isShowingSheet {
         Button { isShowingSheet = true } label: {
-          Text(runningCount == 1 ? "1 running task" : "\(runningCount) running tasks")
+          Text(counts.text)
             .font(.subheadline.weight(.medium))
             // Blue, as a link: Harmony's own tint is neutral grey.
             .foregroundStyle(.blue)
@@ -47,14 +48,14 @@ struct RunningTasksLink: View {
         }
         .buttonStyle(.plain)
         .padding(.top, spacingAbove)
-        .animation(.snappy, value: runningCount)
+        .animation(.snappy, value: counts)
         .accessibilityHint("Shows the conversation's tasks: tool calls, scripts and sub-agents")
         // Fades in as the first task starts and out after the last ends,
         // never popping.
         .transition(.opacity)
       }
     }
-    .animation(.easeInOut(duration: 0.3), value: runningCount > 0 || isShowingSheet)
+    .animation(.easeInOut(duration: 0.3), value: !counts.isEmpty || isShowingSheet)
     .task(id: conversation) { await followJobs() }
     .task(id: conversation) { await followAgents() }
     .sheet(isPresented: $isShowingSheet) {

@@ -21,6 +21,10 @@ public actor AlightAccountSignIn {
   private var store: (any AlightAccountLinkStore)?
   /// Subjects already linked, so a known person signs in without a read.
   private var owners: [String: String] = [:]
+  /// Where programs are recorded, once the database can be written.
+  private var programsStore: (any AlightAccountProgramsStore)?
+  /// The programs last recorded per account, so an unchanged token writes nothing.
+  private var recordedPrograms: [String: [String]] = [:]
 
   /// - Parameters:
   ///   - createsAccounts: Whether a person with no link gets a new account.
@@ -44,11 +48,50 @@ public actor AlightAccountSignIn {
     self.store = store
   }
 
+  /// Starts recording programs in `store`.
+  public func attach(programs store: any AlightAccountProgramsStore) {
+    programsStore = store
+  }
+
   /// The Harmony account `token` signs in as, linking its person to a new
   /// account first when they have no link.
   public func owner(for token: String) async throws(AlightAccountSignInError) -> String {
-    let subject: String
-    do { subject = try await verifier.subject(for: token) } catch { throw .token(error) }
+    try await signIn(token).owner
+  }
+
+  /// The Harmony account `token` signs in as and the Alight programs it
+  /// carries, linking its person to a new account first when they have none.
+  public func signIn(_ token: String) async throws(AlightAccountSignInError) -> (owner: String, programs: [String]) {
+    let identity: AlightAccountIdentity
+    do { identity = try await verifier.identity(for: token) } catch { throw .token(error) }
+    let owner = try await owner(ofSubject: identity.subject)
+    if recordedPrograms[owner] != identity.programs, let programsStore {
+      do {
+        try await programsStore.save(programs: identity.programs, of: owner, at: Int64((now().timeIntervalSince1970 * 1_000).rounded()))
+        recordedPrograms[owner] = identity.programs
+      } catch {
+        logger.error("alight programs were not recorded", metadata: ["account": "\(owner)", "error": "\(error)"])
+        throw .unavailable("programs write failed: \(error)")
+      }
+    }
+    return (owner, identity.programs)
+  }
+
+  /// The account a subject is already linked to, or nil: never makes one.
+  /// Hook sessions (docs/HOOKS.md) sign in this way.
+  public func existingOwner(ofSubject subject: String) async throws(AlightAccountSignInError) -> String? {
+    if let owner = owners[subject] { return owner }
+    guard let store else { throw .starting }
+    do {
+      let owner = try await store.link(issuer: verifier.pool.issuer.absoluteString, subject: subject)?.owner
+      if let owner { owners[subject] = owner }
+      return owner
+    } catch {
+      throw .unavailable("link read failed: \(error)")
+    }
+  }
+
+  private func owner(ofSubject subject: String) async throws(AlightAccountSignInError) -> String {
     if let owner = owners[subject] { return owner }
     guard let store else { throw .starting }
     let issuer = verifier.pool.issuer.absoluteString

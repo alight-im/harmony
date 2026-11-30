@@ -38,6 +38,7 @@ enum HarmonyServerMain {
     }
     let signIn = SignIn(
       alight: alight,
+      hooks: configuration.hooks.map { HookTokenVerifier(keysURL: $0.keysURL, callers: $0.callers) },
       clerk: configuration.clerk.map { ClerkSessionVerifier(issuer: $0) },
       clerkEnds: configuration.clerkSignInEnds,
       tokens: try configuration.accountTokens.map(AccountTokens.init),

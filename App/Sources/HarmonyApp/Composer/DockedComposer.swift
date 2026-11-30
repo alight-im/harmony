@@ -196,7 +196,7 @@ struct DockedComposer: View {
   private func composer(open: Bool) -> some View {
     ComposerBar(
       model: model, text: $text, editorProxy: editorProxy, canSend: canSend,
-      onSend: submit, onStop: { stopRequests += 1 },
+      onSend: { submit() }, onSendAtNextStep: { submit(steering: .nextStep) }, onStop: { stopRequests += 1 },
       notice: notice, onDismissNotice: dismissNotice,
       onRetryNotice: retryAction, attachments: attachments,
       mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
@@ -292,10 +292,18 @@ struct DockedComposer: View {
       stopRequests: stopRequests, replyRequests: replyRequests, onAccepted: onAccepted)
   }
 
-  private func submit() {
+  /// Sends the composer's message: a new turn, or, while a reply runs, into
+  /// it, at once unless `steering` says otherwise (docs/DATA.md, Steering).
+  private func submit(steering: OutgoingMessage.Steering = .now) {
     guard canSend else { return }
-    ModelChoice(conversation: model, app: app).pinSelection()
     let outgoing = ComposerRules.outgoing(AppMention.message(text, mentioning: mentions))
+    if ComposerRules.steers(isReplying: model.isReplying) {
+      sending = OutgoingMessage(text: outgoing, attachments: [], steering: steering)
+      text = ""
+      mentions = []
+      return
+    }
+    ModelChoice(conversation: model, app: app).pinSelection()
     flight?.launch(
       outgoing, images: flyingImages, known: Set(model.messages.map(\.id)), messages: model.messages,
       padding: settings.messageDensity.bubblePadding)
@@ -338,6 +346,14 @@ private struct SendTasks: ViewModifier {
     content
       .task(id: sending) {
         guard let outgoing = sending else { return }
+        if let steering = outgoing.steering {
+          let taken = await model.steer(outgoing.text, interrupts: steering == .now)
+          guard !Task.isCancelled else { return }
+          // `model.failure` says why; the text goes back to be sent again.
+          if !taken, text.isEmpty { text = outgoing.text }
+          sending = nil
+          return
+        }
         let uploaded: [AttachmentRecord]
         do {
           uploaded = try await ComposerAttachments.records(for: outgoing.attachments, through: files)

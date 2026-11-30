@@ -51,6 +51,9 @@ public enum HarmonyMigrations {
     TableColumnsMigration(id: 16, name: "monitor-progress-sequence", tables: [.tunnelCalls]),
     // Feedback reports may contain more than one screenshot.
     TableColumnsMigration(id: 17, name: "feedback-screenshots", tables: [.feedbackReports]),
+    // Hook reviews remember who asked (docs/HOOKS.md, Data); the new index
+    // finds the running review of one change without reading the rest.
+    TableColumnsMigration(id: 19, name: "hook-requests", tables: [.codeReviews]),
     // Account-wide automatic Work folder sync.
     TableColumnsMigration(id: 18, name: "workspace-sync-preference", tables: [.preferences]),
   ]

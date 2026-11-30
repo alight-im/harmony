@@ -46,6 +46,13 @@ public actor AlightAccountTokenVerifier {
   ///
   /// - Throws: `AlightAccountTokenError` saying why the token is not accepted.
   public func subject(for token: String) async throws(AlightAccountTokenError) -> String {
+    try await identity(for: token).subject
+  }
+
+  /// The person `token` signs in as: their Cognito subject and the Alight
+  /// programs its `alight:programs` claim carries (infrastructure/
+  /// alight-cloud-services/docs/PROGRAMS.md), signed by Cognito like `sub`.
+  public func identity(for token: String) async throws(AlightAccountTokenError) -> AlightAccountIdentity {
     let parsed = try ParsedToken(token)
     guard parsed.header.alg == "RS256" else { throw .unsupportedAlgorithm }
     let key = try await key(id: parsed.header.kid ?? "")
@@ -61,7 +68,8 @@ public actor AlightAccountTokenVerifier {
     guard claims.tokenUse == "access" else { throw .notAnAccessToken }
     guard let client = claims.clientID, pool.clientIDs.contains(client) else { throw .wrongClient }
     guard let subject = claims.sub, !subject.isEmpty, subject.utf8.count <= 128 else { throw .invalidSubject }
-    return subject
+    let programs = (claims.programs ?? "").split(separator: " ").map(String.init).sorted()
+    return AlightAccountIdentity(subject: subject, programs: programs)
   }
 
   private func key(id: String) async throws(AlightAccountTokenError) -> _RSA.Signing.PublicKey {
@@ -92,9 +100,10 @@ public actor AlightAccountTokenVerifier {
       let exp: Int64?
       let tokenUse: String?
       let clientID: String?
+      let programs: String?
 
       enum CodingKeys: String, CodingKey {
-        case sub, iss, exp, tokenUse = "token_use", clientID = "client_id"
+        case sub, iss, exp, tokenUse = "token_use", clientID = "client_id", programs = "alight:programs"
       }
     }
 

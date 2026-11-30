@@ -146,7 +146,7 @@ struct WorkScreen: View {
   }
 
   /// The conversations the filter and search leave, in its groups: pinned
-  /// and recent (and archived when shown), or by machine or folder.
+  /// and recent (and settled when shown), or by machine or folder.
   @ViewBuilder private var rows: some View {
     ForEach(groups, id: \.title) { group in
       if groups.count > 1 { groupLabel(group.title) }
@@ -183,7 +183,7 @@ struct WorkScreen: View {
       return [
         RowGroup(title: "Pinned", conversations: pinned),
         RowGroup(title: "Recent", conversations: active.filter { $0.pinned == nil }),
-        RowGroup(title: "Archived", conversations: archived),
+        RowGroup(title: "Settled", conversations: archived),
       ].filter { !$0.conversations.isEmpty }
     case .machine:
       return grouped(shown) { machineName(WorkListFilter.machine(of: $0)) }
@@ -260,6 +260,20 @@ struct WorkScreen: View {
     )
     .rowAction { presentedChat = PushedChat(conversation: conversation.conversation, project: conversation.project) }
     .warmsConversation(conversation.conversation)
+    // Swipe from the right to settle: a finished conversation leaves the
+    // list (it is the synced `archived` state, shown as Settled in Work).
+    // A full swipe settles; settled ones, when shown, swipe to unsettle.
+    // Trailing, so it never competes with the sidebar's swipe from the left.
+    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+      let settled = conversation.archived != nil
+      Button(
+        settled ? "Unsettle" : "Settle",
+        systemImage: settled ? "arrow.uturn.backward.circle" : "checkmark.circle"
+      ) {
+        Task { await app.list.setArchived(!settled, conversation) }
+      }
+      .tint(settled ? .gray : .green)
+    }
   }
 }
 

@@ -16,6 +16,9 @@ struct ComposerBar: View {
   var editorProxy: ComposerEditorProxy
   var canSend: Bool
   var onSend: () -> Void
+  /// Sends into the running reply at its next step instead of at once
+  /// (docs/DATA.md, Steering): the send button's menu while a reply runs.
+  var onSendAtNextStep: () -> Void = {}
   var onStop: () -> Void
   /// A note above the field, such as why the last send failed.
   var notice: String?
@@ -163,7 +166,7 @@ struct ComposerBar: View {
         HStack(spacing: 0) {
           // Only once a reply has measured the context: before that there
           // is nothing to show (a new chat, or one no reply has finished in).
-          if isComposing && ContextIndicator.isAvailable(for: model.conversation) {
+          if ContextIndicator.isAvailable(for: model.conversation) {
             ContextIndicator(conversation: model.conversation)
           }
           voiceButton
@@ -223,10 +226,14 @@ struct ComposerBar: View {
     #endif
   }
 
-  /// Send, or stop while a reply is running. One view for both, so the swap
-  /// never fades one button out while the other fades in elsewhere.
+  /// Send, or stop while a reply is running and nothing is typed. One view
+  /// for both, so the swap never fades one button out while the other fades
+  /// in elsewhere. Text typed while a reply runs goes into it at once; the
+  /// button's menu (a long press) holds it for the reply's next step
+  /// instead (docs/DATA.md, Steering).
   private var actionButton: some View {
-    let stops = ComposerRules.stops(isReplying: model.isReplying)
+    let stops = ComposerRules.stops(isReplying: model.isReplying, draft: text)
+    let steers = !stops && ComposerRules.steers(isReplying: model.isReplying)
     let lit = !stops && canSend
     return Button {
       if stops { onStop() } else { onSend() }
@@ -250,6 +257,12 @@ struct ComposerBar: View {
     }
     .buttonStyle(.plain)
     .disabled((!stops && !canSend) || model.isStopping)
-    .accessibilityLabel(model.isStopping ? "Stopping" : stops ? "Stop" : "Send")
+    .contextMenu {
+      if steers, canSend {
+        Button("Send Now", systemImage: "paperplane", action: onSend)
+        Button("Send After This Step", systemImage: "clock.arrow.circlepath", action: onSendAtNextStep)
+      }
+    }
+    .accessibilityLabel(model.isStopping ? "Stopping" : stops ? "Stop" : steers ? "Send into the reply" : "Send")
   }
 }

@@ -53,6 +53,11 @@ struct ServerConfiguration: Sendable {
   /// OpenRouter's free models to every account (docs/DATA.md, Accounts:
   /// Harmony-served models); without one, Harmony serves none.
   var harmonyOpenRouterKey: String? = nil
+  /// Public hooks (docs/HOOKS.md): where Alight Account's delegation keys
+  /// are (`ALIGHT_DELEGATION_KEYS_URL`) and which services may call hooks,
+  /// with their callback origins (`HARMONY_HOOK_CALLERS`,
+  /// `cairn=https://cairn.example`); nil turns hooks off.
+  var hooks: HookConfiguration? = nil
 
   /// Reads the configuration, failing on a missing required setting.
   static func load(from environment: [String: String] = ProcessInfo.processInfo.environment) throws -> ServerConfiguration {
@@ -109,12 +114,24 @@ struct ServerConfiguration: Sendable {
       alightNewAccounts: try alightNewAccountsSetting(environment),
       accountTokens: accountTokens,
       parallelKey: environment["PARALLEL_API_KEY"].flatMap { $0.isEmpty ? nil : $0 },
-      harmonyOpenRouterKey: environment["HARMONY_OPENROUTER_KEY"].flatMap { $0.isEmpty ? nil : $0 }
+      harmonyOpenRouterKey: environment["HARMONY_OPENROUTER_KEY"].flatMap { $0.isEmpty ? nil : $0 },
+      hooks: try hookConfiguration(environment)
     )
   }
 }
 
 extension ServerConfiguration {
+  /// The hook settings the environment names, or nil when hooks are off.
+  static func hookConfiguration(_ environment: [String: String]) throws -> HookConfiguration? {
+    guard let keys = environment["ALIGHT_DELEGATION_KEYS_URL"], !keys.isEmpty else { return nil }
+    guard let url = URL(string: keys), url.scheme == "https" || url.host() == "localhost" else {
+      throw ConfigurationError.invalid("ALIGHT_DELEGATION_KEYS_URL")
+    }
+    let callers = HookTokenVerifier.callers(from: environment["HARMONY_HOOK_CALLERS"] ?? "")
+    guard !callers.isEmpty else { throw ConfigurationError.missing("HARMONY_HOOK_CALLERS (ALIGHT_DELEGATION_KEYS_URL needs it)") }
+    return HookConfiguration(keysURL: url, callers: callers)
+  }
+
   /// The Alight Account pool the environment names, or nil when
   /// `ALIGHT_ACCOUNT_ISSUER` is unset.
   static func alightAccountPool(_ environment: [String: String]) throws -> AlightAccountPool? {
@@ -157,4 +174,10 @@ enum ConfigurationError: Error, LocalizedError {
     case .invalid(let name): "\(name) is not valid."
     }
   }
+}
+
+/// Where hook sessions' delegation keys come from and who may call hooks.
+struct HookConfiguration: Sendable, Equatable {
+  var keysURL: URL
+  var callers: [String: [String]]
 }

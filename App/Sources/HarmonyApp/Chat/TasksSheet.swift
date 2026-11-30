@@ -22,11 +22,20 @@ struct TasksSheet: View {
 
   private var runningAgents: [ConversationRecord] { agents.filter { $0.runState != .idle } }
   private var idleAgents: [ConversationRecord] { agents.filter { $0.runState == .idle } }
-  private var runningJobs: [TunnelCallRecord] { jobs.filter(\.isActive) }
+  /// Scripts doing work; one waiting on sub-agents is listed under Waiting.
+  private var runningJobs: [TunnelCallRecord] { jobs.filter { $0.isActive && !isWaiting($0) } }
+  private var waitingJobs: [TunnelCallRecord] { jobs.filter { $0.isActive && isWaiting($0) } }
   private var finishedJobs: [TunnelCallRecord] { jobs.filter { !$0.isActive } }
-  private var runningCalls: [MessagePart] { toolCalls.filter { $0.state == .running } }
+  private var runningCalls: [MessagePart] { toolCalls.filter { $0.state == .running && !TaskCounts.isWait($0) } }
+  /// `wait_script` calls still waiting on their job.
+  private var waitingCalls: [MessagePart] { toolCalls.filter { $0.state == .running && TaskCounts.isWait($0) } }
+
+  private func isWaiting(_ job: TunnelCallRecord) -> Bool {
+    TaskCounts.waitsOnAgents(job) && !runningAgents.isEmpty
+  }
   /// Finished tool calls, newest first.
-  private var finishedCalls: [MessagePart] { toolCalls.filter { $0.state != .running }.reversed() }
+  /// Events in a reply are not tool calls (docs/DATA.md, Conversation events).
+  private var finishedCalls: [MessagePart] { toolCalls.filter { $0.state != .running && $0.event == nil }.reversed() }
 
   var body: some View {
     NavigationStack {
@@ -40,6 +49,14 @@ struct TasksSheet: View {
           ForEach(runningAgents) { agentRow($0) }
           ForEach(runningJobs) { jobRow($0) }
           ForEach(runningCalls) { callRow($0) }
+        }
+        // What only waits on a running task: a `wait_script`, a script
+        // waiting on sub-agents (docs/DATA.md, Tasks).
+        if !waitingJobs.isEmpty || !waitingCalls.isEmpty {
+          Section("Waiting") {
+            ForEach(waitingJobs) { jobRow($0) }
+            ForEach(waitingCalls) { callRow($0) }
+          }
         }
         let finishedCount = idleAgents.count + finishedJobs.count + finishedCalls.count
         if finishedCount > 0 {
@@ -90,16 +107,26 @@ struct TasksSheet: View {
       HStack(spacing: 12) {
         Group {
           switch call.state {
+          case .running where TaskCounts.isWait(call): Image(systemName: "hourglass").foregroundStyle(.secondary)
           case .running: ProgressView().controlSize(.small)
           case .completed: Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
           case .failed: Image(systemName: "xmark.circle").foregroundStyle(.secondary)
           }
         }
         .frame(width: 22)
-        Text(call.purpose ?? call.toolLabel)
+        Text(title(of: call))
           .lineLimit(2)
       }
     }
+  }
+
+  /// A call's description; a running wait says what it waits for.
+  private func title(of call: MessagePart) -> String {
+    guard call.state == .running, let waited = TaskCounts.waitedJob(of: call) else {
+      return call.purpose ?? call.toolLabel
+    }
+    let job = jobs.first { $0.call.hasPrefix(waited.lowercased()) }
+    return "Waiting for " + (job.map { purposes.title(of: $0) } ?? "job \(waited)")
   }
 
   private func jobRow(_ job: TunnelCallRecord) -> some View {

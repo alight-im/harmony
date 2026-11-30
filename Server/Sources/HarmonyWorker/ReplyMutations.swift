@@ -55,6 +55,7 @@ public enum ServerFunctions {
       function(.workSwitch, WorkSwitchWorkerMutations.switchToWork),
       function(.accountOwner, AccountWorkerMutations.markOwner),
       function(.accountIdentityLink, AccountWorkerMutations.linkIdentity),
+      function(.accountPrograms, AccountWorkerMutations.savePrograms),
       function(.appCatalogPublish, AppWorkerMutations.publishCatalog),
       function(.searchBackfill, SearchBackfillMutations.step),
       function(.pageWrite, PageWorkerMutations.write),

@@ -26,10 +26,13 @@ extension HarmonyColumns {
           list("sessions", optional: false), list("reports", optional: false), document("decision"),
           document("publication"), text("call", optional: true), number("attempts"), number("due", optional: true),
           number("judgeRetries"), text("waiting", optional: true), text("failure", optional: true),
-          number("created"), number("updated"),
+          number("created"), number("updated"), document("origin"),
         ],
         primaryKey: ["owner", "review"],
-        indexes: [IndexSchema(name: "by-state", columns: ["state", "updated"])]
+        indexes: [
+          IndexSchema(name: "by-state", columns: ["state", "updated"]),
+          IndexSchema(name: "by-change", columns: ["owner", "system", "repository", "change"]),
+        ]
       )
     }
   }

@@ -56,15 +56,8 @@ private struct ChatContent: View {
     self.isNew = isNew
     self.pinnedKind = pinnedKind
     _model = State(
-      initialValue: {
-        #if os(iOS) && DEBUG
-          FrameTimingLog.shared.measure("model") {
-            ConversationModel(id: conversation, project: project, connection: app.connection, minter: app.minter)
-          }
-        #else
-          ConversationModel(id: conversation, project: project, connection: app.connection, minter: app.minter)
-        #endif
-      }())
+      initialValue: ConversationModel(
+        id: conversation, project: project, connection: app.connection, minter: app.minter))
   }
 
   var body: some View {
@@ -103,7 +96,9 @@ private struct ChatContent: View {
           if let paperActivity {
             PaperChatButton(activity: paperActivity, isPresented: $paper.isPresented)
           }
-          ChatOptionsMenu(conversation: conversation, bashMode: offersBashMode ? model : nil)
+          ChatOptionsMenu(
+            conversation: conversation, bashMode: offersBashMode ? model : nil,
+            tasks: conversation.kind == .work ? model.messages : nil)
         }
       } else if !isNew {
         // An existing conversation not loaded yet: its buttons from the

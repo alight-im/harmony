@@ -73,6 +73,11 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case reviewSettings = "review_settings"
   /// Code reviews, from request to publication (REVIEW.md, The pipeline).
   case codeReviews = "code_reviews"
+  /// Hooks other Alight services called for the account (docs/HOOKS.md).
+  case hookRequests = "hook_requests"
+  /// Server-only: the Alight programs each account's last token carried
+  /// (docs/DATA.md, Sign-in); no query reads it.
+  case accountPrograms = "account_programs"
   /// Reports sent from the apps' shake sheet (docs/DATA.md, Feedback
   /// reports); only `harmony-feedback-reports` reads it, for the CLI.
   case feedbackReports = "feedback_reports"
@@ -138,6 +143,8 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .accountIdentities: try HarmonyColumns.accountIdentities
       case .reviewSettings: try HarmonyColumns.reviewSettings
       case .codeReviews: try HarmonyColumns.codeReviews
+      case .hookRequests: try HarmonyColumns.hookRequests
+      case .accountPrograms: try HarmonyColumns.accountPrograms
       case .feedbackReports: try HarmonyColumns.feedbackReports
       case .feedbackResolutions: try HarmonyColumns.feedbackResolutions
       case .publishers: try HarmonyColumns.publishers

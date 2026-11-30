@@ -56,6 +56,11 @@ struct PluginDetailView: View {
             }
           }
         }
+        if !plugin.hostTools.isEmpty {
+          section("Required tools") {
+            PluginHostToolsList(tools: plugin.hostTools, devices: app.tunnelDevices.devices)
+          }
+        }
         section("Information") {
           PluginFactTable(facts: plugin.information)
         }

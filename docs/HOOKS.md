@@ -46,7 +46,7 @@ wire contract; Harmony still serves nothing but sync.
 | --- | --- |
 | `hook` | The caller's idempotency key, at most 200 characters: Cairn sends `cairn:<repository>:<changeset>:<revision>` |
 | `system` | The version control system, `cairn` |
-| `repository`, `change`, `revision` | What to review: `tessera`, `1457`, `3` |
+| `repository`, `change`, `revision` | What to review: the repository's stable id in the system (Cairn's repository id, never its name, so a rename such as `tessera` → `alight/alight` changes nothing), `1457`, `3` |
 | `callback` | Where the result goes: `url` (must start with one of the actor's registered callback origins, `HARMONY_HOOK_CALLERS`), `capability` (a secret the caller minted for this revision only; stored server-only and never synced to an app) |
 | `at` | The caller's clock, ms |
 
@@ -106,7 +106,7 @@ revision (state, summary, findings), each finding with a line as a line
 comment, the decision as one comment, and with `approve` the reviewer's
 approval of the revision, after which the ordinary lander takes over.
 Whether landing *requires* that approval is the repository's Harmony gate
-(REVIEW.md, Gating landing), off for `tessera` until the owner turns it on.
+(REVIEW.md, Gating landing), off for the monorepo (`alight/alight`) until the owner turns it on.
 
 ## Cairn's side
 
@@ -161,7 +161,7 @@ Every feature is controllable (AGENTS.md):
   review as the signed-in person (the CLI signs in with the device's Alight
   Account; it uses `harmony-review-request`, since a person needs no
   delegation).
-- HSR: `HSR.hooks.list()` and `HSR.hooks.read(_:)`, read-only; a hook is
+- HSR: `HSR.serviceHooks.list()` and `HSR.serviceHooks.read(_:)`, read-only; a hook is
   called by services, not scripts.
 
 ## Performance

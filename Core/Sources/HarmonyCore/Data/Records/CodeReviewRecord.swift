@@ -64,6 +64,9 @@ public struct CodeReviewRecord: Codable, Sendable, Equatable, Identifiable {
   /// Why the review waits, such as an offline computer; nil when it does not.
   public var waiting: String?
   public var failure: String?
+  /// Who asked, for a review another Alight service asked for through the
+  /// review hook (docs/HOOKS.md); nil for one the person asked for.
+  public var origin: HookOrigin?
   public var created: Int64
   public var updated: Int64
 

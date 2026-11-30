@@ -52,6 +52,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case codeReviews = "harmony-code-reviews"
   /// One code review, whole.
   case codeReview = "harmony-code-review"
+  /// The hooks other services called for the caller, newest first (docs/HOOKS.md).
+  case hooks = "harmony-hooks"
   /// The caller's feedback reports, newest first (docs/CLI.md, Data).
   case feedbackReports = "harmony-feedback-reports"
   /// Raw rows of one of the caller's tables, secrets left out (docs/CLI.md, Data).
@@ -144,6 +146,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case reviewSettingsSave = "harmony-review-settings-save"
   /// Records a code review of a change (REVIEW.md, Requesting a review).
   case reviewRequest = "harmony-review-request"
+  /// Hook sessions only: a review another Alight service asked for (docs/HOOKS.md).
+  case hookReview = "harmony-hook-review"
   /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
   case botSave = "harmony-bot-save"
 }

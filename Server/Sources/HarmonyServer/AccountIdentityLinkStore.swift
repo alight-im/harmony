@@ -48,3 +48,12 @@ struct AccountIdentityLinkStore: AlightAccountLinkStore {
       kind: record.linked == .operatorLink ? .operatorLink : .new, created: record.created)
   }
 }
+
+/// Keeps the Alight programs of each account's last token in `account_programs`.
+struct AccountProgramsStore: AlightAccountProgramsStore {
+  let links: AccountIdentityLinks
+
+  func save(programs: [String], of owner: String, at: Int64) async throws {
+    try await links.save(programs: programs, of: owner, at: at)
+  }
+}

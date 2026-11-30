@@ -31,4 +31,11 @@ enum AccountWorkerMutations {
     try await rows.save(link)
     return link
   }
+
+  /// Replaces the account's recorded Alight programs (docs/DATA.md, Sign-in).
+  static func savePrograms(_ rows: HarmonyRows, _ record: AccountProgramsRecord) async throws -> AccountProgramsRecord {
+    if let existing = try await rows.find(record.key), existing.verified > record.verified { return existing }
+    try await rows.save(record)
+    return record
+  }
 }

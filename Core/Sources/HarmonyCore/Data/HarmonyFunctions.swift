@@ -64,6 +64,7 @@ public enum HarmonyFunctions {
         AppMutations.remove,
         ReviewMutations.saveSettings,
         ReviewMutations.request,
+        HookMutations.review,
         RecordingMutations.start,
         RecordingMutations.stop,
         BotMutations.save,

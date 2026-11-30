@@ -78,6 +78,8 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case accountOwner = "harmony-account-owner"
   /// Links an outside sign-in identity to its Harmony account, once.
   case accountIdentityLink = "harmony-account-identity-link"
+  /// Records the Alight programs an account's token carried.
+  case accountPrograms = "harmony-account-programs"
   /// Publishes the operator's Apps and gives every account the built-in ones.
   case appCatalogPublish = "harmony-app-catalog-publish"
   /// Indexes the next conversations of an account written before the

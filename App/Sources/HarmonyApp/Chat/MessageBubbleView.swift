@@ -30,10 +30,10 @@ struct MessageBubbleView: View {
   @State private var showsThinkingAtLeast = false
   var body: some View {
     Group {
-      if message.role == .assistant {
-        assistantBubble
-      } else {
-        userBubble
+      switch message.role {
+      case .assistant: assistantBubble
+      case .system: eventRows
+      case .user: userBubble
       }
     }
     .task(id: message.id) {
@@ -110,6 +110,25 @@ struct MessageBubbleView: View {
     }
   }
 
+  // MARK: Events
+
+  /// A `system` message: events that arrived while the conversation was
+  /// idle, or messages waiting for the running reply's next step
+  /// (docs/DATA.md, Conversation events).
+  private var eventRows: some View {
+    let pending = message.id == ConversationModel.waitingMessagesID
+    return VStack(alignment: .leading, spacing: messageDensity.bubbleInternalSpacing) {
+      ForEach(Array(MessageSegment.build(events: message.parts).enumerated()), id: \.offset) { _, segment in
+        switch segment {
+        case .events(let events): ConversationEventRow(events: events)
+        case .steer(let event): SteerBubble(text: event.text, isWaiting: pending, interrupts: event.isInterrupting)
+        case .text, .artifact, .activity: EmptyView()
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
   // MARK: The assistant's reply
 
   private var assistantBubble: some View {
@@ -150,6 +169,11 @@ struct MessageBubbleView: View {
                 }
               case .text(let text):
                 SelectableMarkdownView(text: text)
+              case .events(let events):
+                ConversationEventRow(events: events)
+                  .modifier(FadeIn(animated: message.isStreaming))
+              case .steer(let event):
+                SteerBubble(text: event.text)
               }
             }
           }

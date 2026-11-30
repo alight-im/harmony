@@ -68,6 +68,8 @@ struct MessageListView: View {
 
   /// The turn still generating: its messages get no controls until it stops.
   private var liveIDs: Set<String> {
+    // Messages waiting for the reply's next step show after it (Steering).
+    let messages = messages.filter { $0.id != ConversationModel.waitingMessagesID }
     guard let last = messages.last, last.isStreaming else { return [] }
     guard last.role == .assistant, messages.count > 1, messages[messages.count - 2].role == .user
     else { return [last.id] }

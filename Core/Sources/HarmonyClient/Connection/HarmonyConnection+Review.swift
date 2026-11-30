@@ -23,3 +23,11 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .codeReview, arguments: ReviewTarget(review: review))
   }
 }
+
+extension HarmonyConnection {
+  /// The hooks other Alight services called for the account, newest first
+  /// (docs/HOOKS.md, Control).
+  public nonisolated func hooks() -> LiveQuery<[HookSummary]> {
+    LiveQuery(connection: self, name: .hooks, arguments: NoArguments())
+  }
+}

@@ -26,6 +26,18 @@ struct ReviewOperations: Sendable {
         return try JSONEncoder().encode(try Self.scriptReview(review))
       }
       throw ReviewOperationError.queryEnded
+    case "serviceHooks.list":
+      for try await snapshot in connection.hooks() where snapshot.isSynced {
+        return try JSONEncoder().encode(snapshot.value.map(Self.scriptHook))
+      }
+      throw ReviewOperationError.queryEnded
+    case "serviceHooks.read":
+      let target = try JSONDecoder().decode(HSRServiceHookID.self, from: payload)
+      for try await snapshot in connection.hooks() where snapshot.isSynced {
+        guard let hook = snapshot.value.first(where: { $0.hook == target.hook }) else { throw ReviewOperationError.noSuchReview(target.hook) }
+        return try JSONEncoder().encode(Self.scriptHook(hook))
+      }
+      throw ReviewOperationError.queryEnded
     case "reviews.list":
       for try await snapshot in connection.codeReviews() where snapshot.isSynced {
         return try JSONEncoder().encode(try snapshot.value.map(Self.scriptReview))
@@ -34,6 +46,11 @@ struct ReviewOperations: Sendable {
     default:
       throw ReviewOperationError.unsupported(operation)
     }
+  }
+
+  /// A hook as scripts read it (docs/HOOKS.md, Control).
+  static func scriptHook(_ hook: HookSummary) -> HSRServiceHook {
+    HSRServiceHook(hook: hook.hook, actor: hook.actor, kind: hook.kind, review: hook.review, organization: hook.organization, seat: hook.seat, at: hook.at)
   }
 
   /// A review as scripts read it. Harmony's decision and publication have

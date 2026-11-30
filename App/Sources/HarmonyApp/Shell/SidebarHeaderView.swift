@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// The sidebar's top row: the title and search. On the Mac the title is also
-/// a menu that switches the app's global mode,
+/// The sidebar's top row: the title (search is in the sidebar's bottom
+/// bar). On
+/// the Mac the title is also a menu that switches the app's global mode,
 /// Chat or Work, as pre-KLF's mode menu did (switching starts a new
 /// conversation in that mode); on touch the tab bar picks the mode instead.
 struct SidebarHeaderView: View {
   var onSwitch: () -> Void
-  var onSearch: () -> Void
   @Environment(AppModel.self) private var app
   /// Between `.title` (28) and `.largeTitle` (34), scaling with Dynamic
   /// Type: a name that holds its own in the wide sidebar.
@@ -22,15 +22,6 @@ struct SidebarHeaderView: View {
         modeMenu
       }
       Spacer(minLength: 8)
-      Button(action: onSearch) {
-        Image(systemName: "magnifyingglass")
-          .font(.title3.weight(.medium))
-          .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
-          .glassEffect(.regular.interactive(), in: Circle())
-          .contentShape(Circle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Search chats")
     }
     .frame(minHeight: 44)
   }
