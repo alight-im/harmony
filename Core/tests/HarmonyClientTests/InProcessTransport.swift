@@ -51,9 +51,22 @@ actor InProcessTransport: SyncTransport {
     }
   }
 
+  /// Whether messages to the server wait in the replica, as on a slow
+  /// network: the server has not seen them, so it has not answered.
+  private var holding = false
+
+  /// Keeps the replica's messages from the server until ``release()``.
+  func hold() { holding = true }
+
+  /// Sends what ``hold()`` kept back, in order.
+  func release() async {
+    holding = false
+    await flush()
+  }
+
   func flush() async {
     // Until the session is registered, messages stay queued in the replica.
-    guard connection != nil else { return }
+    guard connection != nil, !holding else { return }
     for message in await replica.takeOutgoing() { await deliver(message) }
   }
 

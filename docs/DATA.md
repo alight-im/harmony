@@ -1558,7 +1558,10 @@ A running worker renews `lease` on its commands at least three times per
 expiry (every 1.5 seconds against an expiry of 4.5), so a live reply's lease
 never runs out however long it streams. A command whose lease is older than
 three election timeouts belongs to an instance that died: any worker sets it back to `queued` and fails its streaming message with
-the partial text kept. At startup a worker does the same for every command
+the partial text kept. The failed message stays as an earlier version of the
+reply: the conversation's `activeLeaf` goes back to the message it answers, so
+while the command waits, every device shows that message waiting for its
+reply, never a failed reply under a running composer. At startup a worker does the same for every command
 marked as its own instance's, and waits for a leader when the group has none
 yet.
 
@@ -1567,7 +1570,10 @@ as above. `stop` cancels the conversation's running reply on whichever
 instance runs it, since that instance sees the `stop` command commit. A stop
 cancels only the model stream. The reply then settles at once, outside that
 cancellation: the gathered text is written and the reply ends `cancelled`, so
-a stop never waits on the lease or a recovery.
+a stop never waits on the lease or a recovery. A stop that finds the
+conversation `queued`, its reply not started by any instance, ends that
+reply's command and makes the conversation `idle` at once, so a reply stopped
+before it starts never keeps a running composer.
 
 **What a reply asks the model for.** A reply runs on the command's model
 route, else its conversation's, else the server's default, with the command's

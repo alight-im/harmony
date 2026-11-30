@@ -289,6 +289,22 @@ enum ReplyMutations {
     current.instance = completion.instance
     current.updated = completion.at
     try await rows.save(current)
+
+    // A reply no instance has started is stopped before it starts: its
+    // command ends and the conversation is idle, so no device keeps a
+    // running composer for a reply that will never come.
+    let key = ConversationRecord.Key(owner: completion.owner, conversation: current.conversation)
+    guard var conversation = try await rows.find(key), conversation.runState == .queued else { return }
+    let waiting = try await rows.all(CommandRecord.self, where: [.equals("state", CommandState.queued)])
+      .filter { $0.owner == completion.owner && $0.conversation == current.conversation && $0.kind == .reply }
+    for var reply in waiting {
+      reply.state = .completed
+      reply.updated = completion.at
+      try await rows.save(reply)
+    }
+    conversation.runState = .idle
+    conversation.updated = completion.at
+    try await rows.save(conversation)
   }
 
   /// Requeues abandoned commands (see `WorkerRecovery`).

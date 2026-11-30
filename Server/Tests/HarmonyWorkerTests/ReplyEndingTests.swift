@@ -43,6 +43,30 @@ struct ReplyEndingTests {
     await rig.harness.close()
   }
 
+  @Test("a stop before any instance starts the reply ends it, and the conversation is idle")
+  func stoppedBeforeStarting() async throws {
+    // The reply's command belongs to "a", which is gone; "b" would take it
+    // over only after the delay, so the stop comes first.
+    let command = try #require(ReplyDistributionTests.commandIDs(perMember: 1)["a"]?.first)
+    let rig = try await WorkerRig(responses: [.stream(AnthropicWire.answer("Never"))])
+    let chat = try await rig.chat("c1")
+
+    try await withWorkers([rig.worker("b", members: ["a", "b"], takeoverDelay: 600_000)]) {
+      try await chat.send(command: command, message: "m1", text: "hi")
+      try await chat.stop(command: "k2")
+      try await Eventually.until("the stop to end the waiting reply") {
+        try await rig.harness.find(ConversationRecord.Key(owner: Chat.owner, conversation: "c1"))?.runState == .idle
+      }
+    }
+
+    let reply = try #require(try await rig.harness.find(CommandRecord.Key(owner: Chat.owner, command: command)))
+    let stop = try #require(try await rig.harness.find(CommandRecord.Key(owner: Chat.owner, command: "k2")))
+    #expect(reply.state == .completed)
+    #expect(stop.state == .completed)
+    #expect(try await chat.replies().isEmpty)
+    await rig.harness.close()
+  }
+
   @Test("a failed reply takes its message out of the conversation; the conversation keeps the failure and the message for every device's composer")
   func providerFailure() async throws {
     let rig = try await WorkerRig(responses: [
