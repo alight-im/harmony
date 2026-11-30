@@ -26,12 +26,14 @@ given to both the server and the apps.
   (`model_logins`, `model_login_requests`): their queries answer only the
   fields an app may see.
 - **Sign-in.** `hello` credentials are a token as text. The app sends the
-  device's Alight Account access token (the Cognito user pool every Alight
-  app shares; infrastructure/alight-cloud-services/ACCOUNTS.md). The server
-  verifies it — RS256 against the pool's JWKS, `exp` with 10 s leeway, `iss` =
-  `ALIGHT_ACCOUNT_ISSUER`, `token_use` = `access`, `client_id` (an access
-  token's audience) in `ALIGHT_ACCOUNT_CLIENT_IDS` — and the identity is the
-  Harmony account the person's Cognito `sub` is linked to in the server-only
+  device's Alight access token (`alt1.…`,
+  infrastructure/alight-cloud-services/docs/ALIGHT_TOKENS.md; Alight Account
+  issues it, never Cognito). The server verifies it offline with
+  `AlightTokens`: the Ed25519 signature against Alight Account's keys
+  (`ALIGHT_ACCOUNT_URL` `/v1/keys`), `issuer`, `expires` with 10 s leeway, and
+  `client` = `harmony`. The identity is the Harmony account the token's
+  active `account` (the person, or a linked work account, each its own
+  Harmony account) is linked to in the server-only
   `account_identities` table. The owner is Harmony's own stable account id,
   never the token's subject:
   - An identity's account is linked once and never changes
@@ -58,7 +60,7 @@ given to both the server and the apps.
     Alight service calling a hook for the person (HOOKS.md). The identity
     is the account the token's subject is linked to, never a new one, and
     the session may call only the hook functions its scopes name.
-  - The access token's `alight:programs` claim (the person's Alight
+  - The token's `programs` claim (`alight:programs`, the person's Alight
     program memberships, infrastructure/alight-cloud-services/docs/PROGRAMS.md)
     is read at every `hello` and kept server-only in `account_programs`
     (`owner`: `programs`, `verified`), so the worker can check a program
