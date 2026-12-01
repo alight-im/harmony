@@ -38,9 +38,8 @@ extension HarmonyColumns {
         name: HarmonyTable.pages.name,
         columns: [
           text("owner"), text("page"), text("parent", optional: true), text("title"),
-          text("icon", optional: true), text("section", optional: true), list("blocks"), number("order"),
-          text("project", optional: true), number("version"), text("changedBy", optional: true),
-          text("legacyBlocks", optional: true), number("created"), number("updated"),
+          text("icon", optional: true), text("section", optional: true), text("blocks"), number("order"),
+          text("project", optional: true), number("created"), number("updated"),
         ],
         primaryKey: ["owner", "page"],
         indexes: [byProject]

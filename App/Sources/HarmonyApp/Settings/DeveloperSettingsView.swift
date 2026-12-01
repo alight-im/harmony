@@ -1,7 +1,5 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// Everything a developer needs to inspect and bend the app: the endpoint and
@@ -18,9 +16,7 @@ struct DeveloperSettingsView: View {
   @State private var tokenFailure: String?
   @State private var turnTiming = false
   @State private var accountChangeFailure: String?
-  @State private var recordingChangeFailure: String?
   @AppStorage("developer.diagnostics") private var diagnostics = false
-  @AppStorage(AddMenuStyle.nativeKey) private var nativeAddMenu = false
 
   /// How many entitlements are forced on or off.
   private var overrideCount: Int {
@@ -29,7 +25,8 @@ struct DeveloperSettingsView: View {
   }
 
   var body: some View {
-    AlightSettingsPage {
+    SettingsPage {
+      uiSection
       DevSection {
         DevNavRow(title: "Endpoint", detail: "\(settings.serverHost):\(settings.serverPort)") {
           ServerSettingsView()
@@ -42,7 +39,6 @@ struct DeveloperSettingsView: View {
           DeveloperEntitlementsView()
         }
       }
-      exportSection
       DevSection(title: "Server") {
         DevValueRow(title: "Active runs", value: "—")
         DevButtonRow(title: "Refresh") {}
@@ -63,8 +59,6 @@ struct DeveloperSettingsView: View {
       }
     }
     .navigationTitle("Developer")
-    .errorBanner(recordingChangeFailure.map { "Couldn't change context export: \($0)" })
-    .errorBanner(app.recordingFailure.map { "Couldn't follow context export: \($0)" })
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
@@ -73,6 +67,18 @@ struct DeveloperSettingsView: View {
         token = try await session.token()
       } catch {
         tokenFailure = "\(error)"
+      }
+    }
+  }
+
+  private var uiSection: some View {
+    DevSection(title: "UI", footer: "Harmony uses the system's colors. Foreign uses neutral greys.") {
+      DevRow(title: "Colors") {
+        Picker("Colors", selection: Bindable(settings).palette) {
+          ForEach(ColorPalette.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
       }
     }
   }
@@ -137,56 +143,6 @@ struct DeveloperSettingsView: View {
     }
   }
 
-  /// Context export (docs/DATA.md): recording every model request out as
-  /// Markdown on the server, for accounts entitled to it.
-  private var exportSection: some View {
-    DevSection(
-      title: "Context export",
-      footer: recordingFooter
-    ) {
-      DevToggleRow(
-        title: "Record requests",
-        detail: "Every request a reply sends to a provider, as Markdown files on the server",
-        isOn: recordingBinding
-      )
-      .disabled(!entitledToExport)
-      if let session = app.recording?.session, app.recording?.recording == true {
-        DevCopyRow(title: "Session", value: session)
-      }
-    }
-  }
-
-  private var entitledToExport: Bool {
-    app.account?.allows(.contextExport) ?? false
-  }
-
-  private var recordingFooter: String {
-    if !entitledToExport { return "Your plan doesn't include context export." }
-    if app.recording?.recording == true {
-      return "Recording. Files land in the server's exports directory, under your account and this session."
-    }
-    return "While recording, every model request of your replies, reasoning included, is written out as Markdown on the server."
-  }
-
-  private var recordingBinding: Binding<Bool> {
-    Binding(
-      get: { app.recording?.recording ?? false },
-      set: { recording in
-        Task {
-          do {
-            if recording {
-              _ = try await app.connection.startRecording()
-            } else {
-              try await app.connection.stopRecording()
-            }
-            recordingChangeFailure = nil
-          } catch {
-            recordingChangeFailure = "\(error)"
-          }
-        }
-      })
-  }
-
   private var toolsSection: some View {
     DevSection(title: "Tools") {
       DevToggleRow(
@@ -196,8 +152,6 @@ struct DeveloperSettingsView: View {
       DevButtonRow(title: "Log test error") {}
         .disabled(true)
       DevToggleRow(title: "Diagnostics", isOn: $diagnostics)
-      DevToggleRow(
-        title: "Native + menu", detail: "iOS's own menu instead of Harmony's card", isOn: $nativeAddMenu)
     }
   }
 

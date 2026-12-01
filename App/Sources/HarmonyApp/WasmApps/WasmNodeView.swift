@@ -65,6 +65,9 @@ struct WasmNodeView: View {
       Image(systemName: symbol.name)
         .font(.system(size: symbol.pointSize))
         .foregroundStyle(symbol.color.swiftUI)
+    case .keyboardToolbar, .keyboardReplacement:
+      // Shown by the App's screen over or in place of the keyboard, not here.
+      Color.clear.frame(width: 0, height: 0)
     case .unsupported:
       Color.clear.frame(width: 0, height: 0)
     }

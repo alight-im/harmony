@@ -1,5 +1,4 @@
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// One memory edit in full, laid out like a tool call: what it touched, the
@@ -12,7 +11,7 @@ struct MemoryHistoryDetailSheet: View {
     NavigationStack {
       // A system list, so the sheet stays glass at the medium detent and
       // turns opaque at large on its own.
-      SheetList {
+      List {
         // The date is the last section's footer, right under it.
         let sections = self.sections
         ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
@@ -22,6 +21,7 @@ struct MemoryHistoryDetailSheet: View {
         }
       }
       .navigationTitle(entry.kind == "page" ? "Page edit" : "Profile edit")
+      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

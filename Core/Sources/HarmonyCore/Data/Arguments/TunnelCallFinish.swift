@@ -5,15 +5,12 @@ public struct TunnelCallFinish: Codable, Sendable, Equatable {
   /// The HSR functions the script loaded with `HSR.loadTools`, as called;
   /// nil when it loaded none (PLUGIN_ARCHITECTURE.md, Tool discovery).
   public var loaded: [String]?
-  /// Whether a workspace sync failed; nil for calls from older agents.
-  public var failed: Bool?
   public var at: Int64
 
-  public init(call: String, output: String, loaded: [String]? = nil, at: Int64, failed: Bool? = nil) {
+  public init(call: String, output: String, loaded: [String]? = nil, at: Int64) {
     self.call = call
     self.output = output
     self.loaded = loaded
-    self.failed = failed
     self.at = at
   }
 }

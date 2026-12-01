@@ -8,7 +8,7 @@ import Testing
 struct AppsLogicTests {
   private func plugin(_ id: String, _ name: String, tagline: String = "", installed: Bool = false, shelves: Set<PluginShelf> = []) -> Plugin {
     Plugin(
-      id: id, name: name, tagline: tagline, publisher: "OpenAI", summary: "", icon: .code,
+      id: id, name: name, tagline: tagline, developer: "OpenAI", summary: "", icon: .code,
       isInstalled: installed, isEnabled: installed, shelves: shelves, prompts: [], apps: [], skills: [],
       permission: "Allow read", accounts: [], readActions: [], information: [])
   }

@@ -59,16 +59,15 @@ struct ModelResolver: Sendable {
   /// model.
   static let backgroundDefault = ModelRoute(provider: Service.openAI.rawValue, model: "gpt-6-luna")
 
-  /// The model a background job works with: the route it was given, or GPT 6
-  /// Luna only when nobody chose one. A route that does not resolve is an
-  /// error, never a silent swap to Luna: the job then runs again on the
-  /// fallback model, which is what the person's settings ask for.
+  /// The model the memory librarian works with: the person's memory model
+  /// when it resolves, else GPT 6 Luna.
   func backgroundModel(chosen: ModelRoute?) throws -> ModelBoard.Model {
-    guard let chosen else {
-      logger.notice("no background model chosen; using the built-in default", metadata: ["route": "\(Self.backgroundDefault)"])
-      return try model(for: Self.backgroundDefault)
+    if let chosen {
+      do { return try model(for: chosen) } catch {
+        logger.notice("memory model unavailable; using the default", metadata: ["route": "\(chosen)", "error": "\(error)"])
+      }
     }
-    return try model(for: chosen)
+    return try model(for: Self.backgroundDefault)
   }
 
   /// The profile for a command: its route, else its conversation's, else the

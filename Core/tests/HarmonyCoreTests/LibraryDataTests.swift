@@ -45,13 +45,12 @@ struct LibraryDataTests {
   }
 
 
-  @Test("older preference saves preserve newer settings, which can still be turned off", .timeLimit(.minutes(1)))
+  @Test("a preference save without a personality keeps the stored one", .timeLimit(.minutes(1)))
   func preferenceSaveKeepsPersonality() async throws {
     let harness = try await SyncHarness()
     let replica = try await harness.replica("ada")
     try await harness.server.change { run in
-      try await HarmonyRows(run).save(PreferencesRecord(
-        owner: "ada", personality: .professional, updated: Self.at, autoSyncWorkspaces: true))
+      try await HarmonyRows(run).save(PreferencesRecord(owner: "ada", personality: .professional, updated: Self.at))
     }
 
     let save = try await replica.mutate(name: HarmonyMutationName.preferencesSave.rawValue, arguments: try ValueEncoder().encode(
@@ -67,15 +66,6 @@ struct LibraryDataTests {
     }
     #expect(stored?.personality == .professional)
     #expect(stored?.profile == "Use precise answers.")
-    #expect(stored?.autoSyncWorkspaces == true)
-    let disabled = try await replica.mutate(
-      name: HarmonyMutationName.preferencesSave.rawValue,
-      arguments: try ValueEncoder().encode(PreferencesSave(at: Self.at + 2, autoSyncWorkspaces: false)))
-    #expect(SyncHarness.outcome(disabled, in: try await harness.sync(replica)) != nil)
-    let after = try await harness.server.change { run in
-      try await HarmonyRows(run).find(PreferencesRecord.Key(owner: "ada"))
-    }
-    #expect(after?.autoSyncWorkspaces == false)
     await harness.close()
   }
 

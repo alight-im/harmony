@@ -1,6 +1,5 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The thinking levels of the model in effect, with an on/off switch when it
@@ -16,7 +15,7 @@ struct EffortPickerView: View {
   private var canToggle: Bool { levels.contains { $0.isInstant } && levels.contains { !$0.isInstant } }
 
   var body: some View {
-    SheetList {
+    List {
       Section {
         ForEach(levels) { level in
           Button {
@@ -55,6 +54,7 @@ struct EffortPickerView: View {
       }
     }
     .navigationTitle("Effort")
+    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

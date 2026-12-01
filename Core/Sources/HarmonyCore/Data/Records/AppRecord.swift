@@ -8,7 +8,7 @@ public struct AppRecord: Codable, Sendable, Equatable, Identifiable {
   public var enabled: Bool
   /// The version devices install while it is enabled.
   public var current: String
-  /// True for an App Harmony itself ships (Swift Tools, Cairn, …).
+  /// True for an App Harmony itself ships (Alight).
   public var builtIn: Bool
   public var updated: Int64
 

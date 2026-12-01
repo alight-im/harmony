@@ -22,7 +22,7 @@ extension HarmonyColumns {
         name: HarmonyTable.memoryPages.name,
         columns: [
           text("owner"), text("page"), text("title"), text("summary"), text("content"),
-          number("created"), number("updated"), bool("work", optional: true),
+          number("created"), number("updated"),
         ],
         primaryKey: ["owner", "page"]
       )
@@ -36,8 +36,7 @@ extension HarmonyColumns {
         columns: [
           text("owner"), text("document"), number("version"), text("voice", optional: true),
           number("manualEdited", optional: true),
-          number("updated", optional: true), document("backfill"), text("work", optional: true),
-          number("workVersion", optional: true),
+          number("updated", optional: true), document("backfill"),
         ],
         primaryKey: ["owner"]
       )
@@ -50,8 +49,7 @@ extension HarmonyColumns {
         name: HarmonyTable.memoryHistory.name,
         columns: [
           text("owner"), number("entry"), number("at"), text("kind"), text("title", optional: true), text("detail"),
-          text("changes", optional: true), text("reason", optional: true), text("page", optional: true),
-          text("conversation", optional: true),
+          text("changes", optional: true), text("reason", optional: true),
         ],
         primaryKey: ["owner", "entry"]
       )

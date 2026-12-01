@@ -16,7 +16,7 @@ private struct PageSidebarToolbar: ViewModifier {
     content.toolbar {
       if Platform.isTouchDevice {
         ToolbarItem(placement: .navigation) {
-          Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
+          Button { openSidebar() } label: { SidebarGlyph() }
             .accessibilityLabel("Open sidebar")
         }
       }

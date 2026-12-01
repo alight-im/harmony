@@ -73,7 +73,7 @@ struct PluginWireTests {
   static let outbound: [PluginOutbound] = [
     .log("hello"),
     .watchPages,
-    .savePage(PluginPage(id: "p", parent: nil, title: "Inbox", icon: "📥", blocks: [PluginPageBlock(id: "b", kind: "toggle", text: "More", open: true, children: [PluginPageBlock(id: "c", kind: "todo", checked: false)])], order: 1.5)),
+    .savePage(PluginPage(id: "p", parent: nil, title: "Inbox", icon: "📥", blocks: "[]", order: 1.5)),
     .deletePage(id: "p"),
     .pong(id: 7, payload: Data([1, 2, 3])),
     .patch(PluginPatch(operations: [.remove(path: [.index(0), .id("a")])], animation: .spring(response: 0.3, dampingFraction: 0.8))),

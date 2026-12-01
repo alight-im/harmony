@@ -1,11 +1,7 @@
-import HarmonyCore
-import HarmonyClient
 import SwiftUI
 
-/// The Apps page: Apps or skills, picked from the large title's menu (the
-/// system's title menu, as Files and Photos do), with the search field at
-/// the bottom. The title is the page's navigation title, so the back button
-/// and its long-press menu name it on every page pushed over it. Plugin pages push onto its own stack, so the
+/// The Apps page: Apps or skills, picked from the title menu, with the
+/// search field at the bottom. Plugin pages push onto its own stack, so the
 /// system back button and swipe-back work.
 struct AppsScreen: View {
   @Environment(AppModel.self) private var app
@@ -32,32 +28,15 @@ struct AppsScreen: View {
       .scrollIndicators(.hidden)
       .background(AppsStyle.page.ignoresSafeArea())
       .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
-      .navigationTitle(kind.title)
-      // A native large title, as Work and every page has; Apps or Skills is
-      // picked from the top-right button, where Work keeps its filter, and
-      // only there.
       .toolbar { toolbar }
-      .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Menu { kindPicker } label: {
-            Label("Show Apps or Skills", systemImage: kind == .apps ? "square.grid.2x2" : "sparkles")
-          }
-        }
-      }
       #if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(.inline)
       #endif
       .navigationDestination(for: AppsDestination.self) { destination in
         AppsDestinationView(destination: destination, open: open)
       }
     }
     .onChange(of: kind) { query = "" }
-  }
-
-  private var kindPicker: some View {
-    Picker("Show", selection: $kind) {
-      ForEach(AppsKind.allCases) { Text($0.title).tag($0) }
-    }
   }
 
   private func open(_ destination: AppsDestination) {
@@ -73,9 +52,30 @@ struct AppsScreen: View {
       }
     } else if Platform.isTouchDevice {
       ToolbarItem(placement: .navigation) {
-        Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
+        Button { openSidebar() } label: { SidebarGlyph() }
           .accessibilityLabel("Open sidebar")
       }
+    }
+    ToolbarItem(placement: .principal) {
+      Menu {
+        Picker("Show", selection: $kind) {
+          ForEach(AppsKind.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.inline)
+      } label: {
+        HStack(spacing: 8) {
+          Text(kind.title)
+            .font(.system(size: 17, weight: .semibold))
+          Image(systemName: "chevron.down")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+        }
+        .foregroundStyle(.primary)
+        .contentShape(Rectangle())
+      }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(kind.title), switch page")
     }
   }
 }

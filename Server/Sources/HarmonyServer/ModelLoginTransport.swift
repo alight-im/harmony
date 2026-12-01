@@ -77,9 +77,6 @@ struct ModelLoginTransport: HTTPTransport {
       let windows = Self.windows(in: response.head, provider: provider, now: now())
       let limited: Bool
       (response, limited) = try await Self.checkLimit(response, provider: provider)
-      // The usage row of the request names the login that answered and the
-      // windows it answered with (docs/USAGE.md).
-      await ModelCallReceipt.current?.note(login: login.login, windows: windows, httpStatus: response.head.status)
       if limited {
         await note(usage: windows, limitedOn: login, owner: scope.owner)
         if index + 1 < candidates.count { continue }

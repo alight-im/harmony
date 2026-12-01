@@ -1,13 +1,11 @@
 import Foundation
-import ModelBoard
 
 /// How a reasoning effort such as `high` is named in the UI.
 enum EffortLabel {
-  /// The name of `effort`, as ModelBoard names it; `nil` is the model's
-  /// default.
+  /// The label of `effort`, capitalized; `nil` is the model's default.
   static func label(_ effort: String?) -> String {
     guard let effort, !effort.isEmpty else { return "Default" }
-    return ReasoningEffortName.displayName(of: effort)
+    return effort.prefix(1).uppercased() + effort.dropFirst().replacingOccurrences(of: "_", with: " ")
   }
 
   /// The level to keep when the model changes: `current` if the new model

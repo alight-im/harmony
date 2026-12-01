@@ -1,4 +1,3 @@
-import AlightUI
 import SwiftUI
 import Security
 import UniformTypeIdentifiers
@@ -12,9 +11,9 @@ struct ServerSettingsView: View {
   @State private var importError: String?
 
   var body: some View {
-    AlightSettingsPage {
-      AlightSettingsSection(
-        "Server",
+    SettingsPage {
+      SettingsCard(
+        title: "Server",
         footer: importError
           ?? "Apps and server sync over QUIC. Leave trusted roots empty for a server with a publicly issued certificate."
       ) {
@@ -100,7 +99,7 @@ struct ServerSettingsView: View {
   }
 
   private func field(_ title: String, systemImage: String, text: Binding<String>) -> some View {
-    AlightSettingsRow(title, systemImage: systemImage) {
+    SettingsRow(systemImage: systemImage, title: title) {
       TextField(title, text: text)
         .labelsHidden()
         .multilineTextAlignment(.trailing)

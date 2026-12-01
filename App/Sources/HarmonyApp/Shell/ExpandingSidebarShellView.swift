@@ -1,6 +1,5 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 #if os(iOS)
@@ -156,9 +155,7 @@ struct ExpandingSidebarShellView: View {
         )
       )
       // Slides only, never scales: the composer's row stays at the height the
-      // sidebar's buttons line up with. Moving the page moves its UIKit
-      // hosts too, which costs the bars their leading margin until the
-      // sidebar settles closed (NavigationMarginRestore).
+      // sidebar's buttons line up with.
       .offset(x: geometry.mainSurfaceOffset(progress: progress))
       .shadow(
         color: .black.opacity(geometry.shadowOpacity(progress: progress)),
@@ -240,20 +237,14 @@ struct ExpandingSidebarShellView: View {
     guard !Task.isCancelled else { return }
     var transaction = Transaction()
     transaction.disablesAnimations = true
-    #if os(iOS) && DEBUG
-      FrameTimingLog.shared.mark("navigate")
-    #endif
     withTransaction(transaction) { apply(navigation) }
-    #if os(iOS) && DEBUG
-      FrameTimingLog.shared.mark("navigated")
-    #endif
     pendingNavigation = nil
   }
 
   private func apply(_ navigation: PendingNavigation) {
     switch navigation {
-    case .conversation(let id, let project, let kind):
-      model.show(conversation: id, project: project, kind: kind)
+    case .conversation(let id, let project):
+      model.route = .conversation(id: id, project: project)
     case .newConversation:
       model.startNewConversation()
     case .page(let route):
@@ -374,9 +365,6 @@ struct ExpandingSidebarShellView: View {
   }
 
   private func closeSidebar() {
-    #if os(iOS) && DEBUG
-      FrameTimingLog.shared.begin("sidebar closing")
-    #endif
     // A held keyboard comes back once the sidebar has closed.
     if !keyboardCapture.isHolding { dismissKeyboard() }
     withAnimation(Constants.sidebarAnimation) {
@@ -394,12 +382,8 @@ struct ExpandingSidebarShellView: View {
     let shouldOpen = controller.shouldOpenSidebar(
       translationWidth: translationWidth,
       predictedEndTranslationWidth: predictedEndTranslationWidth,
-      currentProgress: clampedRenderedSidebarProgress,
-      startedOpen: dragStartProgress >= 0.5
+      currentProgress: clampedRenderedSidebarProgress
     )
-    #if os(iOS) && DEBUG
-      if !shouldOpen { FrameTimingLog.shared.begin("sidebar closing") }
-    #endif
     withAnimation(Constants.sidebarAnimation) {
       renderedSidebarProgress = shouldOpen ? 1 : 0
       sidebarStore.snap(open: shouldOpen)
@@ -440,14 +424,7 @@ struct ExpandingSidebarShellView: View {
       renderedSidebarProgress = request.open ? 1 : 0
       sidebarStore.snap(open: request.open)
     }
-    if !request.open {
-      #if os(iOS)
-        // Back at the screen's edge: UIKit took the leading margin away
-        // while the page was moved (NavigationMarginRestore).
-        NavigationMarginRestore.restore()
-      #endif
-      await keyboardCapture.release()
-    }
+    if !request.open { await keyboardCapture.release() }
   }
 
   /// Keeps the keyboard as a snapshot that slides away with the page, or,

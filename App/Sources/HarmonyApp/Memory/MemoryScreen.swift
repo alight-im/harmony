@@ -1,7 +1,5 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The Memory page: view and edit Harmony's memory profile, see its pages and
@@ -21,7 +19,7 @@ struct MemoryScreen: View {
         .toolbar {
           if Platform.isTouchDevice {
             ToolbarItem(placement: .navigation) {
-              Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
+              Button { openSidebar() } label: { SidebarGlyph() }
                 .accessibilityLabel("Open sidebar")
             }
           }
@@ -49,6 +47,12 @@ struct MemoryContent: View {
 
   var body: some View {
     Form {
+      if model.failure != nil {
+        Section {
+          Text("Couldn't load your memory.").font(.harmonyDetail).foregroundStyle(.red)
+          Button("Retry") { model.dismissFailure() }
+        }
+      }
 
       documentSection
       if !loading {
@@ -79,7 +83,6 @@ struct MemoryContent: View {
       if !targets.isEmpty { deletingPages = [] }
     }
     .navigationTitle("Memory")
-    .errorBanner(model.failure.map { "Couldn't load your memory: \($0.localizedDescription)" })
   }
 
   // MARK: - Document

@@ -23,11 +23,7 @@ import SwiftUI
       if let cached = cache.object(forKey: markdown as NSString) {
         return cached
       }
-      #if DEBUG
-        let built = FrameTimingLog.shared.measure("markdown") { render(markdown) }
-      #else
-        let built = render(markdown)
-      #endif
+      let built = render(markdown)
       cache.setObject(built, forKey: markdown as NSString)
       return built
     }

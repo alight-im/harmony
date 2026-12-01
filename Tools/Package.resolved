@@ -1,5 +1,5 @@
 {
-  "originHash" : "e874fdd992fa9d69315c56cdd0e67d6942dfc6c388f3797198aed34d37e3c883",
+  "originHash" : "86a77079bca75ae7f161a842fcfaddb8579ffeae4a4dbef3faa2476a7cf1a118",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -125,6 +125,15 @@
       "state" : {
         "revision" : "e1d59537852388f444a761a4e8733386a5c603c8",
         "version" : "0.1.2"
+      }
+    },
+    {
+      "identity" : "wasmkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftwasm/WasmKit.git",
+      "state" : {
+        "revision" : "a7455cb8474b96b2c58f0adc1f70d0270b8010bf",
+        "version" : "0.4.2"
       }
     }
   ],

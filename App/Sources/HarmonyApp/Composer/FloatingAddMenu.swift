@@ -13,13 +13,13 @@
 
     func present(
       items: [AddMenuItem], attachPhoto: ((Data) -> String)?, allPhotos: (() -> Void)?, anchor: CGRect,
-      composer: CGRect?, in source: UIWindow
+      in source: UIWindow
     ) {
       guard window == nil, let scene = source.windowScene else { return }
       if attachPhoto != nil { InlinePhotoPanel.prewarm() }
       let facade = KeyboardFacade.capture()
       let root = FloatingAddMenuRoot(
-        items: items, anchor: anchor, composer: composer, attachPhoto: attachPhoto, allPhotos: allPhotos,
+        items: items, anchor: anchor, attachPhoto: attachPhoto, allPhotos: allPhotos,
         hideKeyboard: { [weak facade] in facade?.hideKeyboard() }
       ) { [weak self] item in
         self?.dismiss()
@@ -47,7 +47,6 @@
       window.rootViewController = container
       window.isHidden = false
       self.window = window
-      AddMenuPresence.shared.isOpen = true
       self.facade = facade
       if let facade {
         // Once the snapshot is on screen, so there is never a frame with neither.
@@ -60,7 +59,6 @@
     func dismiss() {
       guard let window else { return }
       self.window = nil
-      AddMenuPresence.shared.isOpen = false
       guard let facade else {
         window.isHidden = true
         return

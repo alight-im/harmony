@@ -24,7 +24,6 @@ enum HarmonyColumns {
         columns: [
           text("owner"), text("project"), text("title"), text("description", optional: true),
           number("archived", optional: true), number("created"), number("updated"),
-          number("pinned", optional: true),
         ],
         primaryKey: ["owner", "project"]
       )
@@ -46,9 +45,7 @@ enum HarmonyColumns {
           list("loadedTools", optional: true),
           number("contextTokens", optional: true), number("contextLimit", optional: true),
           number("compactionTarget", optional: true),
-          text("parent", optional: true), list("steering", optional: true), list("events", optional: true),
-          document("upgrade"), text("device", optional: true),
-          text("review", optional: true),
+          text("parent", optional: true), list("steering", optional: true),
         ],
         primaryKey: ["owner", "conversation"],
         indexes: [byProject]
@@ -111,7 +108,6 @@ enum HarmonyColumns {
           text("owner"), document("homeModel"), text("homeThinking", optional: true), list("favorites"),
           document("titleModel"), document("fallbackModel"), document("backgroundModel"),
           text("profile"), text("personality", optional: true), number("updated"), list("loginAffinity", optional: true),
-          text("avatar", optional: true), bool("autoSyncWorkspaces", optional: true),
         ],
         primaryKey: ["owner"]
       )
@@ -149,7 +145,7 @@ enum HarmonyColumns {
         name: HarmonyTable.promptCaches.name,
         columns: [
           text("owner"), text("model"), text("instructions"), text("profile"), text("pages"), list("tools"),
-          number("expires"), number("updated"), number("memoryEntries", optional: true),
+          number("expires"), number("updated"),
         ],
         primaryKey: ["owner", "model"]
       )

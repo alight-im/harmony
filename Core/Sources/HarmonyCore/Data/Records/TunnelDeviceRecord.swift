@@ -19,18 +19,11 @@ public struct TunnelDeviceRecord: Codable, Sendable, Equatable {
   /// nil before the first time.
   public var seen: Int64?
   public var created: Int64
-  /// The declared host tools the computer has and lacks, from its last
-  /// heartbeat (PLUGIN_ARCHITECTURE.md, Required host tools); nil before
-  /// its agent reported them.
-  public var hostTools: [String]?
-  public var missingTools: [String]?
 
   public init(
     owner: String, device: String, name: String, platform: TunnelPlatform, keyHash: String,
-    seen: Int64? = nil, created: Int64, hostTools: [String]? = nil, missingTools: [String]? = nil
+    seen: Int64? = nil, created: Int64
   ) {
-    self.hostTools = hostTools
-    self.missingTools = missingTools
     self.owner = owner
     self.device = device
     self.name = name

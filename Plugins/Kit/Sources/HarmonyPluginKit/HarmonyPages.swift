@@ -1,7 +1,8 @@
 import Foundation
+import HarmonyHSR
 import HarmonyPluginWire
 
-/// The account's pages (docs/PAGES.md), for apps that read and edit them.
+/// The account's Alight pages, for apps that read and edit them.
 ///
 /// Call ``watch()`` once, say from `onAppear`; the host then sends the pages
 /// now and on every change, and views that read ``all`` resolve again. Saves
@@ -15,9 +16,17 @@ public enum HarmonyPages {
 
   public static func watch() { HarmonyOutbox.post(.watchPages) }
 
-  /// The pages directly under `parent`, or at the top for nil, in order.
+  /// The pages directly under `parent`, or at the top for nil.
   public static func children(of parent: String?) -> [PluginPage] {
-    all.filter { $0.parent == parent }.sorted(by: pageOrder)
+    let pages = all.map(HSRPage.init)
+    do {
+      let sorted = try HarmonyHelper.call(
+        "pages.children", request: HSRPageChildrenRequest(pages: pages, parent: parent), as: [HSRPage].self)
+      return sorted.map(PluginPage.init)
+    } catch {
+      HarmonyPlugin.log("The helper could not list the pages (\(error)); listing them without it.")
+      return all.filter { $0.parent == parent }
+    }
   }
 
   public static func page(_ id: String) -> PluginPage? { all.first { $0.id == id } }
@@ -25,8 +34,15 @@ public enum HarmonyPages {
   /// Adds a page after its siblings and returns it.
   @discardableResult
   public static func create(title: String, parent: String? = nil) -> PluginPage {
-    let order = (children(of: parent).map(\.order).max() ?? 0) + 1
-    let page = PluginPage(id: UUID().uuidString.lowercased(), parent: parent, title: title, order: order)
+    let request = HSRPageCreateRequest(pages: all.map(HSRPage.init), title: title, parent: parent)
+    let page: PluginPage
+    do {
+      page = PluginPage(try HarmonyHelper.call("pages.create", request: request, as: HSRPage.self))
+    } catch {
+      HarmonyPlugin.log("The helper could not create the page (\(error)); creating it without it.")
+      let order = (children(of: parent).map(\.order).max() ?? 0) + 1
+      page = PluginPage(id: UUID().uuidString.lowercased(), parent: parent, title: title, order: order)
+    }
     save(page)
     return page
   }
@@ -37,11 +53,18 @@ public enum HarmonyPages {
     HarmonyOutbox.post(.savePage(page))
   }
 
-  /// Deletes one page; the pages inside it move to the top (PAGES.md,
-  /// Operations).
   public static func delete(_ id: String) {
-    all.removeAll { $0.id == id }
-    HarmonyOutbox.post(.deletePage(id: id))
+    let request = HSRPageDeleteRequest(pages: all.map(HSRPage.init), id: id)
+    let deleted: [String]
+    do {
+      deleted = try HarmonyHelper.call("pages.descendants", request: request, as: [String].self)
+    } catch {
+      HarmonyPlugin.log("The helper could not find the pages under \"\(id)\" (\(error)); deleting only that page.")
+      deleted = [id]
+    }
+    let deletedSet = Set(deleted)
+    all.removeAll { deletedSet.contains($0.id) }
+    for page in deleted { HarmonyOutbox.post(.deletePage(id: page)) }
   }
 
   static func receive(_ pages: [PluginPage]) {
@@ -50,7 +73,16 @@ public enum HarmonyPages {
   }
 }
 
-/// Siblings by `order`, then by title.
-private func pageOrder(_ left: PluginPage, _ right: PluginPage) -> Bool {
-  left.order == right.order ? left.title.localizedStandardCompare(right.title) == .orderedAscending : left.order < right.order
+private extension HSRPage {
+  init(_ page: PluginPage) {
+    self.init(
+      id: page.id, parent: page.parent, title: page.title, icon: page.icon,
+      blocks: page.blocks, order: page.order, created: 0, updated: 0)
+  }
+}
+
+private extension PluginPage {
+  init(_ page: HSRPage) {
+    self.init(id: page.id, parent: page.parent, title: page.title, icon: page.icon, blocks: page.blocks, order: page.order)
+  }
 }

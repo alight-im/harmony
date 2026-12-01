@@ -1,4 +1,3 @@
-import HarmonyCore
 /// A page the Plugins page pushes.
 enum AppsDestination: Hashable {
   /// An App's page.
@@ -9,10 +8,6 @@ enum AppsDestination: Hashable {
   case pluginFunctions(Plugin.ID)
   /// One function: its header and description.
   case pluginFunction(Plugin.ID, name: String)
-  /// One group of an App's functions, read a page at a time.
-  case pluginGroup(Plugin.ID, group: String)
-  /// One function of a group, as its page read it.
-  case pluginGroupFunction(AppDetails.Function)
   /// Every installed App.
   case installedPlugins
   /// Every App on a shelf.

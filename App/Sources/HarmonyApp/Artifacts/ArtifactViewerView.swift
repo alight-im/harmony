@@ -1,4 +1,3 @@
-import HarmonyUI
 import SwiftUI
 
 #if os(iOS)

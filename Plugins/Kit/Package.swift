@@ -10,7 +10,7 @@ let version: String = "26.10.4"
 /// Plugins build for Wasm with the swift-6.4.2 toolchain and its wasm SDK:
 ///
 ///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product HarmonyPluginSample -c release
-///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product Aven -c release
+///     swift build --swift-sdk swift-6.4.2-RELEASE_wasm --product Alight -c release
 ///
 /// The kit also builds for macOS, where its tests run. See docs/PLUGINS.md.
 ///
@@ -32,18 +32,16 @@ let package = Package(
   products: [
     .library(name: "HarmonyPluginKit", targets: ["HarmonyPluginKit"]),
     .executable(name: "HarmonyPluginSample", targets: ["HarmonyPluginSample"]),
+    .executable(name: "Alight", targets: ["Alight"]),
+    .executable(name: "AlightHSR", targets: ["AlightHSR"]),
+    .executable(name: "AlightHelper", targets: ["AlightHelper"]),
     .executable(name: "SwiftToolsHSR", targets: ["SwiftToolsHSR"]),
     .executable(name: "CargoHSR", targets: ["CargoHSR"]),
-    .executable(name: "KCodeHSR", targets: ["KCodeHSR"]),
     .executable(name: "CairnHSR", targets: ["CairnHSR"]),
-    .executable(name: "GitHubHSR", targets: ["GitHubHSR"]),
-    .executable(name: "GitHSR", targets: ["GitHSR"]),
     .executable(name: "HarmonyServerHSR", targets: ["HarmonyServerHSR"]),
     .executable(name: "Aven", targets: ["Aven"]),
     .executable(name: "AvenHSR", targets: ["AvenHSR"]),
     .executable(name: "MeshScaleHSR", targets: ["MeshScaleHSR"]),
-    .executable(name: "ACSHSR", targets: ["ACSHSR"]),
-    .executable(name: "AWSHSR", targets: ["AWSHSR"]),
   ],
   dependencies: [
     .package(path: "../Wire"),
@@ -75,6 +73,29 @@ let package = Package(
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),
+    // Alight, the account's pages, read through the host.
+    .executableTarget(
+      name: "Alight",
+      dependencies: [
+        "HarmonyPluginKit",
+        .product(name: "HarmonyPluginWire", package: "Wire"),
+        .product(name: "KwiftUI", package: "KwiftUI"),
+      ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "AlightHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "AlightHelper",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
     // The HSR plugins of Swift Tools, Cargo and Cairn (PLUGIN_ARCHITECTURE.md,
     // Harmony's Apps): typed operations run as host processes.
     .executableTarget(
@@ -90,37 +111,8 @@ let package = Package(
       plugins: errorHandling
     ),
     .executableTarget(
-      name: "KCodeHSR",
-      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    .executableTarget(
       name: "CairnHSR",
-      dependencies: [
-        .product(name: "HarmonyHSR", package: "HSR"),
-        .product(name: "HSRVersionControlAdapters", package: "HSR"),
-      ],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    // The GitHub and Git Apps' HSR plugins: code review adapters only
-    // (docs/REVIEW.md, GitHub, Git).
-    .executableTarget(
-      name: "GitHubHSR",
-      dependencies: [
-        .product(name: "HarmonyHSR", package: "HSR"),
-        .product(name: "HSRVersionControlAdapters", package: "HSR"),
-      ],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    .executableTarget(
-      name: "GitHSR",
-      dependencies: [
-        .product(name: "HarmonyHSR", package: "HSR"),
-        .product(name: "HSRVersionControlAdapters", package: "HSR"),
-      ],
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),
@@ -159,20 +151,6 @@ let package = Package(
     .executableTarget(
       name: "MeshScaleHSR",
       dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    // Alight Cloud Services and AWS: their HSR plugins run the `acs` and
-    // `aws` CLIs; the operations and parsing live in HSR's HSRCloudPlugins.
-    .executableTarget(
-      name: "ACSHSR",
-      dependencies: [.product(name: "HarmonyHSR", package: "HSR"), .product(name: "HSRCloudPlugins", package: "HSR")],
-      linkerSettings: wasiEmulation,
-      plugins: errorHandling
-    ),
-    .executableTarget(
-      name: "AWSHSR",
-      dependencies: [.product(name: "HarmonyHSR", package: "HSR"), .product(name: "HSRCloudPlugins", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),

@@ -31,15 +31,9 @@ public struct AppCatalogPublisher: Sendable {
         let apps = try read()
         if apps != last {
           let at = Int64(Date().timeIntervalSince1970 * 1000)
-          let answer = try await server.call(
-            .appCatalogPublish, AppCatalogPublication(apps: apps, owner: owner, at: at), answer: AppCatalogAnswer.self)
-          logger.info("apps published", metadata: ["apps": "\(apps.map(\.app))", "changed": "\(answer.changed)"])
-          for app in apps where answer.refused.contains(app.app) {
-            logger.error("app publication refused: its account is not a member of its publisher", metadata: [
-              "app": "\(app.app)", "publisher": "\(app.publisher ?? app.details.publisher)",
-              "publishedBy": "\(app.publishedBy ?? owner ?? "(nobody)")",
-            ])
-          }
+          let changed = try await server.call(
+            .appCatalogPublish, AppCatalogPublication(apps: apps, owner: owner, at: at), answer: Int.self)
+          logger.info("apps published", metadata: ["apps": "\(apps.map(\.app))", "changed": "\(changed)"])
           last = apps
         }
       } catch is CancellationError {

@@ -1,7 +1,5 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The trail of changes made to the memory profile and its pages, newest first.
@@ -12,6 +10,12 @@ struct MemoryHistoryView: View {
 
   var body: some View {
     Form {
+      if model.failure != nil {
+        Section {
+          Text("Couldn't load the edit history.").font(.harmonyDetail).foregroundStyle(.red)
+          Button("Retry") { model.dismissFailure() }
+        }
+      }
       // The app keeps the history synced, so there is nothing to wait for:
       // the list shows as it is, and "no edits" only once the server agrees.
       if model.history.isEmpty {
@@ -37,7 +41,6 @@ struct MemoryHistoryView: View {
       MemoryHistoryDetailSheet(entry: entry)
     }
     .navigationTitle("Edit history")
-    .errorBanner(model.failure.map { "Couldn't load the edit history: \($0.localizedDescription)" })
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

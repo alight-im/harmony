@@ -1,5 +1,4 @@
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// Picks whether a temporary chat's replies read memory.

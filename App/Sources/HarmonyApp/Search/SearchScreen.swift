@@ -1,4 +1,3 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
 import Logging
@@ -33,11 +32,9 @@ struct SearchScreen: View {
           }
           .tint(.primary)
           .listRowSeparator(.hidden)
-          .warmsConversation(result.conversation)
         }
       }
       .listStyle(.plain)
-      .warmConversationOrder(results.compactMap(\.conversation))
       .overlay { emptyState }
       .safeAreaInset(edge: .top, spacing: 0) { scopes }
       .searchable(text: $query, prompt: "Search")
@@ -61,7 +58,6 @@ struct SearchScreen: View {
     }
     .onAppear { fieldFocused = true }
     .task(id: query) { await searchMessages() }
-    .errorBanner(failure.map { "Search failed: \($0)" })
   }
 
   // MARK: Scopes
@@ -132,7 +128,9 @@ struct SearchScreen: View {
 
   @ViewBuilder
   private var emptyState: some View {
-    if results.isEmpty {
+    if let failure, results.isEmpty {
+      ContentUnavailableView("Search failed", systemImage: "exclamationmark.magnifyingglass", description: Text(failure))
+    } else if results.isEmpty {
       if trimmed.isEmpty {
         ContentUnavailableView("Search chats and files", systemImage: "magnifyingglass")
       } else if searching {

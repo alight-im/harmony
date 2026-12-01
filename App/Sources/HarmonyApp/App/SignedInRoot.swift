@@ -1,6 +1,4 @@
-import HarmonyCore
 import HarmonyClient
-import HarmonyUI
 import KwiftDB
 import SwiftUI
 
@@ -20,9 +18,6 @@ struct SignedInRoot: View {
     ZStack {
       if let model {
         ShellView()
-          #if os(iOS)
-            .shakeToSendFeedback()
-          #endif
           .environment(model)
       } else if let openFailure {
         Text(openFailure)

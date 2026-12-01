@@ -5,11 +5,6 @@ import KwiftDB
 /// One person's memory as a reply sees it: the profile and page index for the
 /// prompt, and the tools that read and change it (docs/DATA.md, Memory).
 ///
-/// A Work conversation's is Work memory: the work profile and the work pages
-/// in the prompt, what it saves going to Work memory, and the main profile
-/// and pages readable on demand. An ordinary conversation never sees Work
-/// memory (docs/DATA.md, Work memory).
-///
 /// Reads go to this instance's own copy of the database. Changes go through
 /// the leader's server-only mutations, or to the librarian, which folds them
 /// into the profile in the background.
@@ -20,12 +15,8 @@ struct MemoryTools: Sendable {
   var server: SyncServer?
   /// Who folds facts and corrections into the profile.
   var librarian: MemoryLibrarian?
-  /// The conversation the reply runs in: what it saves is recorded as
-  /// coming from it, and it is never told those changes again (docs/DATA.md,
-  /// Memory in prompts).
+  /// The conversation a saved fact came from.
   var conversation: String = "tool"
-  /// Whether the conversation is a Work conversation.
-  var work = false
   var now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
 
   /// The profile document and the page index; both empty when the person
@@ -35,19 +26,16 @@ struct MemoryTools: Sendable {
     let document: MemoryDocumentRecord? = try await WorkerReads.read(database) { rows in
       try await rows.find(MemoryDocumentRecord.Key(owner: owner))
     }
-    let text = work ? document?.work : document?.document
-    let profile = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return AgentMemory(profile: profile, pages: try await pageIndex(), work: work)
+    let profile = document?.document.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return AgentMemory(profile: profile, pages: try await pageIndex())
   }
 
-  /// The index of the pages of this memory (Work's or the main one), one
-  /// line each.
+  /// The index of the person's pages, one line each.
   func pageIndex() async throws -> String {
     let owner = owner
-    let work = work
     let pages: [MemoryPageRecord] = try await WorkerReads.read(database) { rows in
       try await rows.all(MemoryPageRecord.self, where: [.equals("owner", owner)])
-    }.filter { $0.isWork == work }
+    }
     return pages.map { AgentMemory.indexLine(id: $0.page, title: $0.title, summary: $0.summary) }.joined(separator: "\n")
   }
 
@@ -62,11 +50,6 @@ struct MemoryTools: Sendable {
         try await search(input.query, limit: min(max(input.limit ?? 8, 1), 25))
       },
     ]
-    if work {
-      tools.append(AgentTool<ReadMainProfileInput, String>(name: "read_main_profile") { _ in
-        try await mainProfile()
-      })
-    }
     guard let server, let librarian else { return tools }
     tools += [
       AgentTool<RememberInput, String>(name: "remember") { input in
@@ -77,7 +60,7 @@ struct MemoryTools: Sendable {
           .filter { !$0.isEmpty }
         guard !corrections.isEmpty else { return "Nothing to revise." }
         for correction in corrections {
-          librarian.enqueue(.revise(owner: owner, instruction: correction, conversation: conversation, work: work))
+          librarian.enqueue(.revise(owner: owner, instruction: correction))
         }
         return "Queued \(corrections.count) separate correction\(corrections.count == 1 ? "" : "s"); each will have its own history entry."
       },
@@ -88,29 +71,16 @@ struct MemoryTools: Sendable {
     return tools
   }
 
-  /// The person's main profile, which a Work conversation reads only when
-  /// it needs it.
-  func mainProfile() async throws -> String {
-    let owner = owner
-    let document: MemoryDocumentRecord? = try await WorkerReads.read(database) { rows in
-      try await rows.find(MemoryDocumentRecord.Key(owner: owner))
-    }
-    let profile = document?.document.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    return profile.isEmpty ? "The profile is empty." : profile
-  }
-
-  /// The page in full, or the index when there is no such page. Work reads
-  /// every page; an ordinary conversation never a work page.
+  /// The page in full, or the index when there is no such page.
   func readPage(_ id: String) async throws -> String {
     let key = MemoryPageRecord.Key(owner: owner, page: MemoryText.slug(id))
     let found: MemoryPageRecord? = try await WorkerReads.read(database) { rows in try await rows.find(key) }
-    if let page = found, work || !page.isWork { return "# \(page.title)\n\n\(page.content)" }
+    if let page = found { return "# \(page.title)\n\n\(page.content)" }
     let index = try await pageIndex()
     return "No such page. Pages:\n" + (index.isEmpty ? "(none)" : index)
   }
 
-  /// Saved facts and pages that share words with `query`, best first; an
-  /// ordinary conversation's search leaves work pages out.
+  /// Saved facts and pages that share words with `query`, best first.
   ///
   /// A page's title and summary count twice as much as its content.
   func search(_ query: String, limit: Int) async throws -> String {
@@ -118,10 +88,9 @@ struct MemoryTools: Sendable {
     let memories: [MemoryRecord] = try await WorkerReads.read(database) { rows in
       try await rows.all(MemoryRecord.self, where: [.equals("owner", owner)])
     }
-    let work = work
     let pages: [MemoryPageRecord] = try await WorkerReads.read(database) { rows in
       try await rows.all(MemoryPageRecord.self, where: [.equals("owner", owner)])
-    }.filter { work || !$0.isWork }
+    }
     let terms = MemoryText.words(query)
     var hits: [(score: Int, line: String)] = []
     for memory in memories {
@@ -152,7 +121,7 @@ struct MemoryTools: Sendable {
     guard try await server.call(.memoryRemember, MemoryRemember(record: record), answer: Bool.self) else {
       return "Already remembered."
     }
-    librarian.enqueue(.remember(owner: owner, fact: content, reason: input.reason, conversation: conversation, work: work))
+    librarian.enqueue(.remember(owner: owner, fact: content, reason: input.reason))
     return "Saved."
   }
 
@@ -162,22 +131,17 @@ struct MemoryTools: Sendable {
     guard !MemoryText.looksSecret(input.content) else { return "Not saved: it looks like it holds a secret or credential." }
     let key = MemoryPageRecord.Key(owner: owner, page: id)
     let existing: MemoryPageRecord? = try await WorkerReads.read(database) { rows in try await rows.find(key) }
-    // Each memory writes only its own pages: Work reads the main pages but
-    // never rewrites them, and an ordinary conversation never sees Work's.
-    if let existing, existing.isWork != work {
-      return "Not saved: the id [[\(id)]] is taken; choose another."
-    }
     let at = now()
     let page = MemoryPageRecord(
       owner: owner, page: id, title: input.title, summary: input.summary, content: input.content,
-      created: existing?.created ?? at, updated: at, work: work ? true : nil)
+      created: existing?.created ?? at, updated: at)
     try await server.call(.memoryPageWrite, MemoryPageWrite(
       page: page, detail: existing == nil ? "Created the page during a conversation." : "Rewrote the page during a conversation.",
-      changes: input.content, reason: "Saved by Harmony during a conversation.", conversation: conversation))
+      changes: input.content, reason: "Saved by Harmony during a conversation."))
     if existing == nil {
       librarian.enqueue(.remember(
         owner: owner, fact: "Memory page [[\(id)]] \"\(input.title)\" holds the details on: \(input.summary)",
-        reason: "A new memory page was saved during a conversation.", conversation: conversation, work: work))
+        reason: "A new memory page was saved during a conversation."))
     }
     return "\(existing == nil ? "Saved" : "Updated") page [[\(id)]]."
   }

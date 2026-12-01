@@ -1,6 +1,5 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// Full-screen editor for a sent user message, shaped like the main composer.

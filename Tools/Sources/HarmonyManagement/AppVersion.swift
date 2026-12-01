@@ -34,15 +34,6 @@ public struct AppVersion: Equatable, Sendable {
   public func infoPlist() throws -> Data {
     let encoder = PropertyListEncoder()
     encoder.outputFormat = .xml
-    return try encoder.encode([
-      "CFBundleShortVersionString": version, "CFBundleVersion": build,
-      // The image viewer's Download adds the picture to Photos.
-      "NSPhotoLibraryAddUsageDescription": "Harmony adds the pictures you download to your photo library.",
-      // The composer's microphone dictates into the message.
-      "NSMicrophoneUsageDescription": "Harmony listens while you dictate a message.",
-      "NSSpeechRecognitionUsageDescription": "Harmony turns what you dictate into text.",
-      // The composer's camera takes a photo to attach.
-      "NSCameraUsageDescription": "Harmony takes the photos you attach to a message.",
-    ])
+    return try encoder.encode(["CFBundleShortVersionString": version, "CFBundleVersion": build])
   }
 }

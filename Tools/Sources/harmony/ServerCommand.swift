@@ -9,7 +9,7 @@ struct ServerCommand: AsyncParsableCommand {
     subcommands: [
       ServerStatusCommand.self, ServerLogsCommand.self, ServerDeployCommand.self, ServerRestartCommand.self,
       ServerStopCommand.self, ServerStartCommand.self, ServerRollbackCommand.self, ServerHealthCommand.self,
-      ServerEnvCommand.self, ServerDeviceLogsCommand.self,
+      ServerEnvCommand.self,
     ],
     defaultSubcommand: ServerStatusCommand.self
   )

@@ -1,4 +1,3 @@
-import AlightUI
 import HarmonyCore
 import SwiftUI
 
@@ -8,7 +7,7 @@ struct SubscriptionQuotaSection: View {
   let login: ModelLogin
 
   var body: some View {
-    AlightSettingsSection("\(login.provider.title) · \(login.email)", footer: footer) {
+    SettingsCard(title: "\(login.provider.title) · \(login.email)", footer: footer) {
       ForEach(login.windows ?? [], id: \.name) { window in
         UsageLimitRow(
           title: Self.title(of: window),

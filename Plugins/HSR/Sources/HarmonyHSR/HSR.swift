@@ -1,4 +1,3 @@
-// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 // In a script (WebAssembly) only FoundationEssentials: full Foundation brings
 // ICU's tens of megabytes into every script module.
 #if canImport(FoundationEssentials)

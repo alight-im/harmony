@@ -52,7 +52,7 @@ enum MessageSearch {
         titles[place.conversation] = try await rows.find(
           ConversationRecord.Key(owner: owner, conversation: place.conversation))
       }
-      guard let conversation = titles[place.conversation] ?? nil, conversation.isListed else { continue }
+      guard let conversation = titles[place.conversation] ?? nil, conversation.temporary == nil else { continue }
       hits.append(MessageSearchHit(
         conversation: conversation.conversation, message: message.message, project: conversation.project,
         title: conversation.title, kind: conversation.kind,

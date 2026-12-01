@@ -196,6 +196,17 @@ final class WasmAppHost {
       saveAppData(value)
     case .deleteAppData(let key):
       deleteAppData(key)
+    case .ask(let page):
+      if let onAsk { onAsk(page) } else { append("Ask AI is not available here.") }
+    case .applyTextStyle(let editor, let style):
+      if let coordinator = editors[editor]?.coordinator {
+        coordinator.apply(style)
+      } else {
+        append("No editor named \(editor) to apply \(style.rawValue) to.")
+      }
+    case .dismissKeyboard:
+      dismissals += 1
+      focusedEditor = nil
     case .watchMachines:
       machineRequests.continuation.yield()
     case .callOnMachine(let call, let machine, let request):
@@ -246,6 +257,25 @@ final class WasmAppHost {
         send(.callAnswer(call: call, answer: nil, error: error.localizedDescription))
       }
     }
+  }
+
+  // MARK: Editors
+
+  /// The App editor that has the keyboard, by name; nil when none.
+  var focusedEditor: String?
+  /// Counts the App's requests to dismiss the keyboard; editors resign when it changes.
+  private(set) var dismissals = 0
+  /// Called for Ask AI with the page to attach (ALIGHT.md, Ask AI).
+  @ObservationIgnored var onAsk: (@MainActor (String?) -> Void)?
+  @ObservationIgnored private var editors: [String: WeakEditor] = [:]
+
+  /// Remembers the editor named `editor`, for the App's style requests.
+  func register(editor: String, _ coordinator: WasmRichTextCoordinator) {
+    editors[editor] = WeakEditor(coordinator: coordinator)
+  }
+
+  private struct WeakEditor {
+    weak var coordinator: WasmRichTextCoordinator?
   }
 
   // MARK: Pages
@@ -319,15 +349,8 @@ final class WasmAppHost {
   private func savePage(_ page: PluginPage) {
     guard let connection else { return }
     let record = pageRecords[page.id]
-    let blocks: [PageBlock]
-    do {
-      blocks = try page.blocks.map(PageBlock.init(plugin:))
-    } catch {
-      append("Saving a page failed: \(error)")
-      return
-    }
     let save = PageSave(
-      page: page.id, parent: page.parent, title: page.title, icon: page.icon, section: record?.section, blocks: blocks,
+      page: page.id, parent: page.parent, title: page.title, icon: page.icon, section: record?.section, blocks: page.blocks,
       order: page.order, project: record?.project, at: Minter.system.now())
     Task {
       do { try await connection.savePage(save) } catch { append("Saving a page failed: \(error.localizedDescription)") }
@@ -352,9 +375,7 @@ final class WasmAppHost {
   }
 
   private static func page(_ record: PageRecord) -> PluginPage {
-    PluginPage(
-      id: record.page, parent: record.parent, title: record.title, icon: record.icon,
-      blocks: record.blocks.map(PluginPageBlock.init), order: record.order)
+    PluginPage(id: record.page, parent: record.parent, title: record.title, icon: record.icon, blocks: record.blocks, order: record.order)
   }
 
   private static func appData(_ record: AppDataRecord) -> PluginAppData {

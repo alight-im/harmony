@@ -12,13 +12,8 @@ struct ReplyStart: Codable, Sendable {
   /// The files the user message carries.
   let attachments: [AttachmentRecord]
   /// The assistant message the user message follows, whose transcript the
-  /// reply continues; nil at the start of a conversation. `system` messages
-  /// between them hold no transcript and are passed over.
+  /// reply continues; nil at the start of a conversation.
   let base: String?
-  /// The events of the `system` message the reply answers, which start its
-  /// turn in place of the person's text; nil when it answers a person
-  /// (docs/DATA.md, Conversation events).
-  var events: [ConversationEvent]? = nil
   let textStream: String
   let thinkingStream: String
 }

@@ -32,12 +32,7 @@ public enum ServerFunctions {
       function(.memoryDocumentWrite, MemoryWorkerMutations.writeDocument),
       function(.memoryPageWrite, MemoryWorkerMutations.writePage),
       function(.promptCachePin, MemoryWorkerMutations.pin),
-      function(.librarianAskClaim, LibrarianAskWorkerMutations.claim),
-      function(.librarianAskFinish, LibrarianAskWorkerMutations.finish),
-      function(.librarianAsksPrune, LibrarianAskWorkerMutations.prune),
       function(.deviceLogsPrinted, DeviceLogWorkerMutations.deletePrinted),
-      function(.modelUsageRecord, ModelUsageWorkerMutations.record),
-      function(.modelUsagePrune, ModelUsageWorkerMutations.prune),
       function(.modelLoginSave, ModelLoginWorkerMutations.save),
       function(.modelLoginsPrune, ModelLoginWorkerMutations.prune),
       function(.modelLoginUsage, ModelLoginWorkerMutations.usage),
@@ -52,27 +47,9 @@ public enum ServerFunctions {
       function(.conversationContext, TunnelWorkerMutations.useContext),
       function(.steeringTake, SubagentWorkerMutations.takeSteering),
       function(.agentReport, SubagentWorkerMutations.report),
-      function(.workSwitch, WorkSwitchWorkerMutations.switchToWork),
       function(.accountOwner, AccountWorkerMutations.markOwner),
-      function(.accountIdentityLink, AccountWorkerMutations.linkIdentity),
-      function(.accountPrograms, AccountWorkerMutations.savePrograms),
       function(.appCatalogPublish, AppWorkerMutations.publishCatalog),
       function(.searchBackfill, SearchBackfillMutations.step),
-      function(.pageWrite, PageWorkerMutations.write),
-      function(.pageRemove, PageWorkerMutations.remove),
-      function(.timerFire, SchedulerWorkerMutations.fire),
-      function(.pluginRunSend, SchedulerWorkerMutations.send),
-      function(.pluginRunSettle, SchedulerWorkerMutations.settle),
-      function(.scheduledRunsPrune, SchedulerWorkerMutations.prune),
-      function(.reviewCallStart, ReviewWorkerMutations.startCall),
-      function(.reviewCallFailed, ReviewWorkerMutations.callFailed),
-      function(.reviewWait, ReviewWorkerMutations.wait),
-      function(.reviewSnapshot, ReviewWorkerMutations.storeSnapshot),
-      function(.reviewJudge, ReviewWorkerMutations.startJudge),
-      function(.reviewJudgeAgain, ReviewWorkerMutations.judgeAgain),
-      function(.reviewDecide, ReviewWorkerMutations.decide),
-      function(.reviewPublished, ReviewWorkerMutations.published),
-      function(.reviewFail, ReviewWorkerMutations.fail),
     ]
   }
 
@@ -136,19 +113,8 @@ enum ReplyMutations {
     conversation.activeLeaf = claim.reply
     conversation.updated = claim.at
     try await rows.save(conversation)
-    // A `system` message (events, docs/DATA.md, Conversation events) holds
-    // no transcript: the reply continues the assistant message before it.
-    var base = message.parent
-    while let id = base,
-      let above = try await rows.find(MessageRecord.Key(owner: claim.owner, conversation: current.conversation, message: id)),
-      above.role == .system
-    {
-      base = above.parent
-    }
-    let events = message.role == .system ? message.parts.compactMap(\.event) : nil
     return ReplyStart(
-      command: current, reply: claim.reply, userText: events == nil ? message.text : "",
-      attachments: message.attachments, base: base, events: events,
+      command: current, reply: claim.reply, userText: message.text, attachments: message.attachments, base: message.parent,
       textStream: textStream, thinkingStream: thinkingStream
     )
   }
@@ -163,11 +129,10 @@ enum ReplyMutations {
     try await streams.append(append.stream, sequence: Number(append.sequence), content: append.text)
   }
 
-  /// Replaces the tool parts and the blocks of a reply that is still streaming.
+  /// Replaces the tool parts of a reply that is still streaming.
   static func parts(_ rows: HarmonyRows, _ change: ReplyParts) async throws {
     guard var message = try await rows.find(change.start.replyKey), message.state == .streaming else { return }
     message.parts = change.parts
-    if let blocks = change.blocks { message.blocks = blocks }
     message.updated = change.at
     try await rows.save(message)
   }
@@ -209,10 +174,6 @@ enum ReplyMutations {
       let answer = finish.text.flatMap { $0.isEmpty ? nil : $0 }
       message.text = text.content.isEmpty ? (answer ?? "") : text.content
       message.thinking = thinking.content.isEmpty ? nil : thinking.content
-      // The blocks were last written when one opened; what streamed since
-      // goes at their end.
-      message.blocks = MessageRecord.blocks(
-        message.blocks, streamedText: message.text, streamedThinking: message.thinking ?? "")
       message.textStream = nil
       message.thinkingStream = nil
       switch finish.outcome {
@@ -263,23 +224,17 @@ enum ReplyMutations {
       case .completed:
         conversation.unread = true
         conversation.lastReply = finish.at
-        if start.events == nil {
-          conversation.failure = nil
-          conversation.unsent = nil
-        }
+        conversation.failure = nil
+        conversation.unsent = nil
       case .failed:
         conversation.failure = finish.failure ?? "The reply failed."
-        if start.events == nil { conversation.unsent = unsent?.message }
+        conversation.unsent = unsent?.message
         conversation.activeLeaf = unsent.map { $0.parent } ?? start.command.message
       case .cancelled:
         break
       }
       conversation.updated = finish.at
-      try await ConversationEventDelivery.settlePending(in: &conversation, rows: rows)
       try await rows.save(conversation)
-      if finish.outcome == .completed {
-        try await WorkspaceSyncScheduling.schedule(conversation, reply: start.reply, at: finish.at, rows: rows)
-      }
     }
   }
 
@@ -290,7 +245,7 @@ enum ReplyMutations {
   ) async throws -> (message: UnsentMessage, parent: String?)? {
     guard let answered = start.command.message else { return nil }
     let key = MessageRecord.Key(owner: start.command.owner, conversation: start.command.conversation, message: answered)
-    guard let message = try await rows.find(key), message.role == .user else { return nil }
+    guard let message = try await rows.find(key) else { return nil }
     let replies = try await rows.all(MessageRecord.self, where: [
       .equals("owner", key.owner), .equals("conversation", key.conversation), .equals("parent", answered),
     ])
@@ -307,23 +262,6 @@ enum ReplyMutations {
     current.instance = completion.instance
     current.updated = completion.at
     try await rows.save(current)
-
-    // A reply no instance has started is stopped before it starts: its
-    // command ends and the conversation is idle, so no device keeps a
-    // running composer for a reply that will never come.
-    let key = ConversationRecord.Key(owner: completion.owner, conversation: current.conversation)
-    guard var conversation = try await rows.find(key), conversation.runState == .queued else { return }
-    let waiting = try await rows.all(CommandRecord.self, where: [.equals("state", CommandState.queued)])
-      .filter { $0.owner == completion.owner && $0.conversation == current.conversation && $0.kind == .reply }
-    for var reply in waiting {
-      reply.state = .completed
-      reply.updated = completion.at
-      try await rows.save(reply)
-    }
-    conversation.runState = .idle
-    conversation.updated = completion.at
-    try await ConversationEventDelivery.settlePending(in: &conversation, rows: rows)
-    try await rows.save(conversation)
   }
 
   /// Requeues abandoned commands (see `WorkerRecovery`).

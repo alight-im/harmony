@@ -1,5 +1,3 @@
-import AlightUI
-import HarmonyUI
 import SwiftUI
 
 #if os(iOS)
@@ -15,7 +13,7 @@ struct DevSection<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
-    AlightSettingsSection(title, footer: footer) { content }
+    SettingsCard(title: title, footer: footer) { content }
   }
 }
 
@@ -60,12 +58,12 @@ struct DevCopyRow: View {
   let title: String
   let value: String
   var copyText: String?
-  @Environment(\.showBanner) private var showBanner
+  @Environment(ToastCenter.self) private var toastCenter
 
   var body: some View {
     Button {
       copy(copyText ?? value)
-      showBanner("\(title) copied")
+      toastCenter.show("\(title) copied")
     } label: {
       DevRow(title: title, detail: value)
     }

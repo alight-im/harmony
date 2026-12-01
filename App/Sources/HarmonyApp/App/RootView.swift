@@ -1,13 +1,7 @@
-import HarmonyCore
-import HarmonyClient
-import AlightAccountUI
-import HarmonyUI
 import SwiftUI
 
-/// The window's content: sign-in when the device has no Alight Account, the
-/// linking view while the server finds a new device account's Harmony
-/// account, and the app once someone is signed in. A remembered account opens
-/// at once, before the device's account has been read.
+/// The window's content: the launch view while Clerk restores the session,
+/// sign-in when nobody is signed in, and the app once someone is.
 struct RootView: View {
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
@@ -16,24 +10,15 @@ struct RootView: View {
     Group {
       switch session.state {
       case .restoring, .signedOut:
-        // The sign-in screen is usable while the account is read. A first
-        // launch must not wait forever on a branded launch view.
+        // The sign-in screen is usable while Clerk restores its client. A
+        // first launch must not wait forever on a branded launch view.
         SignInView()
-      case .linking(let profile):
-        AccountLinkingView(profile: profile)
       case .signedIn(let user):
         // A new palette redraws the window: the color tokens resolve it when drawn.
-        SignedInRoot(user: user).id(user.id)
+        SignedInRoot(user: user).id("\(user.id)-\(settings.palette.rawValue)")
       }
     }
-    // After a password sign-in or a new Alight Account, offer a passkey once.
-    .alightAccountPasskeyOffer(account: DeviceAccount.device.client)
     .onChange(of: session.state, initial: true) { session.remember() }
-    .task { await session.followAccount() }
-    .task(id: session.linkRequest(base: ServerEndpoint(settings).filesBase)) {
-      guard let request = session.linkRequest(base: ServerEndpoint(settings).filesBase) else { return }
-      await session.link(request)
-    }
     #if os(iOS)
       // Views that appear while the keyboard is already up read it from here.
       .task { await KeyboardVisibility.shared.followShows() }

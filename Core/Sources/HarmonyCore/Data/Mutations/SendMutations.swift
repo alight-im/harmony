@@ -74,10 +74,9 @@ public enum SendMutations {
     return answered
   }
 
-  /// Sends a message into a working conversation's reply as a `message`
-  /// event (docs/DATA.md, Steering): by default it goes in at once, and the
-  /// tool the reply waits on becomes a background job. Answers false for an
-  /// idle conversation: that one is sent a message instead.
+  /// Adds a message to a working conversation's `steering`, which its reply
+  /// reads at its next step (docs/DATA.md, Sub-agents, Steering). Answers
+  /// false for an idle conversation: that one is sent a message instead.
   static let steer = MutationFunction(name: HarmonyMutationName.steer.rawValue) { run, caller, arguments in
     let owner = try caller.owner
     let steer = try Check.arguments(SteerMessage.self, from: arguments)
@@ -85,16 +84,15 @@ public enum SendMutations {
       throw FunctionFailure.refused("message must not be empty")
     }
     guard steer.text.count <= Check.maximumText else { throw FunctionFailure.refused("message too long") }
-    if let message = steer.message { try Check.id(message, "message") }
     let rows = HarmonyRows(run)
-    guard let conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: steer.conversation)) else {
+    guard var conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: steer.conversation)) else {
       throw FunctionFailure.refused("no such conversation")
     }
     guard conversation.runState != .idle else { return .bool(false) }
-    let event = ConversationEvent(
-      event: steer.message ?? "steer-\(steer.at)", kind: .message, text: steer.text,
-      interrupts: steer.isInterrupting ? true : nil, at: steer.at)
-    return .bool(try await ConversationEventDelivery.deliver(event, to: steer.conversation, owner: owner, rows: rows))
+    conversation.steering = (conversation.steering ?? []) + [steer.text]
+    conversation.updated = steer.at
+    try await rows.save(conversation)
+    return .bool(true)
   }
 
   static let stop = MutationFunction(name: HarmonyMutationName.stop.rawValue) { run, caller, arguments in
@@ -139,18 +137,6 @@ public enum SendMutations {
     }
   }
 
-  /// The computer a new conversation works on (docs/DATA.md, Where a
-  /// conversation works): the one it names, else, from an app that names
-  /// none (or Cloud), the computer of the owner's first Work folder at its
-  /// `folder`, unless Cloud has a folder there.
-  private static func device(of new: NewConversation, owner: String, rows: HarmonyRows) async throws -> String? {
-    if let device = new.device { return device }
-    guard let path = new.folder else { return nil }
-    let folders = try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)]).filter { $0.path == path }
-    guard !folders.contains(where: { $0.device == nil }) else { return nil }
-    return folders.first?.device
-  }
-
   /// The conversation `send` goes to, made from `newConversation` when it is new.
   private static func conversation(_ send: SendMessage, owner: String, rows: HarmonyRows) async throws -> ConversationRecord {
     if let existing = try await rows.find(ConversationRecord.Key(owner: owner, conversation: send.conversation)) {
@@ -162,7 +148,6 @@ public enum SendMutations {
       owner: owner, conversation: send.conversation, project: try await rows.project(new.project, owner: owner),
       title: new.title,
       kind: new.kind, modelRoute: send.modelRoute, thinking: send.thinking, folder: new.folder,
-      device: try await device(of: new, owner: owner, rows: rows),
       bashMode: new.bashMode == true ? true : nil,
       temporary: new.project == nil ? new.temporary : nil,
       created: send.at, updated: send.at
@@ -176,7 +161,6 @@ public enum SendMutations {
       record.parent = parent
       record.kind = .work
       record.folder = main.folder
-      record.device = main.device
       record.temporary = nil
     }
     return record

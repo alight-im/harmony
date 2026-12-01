@@ -1,9 +1,13 @@
 import HarmonyClient
-import AlightUI
 
-extension ConnectionStatus {
-  /// What the connection banner says for `state`, or `nil` when the
-  /// connection is live and synced.
+/// What the connection banner says about the sync connection.
+struct ConnectionStatus: Equatable {
+  /// The words to show.
+  var text: String
+  /// Whether work is in progress (a spinner) rather than offline (an icon).
+  var isBusy: Bool
+
+  /// The status for `state`, or `nil` when the connection is live and synced.
   static func make(for state: ConnectionState, isSynced: Bool) -> ConnectionStatus? {
     switch state {
     case .idle:

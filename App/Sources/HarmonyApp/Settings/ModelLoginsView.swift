@@ -1,4 +1,3 @@
-import AlightUI
 import AuthenticationServices
 import HarmonyClient
 import HarmonyCore
@@ -21,11 +20,11 @@ struct ModelLoginsView: View {
   @State private var queuedSignIn: ModelLoginProvider?
 
   var body: some View {
-    AlightSettingsPage {
+    SettingsPage {
       ForEach(linkedProviders) { provider in
         section(for: provider)
       }
-      AlightSettingsSection(footer: pageFooter) {}
+      SettingsCard(footer: pageFooter) {}
     }
     .navigationTitle("Model logins")
     .toolbar {
@@ -101,7 +100,7 @@ struct ModelLoginsView: View {
 
   private func section(for provider: ModelLoginProvider) -> some View {
     let linked = logins.filter { $0.provider == provider }
-    return AlightSettingsSection(provider.title) {
+    return SettingsCard(title: provider.title) {
       ForEach(linked) { login in
         ModelLoginRow(login: login)
       }

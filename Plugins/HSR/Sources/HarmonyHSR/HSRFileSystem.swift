@@ -1,4 +1,3 @@
-// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 #if os(WASI)
   import FoundationEssentials
 #else
@@ -82,20 +81,36 @@ public struct HSRFileSystem: Sendable {
   }
 
   /// Searches text files on the host, without spending WebAssembly fuel on
-  /// directory traversal, decoding or matching. Options are modifiers, in
-  /// any order, and `run()` performs it:
+  /// directory traversal, decoding or matching.
   ///
-  ///     let found = try HSR.files.search("CargoHSR").in("apps").glob("*.swift").limit(12).run()
-  ///     let files = try HSR.files.search("TODO").filesOnly().run().total
+  /// Paths in results are relative to the Work folder. `glob` patterns are
+  /// matched against paths relative to `in`; a pattern without `/` matches a
+  /// filename at any depth. An empty `glob` searches every file. Literal
+  /// matching is the default; regular expressions are evaluated per line.
+  /// When `caseSensitive` is nil, uppercase letters in the pattern enable
+  /// case-sensitive matching, otherwise matching is case-insensitive.
+  /// `total` counts matching lines, or matching files when `filesOnly` is
+  /// true. In `filesOnly` mode, each returned entry describes the file's
+  /// first matching line. `maxResults` caps returned matches while the host
+  /// continues scanning to compute the exact total. Match and context lines are clipped
+  /// to 200 characters. Context is limited to 100 lines on either side.
   ///
-  /// See ``HSRFileSearch`` for every option. Paths in results are relative to
-  /// the Work folder.
-  public func search(_ pattern: String) -> HSRFileSearch {
-    HSRFileSearch(files: self, pattern: pattern)
-  }
-
-  /// Runs a search ``HSRFileSearch/run()`` built.
-  func runSearch(_ request: HSRFileSearchRequest, on machine: String?) throws -> HSRSearchResult {
+  /// Invalid UTF-8 files are skipped. Symlinks resolving outside the Work
+  /// folder are skipped, and directory symlink cycles are not followed twice.
+  public func search(
+    _ pattern: String,
+    in path: String = ".",
+    glob: [String] = [],
+    regex: Bool = false,
+    caseSensitive: Bool? = nil,
+    context: Int = 0,
+    maxResults: Int = 50,
+    filesOnly: Bool = false,
+    on machine: String? = nil
+  ) throws -> HSRSearchResult {
+    let request = HSRFileSearchRequest(
+      pattern: pattern, path: path, glob: glob, regex: regex,
+      caseSensitive: caseSensitive, context: context, maxResults: maxResults, filesOnly: filesOnly)
     #if os(WASI)
       return try Self.remote("files.search", request, on: machine)
     #else
@@ -164,9 +179,9 @@ public struct HSRFileSystem: Sendable {
 
   #if !os(WASI)
     private static let maximumSearchResultBytes = 512 * 1024
-    /// How many files ahead of the one being searched the system is asked to
-    /// read (``HSRSearchFileReader/readAhead(atPath:)``).
-    private static let readAheadFiles = 128
+    /// How often a file's line scan checks the run's cancellation: often
+    /// enough that a stopped run ends promptly, rare enough to cost nothing.
+    private static let cancellationCheckLines = 8192
 
     private func performSearch(_ request: HSRFileSearchRequest) throws -> HSRSearchResult {
       guard !request.pattern.isEmpty else { throw HSRFileError.invalidSearchOption("The search pattern must not be empty.") }
@@ -186,43 +201,43 @@ public struct HSRFileSystem: Sendable {
       guard FileManager.default.fileExists(atPath: searchRoot.path(percentEncoded: false)) else {
         throw HSRFileError.missing(request.path)
       }
-      let files = try filesToSearch(at: searchRoot, globs: request.glob)
+      let files = try filesToSearch(at: searchRoot)
       var matches: [HSRMatch] = []
       var total = 0
       var encodedSize = 256
       var canStoreMore = true
 
-      let searched = globs.isEmpty ? files : files.filter { file in globs.contains { $0.matches(file.pathInSearch) } }
-      for (index, file) in searched.enumerated() {
+      for file in files {
         try checkCancelled()
-        // The system reads the files after this one while it is searched.
-        if index == 0 {
-          for next in searched.prefix(Self.readAheadFiles) { HSRSearchFileReader.readAhead(atPath: next.path) }
-        } else if index + Self.readAheadFiles - 1 < searched.count {
-          HSRSearchFileReader.readAhead(atPath: searched[index + Self.readAheadFiles - 1].path)
-        }
-        guard let data = try HSRSearchFileReader.searchableBytes(atPath: file.path),
-              let found = try pattern.matchingLines(in: data, firstOnly: request.filesOnly, checkCancelled: checkCancelled)
-        else { continue }
-        let text = found.text
-        for index in found.lines {
+        let relativeToSearch = relativePath(file, to: searchRoot)
+        guard globs.isEmpty || globs.contains(where: { $0.matches(relativeToSearch) }) else { continue }
+        let data = try Data(contentsOf: file)
+        guard let contents = String(data: data, encoding: .utf8) else { continue }
+        let searchableLines = Self.lines(contents)
+
+        for index in searchableLines.indices {
+          // A stopped run may not finish one huge file either.
+          if index % Self.cancellationCheckLines == 0 { try checkCancelled() }
+          guard pattern.matches(searchableLines[index]) else { continue }
           total += 1
-          guard matches.count < request.maxResults && canStoreMore else { continue }
-          let start = max(0, index - request.context)
-          let end = min(text.lineCount, index + request.context + 1)
-          let match = HSRMatch(
-            path: file.pathInWork,
-            line: index + 1,
-            text: Self.clipped(text.line(index)),
-            before: (start..<index).map { Self.clipped(text.line($0)) },
-            after: ((index + 1)..<end).map { Self.clipped(text.line($0)) })
-          let matchSize = try JSONEncoder().encode(match).count
-          if encodedSize + matchSize + 2 <= Self.maximumSearchResultBytes {
-            matches.append(match)
-            encodedSize += matchSize + 1
-          } else {
-            canStoreMore = false
+          if matches.count < request.maxResults && canStoreMore {
+            let start = max(0, index - request.context)
+            let end = min(searchableLines.count, index + request.context + 1)
+            let match = HSRMatch(
+              path: pathInsideWork(file),
+              line: index + 1,
+              text: Self.clipped(searchableLines[index]),
+              before: searchableLines[start..<index].map(Self.clipped),
+              after: searchableLines[(index + 1)..<end].map(Self.clipped))
+            let matchSize = try JSONEncoder().encode(match).count
+            if encodedSize + matchSize + 2 <= Self.maximumSearchResultBytes {
+              matches.append(match)
+              encodedSize += matchSize + 1
+            } else {
+              canStoreMore = false
+            }
           }
+          if request.filesOnly { break }
         }
       }
       return HSRSearchResult(matches: matches, total: total, truncated: total > matches.count)
@@ -236,99 +251,47 @@ public struct HSRFileSystem: Sendable {
       }
       let target = resolved(searchRoot)
       guard try Self.isDirectory(target) else { throw HSRFileError.notDirectory(request.path) }
-      return try filesToSearch(at: searchRoot, globs: [request.glob])
-        .filter { glob.matches($0.pathInSearch) }
-        .map(\.pathInWork)
+      return try filesToSearch(at: searchRoot)
+        .filter { glob.matches(relativePath($0, to: searchRoot)) }
+        .map(pathInsideWork)
     }
 
-    /// Build output, dependency checkouts and VCS stores: a walk below the
-    /// search root never descends into them, because one `.build` holds more
-    /// files than the sources around it and made a search take minutes. A
-    /// search rooted inside one still walks it, and a glob naming one of
-    /// these folders opts back in.
-    static let skippedDirectories: Set<String> = [
-      ".build", ".git", ".cairn", ".swiftpm", ".bsp", "node_modules", "target",
-      "DerivedData", ".gradle", "__pycache__", ".venv", ".next", "Pods",
-    ]
-
-    static func skipped(for globs: [String]) -> Set<String> {
-      skippedDirectories.filter { name in !globs.contains { $0.contains(name) } }
-    }
-
-    /// Every regular file below `searchRoot`, sorted by path, or the file
-    /// `searchRoot` names.
-    private func filesToSearch(at searchRoot: URL, globs: [String] = []) throws -> [HSRWalkedFile] {
+    private func filesToSearch(at searchRoot: URL) throws -> [URL] {
       let target = resolved(searchRoot)
       guard isWithin(target) else { throw HSRFileError.outsideFolder(searchRoot.path(percentEncoded: false)) }
       if try Self.isDirectory(target) {
         var visited = Set<String>()
-        var files: [HSRWalkedFile] = []
-        let searchPath = normalizedPath(searchRoot)
-        // A folder URL's path may end in `/` already.
-        let inWork = pathInsideWork(searchRoot)
-        let folder = HSRWalkFolder(
-          path: searchPath, resolvedPath: normalizedPath(target),
-          pathInWork: searchPath == normalizedPath(root) ? "" : inWork.hasSuffix("/") ? inWork : inWork + "/",
-          pathInSearch: "")
-        try collectFiles(in: folder, skipping: Self.skipped(for: globs), visited: &visited, files: &files)
-        return files.sorted { $0.pathInWork < $1.pathInWork }
+        var files: [URL] = []
+        try collectFiles(in: searchRoot, visited: &visited, files: &files)
+        return files.sorted { $0.path(percentEncoded: false) < $1.path(percentEncoded: false) }
       }
       guard try Self.isRegularFile(target) else {
         throw HSRFileError.notFile(searchRoot.path(percentEncoded: false))
       }
-      return [HSRWalkedFile(
-        path: searchRoot.path(percentEncoded: false), pathInWork: pathInsideWork(searchRoot),
-        pathInSearch: relativePath(searchRoot, to: searchRoot))]
+      return [searchRoot]
     }
 
-    /// Adds the regular files below `folder` to `files`. Each folder is
-    /// listed once with its entries' kinds (``HSRDirectoryEntry``), so only
-    /// a symlink costs a lookup of its own: it is resolved, skipped when it
-    /// leads outside the Work folder, and a directory reached twice is
-    /// walked once. Entries are visited in case-insensitive name order, so
-    /// which of two paths to one directory is walked never depends on the
-    /// file system's listing order.
-    private func collectFiles(
-      in folder: HSRWalkFolder, skipping: Set<String>, visited: inout Set<String>, files: inout [HSRWalkedFile]
-    ) throws {
+    private func collectFiles(in directory: URL, visited: inout Set<String>, files: inout [URL]) throws {
       try checkCancelled()
-      guard visited.insert(folder.resolvedPath).inserted else { return }
-      let keyed: [(entry: HSRDirectoryEntry, key: String)] = try HSRDirectoryEntry.entries(inDirectory: folder.path)
-        .map { entry in (entry, entry.name.lowercased()) }
-      let entries = keyed.sorted { left, right in
-        left.key == right.key ? left.entry.name < right.entry.name : left.key < right.key
-      }.map(\.entry)
-      for entry in entries {
-        let name = entry.name
-        // Plain-name check first: the skipped folders are never looked into.
-        if skipping.contains(name) || (name.hasPrefix(".build-") && skipping.contains(".build")) { continue }
-        let path = folder.path(of: name)
-        let pathInWork = folder.pathInWork + name
-        let pathInSearch = folder.pathInSearch + name
-        switch entry.kind {
-        case .symbolicLink:
-          let childTarget = resolved(URL(filePath: path))
-          // A Work symlink may point outside its capability root.
-          guard isWithin(childTarget) else { continue }
-          if try Self.isDirectory(childTarget) {
-            try collectFiles(
-              in: HSRWalkFolder(
-                path: path, resolvedPath: normalizedPath(childTarget),
-                pathInWork: pathInWork + "/", pathInSearch: pathInSearch + "/"),
-              skipping: skipping, visited: &visited, files: &files)
-          } else if try Self.isRegularFile(childTarget) {
-            files.append(HSRWalkedFile(path: path, pathInWork: pathInWork, pathInSearch: pathInSearch))
-          }
-        case .directory:
-          try collectFiles(
-            in: HSRWalkFolder(
-              path: path, resolvedPath: folder.resolvedPath(of: name),
-              pathInWork: pathInWork + "/", pathInSearch: pathInSearch + "/"),
-            skipping: skipping, visited: &visited, files: &files)
-        case .regularFile:
-          files.append(HSRWalkedFile(path: path, pathInWork: pathInWork, pathInSearch: pathInSearch))
-        case .other:
-          continue
+      let target = resolved(directory)
+      guard isWithin(target) else { return }
+      guard visited.insert(normalizedPath(target)).inserted else { return }
+      let names = try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))
+        .sorted { left, right in
+          let leftKey = left.lowercased()
+          let rightKey = right.lowercased()
+          return leftKey == rightKey ? left < right : leftKey < rightKey
+        }
+      for name in names {
+        try checkCancelled()
+        let child = directory.appending(path: name)
+        let childTarget = resolved(child)
+        // A Work symlink may point outside its capability root.
+        guard isWithin(childTarget) else { continue }
+        if try Self.isDirectory(childTarget) {
+          try collectFiles(in: child, visited: &visited, files: &files)
+        } else if try Self.isRegularFile(childTarget) {
+          files.append(child)
         }
       }
     }
@@ -347,6 +310,13 @@ public struct HSRFileSystem: Sendable {
       if filePath == rootPath { return file.lastPathComponent }
       let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
       return String(filePath.dropFirst(prefix.count))
+    }
+
+    private static func lines(_ contents: String) -> [String] {
+      guard !contents.isEmpty else { return [] }
+      var lines = contents.components(separatedBy: "\n")
+      if lines.last == "" { lines.removeLast() }
+      return lines.map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
     }
 
     private static func clipped(_ line: String) -> String {
@@ -479,6 +449,27 @@ public struct HSRSearchResult: Codable, Sendable, Equatable, CustomStringConvert
 }
 
 #if !os(WASI)
+  private struct HSRSearchPattern {
+    private let literal: String
+    private let options: String.CompareOptions
+    private let regularExpression: NSRegularExpression?
+
+    init(_ pattern: String, regex: Bool, caseSensitive: Bool) throws {
+      literal = pattern
+      options = caseSensitive ? [] : [.caseInsensitive]
+      regularExpression = regex
+        ? try NSRegularExpression(pattern: pattern, options: caseSensitive ? [] : [.caseInsensitive])
+        : nil
+    }
+
+    func matches(_ line: String) -> Bool {
+      if let regularExpression {
+        return regularExpression.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+      }
+      return line.range(of: literal, options: options) != nil
+    }
+  }
+
   private struct HSRFileGlob {
     private let expression: NSRegularExpression
     private let matchesBasename: Bool

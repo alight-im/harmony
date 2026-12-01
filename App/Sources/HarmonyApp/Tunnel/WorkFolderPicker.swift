@@ -1,5 +1,4 @@
 import HarmonyClient
-import HarmonyUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -15,7 +14,7 @@ struct WorkFolderPicker: View {
 
   var body: some View {
     NavigationStack {
-      SheetForm {
+      Form {
         Section {
           TextField("Path, such as ~/Developer/project", text: $path)
             .autocorrectionDisabled()
@@ -28,7 +27,9 @@ struct WorkFolderPicker: View {
           Text("The folder's full path on the computer.")
         }
       }
+      .formStyle(.grouped)
       .navigationTitle("Add Folder")
+      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

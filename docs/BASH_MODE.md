@@ -38,11 +38,13 @@ has none: choose a Work folder on one of your computers." and runs nothing.
 ## Session UI
 
 Every **Work** session whose account is entitled to `host_machine` has a
-**Bash Mode** toggle (the terminal symbol, a checkmark while on) in its own
-section of the conversation's … menu; its help text says commands run on
+terminal control in the trailing end of its top toolbar, before the
+session's other controls. It is a direct toggle: secondary when off,
+primary when on. Its accessibility label says whether it turns
+experimental bash mode on or off, and its help text says commands run on
 the session's chosen computer. Chat conversations never show it: it is a
-Work control. A new conversation has no … menu yet, so bash mode is
-turned on once it exists.
+Work control, and on the new-chat screen it appears once the pending kind is
+Work.
 
 On a conversation that exists, toggling saves the conversation at once. On
 the new-chat screen the choice is pending local state and is written when

@@ -1,4 +1,3 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -17,9 +16,9 @@ struct PersonalizationSettingsView: View {
     let stored = model.preferences.preferences?.profile ?? ""
     let loaded = model.preferences.isSynced || model.preferences.preferences?.updated ?? 0 > 0
     let content = draft ?? stored
-    AlightSettingsPage {
-      AlightSettingsSection(
-        "Personality",
+    SettingsPage {
+      SettingsCard(
+        title: "Personality",
         footer: personalityNote ?? "The voice of everything Harmony says and of what it remembers. Switching rewrites your memory in the new voice — that costs model tokens once."
       ) {
         ForEach(Personality.allCases, id: \.self) { personality in
@@ -45,7 +44,7 @@ struct PersonalizationSettingsView: View {
         }
       }
 
-      AlightSettingsSection("Instructions", footer: note ?? (loaded ? nil : "Waiting to sync with the server.")) {
+      SettingsCard(title: "Instructions", footer: note ?? (loaded ? nil : "Waiting to sync with the server.")) {
         TextField(
           "How Harmony should reply, and what it should know about you.",
           text: Binding(get: { content }, set: { draft = $0 }), axis: .vertical

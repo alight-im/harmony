@@ -1,6 +1,4 @@
 import HarmonyClient
-import AlightUI
-import HarmonyUI
 import SwiftUI
 
 /// A small pill at the top of the main surface that says when the app is
@@ -11,24 +9,42 @@ struct ConnectionBanner: View {
 
   var body: some View {
     VStack(spacing: 6) {
-      // The connection's state and the list's failure, as banners: the
-      // state stays while it lasts, the failure until it is dismissed.
       if let status {
-        AlightBannerCard(
-          text: status.text, systemImage: status.isBusy ? nil : "wifi.slash", showsProgress: status.isBusy,
-          tint: .secondary
-        )
+        HStack(spacing: 6) {
+          if status.isBusy {
+            ProgressView().controlSize(.mini)
+          } else {
+            Image(systemName: "wifi.slash").font(.caption)
+          }
+          Text(status.text)
+        }
+        .font(.caption.weight(.medium))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.regularMaterial, in: Capsule())
         .transition(.move(edge: .top).combined(with: .opacity))
       }
       if let failure = model.list.failure {
-        AlightBannerCard(
-          text: Self.message(for: failure), systemImage: "exclamationmark.triangle", tint: .red,
-          onClose: { model.list.dismissFailure() }
-        )
-        .transition(.move(edge: .top).combined(with: .opacity))
+        Button {
+          model.list.dismissFailure()
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "exclamationmark.triangle").font(.caption)
+            Text(Self.message(for: failure)).lineLimit(2)
+            Image(systemName: "xmark").font(.caption2.weight(.bold))
+          }
+          .font(.caption.weight(.medium))
+          .foregroundStyle(.red)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 6)
+          .background(.regularMaterial, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss error")
       }
     }
-    .alightBannerPlacement()
+    .padding(.top, Platform.isPhone ? 8 : 12)
     .animation(.snappy(duration: 0.25), value: status)
   }
 

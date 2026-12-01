@@ -25,11 +25,9 @@ enum ReplySteps {
     try await server.call(.replyAppend, StreamAppend(stream: stream, sequence: sequence, text: text))
   }
 
-  /// Replaces the reply's tool parts and its blocks so far.
-  static func parts(
-    _ parts: [MessagePart], blocks: [MessageBlock], of start: ReplyStart, at now: Int64, on server: SyncServer
-  ) async throws {
-    try await server.call(.replyParts, ReplyParts(start: start, parts: parts, blocks: blocks, at: now))
+  /// Replaces the reply's tool parts.
+  static func parts(_ parts: [MessagePart], of start: ReplyStart, at now: Int64, on server: SyncServer) async throws {
+    try await server.call(.replyParts, ReplyParts(start: start, parts: parts, at: now))
   }
 
   /// Renews the command's lease.

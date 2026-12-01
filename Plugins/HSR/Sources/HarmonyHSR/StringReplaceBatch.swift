@@ -1,41 +1,22 @@
-// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 #if canImport(FoundationEssentials)
   import FoundationEssentials
 #else
   import Foundation
 #endif
 
-/// One exact text replacement in a file inside the selected Work folder:
-/// `find` and `replace`, the same words as every Harmony edit
-/// (`patch_and_run_script`, V4A).
+/// One exact text replacement in a file inside the selected Work folder.
 public struct HSRTextReplacement: Codable, Sendable, Equatable {
   public var path: String
   public var find: String
-  public var replace: String
+  public var replaceWith: String
   /// The number of matches required before any file is changed.
   public var expectedOccurrences: Int
 
-  public init(path: String, find: String, replace: String, expectedOccurrences: Int = 1) {
+  public init(path: String, find: String, replaceWith: String, expectedOccurrences: Int = 1) {
     self.path = path
     self.find = find
-    self.replace = replace
+    self.replaceWith = replaceWith
     self.expectedOccurrences = expectedOccurrences
-  }
-
-  private enum CodingKeys: String, CodingKey { case path, find, replace, expectedOccurrences }
-  /// The key older machines send for `replace`.
-  private enum LegacyKeys: String, CodingKey { case replaceWith }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    path = try container.decode(String.self, forKey: .path)
-    find = try container.decode(String.self, forKey: .find)
-    expectedOccurrences = try container.decodeIfPresent(Int.self, forKey: .expectedOccurrences) ?? 1
-    if let replace = try container.decodeIfPresent(String.self, forKey: .replace) {
-      self.replace = replace
-    } else {
-      replace = try decoder.container(keyedBy: LegacyKeys.self).decode(String.self, forKey: .replaceWith)
-    }
   }
 }
 
@@ -55,7 +36,7 @@ public enum StringReplace {
   /// Replaces exact text in one file, failing without writing when the text
   /// is not found the expected number of times.
   public static func apply(
-    _ replacement: HSRTextReplacement, in files: HSRFileSystem = HSR.files, on machine: String? = nil
+    _ replacement: HSRTextReplacement, in files: HSRFileSystem, on machine: String? = nil
   ) throws -> HSRReplacementResult {
     try StringReplaceBatch.apply([replacement], in: files, on: machine)[0]
   }
@@ -71,7 +52,7 @@ public enum StringReplaceBatch {
   /// Applies several exact text replacements, checking every one before any
   /// file is written: if one fails, none changes.
   public static func apply(
-    _ replacements: [HSRTextReplacement], in files: HSRFileSystem = HSR.files, on machine: String? = nil
+    _ replacements: [HSRTextReplacement], in files: HSRFileSystem, on machine: String? = nil
   ) throws -> [HSRReplacementResult] {
     if let machine {
       // Checked and written by that machine's host, all before any write there.
@@ -95,7 +76,7 @@ public enum StringReplaceBatch {
         throw HSRReplacementError.matchCount(
           path: replacement.path, expected: replacement.expectedOccurrences, found: ranges.count)
       }
-      matches[replacement.path, default: []] += ranges.map { Match(range: $0, replacement: replacement.replace) }
+      matches[replacement.path, default: []] += ranges.map { Match(range: $0, replacement: replacement.replaceWith) }
     }
 
     var changed: [String: String] = [:]

@@ -42,11 +42,10 @@ public struct HarmonyRows: Sendable {
   }
 
   /// Saves a conversation and its ordered navigation entry atomically. A
-  /// conversation that is not listed (temporary, or a sub-agent) has no
-  /// entry, so it stays out of history.
+  /// temporary conversation has no entry, so it stays out of history.
   public func save(_ record: ConversationRecord) async throws {
-    if let previous = try await find(record.key), previous.isListed {
-      let unlisted = !record.isListed
+    if let previous = try await find(record.key), previous.temporary == nil {
+      let unlisted = record.temporary != nil
       if unlisted || ConversationIndexRecord.position(for: previous) != ConversationIndexRecord.position(for: record) {
         try await remove(ConversationIndexRecord(previous).key)
       }
@@ -57,7 +56,7 @@ public struct HarmonyRows: Sendable {
       }
     }
     try await run.tables().replace(try Document(encoding: record), in: try await table(.conversations))
-    guard record.isListed else { return }
+    guard record.temporary == nil else { return }
     let index = ConversationIndexRecord(record)
     try await run.tables().replace(try Document(encoding: index), in: try await table(.conversationIndex))
     if let project = ProjectConversationIndexRecord(record) {
@@ -88,7 +87,7 @@ public struct HarmonyRows: Sendable {
 
   /// Deletes a conversation and its navigation index entry together.
   public func remove(_ key: ConversationRecord.Key) async throws {
-    if let existing = try await find(key), existing.isListed {
+    if let existing = try await find(key), existing.temporary == nil {
       try await remove(ConversationIndexRecord(existing).key)
       if let project = ProjectConversationIndexRecord(existing) { try await remove(project.key) }
     }
@@ -134,12 +133,6 @@ public struct HarmonyRows: Sendable {
       }
     }
     return removed
-  }
-
-  /// Whether this database has `table`: the server always has every table,
-  /// a replica only those sync gave it.
-  public func has(_ table: HarmonyTable) async throws -> Bool {
-    try await run.tables().table(named: table.name) != nil
   }
 
   /// The durable streams of this run.

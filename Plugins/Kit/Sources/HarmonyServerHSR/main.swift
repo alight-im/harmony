@@ -50,16 +50,6 @@ private struct HarmonyServerInvocation {
       if request.json == true { arguments.append("--json") }
       input = nil
       timeoutSeconds = 60
-    case "usage":
-      arguments = [
-        "usage", "--since", request.since ?? "24h", "--by", request.by ?? "purpose", "--top", String(request.top ?? 10),
-      ]
-      if let conversation = request.conversation { arguments += ["--conversation", conversation] }
-      if let purpose = request.purpose { arguments += ["--purpose", purpose] }
-      if request.calls == true { arguments.append("--calls") }
-      if request.json == true { arguments.append("--json") }
-      input = nil
-      timeoutSeconds = 120
     case "environmentNames":
       arguments = ["server", "env", "list"]
       if request.json == true { arguments.append("--json") }

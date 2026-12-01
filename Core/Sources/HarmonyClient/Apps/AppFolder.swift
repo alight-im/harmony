@@ -5,7 +5,7 @@ import Logging
 
 /// Keeps a device's plugins folder equal to the account's enabled Apps at
 /// their current version, as the server syncs them (`harmony-apps`,
-/// PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps). The apps and every
+/// PLUGIN_ARCHITECTURE.md, Every device has every App). The apps and every
 /// tunnel agent run one.
 ///
 /// An App's file is `<app>.hsr`, with the SHA-256 of the bytes it holds in

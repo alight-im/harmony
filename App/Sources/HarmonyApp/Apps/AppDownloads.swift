@@ -6,7 +6,7 @@ import Kten
 import Observation
 
 /// This device's copy of the account's enabled Apps, kept by the shared
-/// ``AppFolder`` (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps), with
+/// ``AppFolder`` (PLUGIN_ARCHITECTURE.md, Every device has every App), with
 /// each App's install state for the pages. The App's page, its HSR plugin and
 /// its Helper all run from these files; the app carries no App.
 @MainActor

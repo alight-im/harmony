@@ -1,5 +1,4 @@
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The card an edit tool call leaves in the reply: the file it changed, how

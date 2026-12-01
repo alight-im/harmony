@@ -14,16 +14,8 @@ public struct MemoryDocumentRecord: Codable, Sendable, Equatable {
   /// When the document last changed, or nil.
   public var updated: Int64?
   public var backfill: MemoryBackfill?
-  /// The work profile: the small note Work conversations get in place of
-  /// the profile; nil before there is one (docs/DATA.md, Work memory).
-  public var work: String?
-  /// Counts each change to the work profile; nil before the first.
-  public var workVersion: Int64?
 
-  public init(
-    owner: String, document: String, version: Int64, voice: Personality? = nil, manualEdited: Int64? = nil,
-    updated: Int64? = nil, backfill: MemoryBackfill? = nil, work: String? = nil, workVersion: Int64? = nil
-  ) {
+  public init(owner: String, document: String, version: Int64, voice: Personality? = nil, manualEdited: Int64? = nil, updated: Int64? = nil, backfill: MemoryBackfill? = nil) {
     self.owner = owner
     self.document = document
     self.version = version
@@ -31,7 +23,5 @@ public struct MemoryDocumentRecord: Codable, Sendable, Equatable {
     self.manualEdited = manualEdited
     self.updated = updated
     self.backfill = backfill
-    self.work = work
-    self.workVersion = workVersion
   }
 }

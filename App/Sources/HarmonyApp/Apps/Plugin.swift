@@ -5,13 +5,12 @@ import HarmonyCore
 /// page), made from its synced ``AppListing``.
 struct Plugin: Identifiable, Hashable, Sendable {
   let id: String
-  /// The App's name, such as "Aven".
+  /// The App's name, such as "Alight".
   var name: String
   /// One line under the name in lists.
   var tagline: String
-  /// Its publisher's name, shown as "By …" and in the information table:
-  /// the publisher's own, kept once for all its Apps.
-  var publisher: String
+  /// Who made it, shown as "By …" and in the information table.
+  var developer: String
   /// The long description on its page, cut to three lines until "More".
   var summary: String
   var icon: PluginIcon
@@ -28,15 +27,8 @@ struct Plugin: Identifiable, Hashable, Sendable {
   /// Its components: a UI, an HSR plugin.
   var hasUI: Bool
   var hasPlugin: Bool
-  /// The executables its plugin runs on the computer (`HostTools`).
-  var hostTools: [String] = []
-  /// Its HSR plugin's functions: all of them for an App without groups,
-  /// the ungrouped ones for an App with groups.
+  /// Its HSR plugin's functions.
   var functions: [AppDetails.Function]
-  /// Its groups of functions, each read a page at a time; empty for most Apps.
-  var groups: [AppDetails.Group] = []
-  /// How many functions it has in all, groups included.
-  var functionCount = 0
   /// The skills it brings.
   var skills: [PluginSkill]
   /// The accounts connected to it.
@@ -48,10 +40,6 @@ struct Plugin: Identifiable, Hashable, Sendable {
   var versions: [String]
   /// "Read", or "Read and Write".
   var capabilities: String
-  /// Its publisher's id, which a rename names.
-  var publisherID = ""
-  /// Whether the account may rename its publisher.
-  var canRenamePublisher = false
 
   /// Whether it is the HSR App, which cannot be disabled or removed.
   var isAlwaysEnabled: Bool { id == "hsr" }
@@ -63,7 +51,7 @@ struct Plugin: Identifiable, Hashable, Sendable {
   var information: [PluginFact] {
     [
       PluginFact(label: "Capabilities", value: capabilities),
-      PluginFact(label: "Publisher", value: publisher),
+      PluginFact(label: "Developer", value: developer),
       PluginFact(label: "Version", value: version),
     ]
   }
@@ -72,11 +60,8 @@ struct Plugin: Identifiable, Hashable, Sendable {
   init(_ listing: AppListing, icon picture: Data? = nil) {
     id = listing.app
     name = listing.details.name
-    hostTools = listing.details.hostTools ?? []
     tagline = listing.details.summary
-    publisher = listing.publisherDisplayName
-    publisherID = listing.details.publisher
-    canRenamePublisher = listing.canRenamePublisher ?? false
+    developer = listing.details.developer
     summary = listing.details.description
     icon = picture.map(PluginIcon.picture) ?? .app
     isInstalled = listing.installed
@@ -87,8 +72,6 @@ struct Plugin: Identifiable, Hashable, Sendable {
     hasUI = listing.details.hasUI
     hasPlugin = listing.details.hasPlugin
     functions = listing.details.functions
-    groups = listing.details.groups ?? []
-    functionCount = listing.details.totalFunctions
     skills = []
     accounts = []
     version = listing.version

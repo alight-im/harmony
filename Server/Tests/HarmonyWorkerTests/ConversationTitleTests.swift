@@ -1,4 +1,3 @@
-import Foundation
 import HarmonyCore
 @testable import HarmonyWorker
 import Testing
@@ -78,12 +77,6 @@ struct ConversationTitleTests {
     await rig.harness.close()
   }
 
-  @Test("the title model is asked for at most nine words")
-  func nineWords() throws {
-    let prompts = try AgentPromptLibrary.loadBundled()
-    #expect(try prompts.render(section: "title").contains("at most nine words"))
-  }
-
   @Test("titles follow the first and second messages, then pauses from the fifth on, never in Work after the second")
   func schedule() {
     #expect(ConversationTitleSchedule.timing(userMessages: 1, kind: .chat) == .now)
@@ -114,10 +107,7 @@ struct ConversationTitleTests {
     #expect(ConversationTitleText.cleaned("  ") == nil)
     #expect(ConversationTitleText.cleaned("User Safety: safe") == nil)
     #expect(ConversationTitleText.cleaned("unsafe") == nil)
-    // Kept whole up to 100 characters; longer ones are cut to 80 plus "...".
-    let hundred = String(repeating: "abcd ", count: 20).trimmingCharacters(in: .whitespaces)
-    #expect(ConversationTitleText.cleaned(hundred) == hundred)
     let long = String(repeating: "word ", count: 30)
-    #expect(ConversationTitleText.cleaned(long)?.count == 83)
+    #expect(ConversationTitleText.cleaned(long)?.count == 63)
   }
 }

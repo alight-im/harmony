@@ -1,0 +1,1 @@
+Swift Tools lets Harmony work with Swift packages on your computer: resolve dependencies, build for any target triple in debug or release, run executables, run tests with a filter, clean, describe a package and list its dependencies. It has no screen of its own; Harmony uses it in Work sessions.

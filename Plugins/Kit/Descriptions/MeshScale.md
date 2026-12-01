@@ -1,0 +1,1 @@
+MeshScale lets Harmony control the WireGuard mesh on your computers: enroll a device, bring the mesh up or down, read the status and peer table of any machine in the account, mint enrollment keys on a control plane, and link control planes into one federated mesh. It has no screen of its own; Harmony uses it in Work sessions.

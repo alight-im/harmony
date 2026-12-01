@@ -1,5 +1,4 @@
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// One computer in Settings > Tunnel: its name, whether its agent is

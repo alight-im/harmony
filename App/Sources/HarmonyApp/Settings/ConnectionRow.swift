@@ -1,4 +1,3 @@
-import AlightUI
 import HarmonyClient
 import SwiftUI
 
@@ -8,8 +7,8 @@ struct ConnectionRow: View {
 
   var body: some View {
     let summary = ConnectionSummary(state: model.connectionState, isSynced: model.preferences.isSynced)
-    AlightSettingsRow("Connection",
-      systemImage: summary.isOffline ? "icloud.slash" : "checkmark.icloud",
+    SettingsRow(
+      systemImage: summary.isOffline ? "icloud.slash" : "checkmark.icloud", title: "Connection",
       subtitle: summary.detail
     ) {
       if summary.isBusy {

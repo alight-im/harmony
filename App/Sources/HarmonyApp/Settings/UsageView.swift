@@ -1,7 +1,5 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// How much of the plan is used: one limit per row, with a bar and when it
@@ -13,14 +11,14 @@ struct UsageDetailView: View {
   @State private var loginsFailure: String?
 
   var body: some View {
-    AlightSettingsPage {
+    SettingsPage {
       if let account = app.account {
         // Windows close with time, not with a change on the server.
         TimelineView(.periodic(from: .now, by: 60)) { context in
           planCards(account, now: Int64(context.date.timeIntervalSince1970 * 1000))
         }
       } else {
-        AlightSettingsSection("Plan", footer: app.accountFailure.map { "Couldn't load your plan: \($0)" }) {
+        SettingsCard(title: "Plan", footer: app.accountFailure.map { "Couldn't load your plan: \($0)" }) {
           LabeledContent("Plan", value: "Loading…")
         }
       }
@@ -28,10 +26,10 @@ struct UsageDetailView: View {
         SubscriptionQuotaSection(login: login)
       }
       if let loginsFailure {
-        AlightSettingsSection("Model logins", footer: "Couldn't load them: \(loginsFailure)") { EmptyView() }
+        SettingsCard(title: "Model logins", footer: "Couldn't load them: \(loginsFailure)") { EmptyView() }
       }
       if let spend = app.account?.spend {
-        AlightSettingsSection("At API prices", footer: "Every reply, whatever login served it.") {
+        SettingsCard(title: "At API prices", footer: "Every reply, whatever login served it.") {
           UsageValueRow(title: "This month", value: Double(spend.monthUsed) / 1_000_000)
           UsageValueRow(title: "All time", value: Double(spend.total) / 1_000_000)
         }
@@ -60,7 +58,7 @@ struct UsageDetailView: View {
     let footer = account.limited
       ? "Counts only models Harmony serves. Your own logins have their limits below."
       : "Your limits don't stop you unless enforced on the Developer page."
-    AlightSettingsSection(account.planName, footer: footer) {
+    SettingsCard(title: account.planName, footer: footer) {
       row("Current session", account.fiveHour, now: now)
       row("Weekly", account.weekly, now: now)
     }

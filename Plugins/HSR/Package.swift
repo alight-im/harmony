@@ -15,25 +15,12 @@ let package = Package(
     .library(name: "HSRToolList", targets: ["HSRToolList"]),
     .executable(name: "hsr-package", targets: ["hsr-package"]),
     .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
-    // Reads an App's script interface from its declared script API.
-    .library(name: "HSRScriptInterfaceExtraction", targets: ["HSRScriptInterfaceExtraction"]),
-    // The ACS and AWS Apps' plugin logic, for their HSR plugins in the Kit.
-    .library(name: "HSRCloudPlugins", targets: ["HSRCloudPlugins"]),
-    // The code review adapters' logic (docs/REVIEW.md, Adapters).
-    .library(name: "HSRVersionControlAdapters", targets: ["HSRVersionControlAdapters"]),
-    // The AWS generator (AWSModels/ → Swift modules and tools).
-    .executable(name: "hsr-aws-codegen", targets: ["hsr-aws-codegen"]),
-    .library(name: "HSRAWSCodegen", targets: ["HSRAWSCodegen"]),
   ],
   dependencies: [
-    // SHA-256 keys of Wasmtime's disk cache (PLUGIN_ARCHITECTURE.md, Engines).
-    .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0" ..< "6.0.0"),
-    // Wasmtime's prebuilt C API: HSR's only engine, on macOS and glibc Linux.
-    .package(path: "../../../../third-party/wasmtime"),
+    .package(url: "https://github.com/swiftwasm/WasmKit.git", from: "0.4.2"),
     .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
     .package(path: "../../Tools/ErrorHandling"),
     .package(path: "../../../../swift-packages/kten"),
-    .package(path: "../../../../swift-packages/klist"),
   ],
   targets: [
     // The `.hsr` format alone, without the WebAssembly runtime, for the
@@ -43,11 +30,12 @@ let package = Package(
       "HSRToolList",
       "HSRAppPackage",
       .product(name: "Kten", package: "kten"),
-      .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
-      .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.macOS, .linux])),
+      .product(name: "WasmKit", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
+      .product(name: "WasmKitWASI", package: "WasmKit", condition: .when(platforms: [.macOS, .linux])),
     ], swiftSettings: [.enableExperimentalFeature("Extern")], plugins: errorHandling),
-    // The base runtime's functions with their headers and descriptions,
-    // generated at build time from the script SDK's sources, and its skill.
+    // Every script API function with its header and description, generated
+    // at build time from the script SDK's sources, and each plugin's
+    // description and skill.
     .target(
       name: "HSRToolList",
       resources: [.process("Skills")],
@@ -66,48 +54,9 @@ let package = Package(
     // The `.hsr` file).
     .executableTarget(
       name: "hsr-package",
-      dependencies: [
-        "HSRAppPackage", "HSRAppManifest", "HSRScriptInterfaceExtraction", .product(name: "Kten", package: "kten"),
-      ],
+      dependencies: ["HSRAppPackage", .product(name: "Kten", package: "kten")],
       plugins: errorHandling
     ),
-    // An App folder's `App.klist` (PLUGIN_ARCHITECTURE.md, Writing App.klist),
-    // read with the shared klist reader, swift-packages/klist.
-    .target(name: "HSRAppManifest", dependencies: [.product(name: "Klist", package: "klist")], plugins: errorHandling),
-    // Extracts an App's script interface (PLUGIN_ARCHITECTURE.md, Script
-    // interfaces) from the public script API it declares in Swift.
-    .target(
-      name: "HSRScriptInterfaceExtraction",
-      dependencies: [
-        "HSRAppPackage",
-        .product(name: "SwiftSyntax", package: "swift-syntax"),
-        .product(name: "SwiftParser", package: "swift-syntax"),
-      ],
-      plugins: errorHandling
-    ),
-    // The ACS and AWS Apps' HSR plugins' logic: `acs` and `aws` argument
-    // arrays and the parsing of their output into the `HSRACS` and `HSRAWS`
-    // records. It lives here rather than in the Kit so its tests need no
-    // Kios (PLUGIN_ARCHITECTURE.md, Harmony's Apps).
-    .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog"], plugins: errorHandling),
-    // The Cairn, GitHub and Git Apps' code review adapters (docs/REVIEW.md,
-    // Adapters): their command lines' arguments and the reading of their
-    // answers into Harmony's model. Here rather than in the Kit, like the
-    // cloud plugins, so their tests need no Kios.
-    .target(name: "HSRVersionControlAdapters", dependencies: ["HarmonyHSR"], plugins: errorHandling),
-    // What the AWS generator and the AWS App's plugin share: the call
-    // settings' keys and which operations are destructive.
-    // No error-check plugin: hsr-aws-codegen builds this target for the host
-    // too, and both builds would write one plugin output, failing iOS builds;
-    // it has no `catch` to check.
-    .target(name: "HSRAWSCatalog"),
-    // Generates the AWS App's script interface from botocore's models pinned
-    // in AWSModels/: one group per service, one function per operation.
-    .target(name: "HSRAWSCodegen", dependencies: ["HSRAWSCatalog", "HSRAppPackage"], plugins: errorHandling),
-    .executableTarget(
-      name: "hsr-aws-codegen",
-      dependencies: ["HSRAWSCodegen", "HSRAppPackage", .product(name: "Kten", package: "kten")],
-      plugins: errorHandling),
     // Makes the English-only ICU data scripts link (ScriptSupport/HSRICUData).
     .executableTarget(name: "hsr-icu-data", plugins: errorHandling),
     .plugin(
@@ -118,25 +67,9 @@ let package = Package(
     .testTarget(
       name: "HarmonyHSRTests",
       dependencies: [
-        "HarmonyHSR", "HSRAppPackage", .product(name: "Kten", package: "kten"),
-        // Wasmtime's `wasmtime_wat2wasm` turns the tests' text modules into binaries.
-        .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
+        "HarmonyHSR", "HSRAppPackage", .product(name: "WAT", package: "WasmKit"), .product(name: "Kten", package: "kten"),
       ],
       plugins: errorHandling),
-    .testTarget(
-      name: "HSRScriptInterfaceTests",
-      dependencies: [
-        "HSRScriptInterfaceExtraction", "HSRAppPackage", "HSRAppManifest", .product(name: "Kten", package: "kten"),
-      ],
-      plugins: errorHandling),
-    .testTarget(
-      name: "HSRAWSCodegenTests", dependencies: ["HSRAWSCodegen", "HSRAWSCatalog"], plugins: errorHandling),
-    .testTarget(
-      name: "HSRVersionControlAdaptersTests", dependencies: ["HSRVersionControlAdapters", "HarmonyHSR"],
-      plugins: errorHandling),
-    .testTarget(
-      name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR"],
-      resources: [.copy("Fixtures")], plugins: errorHandling),
   ],
   swiftLanguageModes: [.v6]
 )

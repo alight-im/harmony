@@ -25,7 +25,7 @@ struct StoreMigration<Sink: MigrationSink> {
     let mapped = ProjectMapper.map(owner: owner, projects: projects, settings: settings, consumed: &consumed)
     let projectIDs = Set(projects.map(\.id))
     for record in mapped.projects { try await emit(record) }
-    for record in try PageMapper.map(owner: owner, pages: pages, projects: mapped) { try await emit(record) }
+    for record in PageMapper.map(owner: owner, pages: pages, projects: mapped) { try await emit(record) }
 
     try await migratePreferences(settings: settings, local: mapped.local, consumed: &consumed)
     let folders = WorkFolderMapper.map(owner: owner, settings: settings, consumed: &consumed)

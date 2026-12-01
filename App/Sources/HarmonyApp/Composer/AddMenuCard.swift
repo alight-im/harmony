@@ -1,18 +1,14 @@
 import SwiftUI
 
-/// The add menu card, measured off ChatGPT's (a 428-point iPhone at 3 px a
-/// point): 282 points wide, 66.7-point rows, 42.3-point icon discs inset
-/// 24.3 points, 17.3 points from disc to title, 22-point titles, and 12.3
-/// points above the first row and below the last.
+/// The add menu card, sized after ChatGPT's: 72pt rows, 45pt icon discs and
+/// the same 25pt inset from every edge of the card to the first disc.
 struct AddMenuCard: View {
   let items: [AddMenuItem]
   let select: (AddMenuItem) -> Void
 
   static let glass = Glass.regular
-  static let cornerRadius: CGFloat = 38
-  static let width: CGFloat = 282
-  static let disc: CGFloat = 42.33
-  static let rowHeight: CGFloat = 66.67
+  static let cornerRadius: CGFloat = 40
+  static let width: CGFloat = 300
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -20,23 +16,23 @@ struct AddMenuCard: View {
         Button {
           select(item)
         } label: {
-          HStack(spacing: 17.33) {
+          HStack(spacing: 18) {
             Image(systemName: item.icon)
               .font(.system(size: 18, weight: .regular))
-              .frame(width: Self.disc, height: Self.disc)
+              .frame(width: 45, height: 45)
               .background(Color.primary.opacity(0.06), in: Circle())
-            Text(item.title).font(.system(size: 22))
+            Text(item.title).font(.system(size: 20))
             Spacer(minLength: 0)
           }
-          .frame(height: Self.rowHeight)
+          .padding(.vertical, 13.5)
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
       }
     }
-    .padding(.horizontal, 24.33)
-    .padding(.vertical, 12.33)
+    .padding(.horizontal, 25)
+    .padding(.vertical, 11.5)
     .frame(width: AddMenuCard.width)
   }
 }

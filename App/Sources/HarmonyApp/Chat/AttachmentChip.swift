@@ -1,5 +1,4 @@
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// A sent attachment as a small pill: its kind's icon and its file name.

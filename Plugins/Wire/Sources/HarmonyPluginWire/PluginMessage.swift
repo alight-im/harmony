@@ -12,7 +12,7 @@ public enum PluginInbound: Codable, Hashable, Sendable {
   case write(handle: PluginHandle, value: PluginValue)
   /// Measures the transport: the plugin answers `pong` with `payload` bytes.
   case ping(id: Int, payload: Data, replyBytes: Int)
-  /// The account's pages (PAGES.md), after `watchPages` and on every change.
+  /// The account's Alight pages, after `watchPages` and on every change.
   case pages([PluginPage])
   /// One App's durable values, after `watchAppData` and on every change.
   case appData([PluginAppData])
@@ -30,7 +30,7 @@ public enum PluginOutbound: Codable, Hashable, Sendable {
   case patch(PluginPatch)
   case log(String)
   case pong(id: Int, payload: Data)
-  /// Asks for the account's pages, now and on every change.
+  /// Asks for the account's Alight pages, now and on every change.
   case watchPages
   /// Asks for this App's KwiftDB values, now and on every change.
   case watchAppData
@@ -41,6 +41,13 @@ public enum PluginOutbound: Codable, Hashable, Sendable {
   case saveAppData(PluginAppData)
   /// Deletes one durable value in this App's KwiftDB namespace.
   case deleteAppData(key: String)
+  /// Ask AI: the host closes the App, starts a new chat mentioning it and,
+  /// with `attachPage`, attaches that Alight page (ALIGHT.md, Ask AI).
+  case ask(attachPage: String?)
+  /// Toggles `style` on the selection of the editor named `editor`.
+  case applyTextStyle(editor: String, style: PluginTextStyle)
+  /// Dismisses the keyboard.
+  case dismissKeyboard
   /// Asks for the account's machines, now and on every change.
   case watchMachines
   /// Runs one HSR host request (an operation of this App's own HSR plugin)
@@ -80,19 +87,19 @@ public struct PluginAppData: Codable, Hashable, Sendable, Identifiable {
   }
 }
 
-/// One of Harmony's pages, as an app reads and writes it (docs/PAGES.md).
+/// An Alight page, as an app reads and writes it.
 public struct PluginPage: Codable, Hashable, Sendable, Identifiable {
   public var id: String
   /// The page it sits under; nil at the top.
   public var parent: String?
   public var title: String
   public var icon: String?
-  /// The page's typed blocks.
-  public var blocks: [PluginPageBlock]
+  /// The editor's blocks, as the JSON text the server keeps.
+  public var blocks: String
   /// Its position among its siblings, ascending.
   public var order: Double
 
-  public init(id: String, parent: String? = nil, title: String, icon: String? = nil, blocks: [PluginPageBlock] = [], order: Double) {
+  public init(id: String, parent: String? = nil, title: String, icon: String? = nil, blocks: String = "[]", order: Double) {
     self.id = id
     self.parent = parent
     self.title = title

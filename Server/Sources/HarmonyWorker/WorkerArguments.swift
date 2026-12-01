@@ -23,8 +23,6 @@ struct StreamAppend: Codable, Sendable {
 struct ReplyParts: Codable, Sendable {
   var start: ReplyStart
   var parts: [MessagePart]
-  /// The reply's blocks so far, in order; nil leaves the row's as they are.
-  var blocks: [MessageBlock]?
   var at: Int64
 }
 

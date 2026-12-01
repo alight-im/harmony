@@ -1,0 +1,1 @@
+Alight keeps your pages: notes, plans and documents in a tree you can nest as deep as you like. Open it to write and reorganize pages, and let Harmony read, create and update them for you in any chat or Work session.

@@ -23,7 +23,7 @@ struct PluginHSRView: View {
         row {
           Text("Functions").font(AppsStyle.body).foregroundStyle(.primary)
           Spacer(minLength: 8)
-          Text("\(plugin.functionCount)").font(AppsStyle.body).foregroundStyle(.secondary)
+          Text("\(plugin.functions.count)").font(AppsStyle.body).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 20)
         .background(AppsStyle.card, in: Capsule())

@@ -17,31 +17,15 @@ public struct AgentPromptLibrary: Sendable {
   /// description; the agent prompt takes it as `{{project}}`.
   public static let projectSection = "agent.project"
   public static let workSection = "agent.work"
-  /// How a Work reply edits files: `StringReplace`, or `ApplyPatchV4A` for
-  /// GPT-family models, each told only its own.
-  public static let workEditingSection = "agent.work-editing"
-  public static let workEditingV4ASection = "agent.work-editing-v4a"
   public static let bashSection = "agent.bash"
   public static let loadedToolsSection = "agent.loaded-tools"
   public static let machinesSection = "agent.machines"
   public static let compactedSummarySection = "agent.compacted-summary"
   public static let subagentSection = "agent.subagent"
-  /// One event that is not the person's message (a sub-agent report, a
-  /// monitor's output or end, a workspace sync), as the model reads it:
-  /// values `kind` and `text` (docs/DATA.md, Conversation events).
-  public static let eventSection = "agent.event"
-  /// The user turn a reply continues with once its chat has switched to
-  /// Work (docs/DATA.md, Chats that switch to Work).
-  public static let workSwitchContinueSection = "agent.work-switch-continue"
 
   /// Markdown heading of the memory instructions, the profile and the index of
   /// memory pages; the agent prompt takes it as `{{memory}}`.
   public static let memorySection = "agent.memory"
-
-  /// Markdown heading of Work's memory instructions, the work profile and
-  /// the index of work pages, which take `agent.memory`'s place in a Work
-  /// conversation (docs/DATA.md, Work memory).
-  public static let workMemorySection = "agent.work-memory"
 
   /// Markdown heading of the part of the instructions that belongs to one
   /// conversation (its project and summary), which follows the agent
@@ -53,26 +37,9 @@ public struct AgentPromptLibrary: Sendable {
   /// cached prefix holds, given with the user's turn.
   public static let instructionsUpdateSection = "agent.instructions-update"
 
-  /// Markdown heading of the memory changes a conversation has not been
-  /// told yet, given with the user's turn; it takes them as `{{changes}}`.
+  /// Markdown heading of a memory newer than the instructions', given with
+  /// the user's turn.
   public static let memoryUpdateSection = "agent.memory-update"
-
-  /// Markdown heading of one profile change in a memory update.
-  public static let memoryUpdateProfileSection = "agent.memory-update.profile"
-
-  /// Markdown heading of the pages a memory update adds or changes.
-  public static let memoryUpdatePagesSection = "agent.memory-update.pages"
-
-  /// Markdown heading of the pages a memory update deletes.
-  public static let memoryUpdateDeletedPagesSection = "agent.memory-update.deleted-pages"
-
-  /// Markdown heading of the whole current memory, given with the user's
-  /// turn in place of a memory update that would be longer.
-  public static let memoryReplaceSection = "agent.memory-replace"
-
-  /// Markdown heading of the whole current Work memory, in place of a
-  /// longer memory update in a Work conversation.
-  public static let workMemoryReplaceSection = "agent.work-memory-replace"
 
   /// Markdown heading of a text file the user's turn carries.
   public static let attachmentTextSection = "attachment.text"
@@ -134,11 +101,6 @@ public struct AgentPromptLibrary: Sendable {
   /// sections start at level-one headings.
   public static func loadMemoryPrompts() throws -> AgentPromptLibrary {
     try loadBundled(named: "MemoryPrompts", heading: "# ")
-  }
-
-  /// The code review sessions' prompts (docs/REVIEW.md, The pipeline).
-  public static func loadReviewPrompts() throws -> AgentPromptLibrary {
-    try loadBundled(named: "ReviewPrompts")
   }
 
   private static func loadBundled(named name: String, heading: String = "## ") throws -> AgentPromptLibrary {

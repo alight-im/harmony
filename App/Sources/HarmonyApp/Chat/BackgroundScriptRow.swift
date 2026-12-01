@@ -1,4 +1,3 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -13,17 +12,20 @@ struct BackgroundScriptRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Image(systemName: job.isMonitor ? "waveform.path.ecg" : "swift")
+      Image(systemName: "swift")
         .foregroundStyle(.secondary)
         .frame(width: 24)
       VStack(alignment: .leading, spacing: 2) {
         Text(title)
           .lineLimit(2)
         TimelineView(.periodic(from: .now, by: 1)) { context in
-          Text("\(job.isMonitor ? "Monitor" : "Script")  \(status(at: context.date))")
+          Text("Script  \(status(at: context.date))")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .monospacedDigit()
+        }
+        if let stopFailure {
+          Text(stopFailure).font(.footnote).foregroundStyle(.red)
         }
       }
       Spacer(minLength: 0)
@@ -34,17 +36,12 @@ struct BackgroundScriptRow: View {
           .buttonStyle(.borderless)
       }
     }
-    .errorBanner(stopFailure)
   }
 
   private func status(at date: Date) -> String {
     switch job.state {
     case .queued: "Waiting for the computer"
-    case .running:
-      // A monitor shows its max time beside how long it has run
-      // (docs/DATA.md, Monitor scripts).
-      Self.duration(Int64(date.timeIntervalSince1970 * 1000) - job.created)
-        + (job.isMonitor ? " of \(Self.duration(job.input.allowedSeconds * 1000))" : "")
+    case .running: Self.duration(Int64(date.timeIntervalSince1970 * 1000) - job.created)
     case .done: "Completed"
     case .cancelled: "Stopped"
     }

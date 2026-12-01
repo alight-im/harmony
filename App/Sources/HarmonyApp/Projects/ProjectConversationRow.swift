@@ -1,6 +1,5 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// One conversation on a project's page: its title with a pin, spinner or

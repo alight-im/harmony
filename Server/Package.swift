@@ -46,17 +46,14 @@ let package = Package(
     .package(path: "../../../swift-packages/model-board"),
     .package(path: "../Plugins/HSR"),
     .package(path: "../Tools/ErrorHandling"),
-    .package(path: "../../../swift-packages/alight-delegation"),
   ],
   targets: [
-    // Verifies Alight Account and Clerk tokens, on swift-crypto so it runs everywhere.
+    // Verifies Clerk session tokens, on swift-crypto so it runs everywhere.
     .target(
       name: "HarmonyAuth",
       dependencies: [
-        .product(name: "AlightDelegation", package: "alight-delegation"),
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "CryptoExtras", package: "swift-crypto"),
-        .product(name: "Logging", package: "swift-log"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -78,17 +75,15 @@ let package = Package(
       plugins: errorHandling
     ),
     .executableTarget(
-      name: "HarmonyMigrationsCommand",
-      dependencies: [
-        .product(name: "HarmonyCore", package: "core"),
-        .product(name: "KwiftDB", package: "kwift-db"),
-      ],
+      name: "HarmonyDatabaseRepairCommand",
+      dependencies: [.product(name: "KwiftDB", package: "kwift-db")],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),
     .executableTarget(
-      name: "HarmonyDatabaseRepairCommand",
+      name: "HarmonyMigrationsCommand",
       dependencies: [
+        .product(name: "HarmonyCore", package: "core"),
         .product(name: "KwiftDB", package: "kwift-db"),
       ],
       swiftSettings: languageSettings,
@@ -99,7 +94,6 @@ let package = Package(
       dependencies: [
         "HarmonyWorker",
         "HarmonyAuth",
-        .product(name: "AlightDelegation", package: "alight-delegation"),
         .product(name: "Hummingbird", package: "hummingbird"),
         .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
         .product(name: "UnixSignals", package: "swift-service-lifecycle"),
@@ -141,7 +135,6 @@ let package = Package(
       name: "HarmonyAuthTests",
       dependencies: [
         "HarmonyAuth",
-        .product(name: "Logging", package: "swift-log"),
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "CryptoExtras", package: "swift-crypto"),
       ],

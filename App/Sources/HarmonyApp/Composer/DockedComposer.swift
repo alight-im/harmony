@@ -1,7 +1,5 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The composer a conversation screen shows.
@@ -17,44 +15,26 @@ struct DockedComposer: View {
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   /// Where the composer's top edge is, for the message list above it.
   var dock: ComposerDockLink
-  /// Whether the new Work chat's controls show only while the person is
-  /// composing (the editor has the keyboard, or holds text): the Work list's
-  /// composer, which is a list's composer until it is used.
-  var workControlsWhileComposing = false
-  /// Bumped to put the keyboard in the editor, such as a "New chat" asking
-  /// for the Work list's composer.
-  var focusRequests = 0
   /// Called when the person sends, so the list can pin the new turn.
   var onSend: () -> Void = {}
-  /// Called once the server has taken a message, so a screen holding a new
-  /// conversation's composer can move on to the conversation.
-  var onAccepted: () -> Void = {}
-  /// Called whenever the composer opens or closes (``ComposerOpenReader``).
-  var onComposingChange: (Bool) -> Void = { _ in }
 
   @State private var text = ""
   @State private var editorProxy = ComposerEditorProxy()
   /// The message being sent; `.task(id:)` below runs the send for it.
   @State private var sending: OutgoingMessage?
   @State private var attachments = ComposerAttachments()
-  /// The Apps mentioned with `@` in the message being written.
-  @State private var mentions: [Plugin] = []
   /// Whether a drag of files or images is over the composer.
   @State private var isDropTargeted = false
   /// Counts stop requests; `.task(id:)` below runs each one.
   @State private var stopRequests = 0
   @State private var replyRequests = ReplyFailureRequests()
   @Environment(SendFlight.self) private var flight: SendFlight?
-  @Environment(\.showBanner) private var showBanner
+  @Environment(ToastCenter.self) private var toastCenter
   @Environment(DeviceSettings.self) private var settings
 
   private var canSend: Bool {
     sending == nil
-      && ComposerRules.canSend(
-        draft: AppMention.message(text, mentioning: mentions), isReplying: model.isReplying,
-        hasAttachments: !attachments.isEmpty)
-      // Files upload as they are added; the message waits for all of them.
-      && attachments.isReady
+      && ComposerRules.canSend(draft: text, isReplying: model.isReplying, hasAttachments: !attachments.isEmpty)
   }
 
   var body: some View {
@@ -63,16 +43,13 @@ struct DockedComposer: View {
       KeyboardDock(
         link: dock,
         metrics: composerMetrics,
-        content: composerWithWorkContext.environment(app).environment(flight).environment(\.showBanner, showBanner).environment(settings)
+        content: composerWithWorkContext.environment(app).environment(flight).environment(toastCenter).environment(settings)
           .environment(composerMetrics)
       )
       .ignoresSafeArea()
       .modifier(sendTasks)
       .onAppear(perform: takeDraft)
-      .onChange(of: focusRequests) { editorProxy.focus() }
-      .task(id: editorProxy.isFocused) { await followFocus() }
-      .onChange(of: text) { ComposerDrafts.save(text, for: draftKey) }
-      .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
+      .onChange(of: text) { ComposerDrafts.save(text, for: model.id) }
       .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #else
       composerWithWorkContext
@@ -80,127 +57,46 @@ struct DockedComposer: View {
         .padding(.bottom, 8)
         .modifier(sendTasks)
         .onAppear(perform: takeDraft)
-        .onChange(of: text) { ComposerDrafts.save(text, for: draftKey) }
-        .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
+        .onChange(of: text) { ComposerDrafts.save(text, for: model.id) }
         .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #endif
-  }
-
-  /// Where this composer's draft is kept: the conversation's own id once it
-  /// exists; before that, the new-chat screen of its kind (and project), so
-  /// a draft started there is still there on the next visit, which mints a
-  /// fresh id.
-  private var draftKey: String {
-    guard model.conversation == nil else { return model.id }
-    return ComposerDrafts.newConversationKey(kind: model.newKind, project: model.project)
-  }
-
-  /// Switches drafts when the key changes under the composer: the text
-  /// stays saved under the old key and the new key's draft shows. The
-  /// new-chat screen switching between Chat and Work keeps one draft for
-  /// each; a new conversation becoming real on send has an empty field by
-  /// then, which clears the new-chat draft.
-  private func moveDraft(from old: String, to new: String) {
-    ComposerDrafts.save(text, for: old)
-    text = ComposerDrafts.text(for: new)
-  }
-
-  /// The pictures being sent, each from its thumbnail in the composer, to
-  /// fly into the message with the text.
-  private var flyingImages: [SendFlightImage] {
-    attachments.items.compactMap { item in
-      guard item.isImage, !item.data.isEmpty, let start = AttachmentLanding.shared.frames[item.id],
-        let image = SendFlightImage.thumbnail(from: item.data)
-      else { return nil }
-      return SendFlightImage(id: item.id, image: image, start: start)
-    }
-  }
-
-  /// How far the bar sits in from the screen's sides: in further at rest,
-  /// out to the screen while composing (``ComposerBar/restingSideInset``).
-  private func sideInset(open: Bool) -> CGFloat {
-    guard !Platform.isMac else { return 0 }
-    return open ? ComposerBar.composingSideInset : ComposerBar.restingSideInset
-  }
-
-  /// Opens the bar once the keyboard has carried it up; closes it as soon as
-  /// the field lets the keyboard go.
-  private func followFocus() async {
-    guard editorProxy.isFocused else {
-      editorProxy.setOpen(false)
-      return
-    }
-    do {
-      try await Task.sleep(for: ComposerBar.openDelay)
-    } catch is CancellationError {
-      // Focus changed again before the bar opened: the next run decides.
-      return
-    } catch {
-      showBanner(.error("Composer focus wait failed: \(error)"))
-      return
-    }
-    #if os(iOS) && DEBUG
-      FrameTimingLog.shared.mark("open")
-    #endif
-    editorProxy.setOpen(true)
   }
 
   /// Starts with the conversation's draft, or the text "Try in chat" left
   /// for the next new chat, which the composer takes once.
   private func takeDraft() {
-    if text.isEmpty { text = ComposerDrafts.text(for: draftKey) }
-    if !app.pendingAttachments.isEmpty {
-      attachments.add(app.pendingAttachments)
-      app.pendingAttachments = []
-    }
+    if text.isEmpty { text = ComposerDrafts.text(for: model.id) }
     guard let draft = app.pendingDraft else { return }
     app.pendingDraft = nil
     if text.isEmpty { text = draft }
   }
 
-  /// The composer, with the Work controls (computer and folder) above it on
-  /// the new-chat screen, Chat's home page and Work's alike: every
-  /// conversation is made with its computer and folder (docs/DATA.md, Where
-  /// a conversation works). Both composer layouts show the controls, and on
-  /// iOS they move with the keyboard.
+  /// The composer, with the Work bar (computer and folder) above it while
+  /// the next new conversation is Work. Both composer layouts show the
+  /// controls, and on iOS they move with the keyboard.
   private var composerWithWorkContext: some View {
-    ComposerOpenReader(proxy: editorProxy, holdsOpen: !text.isEmpty || !attachments.isEmpty) { open in
-      composerStack(open: open)
-        .onChange(of: open, initial: true) { _, open in onComposingChange(open) }
-    }
-  }
-
-  private func composerStack(open: Bool) -> some View {
     VStack(spacing: 0) {
-      // Apps matching an `@` being typed take the Work controls' place, and
-      // show over any composer that has none.
-      if !mentionMatches.isEmpty {
-        AppMentionSuggestions(apps: mentionMatches, onPick: mention)
-          .readableColumn()
-          .padding(.horizontal, sideInset(open: open))
-          .padding(.bottom, 8)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
-      } else if model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
+      if model.conversation == nil, model.project == nil, app.newChatKind == .work {
         WorkContextBar()
           .readableColumn()
           .padding(.bottom, 14)
-          .transition(.move(edge: .bottom).combined(with: .opacity))
       }
-      composer(open: open)
+      if let conversation = model.conversation, conversation.kind == .work {
+        RunningTasksLink(conversation: conversation.conversation, messages: model.messages)
+          .readableColumn()
+          .padding(.horizontal, Platform.isMac ? 4 : 24)
+          .padding(.bottom, 8)
+      }
+      composer
     }
-    // The Work list's controls come in and go as composing starts and ends.
-    .animation(ComposerBar.morph, value: open)
-    .animation(.snappy(duration: 0.2), value: mentionMatches.map(\.id))
   }
 
-  private func composer(open: Bool) -> some View {
+  private var composer: some View {
     ComposerBar(
       model: model, text: $text, editorProxy: editorProxy, canSend: canSend,
-      onSend: { submit() }, onSendAtNextStep: { submit(steering: .nextStep) }, onStop: { stopRequests += 1 },
+      onSend: submit, onStop: { stopRequests += 1 },
       notice: notice, onDismissNotice: dismissNotice,
-      onRetryNotice: retryAction, attachments: attachments,
-      mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
-      isExpanded: open
+      onRetryNotice: retryAction, attachments: attachments
     )
     // Push the whole composer down to dismiss the keyboard; flick it up (while
     // unfocused) to bring it up. Runs alongside text selection and scrolling;
@@ -218,7 +114,7 @@ struct DockedComposer: View {
         }
     )
     .readableColumn()
-    .padding(.horizontal, sideInset(open: open))
+    .padding(.horizontal, Platform.isMac ? 0 : 12)
     // Images and files dropped on the composer attach, as in every app.
     .dropDestination(for: DroppedAttachmentFile.self) { files, _ in
       attach(files)
@@ -229,7 +125,7 @@ struct DockedComposer: View {
         RoundedRectangle(cornerRadius: 28, style: .continuous)
           .strokeBorder(.tint, lineWidth: 2)
           .readableColumn()
-          .padding(.horizontal, sideInset(open: open))
+          .padding(.horizontal, Platform.isMac ? 0 : 12)
           .allowsHitTesting(false)
       }
     }
@@ -243,7 +139,7 @@ struct DockedComposer: View {
         attachments.add(dropped)
         for file in files { try file.discard() }
       } catch {
-        showBanner(.error("Attaching failed: \(error.localizedDescription)"))
+        toastCenter.show("Attaching failed: \(error.localizedDescription)")
       }
     }
   }
@@ -288,45 +184,23 @@ struct DockedComposer: View {
 
   private var sendTasks: SendTasks {
     SendTasks(
-      model: model, text: $text, sending: $sending, attachments: attachments, files: app.files, showBanner: showBanner,
-      stopRequests: stopRequests, replyRequests: replyRequests, onAccepted: onAccepted)
+      model: model, text: $text, sending: $sending, attachments: attachments, files: app.files, toasts: toastCenter,
+      stopRequests: stopRequests, replyRequests: replyRequests)
   }
 
-  /// Sends the composer's message: a new turn, or, while a reply runs, into
-  /// it, at once unless `steering` says otherwise (docs/DATA.md, Steering).
-  private func submit(steering: OutgoingMessage.Steering = .now) {
+  private func submit() {
     guard canSend else { return }
-    let outgoing = ComposerRules.outgoing(AppMention.message(text, mentioning: mentions))
-    if ComposerRules.steers(isReplying: model.isReplying) {
-      sending = OutgoingMessage(text: outgoing, attachments: [], steering: steering)
-      text = ""
-      mentions = []
-      return
-    }
     ModelChoice(conversation: model, app: app).pinSelection()
+    let outgoing = ComposerRules.outgoing(text)
     flight?.launch(
-      outgoing, images: flyingImages, known: Set(model.messages.map(\.id)), messages: model.messages,
+      outgoing, known: Set(model.messages.map(\.id)), messages: model.messages,
       padding: settings.messageDensity.bubblePadding)
-    sending = OutgoingMessage(text: outgoing, attachments: attachments.itemsForSending)
+    sending = OutgoingMessage(text: outgoing, attachments: attachments.items)
     onSend()
     // The message shows in the conversation at once; clear the field now and
     // put the text and files back if the server refuses it.
     text = ""
-    mentions = []
     attachments.removeAll()
-  }
-
-  /// The installed Apps matching the `@` word being typed; empty when none
-  /// is being typed.
-  private var mentionMatches: [Plugin] {
-    guard let query = AppMention.query(in: text) else { return [] }
-    return AppMention.matches(query, in: app.apps.installedPlugins, excluding: mentions)
-  }
-
-  /// Turns the `@` word being typed into `plugin`'s chip.
-  private func mention(_ plugin: Plugin) {
-    text = AppMention.removingQuery(from: text)
-    mentions.append(plugin)
   }
 }
 
@@ -337,29 +211,20 @@ private struct SendTasks: ViewModifier {
   @Binding var sending: OutgoingMessage?
   let attachments: ComposerAttachments
   let files: FileTransfer?
-  let showBanner: ShowBannerAction
+  let toasts: ToastCenter
   let stopRequests: Int
   let replyRequests: ReplyFailureRequests
-  let onAccepted: () -> Void
 
   func body(content: Content) -> some View {
     content
       .task(id: sending) {
         guard let outgoing = sending else { return }
-        if let steering = outgoing.steering {
-          let taken = await model.steer(outgoing.text, interrupts: steering == .now)
-          guard !Task.isCancelled else { return }
-          // `model.failure` says why; the text goes back to be sent again.
-          if !taken, text.isEmpty { text = outgoing.text }
-          sending = nil
-          return
-        }
         let uploaded: [AttachmentRecord]
         do {
           uploaded = try await ComposerAttachments.records(for: outgoing.attachments, through: files)
         } catch {
           guard !Task.isCancelled else { return }
-          showBanner(.error("Couldn't upload the files: \(error)"))
+          toasts.show("Couldn't upload the files: \(error)")
           if text.isEmpty { text = outgoing.text }
           attachments.restore(outgoing.attachments)
           sending = nil
@@ -367,7 +232,6 @@ private struct SendTasks: ViewModifier {
         }
         let accepted = await model.send(outgoing.text, attachments: (model.unsent?.attachments ?? []) + uploaded)
         guard !Task.isCancelled else { return }
-        if accepted { onAccepted() }
         if !accepted {
           // `model.failure` says why; the conversation screen shows it.
           if text.isEmpty { text = outgoing.text }

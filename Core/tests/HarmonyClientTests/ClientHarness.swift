@@ -129,17 +129,14 @@ func firstValue<S: AsyncSequence & Sendable>(
   }
 }
 
-/// A wait that ran out; `line` is the waiting call's.
-struct TimedOut: Error {
-  var line: Int = 0
-}
+struct TimedOut: Error {}
 
 /// Polls `condition` until it holds, or throws after `seconds`.
 @MainActor
-func until(seconds: Int = 10, line: Int = #line, _ condition: () -> Bool) async throws {
+func until(seconds: Int = 10, _ condition: () -> Bool) async throws {
   let deadline = ContinuousClock.now + .seconds(seconds)
   while !condition() {
-    guard ContinuousClock.now < deadline else { throw TimedOut(line: line) }
+    guard ContinuousClock.now < deadline else { throw TimedOut() }
     try await Task.sleep(for: .milliseconds(10))
   }
 }

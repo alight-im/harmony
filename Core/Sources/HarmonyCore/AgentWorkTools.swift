@@ -13,15 +13,10 @@ public struct AgentWorkTools: Sendable, Equatable {
   /// The account's machines `on:` names, one line each
   /// (PLUGIN_ARCHITECTURE.md, Calls on another machine).
   public var machines: [String]
-  /// Whether the model edits files with `ApplyPatchV4A` (GPT-family) rather
-  /// than `StringReplace`; the Work prompt tells it only its own way.
-  public var editsWithV4A: Bool
 
   public init(
-    names: [String], plugins: [String], loaded: [String] = [], skills: [String] = [], machines: [String] = [],
-    editsWithV4A: Bool = false
+    names: [String], plugins: [String], loaded: [String] = [], skills: [String] = [], machines: [String] = []
   ) {
-    self.editsWithV4A = editsWithV4A
     self.machines = machines
     self.names = names
     self.plugins = plugins

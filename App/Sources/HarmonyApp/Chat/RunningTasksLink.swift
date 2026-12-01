@@ -2,66 +2,42 @@ import HarmonyClient
 import HarmonyCore
 import SwiftUI
 
-/// "N running tasks" at the end of a conversation's transcript while any of its tool
-/// calls runs, any of its scripts runs in the background or any of its
-/// sub-agents works; opens ``TasksSheet`` (docs/DATA.md, Tasks).
+/// "N running tasks" over a Work conversation's composer while any of its
+/// scripts runs in the background or any of its sub-agents works; opens
+/// ``BackgroundTasksSheet`` (docs/DATA.md, Background jobs, Sub-agents).
 struct RunningTasksLink: View {
   let conversation: String
   /// The conversation's messages, whose tool calls give each script its
   /// description.
   let messages: [ChatMessage]
-  /// Room above the link while it shows: the reply's own spacing between
-  /// its rows, since the link ends the reply.
-  var spacingAbove: CGFloat = 0
   @Environment(AppModel.self) private var app
   @State private var jobs: [TunnelCallRecord] = []
   @State private var agents: [ConversationRecord] = []
   @State private var failure: String?
   @State private var isShowingSheet = false
 
-  /// The conversation's tool calls, less the scripts listed as their
-  /// background jobs.
-  private var toolCalls: [MessagePart] { Self.toolCalls(in: messages, less: jobs) }
-
-  /// `messages`' tool calls, less the scripts listed as `jobs`.
-  static func toolCalls(in messages: [ChatMessage], less jobs: [TunnelCallRecord]) -> [MessagePart] {
-    let jobScripts = Set(jobs.compactMap(\.input.script))
-    return messages.flatMap(\.parts).filter { part in
-      guard let script = part.fields?.first(where: { $0.name == "script" })?.value else { return true }
-      return !jobScripts.contains(script)
-    }
+  private var runningCount: Int {
+    jobs.filter(\.isActive).count + agents.filter { $0.runState != .idle }.count
   }
-
-  /// What runs and what only waits on it (docs/DATA.md, Tasks).
-  private var counts: TaskCounts { TaskCounts(jobs: jobs, agents: agents, toolCalls: toolCalls) }
 
   var body: some View {
     Group {
-      if !counts.isEmpty || isShowingSheet {
+      if runningCount > 0 || isShowingSheet {
         Button { isShowingSheet = true } label: {
-          Text(counts.text)
+          Text(runningCount == 1 ? "1 running task" : "\(runningCount) running tasks")
             .font(.subheadline.weight(.medium))
-            // Blue, as a link: Harmony's own tint is neutral grey.
-            .foregroundStyle(.blue)
-            .contentTransition(.numericText())
+            .foregroundStyle(.tint)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
-        .padding(.top, spacingAbove)
-        .animation(.snappy, value: counts)
-        .accessibilityHint("Shows the conversation's tasks: tool calls, scripts and sub-agents")
-        // Fades in as the first task starts and out after the last ends,
-        // never popping.
-        .transition(.opacity)
+        .accessibilityHint("Shows the scripts and sub-agents running in the background")
       }
     }
-    .animation(.easeInOut(duration: 0.3), value: !counts.isEmpty || isShowingSheet)
     .task(id: conversation) { await followJobs() }
     .task(id: conversation) { await followAgents() }
     .sheet(isPresented: $isShowingSheet) {
-      TasksSheet(
-        jobs: jobs, agents: agents, toolCalls: toolCalls, purposes: ScriptPurposes(messages: messages),
-        failure: failure)
+      BackgroundTasksSheet(
+        jobs: jobs, agents: agents, purposes: ScriptPurposes(messages: messages), failure: failure)
     }
   }
 

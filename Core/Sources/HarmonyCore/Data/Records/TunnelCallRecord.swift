@@ -21,22 +21,16 @@ public struct TunnelCallRecord: Codable, Sendable, Equatable, Identifiable {
   /// The HSR functions the script loaded with `HSR.loadTools`, as called;
   /// nil when it loaded none (PLUGIN_ARCHITECTURE.md, Tool discovery).
   public var loaded: [String]?
-  /// Last monitor-output batch committed by the server, for retry deduplication.
-  public var monitorSequence: Int64?
   public var created: Int64
   public var updated: Int64
 
   public var id: String { call }
-
-  /// Whether the call runs a monitor script (docs/DATA.md, Monitor scripts).
-  public var isMonitor: Bool { TunnelTool(rawValue: input.tool)?.isMonitor == true }
 
   /// Whether the call runs a script, and so can be a background job: a
   /// forwarded call (`host_call`) and a bash-mode command (`bash`) are not
   /// (docs/DATA.md, Background jobs; BASH_MODE.md).
   public var isScriptCall: Bool {
     input.tool != TunnelTool.hostCall.rawValue && input.tool != TunnelTool.bash.rawValue
-      && input.tool != TunnelTool.syncWorkspace.rawValue
   }
 
   public init(

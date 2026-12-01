@@ -54,12 +54,7 @@ public struct NewConversation: Codable, Sendable, Equatable {
   public var project: String?
   public var title: String
   public var kind: ConversationKind
-  /// The Work folder's path it works in (docs/DATA.md, Where a conversation
-  /// works).
   public var folder: String?
-  /// The computer it works on, a tunnel device id; nil for Cloud. Older apps
-  /// send none: the computer of the owner's Work folder at `folder` is taken.
-  public var device: String?
   /// True starts the conversation with experimental bash mode on
   /// (docs/BASH_MODE.md); nil or false starts it off.
   public var bashMode: Bool?
@@ -71,9 +66,8 @@ public struct NewConversation: Codable, Sendable, Equatable {
 
   public init(
     project: String? = nil, title: String, kind: ConversationKind = .chat, folder: String? = nil,
-    device: String? = nil, bashMode: Bool? = nil, temporary: TemporaryChat? = nil, parent: String? = nil
+    bashMode: Bool? = nil, temporary: TemporaryChat? = nil, parent: String? = nil
   ) {
-    self.device = device
     self.parent = parent
     self.project = project
     self.title = title

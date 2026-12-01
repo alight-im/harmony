@@ -17,24 +17,13 @@ public struct AppListing: Codable, Sendable, Equatable, Identifiable {
   public var versions: [String]
   /// The catalog sections it is shown in.
   public var sections: [AppCatalogRecord.Section]
-  /// Its publisher's name (``PublisherRecord``); nil from a server without
-  /// publishers, where the id is all there is.
-  public var publisherName: String?
-  /// Whether the caller may rename its publisher.
-  public var canRenamePublisher: Bool?
-
-  /// The publisher's name, or its id when the server has none.
-  public var publisherDisplayName: String { publisherName ?? details.publisher }
 
   public var id: String { app }
 
   public init(
     app: String, version: String, sha256: String, details: AppDetails, installed: Bool, enabled: Bool,
-    builtIn: Bool, versions: [String], sections: [AppCatalogRecord.Section], publisherName: String? = nil,
-    canRenamePublisher: Bool? = nil
+    builtIn: Bool, versions: [String], sections: [AppCatalogRecord.Section]
   ) {
-    self.publisherName = publisherName
-    self.canRenamePublisher = canRenamePublisher
     self.app = app
     self.version = version
     self.sha256 = sha256

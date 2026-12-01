@@ -6,13 +6,6 @@ enum PreferencesMutations {
     let owner = try caller.owner
     let save = try Check.arguments(PreferencesSave.self, from: arguments)
     guard save.profile.count <= Check.maximumText else { throw FunctionFailure.refused("profile too long") }
-    if let avatar = save.avatar, !avatar.isEmpty {
-      // One file of the caller's own: a single key segment under its files.
-      guard !avatar.contains("/") else { throw FunctionFailure.refused("the picture's file id \(avatar) has a /") }
-      do { _ = try FileKey.file(owner: owner, file: avatar) } catch {
-        throw FunctionFailure.refused("the picture's file id \(avatar) is not a file store key: \(error)")
-      }
-    }
     let rows = HarmonyRows(run)
     // A save from an app built before personalities does not carry the
     // field; it must not silently reset a choice made on a newer app.
@@ -34,10 +27,7 @@ enum PreferencesMutations {
       profile: save.profile,
       personality: save.personality ?? existing?.personality,
       updated: save.at,
-      loginAffinity: save.loginAffinity,
-      // Nil keeps the picture (an older app's save); empty removes it.
-      avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? existing?.avatar,
-      autoSyncWorkspaces: save.autoSyncWorkspaces ?? existing?.autoSyncWorkspaces
+      loginAffinity: save.loginAffinity
     )
     try await rows.save(record)
     return try Check.answer(record)

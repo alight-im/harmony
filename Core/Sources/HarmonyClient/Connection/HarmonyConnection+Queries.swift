@@ -3,11 +3,6 @@ import KwiftDB
 
 extension HarmonyConnection {
   /// The caller's projects.
-  /// One page of an App's functions (docs/DATA.md, App functions).
-  public nonisolated func appFunctions(_ query: AppFunctionsQuery) -> LiveQuery<AppFunctionsPage> {
-    LiveQuery(connection: self, name: .appFunctions, arguments: query)
-  }
-
   public nonisolated func projects() -> LiveQuery<[ProjectRecord]> {
     LiveQuery(connection: self, name: .projects, arguments: NoArguments())
   }
@@ -35,12 +30,6 @@ extension HarmonyConnection {
   /// Every message of `conversation`, a streaming reply's text so far included.
   public nonisolated func messages(in conversation: String) -> LiveQuery<[MessageRecord]> {
     LiveQuery(connection: self, name: .messages, arguments: MessagesQuery(conversation: conversation))
-  }
-
-  /// The newest `latest` messages of `conversation`, oldest first: the page
-  /// a chat list keeps ready for each chat it shows.
-  public nonisolated func messages(in conversation: String, latest: Int) -> LiveQuery<[MessageRecord]> {
-    LiveQuery(connection: self, name: .messages, arguments: MessagesQuery(conversation: conversation, latest: latest))
   }
 
   /// One command and its state; `nil` until the server has it.
@@ -73,16 +62,6 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .pages, arguments: NoArguments())
   }
 
-  /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
-  public nonisolated func pluginHooks(app: String) -> LiveQuery<[PluginHookRecord]> {
-    LiveQuery(connection: self, name: .pluginHooks, arguments: PluginHookTarget(app: app))
-  }
-
-  /// One App's timers, by when they fire next (SCHEDULER.md).
-  public nonisolated func timers(app: String) -> LiveQuery<[TimerRecord]> {
-    LiveQuery(connection: self, name: .timers, arguments: PluginHookTarget(app: app))
-  }
-
   /// Every file the caller stored, newest first.
   public nonisolated func files() -> LiveQuery<[FileRecord]> {
     LiveQuery(connection: self, name: .files, arguments: NoArguments())
@@ -91,11 +70,6 @@ extension HarmonyConnection {
   /// The folders Work conversations can act in.
   public nonisolated func workFolders() -> LiveQuery<[WorkFolderRecord]> {
     LiveQuery(connection: self, name: .workFolders, arguments: NoArguments())
-  }
-
-  /// The caller's bots, oldest first.
-  public nonisolated func bots() -> LiveQuery<[BotRecord]> {
-    LiveQuery(connection: self, name: .bots, arguments: NoArguments())
   }
 
   /// The facts kept about the caller, newest first.
@@ -193,5 +167,4 @@ struct NoArguments: Encodable, Sendable {
     var container = encoder.singleValueContainer()
     try container.encodeNil()
   }
-
 }

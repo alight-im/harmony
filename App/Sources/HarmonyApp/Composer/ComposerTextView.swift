@@ -14,11 +14,6 @@ import SwiftUI
     var placeholder = "Ask Harmony"
     /// Return sends; shift-Return inserts a newline.
     var onSend: (() -> Void)?
-    /// Room kept at the start of the first line for what sits inline
-    /// before the text (the mentioned Apps); the text flows after it.
-    var leadingWidth: CGFloat = 0
-    /// Backspace with nothing before the cursor (takes out a mention).
-    var onDeleteAtStart: (() -> Void)?
     /// Padding lives inside the text view so the whole padded region is editable.
     static let contentInset = UIEdgeInsets(top: 10, left: 6, bottom: 10, right: 6)
 
@@ -28,7 +23,6 @@ import SwiftUI
     var body: some View {
       ComposerTextEditor(
         text: $text, proxy: proxy, placeholder: placeholder, onSend: onSend,
-        leadingWidth: leadingWidth, onDeleteAtStart: onDeleteAtStart,
         minHeight: ceil(lineHeight) + verticalInset, maxHeight: ceil(lineHeight * 8) + verticalInset
       )
       .frame(maxWidth: .infinity)
@@ -38,17 +32,6 @@ import SwiftUI
   /// A plain text view that sends on Return and breaks the line on shift-Return.
   final class ComposerUITextView: UITextView {
     var onSend: (() -> Void)?
-    var onDeleteAtStart: (() -> Void)?
-    /// The placeholder's leading edge, after what sits inline before the text.
-    var placeholderLeading: NSLayoutConstraint?
-
-    override func deleteBackward() {
-      if selectedRange == NSRange(location: 0, length: 0), let onDeleteAtStart {
-        onDeleteAtStart()
-        return
-      }
-      super.deleteBackward()
-    }
     /// Shown while the view holds no text.
     weak var placeholderLabel: UILabel?
 
@@ -95,8 +78,6 @@ import SwiftUI
     var proxy: ComposerEditorProxy?
     let placeholder: String
     let onSend: (() -> Void)?
-    let leadingWidth: CGFloat
-    let onDeleteAtStart: (() -> Void)?
     let minHeight: CGFloat
     let maxHeight: CGFloat
 
@@ -131,16 +112,11 @@ import SwiftUI
       let label = UILabel()
       label.text = placeholder
       label.font = textView.font
-      // Stronger than the system's secondary label (60%) so it reads clearly
-      // on the glass, still plainly a placeholder.
-      label.textColor = UIColor.label.withAlphaComponent(0.72)
+      label.textColor = .secondaryLabel
       label.translatesAutoresizingMaskIntoConstraints = false
       textView.addSubview(label)
-      let leading = label.leadingAnchor.constraint(
-        equalTo: textView.leadingAnchor, constant: ComposerTextView.contentInset.left)
-      textView.placeholderLeading = leading
       NSLayoutConstraint.activate([
-        leading,
+        label.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: ComposerTextView.contentInset.left),
         label.topAnchor.constraint(equalTo: textView.topAnchor, constant: ComposerTextView.contentInset.top),
         label.trailingAnchor.constraint(
           lessThanOrEqualTo: textView.trailingAnchor, constant: -ComposerTextView.contentInset.right),
@@ -168,12 +144,6 @@ import SwiftUI
       if let textView = uiView as? ComposerUITextView {
         textView.placeholderLabel?.text = placeholder
         textView.showPlaceholderIfEmpty()
-        textView.onDeleteAtStart = onDeleteAtStart
-        // What sits inline before the text keeps its place on the first line.
-        let room = leadingWidth > 0 ? leadingWidth + 4 : 0
-        let paths = room > 0 ? [UIBezierPath(rect: CGRect(x: 0, y: 0, width: room, height: textView.font?.lineHeight ?? 22))] : []
-        if textView.textContainer.exclusionPaths != paths { textView.textContainer.exclusionPaths = paths }
-        textView.placeholderLeading?.constant = ComposerTextView.contentInset.left + room
       }
       let width = uiView.bounds.width
       if width > 0 {
@@ -203,17 +173,6 @@ import SwiftUI
 
       init(_ parent: ComposerTextEditor) { self.parent = parent }
 
-      func textViewDidBeginEditing(_ textView: UITextView) {
-        #if DEBUG
-          FrameTimingLog.shared.begin("composer opening")
-        #endif
-        parent.proxy?.focusChanged(true)
-      }
-
-      func textViewDidEndEditing(_ textView: UITextView) {
-        parent.proxy?.focusChanged(false)
-      }
-
       func textViewDidChange(_ textView: UITextView) {
         if parent.text != textView.text { parent.text = textView.text }
         (textView as? ComposerUITextView)?.showPlaceholderIfEmpty()
@@ -227,9 +186,6 @@ import SwiftUI
     var proxy: ComposerEditorProxy?
     var placeholder = "Ask Harmony"
     var onSend: (() -> Void)?
-    /// The Mac shows mentions above the field, not inline.
-    var leadingWidth: CGFloat = 0
-    var onDeleteAtStart: (() -> Void)?
     @FocusState private var isFocused: Bool
 
     var body: some View {

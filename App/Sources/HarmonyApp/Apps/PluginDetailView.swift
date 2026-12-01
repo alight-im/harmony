@@ -1,8 +1,3 @@
-import AlightUI
-import HarmonyCore
-import HarmonyClient
-import HarmonyUI
-import Foundation
 import SwiftUI
 
 /// An App's page (PLUGIN_ARCHITECTURE.md, The Plugins page): its icon, name
@@ -13,9 +8,6 @@ struct PluginDetailView: View {
   let plugin: Plugin
   let open: (AppsDestination) -> Void
   @Environment(AppModel.self) private var app
-  @Environment(\.showBanner) private var showBanner
-  @State private var isRenamingPublisher = false
-  @State private var publisherName = ""
 
   var body: some View {
     ScrollView {
@@ -25,7 +17,9 @@ struct PluginDetailView: View {
         Text(plugin.name)
           .font(AppsStyle.heroTitle)
           .padding(.top, 22)
-        publisherLine
+        Text("By \(plugin.developer)")
+          .font(AppsStyle.body)
+          .foregroundStyle(.secondary)
           .padding(.top, 4)
 
         if !plugin.prompts.isEmpty {
@@ -56,30 +50,32 @@ struct PluginDetailView: View {
             }
           }
         }
-        if !plugin.hostTools.isEmpty {
-          section("Required tools") {
-            PluginHostToolsList(tools: plugin.hostTools, devices: app.tunnelDevices.devices)
-          }
-        }
         section("Information") {
           PluginFactTable(facts: plugin.information)
+        }
+        if let failure = app.apps.failure {
+          Text(failure)
+            .font(.footnote)
+            .foregroundStyle(.red)
+            .padding(.top, 16)
         }
       }
       .padding(.horizontal, 20)
       .padding(.bottom, 32)
     }
     .scrollIndicators(.hidden)
-    // The hero already names the App: the bar shows it once the hero scrolls away.
-    .scrollRevealedNavigationTitle(plugin.name)
     .background(AppsStyle.page.ignoresSafeArea())
     .safeAreaBar(edge: .bottom) {
       // An enabled App only offers Try; enabling is the one-time step.
       AppsActionButton(title: plugin.isEnabled ? "Try" : "Enable and try", action: tryIt)
     }
+    .navigationTitle(plugin.name)
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
     .toolbar {
       ToolbarItem(placement: .primaryAction) { settings }
     }
-    .errorBanner(app.apps.failure)
   }
 
   /// Versions, disable and remove.
@@ -141,42 +137,5 @@ struct PluginDetailView: View {
 
   private func startChat(_ text: String) {
     app.startNewConversation(draft: text)
-  }
-}
-
-extension PluginDetailView {
-  /// "By Harmony"; a publisher's members (and the server's owner) can
-  /// rename it there, for every App it publishes.
-  @ViewBuilder fileprivate var publisherLine: some View {
-    let line = Text("By \(plugin.publisher)").font(AppsStyle.body).foregroundStyle(.secondary)
-    if plugin.canRenamePublisher {
-      Menu {
-        Button("Rename Publisher", systemImage: "pencil") {
-          publisherName = plugin.publisher
-          isRenamingPublisher = true
-        }
-      } label: {
-        line
-      }
-      .alert("Rename Publisher", isPresented: $isRenamingPublisher) {
-        TextField("Publisher name", text: $publisherName)
-        Button("Cancel", role: .cancel) {}
-        Button("Rename") { Task { await renamePublisher() } }
-      } message: {
-        Text("Every App \(plugin.publisher) publishes shows the new name.")
-      }
-    } else {
-      line
-    }
-  }
-
-  fileprivate func renamePublisher() async {
-    do {
-      try await app.connection.renamePublisher(PublisherRename(
-        publisher: plugin.publisherID, name: publisherName,
-        at: Int64((Date().timeIntervalSince1970 * 1000).rounded())))
-    } catch {
-      showBanner(.error("Couldn't rename the publisher: \(error.localizedDescription)"))
-    }
   }
 }

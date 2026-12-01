@@ -76,7 +76,7 @@ public actor FileTransfer {
   }
 
   /// The `.hsr` file of `version` of the App `app`, from the server's
-  /// published Apps (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps).
+  /// published Apps (PLUGIN_ARCHITECTURE.md, Every device has every App).
   /// Not cached here: the caller keeps it in the plugins folder.
   public func appPackage(app: String, version: String) async throws -> Data {
     let valid = { (value: String) in !value.isEmpty && !value.contains("/") && value != "." && value != ".." }

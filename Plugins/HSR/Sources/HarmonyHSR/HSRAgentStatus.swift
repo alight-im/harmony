@@ -1,4 +1,3 @@
-// HSR script SDK: part of the HarmonyHSR module every Work script imports.
 /// Where a sub-agent stands (docs/DATA.md, Sub-agents).
 public struct HSRAgentStatus: Codable, Sendable, Equatable {
   public var id: String

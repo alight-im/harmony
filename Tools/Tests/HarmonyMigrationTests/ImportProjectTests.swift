@@ -23,12 +23,11 @@ struct ImportProjectTests {
     }
   }
 
-  @Test func pagesGetTypedBlocksAndKeepTheirV1JSON() async throws {
+  @Test func pagesKeepTheirBlocksAsText() async throws {
     try await ImportedWorld.with { world in
       try await world.rows { rows in
         let notes = try #require(try await rows.find(PageRecord.Key(owner: owner, page: "p-1")))
-        #expect(notes.blocks == [PageBlock(id: "v1-1", kind: .text, text: "Rayleigh")])
-        #expect(notes.legacyBlocks == "[{\"type\":\"p\",\"text\":\"Rayleigh\"}]")
+        #expect(notes.blocks == "[{\"type\":\"p\",\"text\":\"Rayleigh\"}]")
         #expect(notes.order == 1.5)
         #expect(notes.parent == nil)
         #expect(notes.icon == "book")

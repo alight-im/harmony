@@ -1,6 +1,3 @@
-import AlightUI
-import HarmonyCore
-import HarmonyClient
 import SwiftUI
 
 /// Sets up a computer for Work. On the Mac: use this Mac, or show a code for
@@ -26,7 +23,6 @@ struct TunnelPairingSheet: View {
       }
     }
     .animation(.easeInOut(duration: 0.35), value: alreadyConnected)
-    .errorBanner(tunnel.errorMessage)
   }
 
   private var pairing: some View {
@@ -46,6 +42,11 @@ struct TunnelPairingSheet: View {
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
           content
+          if let error = tunnel.errorMessage {
+            Text(error)
+              .font(.footnote)
+              .foregroundStyle(.red)
+          }
         }
         .padding(24)
         .frame(maxWidth: 460)

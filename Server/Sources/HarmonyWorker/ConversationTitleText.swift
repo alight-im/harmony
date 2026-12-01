@@ -1,8 +1,8 @@
 /// Cleans a title model's answer into a conversation title, as V1 did.
 enum ConversationTitleText {
   /// The longest title kept whole; a longer one is cut to `cutLength`.
-  static let longest = 100
-  static let cutLength = 80
+  static let longest = 80
+  static let cutLength = 60
 
   /// The answer's first line without quotes, markdown marks or a final
   /// period; nil when nothing is left or it reads like a moderation verdict

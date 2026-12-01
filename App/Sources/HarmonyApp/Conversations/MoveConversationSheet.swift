@@ -1,5 +1,4 @@
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// Lists the projects a conversation can move to, and "No Project" to take it
@@ -17,13 +16,14 @@ struct MoveConversationSheet: View {
     NavigationStack {
       // A system list, so the sheet stays glass at the medium detent and
       // turns opaque at large on its own.
-      SheetList {
+      List {
         row(title: "No Project", description: nil, project: nil)
         ForEach(projects) { project in
           row(title: project.title, description: project.description, project: project.project)
         }
       }
       .navigationTitle("Move to Project")
+      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

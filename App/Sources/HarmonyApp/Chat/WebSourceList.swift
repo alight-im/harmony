@@ -1,4 +1,3 @@
-import HarmonyUI
 import SwiftUI
 
 /// A web tool's sources, each its site's icon, title and site, opening the

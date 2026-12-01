@@ -1,30 +1,22 @@
-/// Arguments of `harmony-page-save`: the whole page as it should be
-/// (docs/PAGES.md, Operations).
+/// Arguments of `harmony-page-save`: the whole page as it should be.
 public struct PageSave: Codable, Sendable, Equatable {
   public var page: String
   public var parent: String?
   public var title: String
   public var icon: String?
   public var section: String?
-  /// The page's content, typed.
-  public var blocks: [PageBlock]
+  /// The editor's JSON array, kept as text.
+  public var blocks: String
   /// Position among siblings, ascending.
   public var order: Double
   /// The project the page belongs to, or nil.
   public var project: String?
-  /// When given, the save is refused unless the page is at this version:
-  /// the version the writer read.
-  public var expectedVersion: Int64?
-  /// The App whose plugin makes the change; nil for the person or Harmony's
-  /// own agent. That App's hooks are not told of it.
-  public var app: String?
   /// The time of the change, in milliseconds since 1970.
   public var at: Int64
 
   public init(
     page: String, parent: String? = nil, title: String, icon: String? = nil,
-    section: String? = nil, blocks: [PageBlock] = [], order: Double = 0, project: String? = nil,
-    expectedVersion: Int64? = nil, app: String? = nil, at: Int64
+    section: String? = nil, blocks: String = "[]", order: Double = 0, project: String? = nil, at: Int64
   ) {
     self.page = page
     self.parent = parent
@@ -34,8 +26,6 @@ public struct PageSave: Codable, Sendable, Equatable {
     self.blocks = blocks
     self.order = order
     self.project = project
-    self.expectedVersion = expectedVersion
-    self.app = app
     self.at = at
   }
 }
@@ -43,17 +33,7 @@ public struct PageSave: Codable, Sendable, Equatable {
 /// Arguments of `harmony-page-delete`.
 public struct PageTarget: Codable, Sendable, Equatable {
   public var page: String
-  /// The App whose plugin deletes the page; nil for the person or Harmony's
-  /// own agent. That App's hooks are not told of it.
-  public var app: String?
-  /// The time of the change, in milliseconds since 1970; hooks report it.
-  public var at: Int64?
-
-  public init(page: String, app: String? = nil, at: Int64? = nil) {
-    self.page = page
-    self.app = app
-    self.at = at
-  }
+  public init(page: String) { self.page = page }
 }
 
 /// Arguments of `harmony-artifact-save`: the whole artifact as it should be.
@@ -147,11 +127,5 @@ public struct MemoryPageSave: Codable, Sendable, Equatable {
 /// Arguments of `harmony-memory-page-delete`.
 public struct MemoryPageTarget: Codable, Sendable, Equatable {
   public var page: String
-  /// When a deletion was asked for, for its `memory_history` entry; nil from
-  /// an app that does not send it, whose entry takes the page's last update.
-  public var at: Int64?
-  public init(page: String, at: Int64? = nil) {
-    self.page = page
-    self.at = at
-  }
+  public init(page: String) { self.page = page }
 }

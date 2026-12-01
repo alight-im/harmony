@@ -7,10 +7,4 @@ extension HarmonyConnection {
   public nonisolated func account() -> LiveQuery<AccountStanding> {
     LiveQuery(connection: self, name: .account, arguments: NoArguments())
   }
-
-  /// The caller's context export state; nil when never recorded
-  /// (docs/DATA.md, Context export).
-  public nonisolated func recording() -> LiveQuery<RecordingRecord?> {
-    LiveQuery(connection: self, name: .recording, arguments: NoArguments())
-  }
 }

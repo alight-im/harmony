@@ -1,5 +1,4 @@
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The list behind an activity row: the thought process and every tool call.
@@ -71,7 +70,7 @@ struct MessageActivitySheet: View {
   }
 
   private var list: some View {
-    SheetList {
+    List {
       if !activity.thinking.isEmpty {
         NavigationLink(value: MessageActivityPage.thinking) {
           label(
@@ -93,6 +92,7 @@ struct MessageActivitySheet: View {
       }
     }
     .navigationTitle(activity.title)
+    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

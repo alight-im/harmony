@@ -19,7 +19,7 @@ struct HSRCancellationTests {
     let counter = CheckCounter(until: 3)
     let files = HSRFileSystem(root: folder) { counter.next() }
     #expect(throws: HSRFileError.cancelled) {
-      _ = try files.search("needle").in(".").run()
+      _ = try files.search("needle", in: ".")
     }
     // The scan stopped where the token read cancelled — a full walk checks
     // every folder and file, hundreds of checks here.
@@ -37,7 +37,7 @@ struct HSRCancellationTests {
       }
     }
     let files = HSRFileSystem(root: folder)
-    let result = try files.search("needle").in(".").run()
+    let result = try files.search("needle", in: ".")
     #expect(result.total == HSRCancellationTests.fileCount, "found \(result.total)")
   }
 
@@ -59,7 +59,7 @@ struct HSRCancellationTests {
 
     let script = """
       print("starting the search")
-      print(try HSR.files.search("needle").in(".").limit(1).run().total)
+      print(try HSR.files.search("needle", in: ".", maxResults: 1).total)
       """
     let bytes = try await HSRScriptCompiler.shared.compile(script, timeoutSeconds: 600)
     let module = try HSRWasmModule(bytes: bytes)

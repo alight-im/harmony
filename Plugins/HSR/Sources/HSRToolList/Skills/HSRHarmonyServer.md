@@ -1,0 +1,3 @@
+Harmony Server is an internal tool for Harmony maintainers. It is separate from the public `HSRHarmony` access gate and is not for general Harmony users.
+
+The `HSRHarmonyServer` functions are fixed wrappers around `harmony` CLI commands, not a generic command runner. Use `status`, `logs`, and `health` to inspect the production server. `deploy`, `restart`, `stop`, `start`, and `rollback` have real production effects. `build` may build all targets when none are supplied. Environment values are passed to the CLI over stdin and are not returned by it.

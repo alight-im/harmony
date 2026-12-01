@@ -11,21 +11,15 @@ enum ComposerRules {
   ///
   /// - Parameters:
   ///   - draft: The text in the field.
-  ///   - isReplying: A reply is queued or streaming. A send queues its reply
-  ///     locally at once, so this also covers a send the server has not
-  ///     answered yet: the composer never waits on the network. While a reply
-  ///     runs, text goes into it (``steers(isReplying:)``, docs/DATA.md,
-  ///     Steering) and files wait for the next message.
+  ///   - isReplying: A reply is queued or streaming; sending would be refused.
+  ///     A send queues its reply locally at once, so this also covers a send
+  ///     the server has not answered yet: the composer never waits on the
+  ///     network.
   ///   - hasAttachments: Files wait in the composer, which may go without text.
   static func canSend(draft: String, isReplying: Bool, hasAttachments: Bool = false) -> Bool {
-    if isReplying { return !outgoing(draft).isEmpty && !hasAttachments }
-    return !outgoing(draft).isEmpty || hasAttachments
+    (!outgoing(draft).isEmpty || hasAttachments) && !isReplying
   }
 
-  /// Whether a send goes into the running reply instead of starting one.
-  static func steers(isReplying: Bool) -> Bool { isReplying }
-
-  /// Whether the action button stops a reply instead of sending: while a
-  /// reply runs and there is nothing to send into it.
-  static func stops(isReplying: Bool, draft: String = "") -> Bool { isReplying && outgoing(draft).isEmpty }
+  /// Whether the action button stops a reply instead of sending.
+  static func stops(isReplying: Bool) -> Bool { isReplying }
 }

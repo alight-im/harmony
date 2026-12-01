@@ -36,23 +36,6 @@ public final class ConversationListModel {
   private var followed: [String: ConversationRecord] = [:]
   /// Counts rebuilds, so a rebuild that finishes after a newer one is dropped.
   private var generation = 0
-  /// How many of the most recent conversations keep their messages
-  /// subscribed while the list runs, so opening one shows it at once and
-  /// synced (docs/DATA.md, Conversation subscriptions).
-  public static let warmConversationCount = 25
-  /// The most recent conversations' ids, each time they change; the warm
-  /// subscriptions follow them.
-  private let recentIDs: AsyncStream<[String]>
-  private let recentIDsContinuation: AsyncStream<[String]>.Continuation
-  private var lastRecentIDs: [String] = []
-  /// The conversations rows on screen hold ready, each with how many rows
-  /// hold it (``hold(_:)``).
-  private var held: [String: Int] = [:]
-  /// The newest messages a warm conversation keeps in memory: enough to
-  /// fill the screen when it opens; the chat loads the rest itself.
-  public nonisolated static let warmPageSize = 40
-  /// Ends a warm subscription, by conversation id.
-  private var warmStops: [String: AsyncStream<Void>.Continuation] = [:]
   private let connection: HarmonyConnection
   private let minter: Minter
   private static let logger = Logger(label: "harmony.conversations")
@@ -61,7 +44,6 @@ public final class ConversationListModel {
     self.connection = connection
     self.minter = minter
     (pageRequests, pageContinuation) = AsyncStream.makeStream(of: String.self)
-    (recentIDs, recentIDsContinuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
   }
 
   /// The conversations in no project, in sections: what the sidebar lists.
@@ -92,7 +74,6 @@ public final class ConversationListModel {
         group.addTask { try await self.watchConversations() }
         group.addTask { try await self.watchFollowedConversations() }
         group.addTask { try await self.watchProjects() }
-        group.addTask { await self.keepRecentMessagesWarm() }
         try await group.waitForAll()
       }
     } catch {
@@ -174,87 +155,6 @@ public final class ConversationListModel {
     let merged = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
     guard started == generation else { return }
     conversations = merged
-    let warm = merged.prefix(Self.warmConversationCount)
-    for record in warm { WarmConversations.store(record) }
-    let recent = warm.map(\.conversation)
-    if recent != lastRecentIDs {
-      lastRecentIDs = recent
-      yieldWarm()
-    }
-  }
-
-  /// Keeps `ids` warm, their newest page fetched and in memory, until as
-  /// many ``release(_:)`` calls: every chat a list shows, and a few around
-  /// it, so opening or scrolling to one never waits.
-  public func hold(_ ids: [String]) {
-    for id in ids { held[id, default: 0] += 1 }
-    yieldWarm()
-  }
-
-  /// Lets go of what a ``hold(_:)`` kept warm.
-  public func release(_ ids: [String]) {
-    for id in ids {
-      guard let count = held[id] else { continue }
-      held[id] = count > 1 ? count - 1 : nil
-    }
-    yieldWarm()
-  }
-
-  /// The recent conversations and the held ones, to the warm subscriptions.
-  private func yieldWarm() {
-    var ids = lastRecentIDs
-    let recent = Set(ids)
-    ids += held.keys.filter { !recent.contains($0) }.sorted()
-    recentIDsContinuation.yield(ids)
-  }
-
-  /// Keeps the messages of the ``warmConversationCount`` most recent
-  /// conversations subscribed: a conversation that joins them is subscribed,
-  /// one that leaves them is let go (the replica keeps its rows).
-  private func keepRecentMessagesWarm() async {
-    await withDiscardingTaskGroup { group in
-      for await ids in recentIDs {
-        let wanted = Set(ids)
-        for (id, stop) in warmStops where !wanted.contains(id) {
-          stop.finish()
-          warmStops[id] = nil
-        }
-        for id in ids where warmStops[id] == nil {
-          let (stopped, stop) = AsyncStream.makeStream(of: Void.self)
-          warmStops[id] = stop
-          let connection = connection
-          group.addTask { await Self.keepWarm(id, connection: connection, until: stopped) }
-        }
-      }
-      group.cancelAll()
-    }
-  }
-
-  /// Holds one conversation's messages subscribed until `stopped` finishes.
-  @concurrent private static func keepWarm(
-    _ id: String, connection: HarmonyConnection, until stopped: AsyncStream<Void>
-  ) async {
-    await withDiscardingTaskGroup { group in
-      group.addTask {
-        do {
-          // Builds each snapshot as an open chat would and keeps it, so
-          // opening this conversation shows it in the first frame.
-          for try await snapshot in connection.messages(in: id, latest: warmPageSize) {
-            let tree = await MessageTree.building(snapshot.value)
-            await WarmConversations.store(tree, isSynced: snapshot.isSynced, for: id)
-          }
-        } catch is CancellationError {
-          // Let go: it left the recent conversations, or the list stopped.
-          Logger(label: "harmony.conversations").debug(
-            "recent conversation let go", metadata: ["conversation": "\(id)"])
-        } catch {
-          Logger(label: "harmony.conversations").error(
-            "recent conversation subscription failed", metadata: ["conversation": "\(id)", "error": "\(error)"])
-        }
-      }
-      for await _ in stopped {}
-      group.cancelAll()
-    }
   }
 
   /// Every page's rows, a followed row replacing its page copy, newest first.
@@ -271,16 +171,7 @@ public final class ConversationListModel {
 
   private func watchProjects() async throws {
     for try await records in connection.projects().values {
-      // Pinned projects first, the latest pinned on top; then the rest,
-      // the latest changed first.
-      projects = records.sorted { a, b in
-        switch (a.pinned, b.pinned) {
-        case let (left?, right?): left > right
-        case (.some, nil): true
-        case (nil, .some): false
-        case (nil, nil): a.updated > b.updated
-        }
-      }
+      projects = records.sorted { $0.updated > $1.updated }
     }
   }
 
@@ -308,14 +199,9 @@ public final class ConversationListModel {
   public func update(_ project: ProjectRecord, _ edit: (inout ProjectSave) -> Void) async {
     var save = ProjectSave(
       project: project.project, title: project.title, description: project.description,
-      archived: project.archived != nil, pinned: project.pinned != nil, at: minter.now())
+      archived: project.archived != nil, at: minter.now())
     edit(&save)
     await attempt { try await connection.saveProject(save) }
-  }
-
-  /// Pins `project` to the top of the Projects list, or unpins it.
-  public func setPinned(_ pinned: Bool, _ project: ProjectRecord) async {
-    await update(project) { $0.pinned = pinned }
   }
 
   /// Deletes `project`; its conversations, artifacts and pages stay, in no project.
@@ -331,19 +217,6 @@ public final class ConversationListModel {
   /// Archives or restores `conversation`.
   public func setArchived(_ archived: Bool, _ conversation: ConversationRecord) async {
     await change(conversation) { $0.archived = archived }
-  }
-
-  /// Asks the worker to name `conversation` again from its current branch;
-  /// the new title arrives with its row.
-  public func regenerateTitle(_ conversation: ConversationRecord) async {
-    do {
-      try await connection.retitle(
-        RetitleConversation(command: minter.id(), conversation: conversation.conversation, at: minter.now()))
-    } catch {
-      Self.logger.error(
-        "title request failed", metadata: ["conversation": "\(conversation.conversation)", "error": "\(error)"])
-      failure = error
-    }
   }
 
   /// Renames `conversation`.

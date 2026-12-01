@@ -1,0 +1,1 @@
+HSR is Harmony's script runtime: in Work sessions it reads, writes and lists files in the Work folder, makes exact text replacements checked before anything changes, and finds the tools other Apps add. It is always installed.

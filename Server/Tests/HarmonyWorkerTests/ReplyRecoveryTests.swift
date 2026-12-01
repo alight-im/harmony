@@ -22,7 +22,7 @@ struct ReplyRecoveryTests {
     return start
   }
 
-  @Test("a command whose lease expired is requeued, its streaming reply failed with its text kept and off the branch on screen")
+  @Test("a command whose lease expired is requeued and its streaming reply failed with its text kept")
   func expiredLease() async throws {
     let rig = try await WorkerRig(responses: [.stream(AnthropicWire.answer("Recovered"))])
     let chat = try await rig.chat("c1")
@@ -43,9 +43,6 @@ struct ReplyRecoveryTests {
     #expect(message.thinkingStream == nil)
     let conversation = try #require(try await rig.harness.find(dead.conversationKey))
     #expect(conversation.runState == .queued)
-    // Queued, so the screen shows the message waiting for its reply, never
-    // the failed reply with the composer still running.
-    #expect(conversation.activeLeaf == "m1")
     await rig.harness.close()
   }
 

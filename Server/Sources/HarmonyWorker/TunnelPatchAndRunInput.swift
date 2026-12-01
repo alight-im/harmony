@@ -1,20 +1,20 @@
 import Kten
 
-/// The arguments of the tunnel's `patch_and_run_script`: exact edits to
-/// this conversation's previous script, which then runs again. It never
-/// edits the Work folder's files; scripts do that through HSR
-/// (`StringReplace`, or `apply_patch_v4a` for GPT models).
+/// The arguments of the tunnel's `patch_and_run_script`.
 struct TunnelPatchAndRunInput: KtenSchemaProviding {
-  var patches: [Edit]
+  var script: String
+  var patches: [Replacement]
   var timeout: Int64?
 
-  struct Edit: Codable, Sendable, Equatable {
+  struct Replacement: Codable, Sendable, Equatable {
+    var path: String
     var find: String
     var replace: String
     var expectedOccurrences: Int64?
   }
 
-  static let editSchema = KtenSchema.object(fields: [
+  private static let replacementSchema = KtenSchema.object(fields: [
+    KtenField("path", schema: .string),
     KtenField("find", schema: .string),
     KtenField("replace", schema: .string),
     KtenField("expectedOccurrences", schema: .optional(.integer), required: false),
@@ -22,7 +22,8 @@ struct TunnelPatchAndRunInput: KtenSchemaProviding {
 
   static var ktenSchema: KtenSchema {
     .object(fields: [
-      KtenField("patches", schema: .array(editSchema)),
+      KtenField("script", schema: .string),
+      KtenField("patches", schema: .array(replacementSchema)),
       KtenField("timeout", schema: .optional(.integer), required: false),
     ])
   }

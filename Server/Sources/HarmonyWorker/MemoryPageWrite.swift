@@ -10,6 +10,4 @@ struct MemoryPageWrite: Codable, Sendable {
   var changes: String? = nil
   /// The `memory_history` reason: why it was made.
   var reason: String? = nil
-  /// The conversation that caused the write; nil when none did alone.
-  var conversation: String? = nil
 }

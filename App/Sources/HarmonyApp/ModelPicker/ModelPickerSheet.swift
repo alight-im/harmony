@@ -1,6 +1,5 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The model picker: the account's favorites in one card, then Effort and
@@ -35,7 +34,7 @@ struct ModelPickerSheet: View {
 
   var body: some View {
     NavigationStack {
-      SheetList {
+      List {
         Section {
           if app.preferences.favorites.isEmpty {
             emptyState
@@ -103,6 +102,7 @@ struct ModelPickerSheet: View {
         MoreModelsView(model: model, onDone: { dismiss() })
       }
       .navigationTitle("Select model")
+      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

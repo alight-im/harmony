@@ -51,16 +51,6 @@ actor Chat {
     try await mutate(.stop, StopReply(command: command, conversation: conversation, at: Self.now()))
   }
 
-  /// Asks for the conversation's title again (`harmony-conversation-retitle`).
-  func retitle(command: String) async throws {
-    try await mutate(.conversationRetitle, RetitleConversation(command: command, conversation: conversation, at: Self.now()))
-  }
-
-  /// Renames the conversation, as the person does.
-  func rename(to title: String) async throws {
-    try await mutate(.conversationSave, ConversationSave(conversation: conversation, title: title, at: Self.now()))
-  }
-
   /// Syncs the replica and returns the messages it now holds.
   @discardableResult
   func refresh() async throws -> [MessageRecord] {

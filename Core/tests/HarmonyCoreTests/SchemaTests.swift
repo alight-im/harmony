@@ -29,7 +29,7 @@ struct SchemaTests {
       for table in HarmonyTable.allCases {
         #expect(try await catalog.table(named: table.name) != nil)
       }
-      #expect(HarmonyTable.allCases.count == 42)
+      #expect(HarmonyTable.allCases.count == 33)
     }
   }
 
@@ -144,7 +144,7 @@ struct SchemaTests {
   }
 
   @Test func everyTableStartsItsKeyWithTheOwnerExceptTheServerWideOnes() throws {
-    let serverWide: Set<HarmonyTable> = [.providers, .plans, .defaultModels, .appCatalog, .accountIdentities]
+    let serverWide: Set<HarmonyTable> = [.providers, .plans, .defaultModels, .appCatalog]
     for table in HarmonyTable.allCases where !serverWide.contains(table) {
       #expect(try table.schema.primaryKey.first == "owner", "\(table.name)")
     }
@@ -160,14 +160,8 @@ struct SchemaTests {
         blocks: [MessageBlock(kind: .reasoning, text: "r", signature: "s", origin: "responses", fullReasoning: true), MessageBlock(kind: .call, call: "1")],
         attachments: [AttachmentRecord(attachment: "a", kind: .file, filename: "f", mimeType: "text/plain", size: 3, location: "files/u/a")],
         state: .sent, created: 1, updated: 2)
-      let page = PageRecord(
-        owner: "u", page: "p", title: "T",
-        blocks: [PageBlock(id: "t", kind: .toggle, text: "More", open: true, children: [PageBlock(id: "c", kind: .todo, text: "Do", checked: false)])],
-        order: 0.1, project: "w", version: 3, changedBy: "notes", created: 1, updated: 2)
-      let bot = BotRecord(owner: "u", bot: "b", kind: .agent, name: "Daily brief",
-                          instructions: "Summarize my notes", enabled: false, created: 1, updated: 2)
+      let page = PageRecord(owner: "u", page: "p", title: "T", blocks: "[]", order: 0.1, project: "w", created: 1, updated: 2)
       for (name, document) in [
-        (HarmonyTable.bots, try Document(encoding: bot)),
         (HarmonyTable.messages, try Document(encoding: message)),
         (HarmonyTable.pages, try Document(encoding: page)),
       ] {
@@ -177,7 +171,6 @@ struct SchemaTests {
         #expect(rows.count == 1)
         if name == .messages { #expect(try rows[0].decode(MessageRecord.self) == message) }
         if name == .pages { #expect(try rows[0].decode(PageRecord.self) == page) }
-        if name == .bots { #expect(try rows[0].decode(BotRecord.self) == bot) }
       }
     }
   }

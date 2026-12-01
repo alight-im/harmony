@@ -11,10 +11,8 @@ public struct CodeSigner: Sendable {
   }
 
   /// The `codesign` command that signs `bundle`.
-  /// `deep` also signs the nested code (helpers, frameworks); a second,
-  /// shallow pass gives the outer bundle alone its entitlements.
-  public func command(signing bundle: URL, entitlements: URL? = nil, deep: Bool = true) -> Command {
-    var arguments = ["--force"] + (deep ? ["--deep"] : []) + ["--sign", identity ?? "-"]
+  public func command(signing bundle: URL, entitlements: URL? = nil) -> Command {
+    var arguments = ["--force", "--deep", "--sign", identity ?? "-"]
     if let entitlements {
       arguments += ["--entitlements", entitlements.path]
     }
@@ -60,8 +58,8 @@ public struct CodeSigner: Sendable {
   }
 
   /// Signs `bundle`, optionally attaching the supplied entitlements.
-  public func sign(_ bundle: URL, entitlements: URL? = nil, deep: Bool = true, console: Console) async throws {
+  public func sign(_ bundle: URL, entitlements: URL? = nil, console: Console) async throws {
     console("mac: codesign (\(identity ?? "ad hoc"))")
-    try await ProcessRunner.stream(command(signing: bundle, entitlements: entitlements, deep: deep), to: console)
+    try await ProcessRunner.stream(command(signing: bundle, entitlements: entitlements), to: console)
   }
 }

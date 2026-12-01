@@ -1,5 +1,4 @@
 import HarmonyClient
-import HarmonyUI
 import SwiftUI
 
 /// The form that creates a project: a title and a description the model reads
@@ -14,12 +13,13 @@ struct NewProjectSheet: View {
 
   var body: some View {
     NavigationStack {
-      SheetForm {
+      Form {
         TextField("Title", text: $title)
         TextField("Description", text: $description, axis: .vertical)
           .lineLimit(3...8)
       }
       .navigationTitle("New Project")
+      .sheetPage()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") { dismiss() }

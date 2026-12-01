@@ -9,11 +9,9 @@ struct ScriptPurposes {
 
   init(messages: [ChatMessage]) {
     var byScript: [String: String] = [:]
-    let scripts: Set<String> = [
-      TunnelTool.runScript.rawValue, TunnelTool.patchAndRunScript.rawValue, TunnelTool.runMonitorScript.rawValue,
-      TunnelTool.patchAndRunMonitorScript.rawValue,
-    ]
-    for part in messages.flatMap(\.parts) where scripts.contains(part.tool) {
+    for part in messages.flatMap(\.parts) where part.tool == TunnelTool.runScript.rawValue
+      || part.tool == TunnelTool.patchAndRunScript.rawValue
+    {
       guard let purpose = part.purpose,
         let script = part.fields?.first(where: { $0.name == "script" })?.value
       else { continue }

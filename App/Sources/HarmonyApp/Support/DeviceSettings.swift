@@ -1,5 +1,4 @@
 import Foundation
-import HarmonyUI
 import SwiftUI
 
 /// Settings that belong to this device, not to the account: appearance,
@@ -18,6 +17,8 @@ final class DeviceSettings {
   var messageDensity: MessageDensity { didSet { defaults.set(messageDensity.rawValue, forKey: Key.density) } }
   /// Whether the app plays haptic taps (``Haptics``).
   var haptics: Bool { didSet { defaults.set(haptics, forKey: Self.hapticsKey) } }
+  /// Which greys the app paints with (``ColorPalette``).
+  var palette: ColorPalette { didSet { defaults.set(palette.rawValue, forKey: ColorPalette.key) } }
   /// The server host to dial for sync.
   var serverHost: String { didSet { defaults.set(serverHost, forKey: Key.host) } }
   /// The server's UDP port for sync.
@@ -47,6 +48,7 @@ final class DeviceSettings {
     self.defaults = defaults
     themeMode = defaults.string(forKey: Key.theme).flatMap(ThemeMode.init) ?? .system
     messageDensity = defaults.string(forKey: Key.density).flatMap(MessageDensity.init) ?? .comfortable
+    palette = defaults.string(forKey: ColorPalette.key).flatMap(ColorPalette.init) ?? .harmony
     haptics = defaults.object(forKey: Self.hapticsKey) as? Bool ?? true
     serverHost = defaults.string(forKey: Key.host) ?? environment["HARMONY_SYNC_HOST"] ?? Self.defaultHost
     serverPort =

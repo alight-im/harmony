@@ -3,13 +3,11 @@ import SwiftParser
 import SwiftSyntax
 
 // `hsr-tool-list <output> <source>...`: writes the tool list Swift file
-// (PLUGIN_ARCHITECTURE.md, Tool discovery) from the script SDK's sources:
-// of the files given, only those whose first line marks them as part of
-// the SDK (`// HSR script SDK`), the same files scripts compile against.
+// (PLUGIN_ARCHITECTURE.md, Tool discovery) from the script SDK's sources.
 // Every tool is named as a script calls it: a type's static functions as
 // `Type.function`, and the instance functions of a type an `HSR` property
-// returns as `HSR.property.function`. All are the base runtime's (`HSR`);
-// Apps' functions come from their own script interfaces.
+// returns as `HSR.property.function`. A tool belongs to the plugin its name
+// starts with; `StringReplace` and `StringReplaceBatch` are the base plugin's.
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 guard let outputPath = arguments.first else {
@@ -21,7 +19,6 @@ let scanner = ScriptAPIScanner()
 for path in arguments.dropFirst() {
   do {
     let source = try String(contentsOfFile: path, encoding: .utf8)
-    guard source.hasPrefix("// HSR script SDK") else { continue }
     scanner.walk(Parser.parse(source: source))
   } catch {
     FileHandle.standardError.write(Data("\(path): error: could not read the file: \(error)\n".utf8))
@@ -31,7 +28,9 @@ for path in arguments.dropFirst() {
 
 /// The root types scripts call statics on, and the plugin each belongs to.
 let roots: [(type: String, plugin: String)] = [
-  ("HSR", "HSR"), ("StringReplace", "HSR"), ("StringReplaceBatch", "HSR"), ("ApplyPatchV4A", "HSR"),
+  ("HSR", "HSR"), ("StringReplace", "HSR"), ("StringReplaceBatch", "HSR"),
+  ("HSRSwift", "HSRSwift"), ("HSRCargo", "HSRCargo"), ("HSRCairn", "HSRCairn"), ("HSRAven", "HSRAven"),
+  ("HSRMeshScale", "HSRMeshScale"),
 ]
 
 struct Tool {

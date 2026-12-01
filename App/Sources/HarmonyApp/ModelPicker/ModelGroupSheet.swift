@@ -1,6 +1,5 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// One vendor's models, in a sheet. Choosing one opens its favorite and
@@ -17,7 +16,7 @@ struct ModelGroupSheet: View {
 
   var body: some View {
     NavigationStack {
-      SheetList {
+      List {
           ForEach(group.entries.filter { $0.matches(searchText) }) { entry in
             Button {
               tapped = target(for: entry)
@@ -60,6 +59,7 @@ struct ModelGroupSheet: View {
       }
       .searchable(text: $searchText, prompt: "Search")
       .navigationTitle(group.label)
+      .sheetPage()
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

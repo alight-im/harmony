@@ -2,14 +2,11 @@ import HarmonyClient
 import HarmonyCore
 import SwiftUI
 
-/// The Work controls above a new conversation's composer, on Chat's home
-/// page and Work's alike: the computer it works on and its folder.
+/// Above a new Work chat's composer: where its tools run, and in which folder.
 ///
-/// Every conversation is made with both (docs/DATA.md, Where a conversation
-/// works). Reads the folders from the app's ``AppModel/workFolders`` and
-/// keeps the pick in ``AppModel/workDevice`` and ``AppModel/workFolder``;
-/// the computer is the server (Cloud) or one of the account's tunnel
-/// devices (docs/DATA.md, Tunnel). Untouched, they keep the last pick.
+/// Reads the folders from the app's ``AppModel/workFolders`` and keeps the pick
+/// in ``AppModel/workFolder``; the computer is the server (Cloud) or one of
+/// the account's tunnel devices (docs/DATA.md, Tunnel).
 struct WorkContextBar: View {
   @Environment(AppModel.self) private var app
   @State private var isPickingFolder = false
@@ -44,7 +41,7 @@ struct WorkContextBar: View {
           } label: {
             Label(
               (folder.path as NSString).lastPathComponent,
-              systemImage: app.newConversationFolder == folder.path ? "checkmark" : "folder")
+              systemImage: app.workFolder == folder.path ? "checkmark" : "folder")
           }
         }
         Button {
@@ -54,9 +51,7 @@ struct WorkContextBar: View {
         }
       } label: {
         // Chat or Work is the title's choice; here there are only folders.
-        row(
-          icon: "folder",
-          title: app.newConversationFolder.map { ($0 as NSString).lastPathComponent } ?? "Choose folder")
+        row(icon: "folder", title: app.workFolder.map { ($0 as NSString).lastPathComponent } ?? "Choose folder")
       }
     }
     .buttonStyle(.plain)

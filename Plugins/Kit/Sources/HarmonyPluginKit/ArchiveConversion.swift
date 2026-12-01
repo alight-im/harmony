@@ -20,6 +20,20 @@ struct ArchiveConversion {
         return PluginHandle(kind: Self.handleKind(ref.kind), id: ref.id)
       })
     node.kind = kind(twin)
+    if case .registered(let spec) = twin.layout, spec.kind == HarmonyHostKind.richText,
+      let field = Self.firstTextField(in: record)
+    {
+      // The editor wraps a text field: it takes the field's text and write
+      // handle, and the host draws its native rich-text editor.
+      let inner = self.node(field)
+      node.handles += inner.handles
+      if case .control(.textField(let text, _, _)) = inner.kind {
+        node.kind = .control(.richText(
+          text: text, prompt: spec.strings["prompt"] ?? "", editor: spec.strings["editor"] ?? "",
+          size: spec.numbers["size"] ?? 17, weight: spec.numbers["weight"] ?? 0))
+      }
+      return node
+    }
     if let field = textField(record, handles: node.handles) {
       // A text field resolves to its text with a write handle; the host draws a real field.
       node.kind = .control(field)
@@ -82,9 +96,21 @@ struct ArchiveConversion {
       return .glass(PluginGlass(
         shape: shape, cornerRadius: spec.numbers["cornerRadius"] ?? 0,
         isInteractive: (spec.numbers["interactive"] ?? 0) != 0))
+    case HarmonyHostKind.keyboardToolbar: return .keyboardToolbar
+    case HarmonyHostKind.keyboardReplacement: return .keyboardReplacement
     default:
       return .unsupported(spec.kind)
     }
+  }
+
+  /// The first record under `record` that has a write handle: the text
+  /// field a rich-text editor wraps.
+  private static func firstTextField(in record: _NodeRecord) -> _NodeRecord? {
+    for child in record.children {
+      if child.twin.handles.contains(where: { $0.kind == .write }) { return child }
+      if let found = firstTextField(in: child) { return found }
+    }
+    return nil
   }
 
   private func control(_ spec: _HostPrimitiveSpec) -> PluginControl {

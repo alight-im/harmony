@@ -1,4 +1,3 @@
-import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -26,6 +25,9 @@ struct BackgroundAgentRow: View {
             .foregroundStyle(.secondary)
             .monospacedDigit()
         }
+        if let stopFailure {
+          Text(stopFailure).font(.footnote).foregroundStyle(.red)
+        }
       }
       Spacer(minLength: 0)
       if isWorking {
@@ -35,7 +37,6 @@ struct BackgroundAgentRow: View {
           .buttonStyle(.borderless)
       }
     }
-    .errorBanner(stopFailure)
   }
 
   private func status(at date: Date) -> String {

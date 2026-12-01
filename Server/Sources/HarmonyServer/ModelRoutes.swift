@@ -6,8 +6,6 @@ import HarmonyWorker
 import Hummingbird
 import HTTPTypes
 import KwiftDB
-import Logging
-import ModelBoard
 import NIOCore
 import NIOFoundationCompat
 
@@ -38,10 +36,6 @@ struct ModelRoutes: Sendable {
   let signIn: SignIn
   let transport: ModelLoginTransport
   let logins: ModelLoginRows
-  /// Records each forwarded request's usage (docs/USAGE.md).
-  let usage: ModelUsageLedger?
-
-  private static let usageLogger = Logger(label: "harmony.usage")
 
   /// Request headers that never reach the provider: hop-by-hop fields, the
   /// client's own credentials and encodings the transport does not decode.
@@ -85,8 +79,7 @@ struct ModelRoutes: Sendable {
       upstream.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
     }
     upstream.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    // Counting tokens uses no model.
-    return try await open(upstream, for: owner, recording: path == "/v1/messages" ? .anthropic : nil)
+    return try await open(upstream, for: owner)
   }
 
   /// The request body with Claude Code's identity block first in `system`,
@@ -142,7 +135,7 @@ struct ModelRoutes: Sendable {
     // login of the account; the transport swaps it for the login's token.
     upstream.setValue("Bearer \(ModelLoginTransport.openAIKey)", forHTTPHeaderField: "Authorization")
     upstream.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    return try await open(upstream, for: owner, recording: .openAI)
+    return try await open(upstream, for: owner)
   }
 
 
@@ -185,36 +178,16 @@ struct ModelRoutes: Sendable {
   // MARK: Shared
 
   /// Sends `upstream` through the model-login machinery as `owner` and
-  /// streams the provider's response back unchanged. With `service`, the
-  /// request's usage, read from the response as it passes, is recorded
-  /// (docs/USAGE.md).
-  private func open(_ upstream: URLRequest, for owner: String, recording service: Service?) async throws -> Response {
-    let receipt = ModelCallReceipt()
-    let started = Date()
-    let sent = ContinuousClock.now
-    // The body is the JSON object `messages`/`responses` just wrote.
-    let model = try upstream.httpBody
-      .flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-      .flatMap { $0["model"] as? String } ?? "unknown"
-    let record: @Sendable (AI.Usage?, String?) async -> Void = { [usage] used, failure in
-      guard let usage, let service else { return }
-      await usage.recordProxied(
-        owner: owner, provider: service, model: model, usage: used, started: started, duration: .now - sent,
-        served: await receipt.served, failure: failure)
-    }
+  /// streams the provider's response back unchanged.
+  private func open(_ upstream: URLRequest, for owner: String) async throws -> Response {
     let upstreamResponse: AI.HTTPResponse
     do {
-      upstreamResponse = try await ModelCallReceipt.$current.withValue(receipt) {
-        try await ModelLoginScope.$current.withValue(ModelLoginScope(owner: owner)) {
-          try await transport.open(upstream)
-        }
+      upstreamResponse = try await ModelLoginScope.$current.withValue(ModelLoginScope(owner: owner)) {
+        try await transport.open(upstream)
       }
     } catch {
-      await record(nil, "\(error)")
       throw Self.failure(error)
     }
-    let status = upstreamResponse.head.status
-    let eventStream = upstreamResponse.head.value(for: "content-type")?.contains("text/event-stream") ?? false
     var headers = HTTPFields()
     for (name, value) in upstreamResponse.head.headers {
       let lower = name.lowercased()
@@ -229,22 +202,10 @@ struct ModelRoutes: Sendable {
       status: HTTPResponse.Status(code: upstreamResponse.head.status),
       headers: headers,
       body: ResponseBody { writer in
-        var scanner = ProxyUsageScanner(eventStream: eventStream)
-        do {
-          for try await chunk in upstreamResponse.body {
-            scanner.consume(chunk)
-            try await writer.write(ByteBuffer(data: chunk))
-          }
-          try await writer.finish(nil)
-        } catch {
-          await record(scanner.finish(), "\(error)")
-          throw error
+        for try await chunk in upstreamResponse.body {
+          try await writer.write(ByteBuffer(data: chunk))
         }
-        let used = scanner.finish()
-        if used == nil, let unreadable = scanner.unreadable {
-          Self.usageLogger.warning("proxied response usage unreadable", metadata: ["error": "\(unreadable)"])
-        }
-        await record(used, (200..<300).contains(status) ? nil : "HTTP \(status)")
+        try await writer.finish(nil)
       }
     )
   }

@@ -50,14 +50,6 @@ public struct TunnelAgent: Sendable {
       directory: directory.appending(path: "files", directoryHint: .isDirectory))
     let apps = AppFolder(files: files)
     logger.info("tunnel starting", metadata: ["device": "\(credentials.device)", "host": "\(credentials.host)"])
-    // Commands and Apps' tools run with the person's login environment; a
-    // failure to read it is logged, and they fall back to this agent's own.
-    switch HSRLoginEnvironment.current {
-    case .success(let environment):
-      logger.info("login environment read", metadata: ["path": "\(environment["PATH"] ?? "")"])
-    case .failure(let error):
-      logger.error("login environment unavailable; using the agent's", metadata: ["error": "\(error)"])
-    }
     await withDiscardingTaskGroup { group in
       group.addTask { await connection.run() }
       group.addTask { await beat(connection, device: credentials.device) }
@@ -85,15 +77,10 @@ public struct TunnelAgent: Sendable {
 
   /// Writes `seen` every ``heartbeat`` so the server knows the computer is
   /// online.
-  /// With it, the declared host tools of the installed Apps this computer
-  /// has and lacks (PLUGIN_ARCHITECTURE.md, Required host tools).
   private func beat(_ connection: HarmonyConnection, device: String) async {
-    var declared = DeclaredHostTools()
     while !Task.isCancelled {
-      let report = declared.report(logger: logger)
       do {
-        try await connection.markTunnelSeen(TunnelSeen(
-          device: device, at: Self.now(), hostTools: report?.found, missingTools: report?.missing))
+        try await connection.markTunnelSeen(TunnelSeen(device: device, at: Self.now()))
       } catch is CancellationError {
         return
       } catch {
@@ -130,7 +117,7 @@ public struct TunnelAgent: Sendable {
               running[call.call] = AsyncStream.makeStream(of: Void.self).continuation
               let finish = TunnelCallFinish(
                 call: call.call, output: "The computer's tunnel restarted while this ran; it may not have finished.",
-                at: Self.now(), failed: call.input.tool == TunnelTool.syncWorkspace.rawValue ? true : nil)
+                at: Self.now())
               group.addTask {
                 do {
                   try await connection.finishTunnelCall(finish)
@@ -169,22 +156,18 @@ public struct TunnelAgent: Sendable {
     }
     guard let claimed else { return }
     logger.info("running call", metadata: ["call": "\(call.call)", "tool": "\(claimed.input.tool)"])
-    let started = ContinuousClock.now
     let runner = TunnelCallRunner(
       folder: claimed.folder, connection: connection, machine: TunnelDeviceRecord.machine(of: claimed.device),
       conversation: claimed.conversation, call: claimed.call, logger: logger)
-    let isSync = claimed.input.tool == TunnelTool.syncWorkspace.rawValue
-    let result: TunnelExecution? = await withTaskGroup(of: TunnelExecution?.self) { group in
+    let output: String? = await withTaskGroup(of: String?.self) { group in
       group.addTask {
         do {
-          return TunnelExecution(output: try await runner.run(claimed.input), failed: isSync ? false : nil)
+          return try await runner.run(claimed.input)
         } catch is CancellationError {
           // Stopped by the server's cancel: no answer to write.
           return nil
         } catch {
-          logger.warning("tunnel call failed", metadata: ["call": "\(call.call)", "error": "\(error)"])
-          let reason = (error as? any LocalizedError)?.errorDescription ?? "\(error)"
-          return TunnelExecution(output: "Failed: \(reason)", failed: isSync ? true : nil)
+          return "Failed: \(error.localizedDescription)"
         }
       }
       group.addTask {
@@ -201,8 +184,8 @@ public struct TunnelAgent: Sendable {
       group.cancelAll()
       return first
     }
-    guard let result else {
-      logger.info("call cancelled", metadata: ["call": "\(call.call)", "took": "\(ContinuousClock.now - started)"])
+    guard let output else {
+      logger.info("call cancelled", metadata: ["call": "\(call.call)"])
       return
     }
     // `HSR.loadTools` marks what it loaded with a line of its own: the names
@@ -211,7 +194,7 @@ public struct TunnelAgent: Sendable {
     var loaded: [String] = []
     var kept: [Substring] = []
     let readsMarkers = claimed.input.tool != TunnelTool.bash.rawValue
-    for line in result.output.split(separator: "\n", omittingEmptySubsequences: false) {
+    for line in output.split(separator: "\n", omittingEmptySubsequences: false) {
       if readsMarkers, line.hasPrefix(HSRLoadedToolsMarker.prefix) {
         loaded += line.dropFirst(HSRLoadedToolsMarker.prefix.count).split(separator: ",").map(String.init)
       } else {
@@ -219,53 +202,13 @@ public struct TunnelAgent: Sendable {
       }
     }
     let finish = TunnelCallFinish(
-      call: call.call, output: kept.joined(separator: "\n"), loaded: loaded.isEmpty ? nil : loaded,
-      at: Self.now(), failed: result.failed)
+      call: call.call, output: kept.joined(separator: "\n"), loaded: loaded.isEmpty ? nil : loaded, at: Self.now())
     do {
       try await connection.finishTunnelCall(finish)
-      // From picking the call up to its answer: the time a person waits on
-      // this computer (PLUGIN_ARCHITECTURE.md, Script speed).
-      logger.info(
-        "call finished",
-        metadata: ["call": "\(call.call)", "tool": "\(claimed.input.tool)", "took": "\(ContinuousClock.now - started)"])
     } catch {
       logger.warning("finish failed", metadata: ["call": "\(call.call)", "error": "\(error)"])
     }
   }
 
   static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
-}
-
-private struct TunnelExecution: Sendable {
-  var output: String
-  var failed: Bool?
-}
-
-/// The installed Apps' `HostTools`, read again only when the plugin folders'
-/// `.hsr` files change; whether each tool is on the login `PATH` is checked
-/// on every heartbeat, so installing one shows within a beat.
-struct DeclaredHostTools {
-  private var files: [String: Date] = [:]
-  private var installed: [HSRInstalledApps.Interface] = []
-
-  /// Nil when the installed Apps cannot be read: the heartbeat then leaves
-  /// the last report as it was.
-  mutating func report(logger: Logger) -> (found: [String], missing: [String])? {
-    do {
-      let current = try HSRInstalledApps.files(in: HSRInstalledApps.directories)
-      var stamps: [String: Date] = [:]
-      for file in current {
-        let path = file.path(percentEncoded: false)
-        stamps[path] = try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date ?? Date()
-      }
-      if stamps != files {
-        installed = try HSRInstalledApps.interfaces(in: HSRInstalledApps.directories)
-        files = stamps
-      }
-      return HSRHostTools.report(of: installed)
-    } catch {
-      logger.warning("host tools unread", metadata: ["error": "\(error)"])
-      return nil
-    }
-  }
 }

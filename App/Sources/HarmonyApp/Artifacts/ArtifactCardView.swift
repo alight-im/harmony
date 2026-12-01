@@ -1,4 +1,3 @@
-import HarmonyUI
 import SwiftUI
 
 /// The clickable card that stands in for a `create_artifact` / `update_artifact`

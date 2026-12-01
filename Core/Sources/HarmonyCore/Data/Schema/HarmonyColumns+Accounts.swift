@@ -16,18 +16,6 @@ extension HarmonyColumns {
     }
   }
 
-  static var accountIdentities: TableSchema {
-    get throws {
-      try TableSchema(
-        name: HarmonyTable.accountIdentities.name,
-        columns: [
-          text("issuer"), text("subject"), text("owner"), text("linked"), number("created"),
-        ],
-        primaryKey: ["issuer", "subject"]
-      )
-    }
-  }
-
   static var plans: TableSchema {
     get throws {
       try TableSchema(

@@ -16,7 +16,7 @@ struct HSRScriptFailureTests {
     }
     let script = """
       print("marker before the failure")
-      _ = try HSR.files.search("needle").in("missing-folder").run()
+      _ = try HSR.files.search("needle", in: "missing-folder")
       """
     let timeout: Int64 = 600
     let bytes = try await HSRScriptCompiler.shared.compile(script, timeoutSeconds: timeout)

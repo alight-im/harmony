@@ -49,12 +49,6 @@ extension HarmonyConnection {
     return cleared
   }
 
-  /// Sends a report from the shake sheet; its screenshot is uploaded first
-  /// (docs/DATA.md, Feedback reports).
-  public func sendFeedback(_ report: FeedbackReportSave) async throws {
-    _ = try await perform(.feedbackSend, report)
-  }
-
   /// Sends a debug build's log lines for the server's log (``DeviceLogs``).
   public func sendDeviceLogs(_ batch: DeviceLogBatch) async throws {
     _ = try await perform(.deviceLog, batch)
@@ -91,12 +85,6 @@ extension HarmonyConnection {
     return SentMessage(answered: answered)
   }
 
-  /// Asks the worker to name a conversation again from its current branch,
-  /// replacing its title, a renamed one included (docs/DATA.md, Titles).
-  public func retitle(_ request: RetitleConversation) async throws {
-    _ = try await perform(.conversationRetitle, request)
-  }
-
   /// Asks the worker to stop a conversation's running reply.
   @discardableResult
   public func stop(_ request: StopReply) async throws -> StopOutcome {
@@ -130,34 +118,6 @@ extension HarmonyConnection {
     _ = try await perform(.appDataDelete, target)
   }
 
-  /// Creates or replaces a page and answers the stored row, with its new
-  /// `version` (docs/PAGES.md, Operations).
-  public func writePage(_ page: PageSave) async throws -> PageRecord {
-    guard let value = try await perform(.pageSave, page) else { throw HarmonyError(refusal: "the page save was skipped") }
-    return try ValueDecoder().decode(PageRecord.self, from: value)
-  }
-
-  /// Creates or replaces one of an App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
-  public func savePluginHook(_ hook: PluginHookSave) async throws {
-    _ = try await perform(.pluginHookSave, hook)
-  }
-
-  /// Deletes one of an App's hooks.
-  public func deletePluginHook(_ target: PluginHookTarget) async throws {
-    _ = try await perform(.pluginHookDelete, target)
-  }
-
-  /// Schedules a delayed plugin run (PLUGIN_ARCHITECTURE.md, Delayed runs).
-  public func schedulePluginRun(_ schedule: PluginRunSchedule) async throws {
-    _ = try await perform(.pluginRunSchedule, schedule)
-  }
-
-  /// Cancels a delayed plugin run that has not fired; answers whether it did.
-  public func cancelPluginRun(_ cancel: PluginRunCancel) async throws -> Bool {
-    guard case .bool(let cancelled)? = try await perform(.pluginRunCancel, cancel) else { return false }
-    return cancelled
-  }
-
   /// Creates or replaces a page. The stored row shows in ``pages()``.
   public func savePage(_ page: PageSave) async throws {
     _ = try await perform(.pageSave, page)
@@ -176,26 +136,6 @@ extension HarmonyConnection {
   /// Forgets a Work folder.
   public func deleteWorkFolder(_ target: WorkFolderTarget) async throws {
     _ = try await perform(.workFolderDelete, target)
-  }
-
-  /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
-  public func saveBot(_ bot: BotSave) async throws {
-    _ = try await perform(.botSave, bot)
-  }
-
-  /// Replaces the account's code review settings (docs/REVIEW.md, Settings).
-  public func saveReviewSettings(_ settings: ReviewSettingsSave) async throws {
-    _ = try await perform(.reviewSettingsSave, settings)
-  }
-
-  /// Asks for a code review of a change and answers the review's id: the
-  /// new one, or the running review of the same change (docs/REVIEW.md,
-  /// Requesting a review).
-  public func requestReview(_ request: ReviewRequest) async throws -> String {
-    // `nil` means a previous session already applied the request.
-    guard let answer = try await perform(.reviewRequest, request) else { return request.review }
-    guard case .text(let review) = answer else { throw HarmonyError.unexpectedAnswer }
-    return review
   }
 
   /// Saves a person's edit of the memory profile.
@@ -324,39 +264,6 @@ extension HarmonyConnection {
     _ = try await perform(.tunnelCallProgress, progress)
   }
 
-  /// Asks the librarian `request` for `conversation`'s script and answers
-  /// what it answers, once a worker has (docs/DATA.md, Asking the librarian).
-  ///
-  /// - Throws: ``LibrarianAskError`` when the librarian fails or does not
-  ///   answer within `timeout` seconds; the mutation's refusal otherwise.
-  public func askLibrarian(
-    _ request: String, conversation: String?, timeout: Int64, now: @Sendable () -> Int64
-  ) async throws -> LibrarianAnswer {
-    let ask = UUID().uuidString.lowercased()
-    _ = try await perform(.librarianAsk, LibrarianAskStart(ask: ask, conversation: conversation, request: request, at: now()))
-    let deadline = ContinuousClock.now + .seconds(timeout)
-    return try await withThrowingTaskGroup(of: LibrarianAnswer?.self) { group in
-      group.addTask {
-        for try await snapshot in self.librarianAsk(ask).values {
-          guard let record = snapshot else { continue }
-          switch record.state {
-          case .queued, .answering: continue
-          case .answered: return record.answer ?? LibrarianAnswer(summary: "", mentions: [])
-          case .failed: throw LibrarianAskError.failed(record.failure ?? "no reason was given")
-          }
-        }
-        return nil
-      }
-      group.addTask {
-        try await Task.sleep(until: deadline)
-        return nil
-      }
-      defer { group.cancelAll() }
-      guard let first = try await group.next(), let answer = first else { throw LibrarianAskError.timedOut(timeout) }
-      return answer
-    }
-  }
-
   /// Forwards one HSR host request to another of the account's machines and
   /// answers the HSR answer's bytes, once that machine has run it
   /// (PLUGIN_ARCHITECTURE.md, Calls on another machine).
@@ -390,27 +297,6 @@ extension HarmonyConnection {
       guard let first = try await group.next(), let answer = first else { throw TunnelRelayError.noAnswer(machine) }
       return answer
     }
-  }
-
-  /// Queues a Swift script on one of the caller's computers in one of its
-  /// Work folders, outside any conversation; follow it with ``tunnelCall(_:)``.
-  public func runScript(_ request: TunnelScriptRun) async throws {
-    _ = try await perform(.tunnelScriptRun, request)
-  }
-
-  /// Renames a publisher, for every App it publishes.
-  public func renamePublisher(_ rename: PublisherRename) async throws {
-    _ = try await perform(.publisherRename, rename)
-  }
-
-  /// Adds and removes accounts of a publisher's members.
-  public func changePublisherMembers(_ change: PublisherMembers) async throws {
-    _ = try await perform(.publisherMembers, change)
-  }
-
-  /// Marks one of the caller's feedback reports resolved with a note.
-  public func resolveFeedback(_ resolve: FeedbackResolve) async throws {
-    _ = try await perform(.feedbackResolve, resolve)
   }
 
   // MARK: Plumbing
@@ -447,27 +333,5 @@ extension HarmonyConnection {
       }
     }
     throw CancellationError()
-  }
-}
-
-extension HarmonyConnection {
-  /// Starts a context export session, answering its id (docs/DATA.md,
-  /// Context export). Needs the `context_export` entitlement.
-  public func startRecording(now: @Sendable () -> Int64 = HarmonyConnection.millisecondsNow) async throws -> String {
-    let session = UUID().uuidString.lowercased()
-    guard case .text(let answer) = try await perform(.recordingStart, RecordingStart(session: session, at: now())) else {
-      return session
-    }
-    return answer
-  }
-
-  /// Ends the account's context export session.
-  public func stopRecording(now: @Sendable () -> Int64 = HarmonyConnection.millisecondsNow) async throws {
-    _ = try await perform(.recordingStop, RecordingStop(at: now()))
-  }
-
-  /// The time now, in milliseconds since 1970.
-  @Sendable public static func millisecondsNow() -> Int64 {
-    Int64((Date().timeIntervalSince1970 * 1000).rounded())
   }
 }

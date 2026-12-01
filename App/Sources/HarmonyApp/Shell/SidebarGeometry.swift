@@ -7,11 +7,9 @@ struct SidebarGeometry {
   /// The corner radius of the main surface while the sidebar is open.
   var maxCornerRadius: CGFloat
 
-  /// How much of the main surface stays visible on the right while open:
-  /// a thin strip, as Claude's sidebar leaves, so the sidebar takes nearly
-  /// all of a phone's width.
+  /// How much of the main surface stays visible on the right while open.
   var trailingPreviewWidth: CGFloat {
-    min(48, width * 0.12)
+    min(112, width * 0.28)
   }
 
   /// The sidebar's width, capped so a slide-over drawer on an iPad does not

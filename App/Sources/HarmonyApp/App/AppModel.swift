@@ -31,33 +31,21 @@ final class AppModel {
   /// The memory profile, facts, pages and edit history, kept synced for the
   /// whole session so Memory and its history show at once, never loading.
   let memory: MemoryModel
-  /// The account's pages as Paper shows them (docs/PAPER.md).
-  let paper: PaperLibrary
-  /// Where Paper on the main surface is, kept while other pages show.
-  let paperNavigation = PaperNavigation()
   /// The folders Work conversations can act in.
   let workFolders: WorkFoldersModel
   /// The computers set up to run Work's tools.
   let tunnelDevices: TunnelDevicesModel
-  /// The computer every new conversation, chat or Work, works on: a tunnel
-  /// device, or `nil` for the server (Cloud). Picked in the Work controls
-  /// and kept on this device, so the next conversation starts where the last
-  /// one was (docs/DATA.md, Where a conversation works).
+  /// The computer new Work conversations act on: a tunnel device, or `nil`
+  /// for the server (Cloud). Picked in the work context bar and kept on this
+  /// device, so the next Work chat starts where the last one was.
   var workDevice: String? = UserDefaults.standard.string(forKey: "work.device") {
     didSet { UserDefaults.standard.set(workDevice, forKey: "work.device") }
   }
-  /// The Work folder last picked in the Work controls, kept on this device.
+  /// The Work folder new Work conversations start in, or `nil` for a plain chat.
+  /// Picked in the work context bar, kept on this device; the new
+  /// conversation's `folder` takes it.
   var workFolder: String? = UserDefaults.standard.string(forKey: "work.folder") {
     didSet { UserDefaults.standard.set(workFolder, forKey: "work.folder") }
-  }
-  /// The folder a new conversation, chat or Work, is made with: the last
-  /// picked while it is on ``workDevice``, else that computer's first
-  /// folder, so a person who never picks one still gets one; nil when the
-  /// computer has none (docs/DATA.md, Where a conversation works).
-  var newConversationFolder: String? {
-    let folders = workFolders.folders(on: workDevice)
-    if let workFolder, folders.contains(where: { $0.path == workFolder }) { return workFolder }
-    return folders.first?.path
   }
   /// What the next new conversation is, picked from the new-chat title:
   /// a chat, or Work in ``workFolder``.
@@ -87,21 +75,10 @@ final class AppModel {
   /// Text the next new-chat composer starts with, set by "Try in chat";
   /// the composer takes it once.
   var pendingDraft: String?
-  /// Files the next new-chat composer starts with, set by Paper's Ask AI;
-  /// the composer takes them once.
-  var pendingAttachments: [PendingAttachment] = []
   /// Where the connection is, for the offline and syncing banner.
   private(set) var connectionState: ConnectionState = .idle
-  /// What the main surface shows. Each route is also remembered as its
-  /// tab's last place, so switching back to a tab returns to it.
-  var route: AppRoute? {
-    didSet {
-      if let route { tabRoutes[selectedTab] = route }
-    }
-  }
-
-  /// Where each bottom-bar tab was last, restored when it is picked again.
-  private var tabRoutes: [HarmonyTab: AppRoute] = [:]
+  /// What the main surface shows.
+  var route: AppRoute?
 
   let minter: Minter
   /// Moves attachment bytes; nil where no server is dialed, such as previews.
@@ -125,11 +102,9 @@ final class AppModel {
     tunnelDevices = TunnelDevicesModel(connection: connection)
     library = LibraryModel(connection: connection)
     memory = MemoryModel(connection: connection, minter: minter)
-    paper = PaperLibrary(connection: connection, minter: minter)
   }
 
-  /// Opens `user`'s replica and dials `endpoint` with the Alight Account
-  /// access token.
+  /// Opens `user`'s replica and dials `endpoint` with the Clerk session token.
   ///
   /// Waits while an earlier model still has the replica open; ``close()`` it
   /// after ``run()`` returns.
@@ -198,7 +173,6 @@ final class AppModel {
       group.addTask { await self.observeConnection(); return nil }
       group.addTask { await self.observeModelLogins(); return nil }
       group.addTask { await self.observeAccount(); return nil }
-      group.addTask { await self.observeRecording(); return nil }
       group.addTask { await self.apps.follow(self.connection, files: self.files); return nil }
       group.addTask { await self.savePreferenceEdits(); return nil }
       #if DEBUG
@@ -280,47 +254,14 @@ final class AppModel {
     }
   }
 
-  // MARK: Context export
-
-  /// The account's context export state; nil until synced (docs/DATA.md,
-  /// Context export).
-  private(set) var recording: RecordingRecord?
-  /// Why following the recording state failed, when it did.
-  private(set) var recordingFailure: String?
-
-  private func observeRecording() async {
-    do {
-      for try await state in connection.recording().values {
-        recording = state
-        recordingFailure = nil
-      }
-    } catch is CancellationError {
-      Self.logger.info("recording stopped: cancelled")
-    } catch {
-      recordingFailure = "\(error)"
-      Self.logger.warning("recording ended", metadata: ["error": "\(error)"])
-    }
-  }
-
   // MARK: Navigation
 
   /// Bumped on every request for a new chat, so asking again while the new-chat
   /// screen shows (and already holds a conversation) starts a fresh one.
   private(set) var homeVisit = 0
 
-  /// Bumped to put the keyboard in the Work list's composer: on touch
-  /// devices a new Work chat starts there, not on the new-chat screen.
-  private(set) var workComposeRequests = 0
-
-  /// Shows the new-chat screen; in Work mode on a touch device, the Work
-  /// list with its composer focused, where new Work chats start.
+  /// Shows the new-chat screen.
   func startNewConversation() {
-    if Platform.isTouchDevice, mode == .work {
-      sectionTab = .work
-      route = .work
-      workComposeRequests += 1
-      return
-    }
     temporaryConversation = nil
     newChatKind = mode == .work ? .work : .chat
     homeVisit += 1
@@ -333,45 +274,10 @@ final class AppModel {
     startNewConversation()
   }
 
-  /// Shows a conversation in its kind's tab: a chat in Chat, a Work
-  /// conversation in Work. Without a kind the loaded list decides, which
-  /// only holds its first page; the sidebar and search pass the kind.
-  ///
-  /// On touch devices a Work conversation opens on the Work tab's own stack,
-  /// pushed over the Work list (``workOpenRequest``), so its back button
-  /// returns to the list like any conversation opened from it.
-  func show(conversation id: String, project: String?, kind: ConversationKind?) {
-    if Platform.isTouchDevice, kind == .work {
-      sectionTab = .work
-      mode = .work
-      route = .work
-      workOpenRequest = WorkOpenRequest(conversation: id, project: project)
-      return
-    }
-    if let kind { sectionTab = kind == .work ? .work : .chat }
-    route = .conversation(id: id, project: project)
-  }
-
-  /// A Work conversation the Work list is asked to push; the list takes it
-  /// (``takeWorkOpenRequest()``).
-  private(set) var workOpenRequest: WorkOpenRequest?
-
-  /// Hands the waiting Work conversation to the Work list, once.
-  func takeWorkOpenRequest() -> WorkOpenRequest? {
-    defer { workOpenRequest = nil }
-    return workOpenRequest
-  }
-
-  /// Shows the new-chat screen with `draft` in its composer and
-  /// `attachments` attached (PAPER.md, Ask AI).
-  func startNewConversation(draft: String, attaching attachments: [PendingAttachment]) {
-    pendingAttachments = attachments
-    startNewConversation(draft: draft)
-  }
-
   /// Shows an existing conversation.
   func open(_ conversation: ConversationRecord) {
-    show(conversation: conversation.conversation, project: conversation.project, kind: conversation.kind)
+    sectionTab = conversation.kind == .work ? .work : .chat
+    route = .conversation(id: conversation.conversation, project: conversation.project)
   }
 
   // MARK: Tabs
@@ -387,57 +293,22 @@ final class AppModel {
     case .work: return .work
     case .projects: return .projects
     case .library: return .library
-    case .apps: return .apps
-    // On touch devices the new-chat screen belongs to the Chat tab: new Work
-    // chats start from the Work list's composer.
-    case .home: return Platform.isTouchDevice || newChatKind != .work ? .chat : .work
+    case .home: return newChatKind == .work ? .work : .chat
     case .conversation(let id, _):
       let record =
         list.conversations.first { $0.conversation == id }
         ?? (temporaryConversation?.conversation == id ? temporaryConversation : nil)
       guard let record else { return sectionTab }
       return record.kind == .work ? .work : .chat
-    case .images, .paper, nil:
+    case .apps, .images, nil:
       return sectionTab
     }
   }
 
-  /// What `tab` shows: the route when it is the live tab, else where it was
-  /// left, else its root. Every tab stays loaded on its own page, so
-  /// switching tabs never rebuilds a conversation.
-  func route(for tab: HarmonyTab) -> AppRoute {
-    if tab == selectedTab, let route { return route }
-    if let last = tabRoutes[tab] { return last }
-    switch tab {
-    case .chat: return .home
-    case .work: return .work
-    case .projects: return .projects
-    case .apps: return .apps
-    case .library: return .library
-    }
-  }
-
   /// Switches to a bottom-bar tab: a chat tab picks the mode new chats are
-  /// made in. Another tab returns to where it was last (its root the first
-  /// time); tapping the tab you are already on goes to its root, and on the
-  /// chat tabs' new-chat screen keeps what is there (its draft included).
+  /// made in, and the tab's root shows. Tapping the tab you are already on
+  /// keeps what is there (the draft on the new-chat screen included).
   func select(_ tab: HarmonyTab) {
-    if tab != selectedTab, let last = tabRoutes[tab] {
-      sectionTab = tab
-      switch tab {
-      case .chat: mode = .chat
-      case .work: mode = .work
-      case .projects, .apps, .library: break
-      }
-      if last == .home {
-        // The new-chat screen of this tab's kind; the same visit, so it is
-        // not a fresh new chat.
-        temporaryConversation = nil
-        newChatKind = tab == .work ? .work : .chat
-      }
-      route = last
-      return
-    }
     sectionTab = tab
     switch tab {
     case .chat:
@@ -448,8 +319,6 @@ final class AppModel {
       route = .work
     case .projects:
       route = .projects
-    case .apps:
-      route = .apps
     case .library:
       route = .library
     }
