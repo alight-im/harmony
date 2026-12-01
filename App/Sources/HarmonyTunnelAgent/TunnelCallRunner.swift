@@ -46,35 +46,26 @@ struct TunnelCallRunner: Sendable {
         return "Unsupported tunnel tool: \(input.tool)."
       }
       switch tool {
-      case .runScript:
+      // `patch_and_run_script` arrives as its already patched script: the
+      // server applied the edits to the previous script (TunnelTools).
+      case .runScript, .patchAndRunScript:
         guard let script = input.script, !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
           return "Give a Swift script."
         }
         return try await run(script, patches: [], timeout: input.allowedSeconds)
 
-      case .patchAndRunScript:
+      // A monitor runs as a script whose printed lines also reach the
+      // conversation as events (docs/DATA.md, Monitor scripts); the server
+      // patched it already, as for `patch_and_run_script`.
+      case .runMonitorScript, .patchAndRunMonitorScript:
         guard let script = input.script, !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
           return "Give a Swift script."
         }
-        let replacements = try (input.patches ?? []).map { patch -> HSRTextReplacement in
-          let occurrences = patch.expectedOccurrences ?? 1
-          guard let count = Int(exactly: occurrences) else {
-            throw HSRRunnerError.invalidOccurrenceCount(patch.path, occurrences)
-          }
-          return HSRTextReplacement(
-            path: patch.path, find: patch.find, replaceWith: patch.replace,
-            expectedOccurrences: count)
-        }
-        return try await run(script, patches: replacements, timeout: input.allowedSeconds)
+        return try await run(script, patches: [], timeout: input.allowedSeconds, monitor: true)
 
       case .applyPatchV4A:
-        guard hasFolder else {
-          throw HSRRunnerError.workFolderUnavailable(folder.path(percentEncoded: false))
-        }
-        guard let patch = input.patch, !patch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-          return "Give a V4A patch."
-        }
-        return try HSRApplyPatchV4A.apply(patch, in: HSRFileSystem(root: folder))
+        // No model is offered the tool any more; scripts call ApplyPatchV4A.apply.
+        return "apply_patch_v4a is gone: apply a V4A patch from a script with ApplyPatchV4A.apply(patch)."
 
       case .hostCall:
         guard let request = input.request else { throw HSRRunnerError.requestMissing }
@@ -92,14 +83,17 @@ struct TunnelCallRunner: Sendable {
         else { throw HSRRunnerError.workFolderUnavailable(folder.path(percentEncoded: false)) }
         return try await runCommand(command, timeout: input.allowedSeconds)
 
+      case .syncWorkspace:
+        return try await syncWorkspace(timeout: input.allowedSeconds)
       }
     } catch is CancellationError {
       throw CancellationError()
     } catch {
       if Task.isCancelled || (error as? HSRWasmError) == .cancelled { throw CancellationError() }
+      if input.tool == TunnelTool.syncWorkspace.rawValue { throw error }
       // An error that describes itself (a compiler's output, Harmony's own
       // errors) reads as its text; `localizedDescription` hides the others'
-      // cases (WasmKit's reads "error 1"), so they read as themselves.
+      // cases (a bare "error 1"), so they read as themselves.
       if let described = error as? any LocalizedError, let text = described.errorDescription {
         return "Failed: \(text)"
       }
@@ -107,25 +101,60 @@ struct TunnelCallRunner: Sendable {
     }
   }
 
-  private func run(_ script: String, patches: [HSRTextReplacement], timeout: Int64) async throws -> String {
+  private func syncWorkspace(timeout: Int64) async throws -> String {
+    let interfaces = try await HSRScriptCompiler.shared.installedInterfaces()
+    let installed = Set(interfaces.map(\.app))
+    return try await WorkspaceSyncRunner.run(installed: installed) { app in
+      let request = WorkspaceSyncHostRequest(
+        plugin: app, operation: "sync", payload: try JSONEncoder().encode(HSRPackageRequest()), appID: app)
+      let response = try await serve(try JSONEncoder().encode(request), timeout: timeout)
+      guard let bytes = Data(base64Encoded: response) else { throw WorkspaceSyncRunner.Failure.invalidAnswer(app) }
+      let answer = try JSONDecoder().decode(HSRHostResponse.self, from: bytes)
+      if let error = answer.error { throw WorkspaceSyncRunner.Failure.host(app, error) }
+      guard let payload = answer.payload else { throw WorkspaceSyncRunner.Failure.invalidAnswer(app) }
+      let result = try JSONDecoder().decode(HSRCommandResult.self, from: payload)
+      return WorkspaceSyncRunner.Result(exitCode: result.exitCode, output: result.output)
+    }
+  }
+
+  /// The existing HSR host ABI, sent to the selected App's plugin.
+  private struct WorkspaceSyncHostRequest: Encodable {
+    var plugin: String
+    var component = "plugin"
+    var operation: String
+    var payload: Data
+    var appID: String
+  }
+
+  private func run(
+    _ script: String, patches: [HSRTextReplacement], timeout: Int64, monitor: Bool = false
+  ) async throws -> String {
     var isDirectory: ObjCBool = false
     guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false), isDirectory: &isDirectory),
           isDirectory.boolValue
     else { throw HSRRunnerError.workFolderUnavailable(folder.path(percentEncoded: false)) }
 
     let files = HSRFileSystem(root: folder)
-    let moduleBytes = try await HSRScriptCompiler.shared.compile(script, timeoutSeconds: timeout)
+    // A script run before answers its module already parsed
+    // (PLUGIN_ARCHITECTURE.md, Loading modules).
+    let started = ContinuousClock.now
+    let module = try await HSRScriptCompiler.shared.module(for: script, timeoutSeconds: timeout)
+    let prepared = ContinuousClock.now
     try Task.checkCancellation()
     if !patches.isEmpty { _ = try StringReplaceBatch.apply(patches, in: files) }
     try Task.checkCancellation()
-    let module = try HSRWasmModule(bytes: moduleBytes)
     let fuel = min(UInt64(timeout) * HSRWasmModule.fuelPerSecond, HSRWasmModule.defaultFuel)
     let cancellation = HSRCancellationToken()
     let (events, sink) = AsyncStream.makeStream(of: LiveOutputEvent.self)
-    let capabilities = router(timeout: timeout, cancellation: cancellation) { sink.yield(.chunk($0)) }
+    let installed = try await HSRScriptCompiler.shared.installedInterfaces()
+    let capabilities = router(timeout: timeout, cancellation: cancellation, installed: installed) { sink.yield(.chunk($0)) }
     return try await withTaskCancellationHandler {
       try await withThrowingTaskGroup(of: Void.self) { group in
-        group.addTask { await streamLiveOutput(events) }
+        group.addTask {
+          try await Self.streamLiveOutput(events, call: call, monitor: monitor, logger: logger) {
+            try await connection.progressTunnelCall($0)
+          }
+        }
         group.addTask {
           while true {
             try await Task.sleep(for: Self.progressInterval)
@@ -136,7 +165,25 @@ struct TunnelCallRunner: Sendable {
           sink.finish()
           group.cancelAll()
         }
-        let result = try await module.runWASI(in: folder, fuel: fuel, capabilities: capabilities)
+        let result: String
+        do {
+          result = try await module.runWASI(in: folder, fuel: fuel, capabilities: capabilities)
+        } catch {
+          logger.warning("script execution failed", metadata: ["call": "\(call)", "error": "\(error)"])
+          sink.finish()
+          _ = try await group.next()
+          throw error
+        }
+        sink.finish()
+        _ = try await group.next()
+        // Where a script's time went: building or finding its module, then
+        // instantiating and running it (PLUGIN_ARCHITECTURE.md, Script speed).
+        logger.info(
+          "script timing",
+          metadata: [
+            "call": "\(call)", "module": "\(prepared - started)", "run": "\(ContinuousClock.now - prepared)",
+            "engine": "\(module.compiler)",
+          ])
         return TunnelCallRecord.clipped(result)
       }
     } onCancel: {
@@ -156,12 +203,37 @@ struct TunnelCallRunner: Sendable {
   /// Gathers the live output and sends what is new once per interval
   /// (docs/DATA.md, Background jobs). A failed send is logged; the server
   /// keeps the last one that arrived, and the next one carries it all.
-  func streamLiveOutput(_ events: AsyncStream<LiveOutputEvent>) async {
+  /// Monitor batches stay pending until acknowledged. A retry keeps the
+  /// same sequence, so an acknowledgement lost in transit cannot duplicate
+  /// the event. The final batch is flushed before the call finishes.
+  static func streamLiveOutput(
+    _ events: AsyncStream<LiveOutputEvent>, call: String, monitor: Bool, logger: Logger,
+    send: @Sendable (TunnelCallProgress) async throws -> Void
+  ) async throws {
     var bytes = Data()
     var changed = false
+    var lines = MonitorLines()
+    var sequence: Int64 = 0
+    var pending: TunnelCallProgress?
+
+    func sendPending() async throws {
+      if pending == nil, changed {
+        let completed = monitor ? lines.takeCompleted() : []
+        pending = TunnelCallProgress(
+          call: call, output: String(decoding: bytes, as: UTF8.self), at: TunnelAgent.now(),
+          lines: completed.isEmpty ? nil : completed, sequence: monitor ? sequence : nil)
+        changed = false
+      }
+      guard let batch = pending else { return }
+      try await send(batch)
+      pending = nil
+      if monitor { sequence += 1 }
+    }
+
     for await event in events {
       switch event {
       case .chunk(let chunk):
+        if monitor { lines.append(chunk) }
         bytes.append(chunk)
         // Four bytes a character at most: this keeps every character the
         // server keeps.
@@ -169,16 +241,28 @@ struct TunnelCallRunner: Sendable {
         if bytes.count > keep { bytes = Data(bytes.suffix(keep)) }
         changed = true
       case .tick:
-        guard changed else { continue }
-        changed = false
         do {
-          try await connection.progressTunnelCall(TunnelCallProgress(
-            call: call, output: String(decoding: bytes, as: UTF8.self), at: TunnelAgent.now()))
+          try await sendPending()
         } catch is CancellationError {
-          return
+          throw CancellationError()
         } catch {
-          logger.warning("live output not sent", metadata: ["call": "\(call)", "error": "\(error)"])
+          logger.warning(
+            "live output not sent; batch remains pending", metadata: ["call": "\(call)", "error": "\(error)"])
         }
+      }
+    }
+    if monitor, lines.finish() { changed = true }
+    while pending != nil || changed {
+      try Task.checkCancellation()
+      do {
+        try await sendPending()
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        logger.warning(
+          "final live output not sent", metadata: ["call": "\(call)", "error": "\(error)"])
+        if !monitor { return }
+        try await Task.sleep(for: Self.progressInterval)
       }
     }
   }
@@ -197,7 +281,8 @@ struct TunnelCallRunner: Sendable {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
     let cancellation = HSRCancellationToken()
-    let capabilities = router(timeout: timeout, cancellation: cancellation, forwards: false)
+    let installed = try await HSRScriptCompiler.shared.installedInterfaces()
+    let capabilities = router(timeout: timeout, cancellation: cancellation, forwards: false, installed: installed)
     return try await withTaskCancellationHandler {
       try await Self.respond(request, with: capabilities).base64EncodedString()
     } onCancel: {
@@ -211,12 +296,12 @@ struct TunnelCallRunner: Sendable {
     router.respond(to: request)
   }
 
-  /// The HSR host for one call: App data through this connection, and
-  /// calls `on:` another machine forwarded through it unless `forwards` is
-  /// false.
+  /// The HSR host for one call: App data through this connection, calls
+  /// `on:` another machine forwarded through it unless `forwards` is false,
+  /// and tool discovery over the `installed` Apps' interfaces.
   private func router(
     timeout: Int64, cancellation: HSRCancellationToken, forwards: Bool = true,
-    liveOutput: (@Sendable (Data) -> Void)? = nil
+    installed: [HSRInstalledApps.Interface], liveOutput: (@Sendable (Data) -> Void)? = nil
   ) -> HSRCapabilityRouter {
     let conversation = conversation
     let bridge = HSRConnectionBridge(
@@ -229,12 +314,11 @@ struct TunnelCallRunner: Sendable {
     }
     return HSRCapabilityRouter(
       workFolder: folder, timeoutSeconds: timeout, appData: bridge.call, relay: relay,
-      localMachine: machine, liveOutput: liveOutput, cancellation: cancellation)
+      localMachine: machine, liveOutput: liveOutput, cancellation: cancellation, installedApps: installed)
   }
 }
 
 private enum HSRRunnerError: Error, Sendable, LocalizedError {
-  case invalidOccurrenceCount(String, Int64)
   case workFolderUnavailable(String)
   case requestMissing
 
@@ -242,8 +326,6 @@ private enum HSRRunnerError: Error, Sendable, LocalizedError {
     switch self {
     case .requestMissing:
       "The forwarded call has no request."
-    case .invalidOccurrenceCount(let path, let count):
-      "The expected match count for \(path) is outside the supported range: \(count)."
     case .workFolderUnavailable(let path):
       "The selected Work folder is unavailable: \(path)."
     }

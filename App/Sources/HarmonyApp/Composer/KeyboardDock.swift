@@ -127,6 +127,9 @@
               guard let self else { return }
               self.keyboardMoving = true
               if let tag { self.logState(tag) }
+              #if DEBUG
+                FrameTimingLog.shared.mark(tag ?? "kbdChange")
+              #endif
               self.driveMeasured(to: frame, duration: duration, curve: curve)
             }
           }
@@ -211,6 +214,21 @@
       override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         updateResting()
+        reportWindow()
+      }
+
+      /// Tells the window's metrics its height and safe area, which the
+      /// toasts' place under the toolbar and the sidebar's edges follow.
+      /// Sent from every layout, on attach and whenever the safe area
+      /// changes: a window that gets its status bar after the dock's last
+      /// layout (a launch, a return from the background) must not leave a
+      /// top inset of zero behind.
+      private func reportWindow() {
+        guard let window else { return }
+        metrics?.updateWindow(
+          height: window.bounds.height,
+          topInset: window.safeAreaInsets.top,
+          bottomInset: window.safeAreaInsets.bottom)
       }
 
       required init?(coder: NSCoder) { nil }
@@ -321,6 +339,9 @@
 
       func setContentHeight(_ value: CGFloat) {
         guard abs(height.constant - value) > 0.25 else { return }
+        #if DEBUG
+          FrameTimingLog.shared.mark("height\(Int(value))")
+        #endif
         height.constant = value
         setNeedsLayout()
       }
@@ -336,10 +357,7 @@
         super.layoutSubviews()
         guard let window else { return }
         syncMeasured()
-        metrics?.updateWindow(
-          height: window.bounds.height,
-          topInset: window.safeAreaInsets.top,
-          bottomInset: window.safeAreaInsets.bottom)
+        reportWindow()
         link?.moved(to: host.view.convert(CGPoint.zero, to: window).y)
       }
 
@@ -351,6 +369,7 @@
         // to re-check the guide — check on attach.
         logState("attach")
         syncMeasured()
+        reportWindow()
         guard host.parent == nil, window != nil else { return }
         let parent = sequence(first: next, next: { $0?.next }).first { $0 is UIViewController }
         guard let parent = parent as? UIViewController else { return }

@@ -1,4 +1,7 @@
+import AlightUI
+import HarmonyCore
 import HarmonyClient
+import HarmonyUI
 import SwiftUI
 
 /// A stored file shown whole: a picture fitted to the screen, text in full,
@@ -43,13 +46,14 @@ struct FilePreviewView: View {
         }
     }
     .task(id: file) { await load() }
+    .errorBanner(failure.map { "Couldn't open \(filename): \($0)" })
   }
 
   @ViewBuilder private var content: some View {
     if isImage {
       AttachmentImageView(file: file, maxPixels: 2400, contentMode: .fit)
-    } else if let failure {
-      unavailable(failure)
+    } else if failure != nil {
+      unavailable("No preview")
     } else if let data {
       if isPDF {
         PDFDocumentView(data: data)

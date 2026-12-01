@@ -1,7 +1,7 @@
 import HarmonyCore
 import Observation
 
-/// The account's Alight pages, kept in order.
+/// The account's pages (docs/PAGES.md), which Paper shows, kept in order.
 ///
 /// Run it from the view's task; it keeps the subscription until cancelled.
 @MainActor

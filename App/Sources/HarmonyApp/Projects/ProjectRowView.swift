@@ -1,3 +1,4 @@
+import HarmonyClient
 import HarmonyCore
 import SwiftUI
 
@@ -25,6 +26,15 @@ struct ProjectRowView: View {
     } icon: {
       Image(systemName: "folder")
         .foregroundStyle(.secondary)
+        .overlay(alignment: .topLeading) {
+          if project.pinned != nil {
+            Image(systemName: "pin.fill")
+              .font(.system(size: 9, weight: .semibold))
+              .foregroundStyle(.orange)
+              .offset(x: -6, y: -6)
+              .accessibilityLabel("Pinned")
+          }
+        }
     }
   }
 }

@@ -1,4 +1,5 @@
 #if os(iOS)
+  import HarmonyUI
   import SwiftUI
   import UIKit
 
@@ -7,7 +8,11 @@
   /// composer thumbnail.
   struct FloatingAddMenuRoot: View {
     let items: [AddMenuItem]
+    /// The + button's frame in the window: the card starts as it.
     let anchor: CGRect
+    /// The composer's frame in the window, when known: the open card lines
+    /// up with its leading edge.
+    let composer: CGRect?
     /// When set, the menu leads with Camera and Photos, which expand the
     /// card into an inline camera or photo grid instead of closing it.
     let attachPhoto: ((Data) -> String)?
@@ -19,6 +24,12 @@
     private enum Panel { case menu, camera, photos }
 
     @State private var shown = false
+    /// Whether the glass shows: in at once on open, out after the close has
+    /// shrunk it back to the circle around the + button.
+    @State private var glassShown = false
+    /// Whether the moving + shows: it rides out under the glass on open and
+    /// fades back in, at home, as the circle goes on close.
+    @State private var plusShown = true
     @State private var panel = Panel.menu
     @State private var photo: CGImage?
     /// The thumbnail a chosen photo is landing on.
@@ -40,13 +51,23 @@
 
     var body: some View {
       GeometryReader { proxy in
-        let frame = cardFrame(in: proxy.size)
+        let target = cardFrame(in: proxy.size)
+        // Measured off ChatGPT's (60 fps, 3 px a point): the glass starts as
+        // a circle around the + button and its frame springs out to the
+        // menu, the rows growing with it, while the + slides out to the
+        // right under it. Closing collapses it back to the circle around
+        // the + at home, then the circle goes and the + shows again.
+        let frame = shown || panel != .menu || landing != nil ? target : seedFrame(for: target)
         ZStack(alignment: .topLeading) {
           Color.black.opacity(0.001)
             .onTapGesture { close(nil) }
-          card(frame: frame, panelFrame: panelFrame(in: proxy.size))
-            .scaleEffect(shown ? 1 : 0.1, anchor: growAnchor(frame))
-            .opacity(shown ? 1 : 0)
+          ComposerPlusGlyph()
+            .foregroundStyle(Color.harmonySurfaceForeground.opacity(0.8))
+            .position(x: anchor.midX + (shown ? Self.plusTravel : 0), y: anchor.midY)
+            .opacity(plusShown ? 1 : 0)
+            .allowsHitTesting(false)
+          card(frame: frame, target: target, panelFrame: panelFrame(in: proxy.size))
+            .opacity(glassShown ? 1 : 0)
             .offset(x: frame.minX, y: frame.minY)
             .allowsHitTesting(shown)
         }
@@ -70,8 +91,13 @@
     /// One shape morphs between the menu and a panel: its frame, corner
     /// radius and fill animate together, and the panel is revealed by the
     /// growing clip rather than faded in.
-    private func card(frame: CGRect, panelFrame: CGRect) -> some View {
-      let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+    private func card(frame: CGRect, target: CGRect, panelFrame: CGRect) -> some View {
+      let shape = RoundedRectangle(
+        cornerRadius: shown || panel != .menu ? cornerRadius : Self.seedSide / 2, style: .continuous)
+      // The + button's center inside the open card: the rows grow from it.
+      let plus = UnitPoint(
+        x: target.width > 0 ? (anchor.midX - target.minX) / target.width : 0,
+        y: target.height > 0 ? (anchor.midY - target.minY) / target.height : 0.5)
       return ZStack(alignment: .topLeading) {
         Color.clear
           .glassEffect(AddMenuCard.glass, in: shape)
@@ -84,8 +110,12 @@
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
               let first = cardHeight == 0
               cardHeight = height
-              if first { withAnimation(.spring(duration: 0.4, bounce: 0.2)) { shown = true } }
+              if first { open() }
             }
+            // The rows grow with the glass from the + and come into focus.
+            .scaleEffect(shown ? 1 : Self.seedSide / AddMenuCard.width, anchor: plus)
+            .blur(radius: shown ? 0 : Self.seedBlur)
+            .offset(x: target.minX - frame.minX, y: target.minY - frame.minY)
             .opacity(panel == .menu ? 1 : 0)
             .allowsHitTesting(panel == .menu)
           if let attachPhoto {
@@ -156,16 +186,50 @@
     private func cardFrame(in size: CGSize) -> CGRect {
       if let landing { return landing }
       if panel != .menu { return panelFrame(in: size) }
-      // The composer is padded 8pt around the + button.
-      let x = anchor.minX - 8
+      // As ChatGPT's: on the composer's leading edge, centered on the +
+      // button (its middle 4 points below the button's), reaching well past
+      // the composer's top and bottom, over the keyboard or the tab bar; held
+      // in only by the screen's edges.
       let margin: CGFloat = 16
-      let y = min(max(anchor.midY - cardHeight / 2, margin + 50), size.height - cardHeight - margin)
+      let x = composer?.minX ?? anchor.minX - 8
+      let y = min(max(anchor.midY + 4 - cardHeight / 2, margin + 50), size.height - cardHeight - margin)
       return CGRect(x: x, y: y, width: AddMenuCard.width, height: cardHeight)
     }
 
-    private func growAnchor(_ frame: CGRect) -> UnitPoint {
-      guard frame.width > 0, frame.height > 0 else { return .leading }
-      return UnitPoint(x: (anchor.midX - frame.minX) / frame.width, y: (anchor.midY - frame.minY) / frame.height)
+    /// The closed glass, measured off ChatGPT's: a 64-point blob on the
+    /// card's leading edge, level with the + button. The card's leading edge
+    /// never moves, so the menu grows, and overshoots, to the right and down.
+    static let seedSide: CGFloat = 64
+
+    private func seedFrame(for target: CGRect) -> CGRect {
+      CGRect(
+        x: target.minX, y: anchor.midY - Self.seedSide / 2, width: Self.seedSide, height: Self.seedSide)
+    }
+
+    /// How far right the + slides under the glass as the menu opens
+    /// (measured off ChatGPT's: 35 to 75 points in 50 ms, still moving).
+    static let plusTravel: CGFloat = 60
+
+    /// How blurred the rows start; they come into focus as the glass grows.
+    static let seedBlur: CGFloat = 4
+
+    /// Opening, measured off ChatGPT's: a spring just short of critically
+    /// damped, half way in 50 ms, 95% in 150 ms, a 1% overshoot, settled
+    /// by about 350 ms.
+    static let open = Animation.spring(response: 0.2, dampingFraction: 0.88)
+
+    /// Closing, measured off ChatGPT's: a 0.14 s ease-in-out back to the
+    /// circle around the + button.
+    static let closing = Animation.easeInOut(duration: 0.14)
+
+    /// Then the circle goes as the + comes back, in about 70 ms.
+    static let settle = Animation.easeOut(duration: 0.07)
+
+    private func open() {
+      withAnimation(.easeOut(duration: 0.05)) { glassShown = true }
+      withAnimation(Self.open) { shown = true }
+      // The + greys out under the glass as it rides out.
+      withAnimation(.easeIn(duration: 0.12)) { plusShown = false }
     }
 
     /// Freezes the card on the photo, then morphs it into the thumbnail slot
@@ -194,7 +258,16 @@
     }
 
     private func close(_ item: AddMenuItem?) {
-      withAnimation(.spring(duration: 0.3, bounce: 0)) { shown = false } completion: { finish(item) }
+      withAnimation(Self.closing) {
+        shown = false
+      } completion: {
+        withAnimation(Self.settle) {
+          glassShown = false
+          plusShown = true
+        } completion: {
+          finish(item)
+        }
+      }
     }
   }
 #endif

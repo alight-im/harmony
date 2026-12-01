@@ -15,3 +15,15 @@ public struct AppCatalogPublication: Codable, Sendable {
     self.at = at
   }
 }
+
+/// What publishing the catalog changed: how many rows, and the Apps refused
+/// because their publishing account is not a member of their publisher.
+public struct AppCatalogAnswer: Codable, Sendable, Equatable {
+  public var changed: Int
+  public var refused: [String]
+
+  public init(changed: Int, refused: [String]) {
+    self.changed = changed
+    self.refused = refused
+  }
+}

@@ -80,7 +80,7 @@ public actor HarmonyConnection {
   ///   - replica: The local replica, opened with ``HarmonyFunctions/make()``.
   ///   - transport: Carries the replica to the server.
   ///   - credentials: Called before every session for a fresh token; the app
-  ///     passes its Clerk session token getter.
+  ///     passes its Alight Account access token getter.
   ///   - backoff: The wait between sessions.
   ///   - clock: Sleeps between sessions; tests pass a fast or manual clock.
   ///   - jitter: A value in 0...1 for each wait; random by default.
@@ -178,7 +178,10 @@ public actor HarmonyConnection {
         reason = sessionReason
       } catch {
         failures += 1
-        reason = "no credentials: \(error)"
+        // People read the reason in the app: its readable description, with
+        // the full error in the log.
+        Self.logger.notice("session credentials failed", metadata: ["error": "\(error)"])
+        reason = "can't sign in: \(error.localizedDescription)"
       }
       if Task.isCancelled { break }
       let delay = backoff.delay(afterAttempt: failures, jitter: jitter())

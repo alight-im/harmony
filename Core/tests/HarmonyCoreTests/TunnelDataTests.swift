@@ -75,6 +75,50 @@ struct TunnelDataTests {
     await harness.close()
   }
 
+  @Test("a retried monitor batch is not delivered twice after it was read", .timeLimit(.minutes(1)))
+  func monitorProgressRetries() async throws {
+    let harness = try await SyncHarness()
+    let replica = try await harness.replica("ada")
+    try await harness.server.change { run in
+      let rows = HarmonyRows(run)
+      try await rows.save(ConversationRecord(
+        owner: "ada", conversation: "w", title: "Work", kind: .work,
+        runState: .running, created: Self.at, updated: Self.at))
+      try await rows.save(TunnelCallRecord(
+        owner: "ada", call: "monitor", device: "mac", conversation: "w",
+        input: TunnelCallInput(tool: .runMonitorScript, script: "print(1)"),
+        folder: "", state: .running, created: Self.at, updated: Self.at))
+    }
+    let batch = TunnelCallProgress(call: "monitor", output: "one", at: Self.at + 1, lines: ["one"], sequence: 0)
+    let first = try await replica.mutate(
+      name: HarmonyMutationName.tunnelCallProgress.rawValue, arguments: try ValueEncoder().encode(batch))
+    #expect(SyncHarness.outcome(first, in: try await harness.sync(replica)) == .value(.bool(true)))
+
+    try await harness.server.change { run in
+      let rows = HarmonyRows(run)
+      let key = ConversationRecord.Key(owner: "ada", conversation: "w")
+      var conversation = try #require(try await rows.find(key))
+      #expect(conversation.events?.count == 1)
+      conversation.events = nil
+      try await rows.save(conversation)
+    }
+    let retry = try await replica.mutate(
+      name: HarmonyMutationName.tunnelCallProgress.rawValue, arguments: try ValueEncoder().encode(batch))
+    let next = try await replica.mutate(
+      name: HarmonyMutationName.tunnelCallProgress.rawValue,
+      arguments: try ValueEncoder().encode(
+        TunnelCallProgress(call: "monitor", output: "one\ntwo", at: Self.at + 2, lines: ["two"], sequence: 1)))
+    let outcomes = try await harness.sync(replica)
+    #expect(SyncHarness.outcome(retry, in: outcomes) == .value(.bool(true)))
+    #expect(SyncHarness.outcome(next, in: outcomes) == .value(.bool(true)))
+    let conversation = try await harness.server.change { run in
+      try await HarmonyRows(run).find(ConversationRecord.Key(owner: "ada", conversation: "w"))
+    }
+    #expect(conversation?.events?.count == 1)
+    #expect(conversation?.events?.first?.text.contains("two") == true)
+    await harness.close()
+  }
+
   @Test("a call with a tool that no longer exists is removed, and the device's list works again", .timeLimit(.minutes(1)))
   func unreadableCalls() async throws {
     let harness = try await SyncHarness()

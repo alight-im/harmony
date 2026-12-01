@@ -1,20 +1,28 @@
-import ClerkKit
-import Logging
+import AlightUI
+import HarmonyUI
 import SwiftUI
 
 /// The app's window, for the `@main` app of the `Harmony` executable.
 public struct HarmonyScene: Scene {
   @State private var session = SessionManager()
   @State private var settings = DeviceSettings()
-  @State private var toasts = ToastCenter()
+  /// Where the toolbar's button row is, which the composer and the
+  /// banners are placed against.
+  @State private var composerMetrics = DockedComposerMetrics()
   @State private var background = BackgroundTime()
   @Environment(\.scenePhase) private var scenePhase
 
-  private static let logger = Logger(label: "harmony.scene")
 
   public init() {
+    // Harmony paints with HarmonyUI's neutral greys only: Developer › UI no
+    // longer offers a palette, so a choice stored by an older build must not
+    // linger.
+    UserDefaults.standard.set(ColorPalette.foreign.rawValue, forKey: ColorPalette.key)
     #if DEBUG
       _ = DebugDeviceLogs.shared
+      #if os(iOS)
+        NavigationBarMarginLog.install()
+      #endif
     #endif
   }
 
@@ -35,16 +43,11 @@ public struct HarmonyScene: Scene {
     RootView()
       .environment(session)
       .environment(settings)
-      .environment(toasts)
+      .environment(composerMetrics)
+      // The app's banners, signed in or not, on the toolbar's button row as
+      // the composer measures it.
+      .alightBanners()
+      .environment(\.alightBannerTop, .toolbarRow(composerMetrics))
       .onChange(of: scenePhase) { _, phase in background.handle(phase) }
-      .onOpenURL { url in
-        Task {
-          do {
-            _ = try await Clerk.shared.handle(url)
-          } catch {
-            Self.logger.error("could not handle the opened URL", metadata: ["url": "\(url)", "error": "\(error)"])
-          }
-        }
-      }
   }
 }

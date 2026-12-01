@@ -1,21 +1,32 @@
+import AlightUI
+import HarmonyCore
+import HarmonyClient
 import SwiftUI
 
-/// The top of Settings: the person's picture and name.
+/// The top of Settings (AlightUI's ``AlightSettingsProfileHeader``) with the
+/// account's own picture, large, and Edit on it (``ProfilePictureSheet``).
 struct SettingsProfileHeader: View {
   let user: HarmonyUser
+  @State private var isEditingPicture = false
 
   var body: some View {
-    VStack(spacing: 10) {
-      AsyncImage(url: user.avatarURL) { image in
-        image.resizable().scaledToFill()
-      } placeholder: {
-        AccountAvatar(name: user.displayName, size: 76)
+    AlightSettingsProfileHeader(name: user.displayName, email: user.email) {
+      Button { isEditingPicture = true } label: {
+        ProfilePicture(name: user.displayName, size: 96)
+          .overlay(alignment: .bottom) {
+            Text("Edit")
+              .font(.caption2.weight(.semibold))
+              .foregroundStyle(.white)
+              .frame(width: 96, height: 22)
+              .background(.black.opacity(0.4))
+          }
+          .clipShape(Circle())
       }
-      .frame(width: 76, height: 76)
-      .clipShape(Circle())
-      Text(user.displayName)
-        .font(.title3.weight(.semibold))
+      .buttonStyle(.plain)
+      .accessibilityLabel("Edit profile picture")
+      .sheet(isPresented: $isEditingPicture) {
+        ProfilePictureSheet(name: user.displayName)
+      }
     }
-    .frame(maxWidth: .infinity)
   }
 }

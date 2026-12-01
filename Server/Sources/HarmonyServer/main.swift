@@ -29,8 +29,18 @@ enum HarmonyServerMain {
     let database = try await openDatabase(configuration)
     // Creates the file store's root now so a bad path fails at start.
     let fileStore = try LocalFileStore(root: configuration.filesDirectory)
+    let alight = configuration.alightAccount.map { pool in
+      AlightAccountSignIn(
+        verifier: AlightAccountTokenVerifier(pool: pool),
+        logger: Logger(label: "harmony.sign-in"),
+        createsAccounts: configuration.alightNewAccounts
+      )
+    }
     let signIn = SignIn(
+      alight: alight,
+      hooks: configuration.hooks.map { HookTokenVerifier(keysURL: $0.keysURL, callers: $0.callers) },
       clerk: configuration.clerk.map { ClerkSessionVerifier(issuer: $0) },
+      clerkEnds: configuration.clerkSignInEnds,
       tokens: try configuration.accountTokens.map(AccountTokens.init),
       database: database,
       logger: Logger(label: "harmony.sign-in")
@@ -51,6 +61,7 @@ enum HarmonyServerMain {
     let server = SyncServer(database: database, functions: try ServerFunctions.make(), replication: replication?.1) { credentials in
       try await signIn.authenticate(credentials)
     }
+    let identityLinks = AccountIdentityLinkStore(links: AccountIdentityLinks(server: server, database: database))
     var replicationHost: ReplicationHost?
     if let (settings, coordinator) = replication {
       replicationHost = try await ReplicationHost.bind(
@@ -78,11 +89,14 @@ enum HarmonyServerMain {
       openAITokens: IDTokenVerifier(issuer: OpenAISignIn.issuer, keySet: OpenAISignIn.keySetURL))
     let providers = CatalogPublisher.providers(for: gateway, harmonyServes: configuration.harmonyOpenRouterKey != nil)
     let prompts = try AgentPromptLibrary.loadBundled()
+    // Every model request, priced and its cache judged (docs/USAGE.md).
+    let usageLedger = ModelUsageLedger(server: server, prices: prices)
     let harness = AgentHarness(
       gateway: gateway,
       tools: try AgentToolRegistry(tools: [], promptLibrary: prompts),
       sessionStore: WorkerSessionStore(server: server, database: database),
-      promptLibrary: prompts
+      promptLibrary: prompts,
+      usage: usageLedger
     )
     let resolver = ModelResolver(gateway: gateway, fallback: GatewayFactory.defaultRoute())
     let librarian = MemoryLibrarian(
@@ -122,7 +136,8 @@ enum HarmonyServerMain {
     let router = Hummingbird.Router()
     router.get("health") { _, _ in "ok" }
     FileRoutes(signIn: signIn, store: fileStore).add(to: router)
-    ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows).add(to: router)
+    AccountRoutes(signIn: signIn).add(to: router)
+    ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows, usage: usageLedger).add(to: router)
     let application = Application(
       router: router,
       configuration: .init(address: .hostname(configuration.httpHost, port: configuration.httpPort))
@@ -142,14 +157,35 @@ enum HarmonyServerMain {
       ShutdownOnCancel("workers") {
         try await ServerSetup.prepare(server, providers: providers)
         try await ServerSetup.markOwner(server, environment: ProcessInfo.processInfo.environment)
+        // The operator's links go in before any Alight sign-in, so a first
+        // sign-in can never give a linked person a new account.
+        if let alight {
+          if let links = configuration.accountLinks {
+            await identityLinks.writeOperatorLinks(
+              links, issuer: alight.verifier.pool.issuer.absoluteString,
+              at: Int64((Date().timeIntervalSince1970 * 1_000).rounded()), logger: Logger(label: "harmony.sign-in"))
+          }
+          await alight.attach(identityLinks)
+        }
         await ClaudeLoginImport(environment: ProcessInfo.processInfo.environment)?
           .run(rows: loginRows, transport: network, logger: Logger(label: "harmony.model-login-import"))
         try await withThrowingTaskGroup(of: Void.self) { group in
           group.addTask { try await worker.run() }
           group.addTask { await signIns.run() }
           group.addTask { await SearchBackfiller(server: server, database: database).run() }
+          // Hook runs and delayed plugin runs (docs/SCHEDULER.md).
+          group.addTask {
+            await PluginRunDispatcher(
+              server: server, database: database, now: { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) }
+            ).run()
+          }
+          // Code reviews (docs/REVIEW.md, The pipeline).
+          let reviews = try ReviewCoordinator(
+            server: server, database: database, now: { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) })
+          group.addTask { await reviews.run() }
           group.addTask { await ServedModelsRefresher(gateway: gateway, rows: loginRows).run() }
           group.addTask { await prices.run() }
+          group.addTask { await usageLedger.run() }
           group.addTask {
             await AppCatalogPublisher(
               dataDirectory: configuration.dataDirectory,

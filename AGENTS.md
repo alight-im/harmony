@@ -3,7 +3,7 @@ DO NOT create any "smoke test", "probe" and anything that isn't meant to either:
 Scope: the AI assistant only. Harmony is Swift end to end (Swift 6.4):
 
 - `Core/` — shared by the server and the apps: the data model and its functions (`HarmonyCore`), the agent harness, and the apps' data layer (`HarmonyClient`).
-- `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Clerk sign-in, Hummingbird for HTTP.
+- `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Alight Account sign-in (Clerk until it is switched off), Hummingbird for HTTP.
 - `App/` — the SwiftUI app for iOS and macOS, on `HarmonyClient`.
 
 Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (docs/DATA.md, Model requests through the tunnel). No JSON except at the AI provider boundary (the AI SDK). Prompts live in Markdown files.
@@ -19,6 +19,24 @@ Always use `harmony-server` to manage Harmony: building, starting, stopping, res
 - With no target, `build` and `deploy` act on everything.
 - `harmony-server status` shows what is running. `harmony-server logs [-f]` shows the server's log. `harmony-server env` lists and sets the variables the server runs with.
 
+## Putting the iOS app on the iPhone
+
+No signing is required. Never ask for an Apple ID or password, and never run `xtool auth`, `harmony install ios` or anything else that signs. Build the unsigned IPA with `harmony build ios --ipa` (the binary is `Tools/.build/debug/harmony`; build it with `swift build --package-path Tools --product harmony`). It lands in iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`, and the user installs it from there.
+
+## UX first
+
+Before building or changing anything a person sees, think it through as a product designer: what the person is trying to do, what they see and touch at each step, and how the best popular apps (Apple's own apps first, then ChatGPT, Notion, Linear, Slack and the like) handle the same moment. Follow the platform's conventions and those apps' patterns unless there is a clear reason not to, and say so when deviating. Never pick an implementation because it is the quickest to write: if a shortcut looks or behaves worse than what people expect (a banner drawn inside a sheet, an error printed inline, a control in an odd place), it is wrong.
+
+## Fixing bugs
+
+- A bug the user reports on one screen is rarely about that screen. Before changing anything, find where it actually comes from (the shared modifier, color, component or system the screen uses), then find every other place that shares that cause, and fix it there, once.
+- Never patch the symptom where it showed up (a color, a padding or a flag on the one screen) while the cause stays in place for everything else.
+- When it is unclear where the problem lives, or the fix would change something shared, ask the user where it happens before writing code. Don't guess and ship a local workaround.
+
+## Every feature is controllable
+
+When Harmony gains a feature, the `harmony` CLI (`Tools`, docs/CLI.md: the server and data commands) and the HSR plugin (`Plugins/HSR`, the `HSR.*` API agents script) gain the ability to control it too, in the same task: read its state and make every change the apps can make. A feature only the apps can drive is unfinished.
+
 ## Code
 
 - Idiomatic Swift 6.4 with native structured concurrency only: actors, async/await, task groups, `AsyncSequence`, `Clock`. No locks, `@unchecked Sendable`, Dispatch, Combine, completion handlers or stored unstructured tasks.
@@ -33,6 +51,7 @@ Handle every single error. An error is either thrown on to the caller or caught 
 - No `try?`, ever: use `try` and let it throw, or `do`/`catch` and handle it.
 - No empty `catch`: every `catch` does something with the error (throws it on, logs it with its text, shows it, or answers it to the model or the caller).
 - A message shown or answered for a failure carries the real error (`"\(error)"` or its `localizedDescription`), never a vague "something went wrong".
+- An error a person sees is always a banner (AlightUI's `\.showBanner` or `.errorBanner`), never inline: no red text, warning rows or error labels inside a sheet, form, list or composer. The view stays as it was, so the person can try again.
 - Cancellation is an error too: catch `CancellationError` by name where stopping is expected, and say so.
 - The `HarmonyErrorHandling` build plugin (`Tools/ErrorHandling`) runs on every Harmony target and fails the build on `try?` and on an empty `catch`. Never turn it off or route around it.
 

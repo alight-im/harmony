@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// Every settings screen: a native grouped `Form`, so rows, separators,
@@ -6,10 +7,7 @@ struct SettingsPage<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
-    // The system's grouped colors, resolved for a sheet at the base level.
-    Form { content }
-      .formStyle(.grouped)
-      .sheetPage()
+    SheetForm { content }
   }
 }
 

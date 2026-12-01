@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// Sizes, type and colours of the Apps pages, measured from the reference.

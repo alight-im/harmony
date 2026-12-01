@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// Lets someone pick a provider to link: a subscription to sign in to, or an
@@ -22,7 +23,6 @@ struct AddModelLoginSheet: View {
     NavigationStack {
       providerPicker
         .navigationTitle("Add Model Login")
-        .sheetPage()
         #if os(iOS)
           .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -50,7 +50,7 @@ struct AddModelLoginSheet: View {
   /// The providers as list rows: a sign-in provider starts its sign-in once
   /// the sheet closes; an API-key provider pushes its key form.
   private var providerPicker: some View {
-    List {
+    SheetList {
       Section {
         ForEach(matching) { provider in
           if provider.usesAPIKey {

@@ -1,7 +1,6 @@
 import Foundation
 import HarmonyHSR
 import Testing
-import WAT
 
 @Suite("HSR WebAssembly modules")
 struct HSRWasmModuleTests {

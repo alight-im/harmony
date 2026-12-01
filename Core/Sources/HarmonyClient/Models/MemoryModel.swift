@@ -95,7 +95,7 @@ public final class MemoryModel {
   /// Deletes `page`. Answers whether it was deleted.
   @discardableResult
   public func delete(_ page: MemoryPageRecord) async -> Bool {
-    await attempt { try await connection.deleteMemoryPage(MemoryPageTarget(page: page.page)) }
+    await attempt { try await connection.deleteMemoryPage(MemoryPageTarget(page: page.page, at: minter.now())) }
   }
 
   private func attempt(_ action: () async throws -> Void) async -> Bool {

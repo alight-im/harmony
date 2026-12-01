@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -23,7 +24,7 @@ struct TunnelSettingsView: View {
   @State private var failure: String?
 
   var body: some View {
-    Form {
+    AlightSettingsPage {
       #if os(macOS)
         thisMac
       #endif
@@ -45,14 +46,9 @@ struct TunnelSettingsView: View {
         Text("Work chats in a folder on one of these run their commands and file changes there.")
       }
     }
-    .formStyle(.grouped)
     .navigationTitle("Tunnel")
     .task { refreshLocal() }
-    .alert("Tunnel", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-      Button("OK", role: .cancel) {}
-    } message: {
-      Text(failure ?? "")
-    }
+    .errorBanner(failure)
   }
 
   #if os(macOS)

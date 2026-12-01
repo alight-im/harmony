@@ -123,13 +123,13 @@ public enum AgentRequestMarkdown {
   /// pretty-prints only inside one).
   private static func json(_ value: JSONValue) -> String {
     do {
-      let data = try value.encoded(sortedKeys: true)
+      let data = try value.encoded()
       let parsed = try JSONSerialization.jsonObject(with: data)
       let pretty = try JSONSerialization.data(withJSONObject: parsed, options: [.prettyPrinted, .sortedKeys])
       return String(decoding: pretty, as: UTF8.self)
     } catch {
       do {
-        return String(decoding: try value.encoded(sortedKeys: true), as: UTF8.self)
+        return String(decoding: try value.encoded(), as: UTF8.self)
       } catch {
         return "\(value)"
       }

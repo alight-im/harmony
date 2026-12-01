@@ -24,6 +24,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   /// A computer's calls that are not done, oldest first.
   case tunnelCalls = "harmony-tunnel-calls"
   case tunnelCall = "harmony-tunnel-call"
+  /// One of the caller's librarian asks, with its answer once there is one.
+  case librarianAsk = "harmony-librarian-ask-state"
   case tunnelJobs = "harmony-tunnel-jobs"
   case subagents = "harmony-subagents"
   case tunnelJob = "harmony-tunnel-job"
@@ -33,8 +35,33 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case account = "harmony-account"
   /// The account's Apps and the catalog's, for the Plugins pages.
   case apps = "harmony-apps"
+  /// One page of an App's functions, of one group or searched
+  /// (docs/DATA.md, App functions).
+  case appFunctions = "harmony-app-functions"
   /// The caller's context export state.
   case recording = "harmony-recording"
+  /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  case pluginHooks = "harmony-plugin-hooks"
+  /// One App's timers (SCHEDULER.md).
+  case timers = "harmony-timers"
+  /// The caller's code review settings (REVIEW.md, Settings).
+  case reviewSettings = "harmony-review-settings"
+  /// The version control systems the caller can review (REVIEW.md, Adapters).
+  case versionControlSystems = "harmony-version-control-systems"
+  /// The caller's newest code reviews, without snapshots.
+  case codeReviews = "harmony-code-reviews"
+  /// One code review, whole.
+  case codeReview = "harmony-code-review"
+  /// The hooks other services called for the caller, newest first (docs/HOOKS.md).
+  case hooks = "harmony-hooks"
+  /// The caller's feedback reports, newest first (docs/CLI.md, Data).
+  case feedbackReports = "harmony-feedback-reports"
+  /// Raw rows of one of the caller's tables, secrets left out (docs/CLI.md, Data).
+  case rows = "harmony-rows"
+  /// The caller's model requests over a time, oldest first (docs/USAGE.md).
+  case modelUsage = "harmony-model-usage"
+  /// The caller's bots, oldest first (docs/BOTS.md, Definitions).
+  case bots = "harmony-bots"
 }
 
 /// The names of Harmony's mutations.
@@ -45,6 +72,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case conversationDelete = "harmony-conversation-delete"
   case conversationRead = "harmony-conversation-read"
   case conversationDismissFailure = "harmony-conversation-dismiss-failure"
+  /// Records a title command: the worker names the conversation again.
+  case conversationRetitle = "harmony-conversation-retitle"
   case send = "harmony-send"
   case stop = "harmony-stop"
   case steer = "harmony-steer"
@@ -55,6 +84,12 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case appDataDelete = "harmony-app-data-delete"
   case pageSave = "harmony-page-save"
   case pageDelete = "harmony-page-delete"
+  /// Creates or replaces one of an App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  case pluginHookSave = "harmony-plugin-hook-save"
+  case pluginHookDelete = "harmony-plugin-hook-delete"
+  /// A delayed plugin run: a `once` timer (SCHEDULER.md).
+  case pluginRunSchedule = "harmony-plugin-run-schedule"
+  case pluginRunCancel = "harmony-plugin-run-cancel"
   case workFolderSave = "harmony-work-folder-save"
   case workFolderDelete = "harmony-work-folder-delete"
   case memoryDocumentSave = "harmony-memory-document-save"
@@ -63,6 +98,14 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case memoryPageDelete = "harmony-memory-page-delete"
   /// A debug build's log lines, for the server's log.
   case deviceLog = "harmony-device-log"
+  /// A report from an app's shake sheet.
+  case feedbackSend = "harmony-feedback-send"
+  /// Marks one of the caller's feedback reports resolved, with a note.
+  case feedbackResolve = "harmony-feedback-resolve"
+  /// Renames a publisher, for every App it publishes.
+  case publisherRename = "harmony-publisher-rename"
+  /// Adds or removes accounts of a publisher's members.
+  case publisherMembers = "harmony-publisher-members"
   case modelLoginStart = "harmony-model-login-start"
   case modelLoginKey = "harmony-model-login-key"
   case modelLoginFinish = "harmony-model-login-finish"
@@ -76,6 +119,11 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case tunnelCallProgress = "harmony-tunnel-call-progress"
   case tunnelJobStop = "harmony-tunnel-job-stop"
   case tunnelRelay = "harmony-tunnel-relay"
+  /// Queues a Swift script on one of the caller's computers, outside any
+  /// conversation (docs/CLI.md, `harmony work run`).
+  case tunnelScriptRun = "harmony-tunnel-script-run"
+  /// Queues a request for the librarian (docs/DATA.md, Asking the librarian).
+  case librarianAsk = "harmony-librarian-ask"
   /// Owner only: forces an entitlement on or off, or back to the plan.
   case accountEntitlement = "harmony-account-entitlement"
   /// Owner only: whether the owner's limits apply.
@@ -94,4 +142,12 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case recordingStart = "harmony-recording-start"
   /// Ends the account's context export session.
   case recordingStop = "harmony-recording-stop"
+  /// Replaces the caller's code review settings (REVIEW.md, Settings).
+  case reviewSettingsSave = "harmony-review-settings-save"
+  /// Records a code review of a change (REVIEW.md, Requesting a review).
+  case reviewRequest = "harmony-review-request"
+  /// Hook sessions only: a review another Alight service asked for (docs/HOOKS.md).
+  case hookReview = "harmony-hook-review"
+  /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
+  case botSave = "harmony-bot-save"
 }

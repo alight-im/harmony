@@ -22,8 +22,22 @@ public struct MessagePart: Codable, Sendable, Equatable, Identifiable {
   public var output: String?
   public var error: String?
   public var state: ToolCallState
+  /// Set when the part is not a tool call but an event the reply took
+  /// (docs/DATA.md, Conversation events): `call` is then the event's id and
+  /// `tool` is ``MessagePart/eventTool``.
+  public var event: ConversationEvent?
 
   public var id: String { call }
+
+  /// The `tool` of an event's part, which apps that predate events show as
+  /// a finished call.
+  public static let eventTool = "event"
+
+  /// The part showing `event` in a reply or a `system` message.
+  public init(event: ConversationEvent) {
+    self.init(call: event.event, tool: Self.eventTool, input: "", output: event.text, state: .completed)
+    self.event = event
+  }
 
   public init(
     call: String, tool: String, input: String, fields: [ToolCallField]? = nil, purpose: String? = nil,

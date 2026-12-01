@@ -1,14 +1,18 @@
 import Foundation
 import HarmonyHSR
+import HSRVersionControlAdapters
 
 // Cairn's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): controls Cairn
 // for the `HSRCairn` script module, run as `cairn` host processes in the
-// Work folder.
-HarmonyHSRPlugin.run { request in
+// Work folder, and is Cairn's code review adapter (docs/REVIEW.md, Cairn).
+HSRVersionControlPlugin.run(
+  CairnReviewAdapter(runner: HSRProcessCommandRunner(), ledger: HSRAppDataPublishLedger())
+) { request in
   let input = try JSONDecoder().decode(HSRPackageRequest.self, from: request.payload)
   let arguments = try CairnArguments.arguments(for: request.operation, input)
   let result = try HSRProcess.run("cairn", arguments)
-  return try JSONEncoder().encode(CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
+  return try JSONEncoder().encode(
+    request.operation == "sync" ? result : CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
 }
 
 /// Long answers (status, diff, changesets) come a page at a time, so a model
@@ -33,7 +37,7 @@ enum CairnPages {
 enum CairnArguments {
   static func arguments(for operation: String, _ request: HSRPackageRequest) throws -> [String] {
     switch operation {
-    case "status", "diff":
+    case "status", "diff", "sync":
       return [operation]
     case "changesets":
       return ["changesets", try HSRToolName.checked(request.package ?? "")]

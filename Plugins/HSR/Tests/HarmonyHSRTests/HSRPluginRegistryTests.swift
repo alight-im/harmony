@@ -3,7 +3,6 @@ import HSRAppPackage
 import HarmonyHSR
 import Kten
 import Testing
-import WAT
 
 @Suite("HSR prebuilt plugin registry")
 struct HSRPluginRegistryTests {
@@ -24,7 +23,7 @@ struct HSRPluginRegistryTests {
       """)
     let package = HSRAppPackage(
       id: "notion", name: "Notion", version: "1.0.0", summary: "Read and manage pages",
-      description: "Pages in a tree.", developer: "Sunday", plugin: Data(wasm))
+      description: "Pages in a tree.", plugin: Data(wasm))
     try KtenEncoder().encode(package).write(to: root.appending(path: "Notion.hsr"))
 
     let registry = HSRPluginRegistry(directory: root)
@@ -42,8 +41,8 @@ struct HSRPluginRegistryTests {
         Issue.record("could not remove \(root.path): \(error)")
       }
     }
-    #expect(throws: HSRAppPackageError.notInstalled("alight")) {
-      try HSRPluginRegistry.package("alight", in: root)
+    #expect(throws: HSRAppPackageError.notInstalled("notes")) {
+      try HSRPluginRegistry.package("notes", in: root)
     }
   }
 }

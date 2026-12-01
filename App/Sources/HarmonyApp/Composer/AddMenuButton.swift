@@ -10,6 +10,8 @@
     /// nil hides Camera and Photos.
     var attachPhoto: ((Data) -> String)?
     var allPhotos: (() -> Void)?
+    /// The composer's frame in the window, which the open menu lines up with.
+    var composerFrame: CGRect?
     let isEnabled: Bool
     @ViewBuilder let label: () -> Label
 
@@ -34,7 +36,7 @@
           guard let button, let window = button.window else { return }
           FloatingAddMenu.shared.present(
             items: coordinator.items, attachPhoto: coordinator.attachPhoto, allPhotos: coordinator.allPhotos,
-            anchor: button.convert(button.bounds, to: window), in: window)
+            anchor: button.convert(button.bounds, to: window), composer: coordinator.composerFrame, in: window)
         }, for: .touchUpInside)
       return button
     }
@@ -44,6 +46,7 @@
       context.coordinator.items = items
       context.coordinator.attachPhoto = attachPhoto
       context.coordinator.allPhotos = allPhotos
+      context.coordinator.composerFrame = composerFrame
       button.isEnabled = isEnabled
     }
 
@@ -59,6 +62,7 @@
       var items: [AddMenuItem] = []
       var attachPhoto: ((Data) -> String)?
       var allPhotos: (() -> Void)?
+      var composerFrame: CGRect?
     }
   }
 #endif

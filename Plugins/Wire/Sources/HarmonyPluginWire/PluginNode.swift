@@ -57,16 +57,11 @@ public enum PluginKind: Codable, Hashable, Sendable {
   /// Takes all the room offered and draws `look.paint` over it, like `Color`.
   case fill
   case control(PluginControl)
-  /// Its children over a pane of the platform's Liquid Glass (ALIGHT.md,
-  /// What the App UI wire gains).
+  /// Its children over a pane of the platform's Liquid Glass (PLUGINS.md,
+  /// Host pieces).
   case glass(PluginGlass)
   /// One of the platform's symbols, by name.
   case symbol(PluginSymbol)
-  /// Its children shown over the keyboard while one of the App's editors
-  /// is focused, not in the layout.
-  case keyboardToolbar
-  /// Its children shown in the keyboard's place while present.
-  case keyboardReplacement
   /// Something the plugin could not express; drawn as empty room.
   case unsupported(String)
 }

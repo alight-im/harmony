@@ -58,8 +58,15 @@ import SwiftUI
       if let cached = cache.object(forKey: key) {
         return CGFloat(cached.doubleValue)
       }
-      sizer.attributedText = text
-      let height = ceil(sizer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+      #if DEBUG
+        let height = FrameTimingLog.shared.measure("text-size") {
+          sizer.attributedText = text
+          return ceil(sizer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        }
+      #else
+        sizer.attributedText = text
+        let height = ceil(sizer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+      #endif
       cache.setObject(NSNumber(value: Double(height)), forKey: key)
       return height
     }

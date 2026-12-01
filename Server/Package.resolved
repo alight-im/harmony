@@ -1,5 +1,5 @@
 {
-  "originHash" : "e8f0e1e2ee30d519ccbd30ad6f5b4131000bddfd1412890cf2ebd5f41a814798",
+  "originHash" : "6b65d7612f938d21e94222ef99e8a0bbda87fe76025654beafb00a8c14d57f9b",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -26,15 +26,6 @@
       "state" : {
         "revision" : "87e50f483c54e6efd60e885f7f5aa946cee68023",
         "version" : "1.2.1"
-      }
-    },
-    {
-      "identity" : "swift-argument-parser",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/apple/swift-argument-parser",
-      "state" : {
-        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
-        "version" : "1.8.2"
       }
     },
     {
@@ -269,15 +260,6 @@
       "state" : {
         "revision" : "e1d59537852388f444a761a4e8733386a5c603c8",
         "version" : "0.1.2"
-      }
-    },
-    {
-      "identity" : "wasmkit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/swiftwasm/WasmKit.git",
-      "state" : {
-        "revision" : "a7455cb8474b96b2c58f0adc1f70d0270b8010bf",
-        "version" : "0.4.2"
       }
     }
   ],

@@ -30,7 +30,7 @@ struct PersonalityTests {
         HarmonyRows(run),
         MemoryDocumentWrite(
           owner: Chat.owner, document: "A warm profile", base: 0, voice: .enthusiastic,
-          detail: "Rewritten in the enthusiastic voice.", at: Chat.now()))
+          history: [MemoryHistoryNote(detail: "Rewritten in the enthusiastic voice.")], at: Chat.now()))
     }
     #expect(wrote)
     let stored = try #require(try await rig.harness.find(MemoryDocumentRecord.Key(owner: Chat.owner)))

@@ -166,13 +166,4 @@ public enum PluginControl: Codable, Hashable, Sendable {
   case stepper
   case progress(fraction: Double?)
   case textField(text: String, prompt: String, isSecure: Bool)
-  /// A native rich-text editor over `text`, inline-styled Markdown
-  /// (ALIGHT.md, Blocks); `editor` names it for ``PluginOutbound/applyTextStyle(editor:style:)``.
-  /// `size` and `weight` (-1...1) are the base font, as for a heading.
-  case richText(text: String, prompt: String, editor: String, size: Double, weight: Double)
-}
-
-/// An inline style an App applies to the selection of one of its editors.
-public enum PluginTextStyle: String, Codable, Hashable, Sendable {
-  case bold, italic, underline, strikethrough, code, link, math
 }

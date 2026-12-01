@@ -45,11 +45,6 @@ struct ModelChoice {
     selection.route.map { app.catalog.prettyName(for: $0) } ?? "Model"
   }
 
-  /// The chip's effort label, `nil` when thinking is off (`instant`).
-  var chipEffortLabel: String? {
-    effectiveLevel.isInstant ? nil : effectiveLevel.displayName
-  }
-
   /// The favorite for the model in effect.
   var activeFavorite: FavoriteModel? {
     guard let route = selection.route else { return nil }

@@ -3,8 +3,16 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleShortVersionString</key>
-	<string>26.11.4</string>
+	<string>26.12.1</string>
 	<key>CFBundleVersion</key>
-	<string>202611262051</string>
+	<string>202611301930</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Harmony takes the photos you attach to a message.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Harmony listens while you dictate a message.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Harmony adds the pictures you download to your photo library.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Harmony turns what you dictate into text.</string>
 </dict>
 </plist>

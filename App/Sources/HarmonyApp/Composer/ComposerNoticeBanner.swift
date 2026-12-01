@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// A message at the top of the composer: a failed send, an attachment problem.

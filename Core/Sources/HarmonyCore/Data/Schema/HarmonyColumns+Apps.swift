@@ -1,7 +1,7 @@
 import KwiftDB
 
-/// Columns of the App tables (PLUGIN_ARCHITECTURE.md, Every device has every
-/// App; docs/DATA.md).
+/// Columns of the App tables (PLUGIN_ARCHITECTURE.md, Every device holds only its
+/// installed Apps; docs/DATA.md).
 extension HarmonyColumns {
   static var appData: TableSchema {
     get throws {

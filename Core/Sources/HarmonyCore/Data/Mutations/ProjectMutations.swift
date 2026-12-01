@@ -19,6 +19,7 @@ enum ProjectMutations {
       title: save.title,
       description: description,
       archived: save.archived ? (existing?.archived ?? save.at) : nil,
+      pinned: save.pinned.map { $0 ? (existing?.pinned ?? save.at) : nil } ?? existing?.pinned,
       created: existing?.created ?? save.at,
       updated: save.at
     )

@@ -1,6 +1,12 @@
 # Harmony CLI, daemon and HSRHarmony
 
-Status: agreed with the owner on 2026-11-15; being built.
+Status: agreed with the owner on 2026-11-15; being built. Built: `build`, `install`, `server …` (with
+`device-logs`, from harmonyd's journal), `record`, the Data commands, Live
+debugging, `wait reply`/`wait call`, `feedback send`/`feedback resolve`, and the owner's
+`account` changes. Not yet: `login`, `tokens`, `account usage reset`, the
+daemon (`harmony-agentd`, `daemon start`, detached waits, `wait log`/`wait
+deploy`, `audit`, buffered log tails) and HSRHarmony with its gate and
+grants.
 
 `harmony` is the one command-line tool for Harmony. It replaces
 `harmony-server`. It gives an agent (a Claude Code session, a Harmony Work
@@ -35,6 +41,17 @@ clients), one per agent, mapped to the owner's account. `harmony login
 AppData with an owner-only ACL). Each agent's token is separate so its
 writes are attributed and it can be revoked alone (`harmony tokens revoke
 <name>`, owner only).
+
+Until `harmony login` and the daemon are built, every command that acts on
+the account (`get`, `rows`, `send`, `follow`, `stop`, `retry`, `replay`,
+`wait`, `work run`, `record`, `tunnel status`) connects over sync itself
+with a temporary replica: `--host`/`--port`/`--token`/`--trust-roots` or
+`HARMONY_HOST`, `HARMONY_SYNC_PORT`, `HARMONY_ACCOUNT_TOKEN` and
+`HARMONY_TLS_TRUST`. With no host and no token, it signs in as this
+computer's tunnel agent, from the credentials the Mac app stores for it
+(`tunnel-device.plist`, docs/DATA.md, Tunnel): the server signs that in as
+the owner, so on a computer with the tunnel on an agent needs no flags. No
+command prints a token or the device key.
 
 ## The daemon: `harmony-agentd`
 
@@ -76,12 +93,35 @@ fragment (an ambiguous fragment fails and lists the matches).
 | --- | --- |
 | `status` | harmonyd state on the box: active, version (build revision), uptime, memory, disk, sync port reachability, open replies |
 | `logs [--since] [--grep] [--follow]` | the box's harmonyd journal |
-| `device-logs [--device] [--since]` | the apps' and tunnel agents' log lines the server received |
+| `device-logs [--device ios\|mac] [--since] [--lines]` | the apps' log lines the server received (debug builds; harmonyd writes them to its journal under `device.<device>`) |
 | `deploy [--release]` | build harmonyd for Linux, ship it, restart, wait until healthy, roll back to the previous binary when it is not |
 | `restart` / `stop` / `start` | harmonyd on the box, waiting for active replies unless `--now` |
 | `env list` / `env set NAME` / `env unset NAME` | `/etc/harmony/harmonyd.env`; values are read from stdin, never echoed, never logged |
 | `rollback` | the previous binary |
 | `health` | `status` plus a sign-in and a no-op query through sync, timed |
+
+### Apps (`harmony app …`)
+
+| Command | Does |
+| --- | --- |
+| `publish <file.hsr> [--built-in] [--section popular\|new] [--publisher <id>]` | the operator publishes an App's `.hsr` (its details, functions, groups and skill read from it here) as a publisher the signed-in account is a member of (its only one without `--publisher`); harmonyd refuses it otherwise. `--built-in` gives it to every account |
+| `unpublish <app>` | stops publishing it: harmonyd drops it from the catalog and from every account given it built in |
+| `built-in <app> on\|off` | makes a published App built in (every account gets it) or not, without uploading it again; made ordinary, it leaves every account that only had it built in, and stays with anyone who installed it |
+| `add <app>` | adds a catalog App to the signed-in account, enabled (`harmony-app-add`): its computers install it |
+| `enable <app>` / `disable <app>` | enables or disables one of the account's Apps (`harmony-app-enable`) |
+| `current <app> <version>` | makes a kept version current (`harmony-app-current`) |
+| `remove <app>` | removes it from the account (`harmony-app-remove`) |
+| `tools [<app>]` | lists the executables the account's enabled Apps (or one) need on its computers, each computer's last report as `installed`, `missing` or `unreported` (PLUGIN_ARCHITECTURE.md, Required host tools) |
+
+`harmony publisher members <publisher> [--add <account>]… [--remove
+<account>]… [--add-me]` changes the accounts that may publish as a
+publisher (docs/DATA.md, Publishers).
+
+An App is packaged from its folder (`hsr-package <App folder>`,
+PLUGIN_ARCHITECTURE.md, Writing App.klist), which also extracts its script
+interface; `Plugins/Kit/scripts/build-harmony-apps.sh` packages Harmony's
+own, and `HARMONY_APPS_FROM=<folder>` repackages existing `.hsr` files
+without rebuilding their modules.
 
 ### Internal maker App
 
@@ -89,8 +129,10 @@ The private **Harmony Server** App (`harmony-server`) exposes the `harmony
 build` and `harmony server …` commands through named `HSRHarmonyServer` tools.
 It is a separate maintainer tool, not the public `HSRHarmony` access gate. The
 App is excluded from the default/public App bundle and is packaged only when a
-maker explicitly requests `harmony-server`; it must not be published as a
-built-in App.
+maker explicitly requests `harmony-server`. It is published without
+`--built-in`, so no account gets it on its own, and added to the owner's
+account alone with `harmony app add harmony-server`; scripts on the owner's
+computers then `import HSRHarmonyServer`.
 
 ### Builds (`harmony build …`, `harmony install …`)
 
@@ -101,26 +143,100 @@ reusing a name. Apps build debug, the server release.
 
 ### Data (`harmony get …`, `harmony list …`)
 
-Read-only, from the replica: `conversations`, `conversation <conv>`
-(messages with parts, tool calls and failures), `messages <conv>`,
-`models`, `logins` (no tokens), `account` (plan, entitlements, windows,
-spend), `tunnel devices`, `tunnel calls [--device]`, `memory`, `search
-<words>`, `artifacts`, `pages`, `preferences`. `harmony rows <table>
-[--where col=value]` reads raw rows of the caller's own tables (owner
-only; secrets columns of `model_logins` are never printed).
+Read-only, from the replica (`harmony list …` is the same command):
+`conversations [--kind] [--limit]`, `conversation <conv> [--last n]
+[--all-branches]` (messages in order with their text, thinking, every tool
+call's input, output and error, and failures; the active branch unless
+`--all-branches`), `messages <conv>`, `models`, `logins` (no tokens),
+`account` (plan, entitlements, windows, spend), `tunnel devices`, `tunnel
+calls [--device] [--conversation]` (the calls not done, or a
+conversation's script calls with their scripts and outputs), `memory`,
+`search <words>`, `artifacts [--content]`, `pages`, `preferences`,
+`feedback [<report>] [--last n | --all] [--before <report>] [--unresolved] [--screenshots <dir>]`.
+
+`harmony project pin <project>` and `unpin` pin a project (by id or exact
+title) to the top of the apps' Projects list, or unpin it
+(`projects.pinned`).
+
+`harmony avatar set <image>` stores a picture file (any format the apps
+decode, such as JPEG, PNG or HEIC) in the account's file store over HTTP,
+like the apps (docs/DATA.md, Moving bytes), and makes it the account's
+picture (`preferences.avatar`); `harmony avatar remove` goes back to the
+initials. `harmony get preferences` shows the picture's file id.
+
+`harmony memory page show <page>` prints one memory page whole (title,
+summary, content; `harmony get memory` lists them), `harmony memory page
+save <page> [--file <md>]` replaces its content with a file's or standard
+input's Markdown as a person's edit in the apps (`harmony-memory-page-save`,
+a `memory_history` entry "Edited by hand"), and `harmony memory page delete
+<page>` deletes it (`harmony-memory-page-delete`). A page is named by its id
+or, for `show` and `save`, the start of one.
+
+`harmony get feedback` reads the caller's own reports
+(`harmony-feedback-reports`, `FeedbackReportsQuery`), newest first, 20 at
+a time: one by id, the newest `--last n`, the next page with `--before`
+the last id shown (the listing ends with `more: --before <id>` while there
+are more), or `--unresolved` only. The server pages them, so a long list
+is never read whole. Each shows id, time, kind, severity,
+screen, app, device, text, screenshot key and whether it is resolved (with
+the note). `--screenshots <dir>` downloads each listed report's screenshot
+from the file store, over HTTP like the apps (docs/DATA.md, Moving bytes),
+as `<report>.jpg`, then `<report>-2.jpg` and so on for a report with
+several. `harmony feedback send "text" [--kind bug|idea] [--image <jpeg>]…
+[--screen …] [--conversation …] [--severity 1-4]` sends a report the way
+the apps do, with any number of JPEG images. `harmony feedback resolve <report> --note "…"` marks
+one resolved (`harmony-feedback-resolve`, a row in `feedback_resolutions`).
+`harmony publisher rename <publisher> <name>` renames an App publisher on
+every App it publishes (`harmony-publisher-rename`, docs/DATA.md,
+Publishers).
+Reports are owner-scoped like every row, and the data has no operator
+identity that could read another account's. The server operator reads
+every account's with `harmony get feedback --every-account [--since]`, from the `harmony.feedback` lines harmonyd writes to its journal
+(text cut at 500 characters), over the box connection like `harmony server
+logs`; nothing reads harmonyd's store from a shell.
+
+`harmony rows <table> [--where col=value …]` reads up to 500 raw rows of
+one of the caller's own tables (`harmony-rows`: tables with an `owner`
+column, only the caller's rows; a condition's value is read as the
+column's type). Secret columns are never answered: `model_logins`'
+`access`, `refresh` and `idToken`, `model_login_requests`' `verifier`,
+`oauthState`, `nonce`, `code` and `returnedState`, `tunnel_devices`'
+`keyHash`.
+
+`harmony usage [--since 24h] [--until …] [--by purpose|model|provider|login|conversation|reply|day|hour|outcome|cause]
+[--conversation <conv>] [--purpose <purpose>] [--top 10] [--calls]` reports
+what the account's model requests cost, what they were for, the
+subscription window points they used, and why the prompt cache broke
+(docs/USAGE.md); `--calls` lists the requests. `HSRHarmonyServer.usage`
+runs it from a Work script.
+
+### Hooks (`harmony hooks …`)
+
+The public hooks other Alight services called for the account (HOOKS.md):
+
+- `harmony hooks list`: the newest 50, newest first: key, time, caller,
+  kind, organization and seat, and the review each started.
+- `harmony hooks show <hook>`: one hook and its review's state, failure or
+  decision.
+- `harmony hooks review <system> <repository> <change>`: asks for a review
+  as the signed-in person, like the hook does for a service.
 
 ### Live debugging
 
 | Command | Does |
 | --- | --- |
-| `harmony send <conv|--new> "text" [--model] [--thinking] [--work <folder>]` | sends as the account and prints the reply as it streams: text, thinking, each tool call with its input and output; exits when the reply ends, non-zero when it failed |
-| `harmony follow <conv>` | streams whatever happens in a conversation |
+| `harmony send <conv|--new> "text" [--model] [--thinking] [--work <folder> [--device]] [--title] [--no-wait]` | sends as the account and prints the reply as it streams: text, thinking, each tool call with its input and output; exits when the reply ends, non-zero when it failed |
+| `harmony follow <conv>` | streams whatever happens in a conversation from now on, until interrupted |
 | `harmony stop <conv>` | stops the running reply |
-| `harmony retry <conv> [--message]` | retries a reply |
-| `harmony replay <conv> --message <id>` | re-sends the same input to a new conversation, to reproduce a failure |
-| `harmony work run --device <d> --folder <f> --script <file>` | runs a Swift script through that computer's tunnel exactly like a Work reply, prints its output |
-| `harmony tunnel status` | the local tunnel agent: running, version, last heartbeat, calls in flight, compiler cache state |
-| `harmony tunnel restart` | restarts the local tunnel agent |
+| `harmony steer <conv> "text" [--next-step]` | sends a message into a running reply, interrupting a waiting script by default; `--next-step` waits instead |
+| `harmony retry <conv> [--message] [--model]` | answers a user message again (the active branch's last without `--message`; a reply's id retries its user message) and prints the reply as it streams |
+| `harmony replay <conv> --message <id> [--model]` | re-sends the same input to a new conversation of the same kind, Work folder, computer, model and effort, to reproduce a failure |
+| `harmony work run [--device <d>] --folder <f> --script <file|->` | runs a Swift script through that computer's tunnel like a Work reply's `run_script` (`harmony-tunnel-script-run`, a call with no conversation), prints its output |
+| `harmony work jobs <conv> [--running]` | lists the conversation's script and monitor jobs |
+| `harmony work stop <job>` | stops a running script or monitor job |
+| `harmony work auto-sync [on|off]` | shows or changes the account's automatic Work folder sync preference |
+| `harmony tunnel status` | the local tunnel agent: running (launchd's view), version (its app bundle), last heartbeat (the device's `seen`), calls in flight, compiler cache state (HSR's cache folder: size, files, last write) |
+| `harmony tunnel restart` | restarts the local tunnel agent (`launchctl kickstart -k`; macOS only so far) |
 
 ### Waiting and autonomy
 
@@ -129,6 +245,11 @@ only; secrets columns of `model_logins` are never printed).
 max 1 h) and `--detach` (returns a wait id; `harmony wait result <id>`
 collects it). Exit codes: 0 done, 1 failed (with the reason), 2 timed out,
 3 not signed in or not allowed.
+
+Built so far, without the daemon: `wait reply <conv>` (until the
+conversation is idle; prints its newest message) and `wait call <id>` (until
+the tunnel call is done or cancelled; prints it), each with `--timeout`.
+`--detach`, `wait result`, `wait log` and `wait deploy` need the daemon.
 
 ### Context export
 
@@ -142,6 +263,10 @@ and need no daemon.
 
 `harmony account plan <id>`, `account entitlement <name> plan|on|off`,
 `account enforce on|off`, `account usage reset`, `tokens list|create|revoke`.
+
+Built so far: `account plan`, `account entitlement` and `account enforce`
+(the mutations the apps' owner settings use). `account usage reset` and
+`tokens` wait for their server mutations (What changes elsewhere).
 
 ## HSRHarmony and calls outside the sandbox
 

@@ -1,5 +1,5 @@
 /// One row of `app_versions`: an uploaded `.hsr` of an App; the five newest
-/// are kept (PLUGIN_ARCHITECTURE.md, Every device has every App).
+/// are kept (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps).
 public struct AppVersionRecord: Codable, Sendable, Equatable, Identifiable {
   public var owner: String
   public var app: String

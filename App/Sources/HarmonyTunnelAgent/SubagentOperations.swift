@@ -13,9 +13,12 @@ struct SubagentOperations: Sendable {
 
   /// Runs `operation` and answers its result's JSON.
   func perform(_ operation: String, payload: Data) async throws -> Data {
-    if operation == "models.list" { return try JSONEncoder().encode(try await models()) }
-    guard let conversation else { throw SubagentError.noConversation }
     let request = try JSONDecoder().decode(HSRAgentRequest.self, from: payload)
+    if operation == "models.list" {
+      let found = ModelSearch.find(request.text, in: try await models())
+      return try JSONEncoder().encode(found.map { HSRModel(id: $0.id, name: $0.name, efforts: $0.efforts) })
+    }
+    guard let conversation else { throw SubagentError.noConversation }
     switch operation {
     case "agents.spawn": return try JSONEncoder().encode(try await spawn(request, parent: conversation))
     case "agents.wait": return try JSONEncoder().encode(try await wait(request, parent: conversation))
@@ -32,14 +35,9 @@ struct SubagentOperations: Sendable {
     }
   }
 
-  /// Every available provider's models, as `HSR.models()` lists them.
-  private func models() async throws -> [HSRModel] {
-    let providers = try await synced(connection.models())
-    return providers.filter(\.available).flatMap { provider in
-      provider.models.map { model in
-        HSRModel(id: "\(provider.provider)/\(model.model)", name: model.displayName, efforts: model.reasoningEfforts)
-      }
-    }
+  /// Every model the account can use.
+  private func models() async throws -> [ModelChoice] {
+    ModelChoice.all(in: try await synced(connection.models()))
   }
 
   private func spawn(_ request: HSRAgentRequest, parent: String) async throws -> String {
@@ -47,20 +45,35 @@ struct SubagentOperations: Sendable {
     guard let task = request.text, !task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       throw SubagentError.missing("task")
     }
-    guard let model = request.model else { throw SubagentError.missing("model") }
-    let parts = model.split(separator: "/", maxSplits: 1).map(String.init)
-    guard parts.count == 2 else { throw SubagentError.unknownModel(model) }
+    // By default a sub-agent is the agent itself: its model and effort.
+    let own = try await synced(connection.conversation(parent))
     let available = try await models()
-    guard let chosen = available.first(where: { $0.id == model }) else { throw SubagentError.unknownModel(model) }
-    if let effort = request.effort, !chosen.efforts.contains(effort) {
-      throw SubagentError.unknownEffort(effort, model, chosen.efforts)
+    let chosen: ModelChoice
+    if let model = request.model {
+      guard let found = ModelSearch.resolve(model, in: available) else { throw SubagentError.unknownModel(model) }
+      chosen = found
+    } else {
+      // A conversation left on the default model runs on the home model.
+      let fallback = try await synced(connection.preferences()).homeModel
+      guard let route = own?.modelRoute ?? fallback,
+        let found = available.first(where: { $0.id == "\(route.provider)/\(route.model)" })
+      else { throw SubagentError.missing("model (this conversation's own model is not available)") }
+      chosen = found
     }
+    let effort: String?
+    if let asked = request.effort {
+      guard chosen.efforts.contains(asked) else { throw SubagentError.unknownEffort(asked, chosen.id, chosen.efforts) }
+      effort = asked
+    } else {
+      effort = own?.thinking.flatMap { chosen.efforts.contains($0) ? $0 : nil }
+    }
+    let parts = chosen.id.split(separator: "/", maxSplits: 1).map(String.init)
     let id = UUID().uuidString.lowercased()
     _ = try await connection.send(SendMessage(
       command: UUID().uuidString.lowercased(), conversation: id,
       newConversation: NewConversation(title: name, kind: .work, parent: parent),
       message: UUID().uuidString.lowercased(), parent: nil, text: task,
-      modelRoute: ModelRoute(provider: parts[0], model: parts[1]), thinking: request.effort,
+      modelRoute: ModelRoute(provider: parts[0], model: parts[1]), thinking: effort,
       at: TunnelAgent.now()))
     return String(id.prefix(8))
   }
@@ -99,7 +112,10 @@ struct SubagentOperations: Sendable {
       throw SubagentError.missing("text")
     }
     let fromMain = "From the main agent: \(text)"
-    if try await connection.steer(SteerMessage(conversation: agent.conversation, text: fromMain, at: TunnelAgent.now())) {
+    if try await connection.steer(SteerMessage(
+      conversation: agent.conversation, text: fromMain, at: TunnelAgent.now(),
+      message: UUID().uuidString.lowercased(), interrupts: request.interrupts))
+    {
       return
     }
     // Idle: ended or stopped, so the message starts its next reply.

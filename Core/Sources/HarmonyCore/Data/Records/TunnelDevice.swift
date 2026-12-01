@@ -6,6 +6,10 @@ public struct TunnelDevice: Codable, Sendable, Equatable, Identifiable {
   public var platform: TunnelPlatform
   public var seen: Int64?
   public var created: Int64
+  /// The declared host tools it has and lacks (PLUGIN_ARCHITECTURE.md,
+  /// Required host tools); nil before its agent reported them.
+  public var hostTools: [String]?
+  public var missingTools: [String]?
 
   public var id: String { device }
 
@@ -18,6 +22,8 @@ public struct TunnelDevice: Codable, Sendable, Equatable, Identifiable {
     platform = record.platform
     seen = record.seen
     created = record.created
+    hostTools = record.hostTools
+    missingTools = record.missingTools
   }
 
   /// Whether the agent has said it is running within the last minute.

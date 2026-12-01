@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// A ring filled to `fraction`, orange from 90%.

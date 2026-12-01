@@ -54,7 +54,7 @@ struct WorkerRig: Sendable {
     )
   }
 
-  /// The memory sections a reply uses: the instructions' memory, the update
+  /// The memory sections a reply uses: the instructions' memory, the updates
   /// given with a turn, and the reading tools every reply gets.
   static let memorySections = """
     ## tool-call.description
@@ -64,7 +64,28 @@ struct WorkerRig: Sendable {
     MEMORY {{profile}} PAGES {{pages}}
 
     ## agent.memory-update
-    UPDATE {{profile}} PAGES {{pages}}
+    UPDATE {{changes}}
+
+    ## agent.memory-update.profile
+    PROFILE CHANGE {{detail}} {{changes}}
+
+    ## agent.memory-update.pages
+    PAGES CHANGED {{pages}}
+
+    ## agent.memory-update.deleted-pages
+    PAGES DELETED {{pages}}
+
+    ## agent.memory-replace
+    REPLACE {{profile}} PAGES {{pages}}
+
+    ## agent.work-memory
+    WORK MEMORY {{profile}} PAGES {{pages}}
+
+    ## agent.work-memory-replace
+    WORK REPLACE {{profile}} PAGES {{pages}}
+
+    ## tool.read_main_profile
+    Reads the main profile.
 
     ## agent.instructions-update
     NEW INSTRUCTIONS {{instructions}}
@@ -77,6 +98,24 @@ struct WorkerRig: Sendable {
 
     ## tool.search_memories
     Searches memory.
+
+    ## tool.list_models
+    Lists models.
+
+    ## tool.switch_to_work
+    Switches to Work.
+
+    ## tool.page_list
+    Lists pages.
+
+    ## tool.page_read
+    Reads a page as XML.
+
+    ## tool.page_create
+    Creates a page from XML.
+
+    ## tool.page_update
+    Replaces a page from XML.
 
     ## tool.run_script
     Runs a Swift script on a test Work computer.

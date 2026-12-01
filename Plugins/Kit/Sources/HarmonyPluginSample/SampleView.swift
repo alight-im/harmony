@@ -6,7 +6,7 @@ struct SampleView: View {
   @State private var count = 0
   @State private var isOn = false
   @State private var name = ""
-  @State private var items = ["Alight", "Charts", "Notes"]
+  @State private var items = ["Paper", "Charts", "Notes"]
 
   var body: some View {
     ScrollView {

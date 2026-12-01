@@ -22,10 +22,14 @@ public struct PromptCacheRecord: Codable, Sendable, Equatable {
   /// the last request's time plus the provider's cache lifetime.
   public var expires: Int64
   public var updated: Int64
+  /// How many `memory_history` entries the memory in `instructions`
+  /// includes: every entry numbered below it. Nil for a pin written before
+  /// entries were counted, which is used as if it had expired.
+  public var memoryEntries: Int64?
 
   public init(
     owner: String, model: String, instructions: String, profile: String, pages: String, tools: [String],
-    expires: Int64, updated: Int64
+    expires: Int64, updated: Int64, memoryEntries: Int64? = nil
   ) {
     self.owner = owner
     self.model = model
@@ -35,5 +39,6 @@ public struct PromptCacheRecord: Codable, Sendable, Equatable {
     self.tools = tools
     self.expires = expires
     self.updated = updated
+    self.memoryEntries = memoryEntries
   }
 }

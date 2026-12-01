@@ -11,6 +11,12 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
   public var personality: Personality?
   public var at: Int64
   public var loginAffinity: [ModelLoginProvider]?
+  /// The account's picture, a file id in its file store; nil keeps the
+  /// stored one (an app built before pictures never sends it) and an empty
+  /// id removes it.
+  public var avatar: String?
+  /// Whether to sync a Work folder after an idle turn; nil keeps the stored choice.
+  public var autoSyncWorkspaces: Bool?
 
   public init(
     homeModel: ModelRoute? = nil,
@@ -22,7 +28,9 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     profile: String = "",
     personality: Personality? = nil,
     at: Int64,
-    loginAffinity: [ModelLoginProvider]? = nil
+    loginAffinity: [ModelLoginProvider]? = nil,
+    avatar: String? = nil,
+    autoSyncWorkspaces: Bool? = nil
   ) {
     self.homeModel = homeModel
     self.homeThinking = homeThinking
@@ -34,5 +42,17 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     self.personality = personality
     self.at = at
     self.loginAffinity = loginAffinity
+    self.avatar = avatar
+    self.autoSyncWorkspaces = autoSyncWorkspaces
+  }
+
+  /// A save of `record` as it is, at `at`: the starting point for changing
+  /// some of it.
+  public init(keeping record: PreferencesRecord, at: Int64) {
+    self.init(
+      homeModel: record.homeModel, homeThinking: record.homeThinking, favorites: record.favorites,
+      titleModel: record.titleModel, fallbackModel: record.fallbackModel, backgroundModel: record.backgroundModel,
+      profile: record.profile, personality: record.personality, at: at, loginAffinity: record.loginAffinity,
+      avatar: record.avatar, autoSyncWorkspaces: record.autoSyncWorkspaces)
   }
 }

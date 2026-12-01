@@ -1,9 +1,10 @@
 import Foundation
 import PackagePlugin
 
-/// Generates the tool list from the script SDK's sources (the `HarmonyHSR`
-/// target) before `HSRToolList` compiles, so the list always matches the API
-/// scripts call (PLUGIN_ARCHITECTURE.md, Tool discovery).
+/// Generates the base runtime's tool list before `HSRToolList` compiles, so
+/// it always matches the API scripts call (PLUGIN_ARCHITECTURE.md, Tool
+/// discovery): the functions of the `HarmonyHSR` files marked as the
+/// script SDK.
 @main
 struct HSRToolListGenerator: BuildToolPlugin {
   func createBuildCommands(context: PluginContext, target: any Target) throws -> [Command] {

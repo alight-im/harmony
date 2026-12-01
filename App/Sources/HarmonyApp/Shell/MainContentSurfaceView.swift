@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// What the main surface shows for the app's route, with the connection banner on top.
@@ -24,7 +25,7 @@ struct MainContentSurfaceView: View {
       // slides away with the page when the sidebar opens.
       TouchTabView()
     } else {
-      RoutedSurfaceContent()
+      RoutedSurfaceContent(route: model.route)
     }
   }
 }
@@ -32,11 +33,13 @@ struct MainContentSurfaceView: View {
 /// What a route points at: the page or conversation the surface shows,
 /// shared by the Mac's surface and the live tab's content on touch devices.
 struct RoutedSurfaceContent: View {
+  /// What to show: the app's route on the Mac, a tab's own route on touch.
+  let route: AppRoute?
   @Environment(AppModel.self) private var model
 
   @ViewBuilder
   var body: some View {
-    switch model.route {
+    switch route {
     case .conversation(let id, let project):
       // Identity is pinned to the conversation id: streaming and later syncs
       // of the same conversation reuse this view (scroll position, focus and
@@ -61,6 +64,8 @@ struct RoutedSurfaceContent: View {
       ImagesScreen()
     case .apps:
       AppsScreen()
+    case .paper:
+      PaperScreen(navigation: model.paperNavigation)
     case nil:
       ChatLoadingView()
     }

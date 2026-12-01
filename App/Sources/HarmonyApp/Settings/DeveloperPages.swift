@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -17,7 +18,7 @@ struct DeveloperEntitlementsView: View {
   }
 
   var body: some View {
-    SettingsPage {
+    AlightSettingsPage {
       if let account = app.account {
         DevSection(
           title: "Overrides apply to your account on the server",
@@ -95,7 +96,7 @@ struct DeveloperUsageView: View {
   @Environment(AppModel.self) private var app
 
   var body: some View {
-    SettingsPage {
+    AlightSettingsPage {
       DevSection(
         title: "Current state",
         footer: "Simulating usage isn't specified yet (docs/DATA.md, Accounts)."

@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -25,14 +26,13 @@ struct LiveScriptOutputSection: View {
 
   var body: some View {
     Group {
-      if let failure {
-        ToolCallSection(title: "Output", text: failure, isError: true)
-      } else if let record {
+      if let record {
         ToolCallSection(title: title(of: record), text: text(of: record))
       } else {
-        ToolCallSection(title: "Output", text: "Loading…")
+        ToolCallSection(title: "Output", text: failure == nil ? "Loading…" : "Unavailable")
       }
     }
+    .errorBanner(failure)
     .task(id: call ?? job) { await follow() }
   }
 

@@ -3,10 +3,8 @@ import SwiftUI
 /// Fixed values the app shares.
 enum Constants {
   static let appName = "Harmony"
-  /// The Clerk development instance's publishable key. Publishable keys are
-  /// made to ship inside apps; never put a Clerk secret key here.
-  static let clerkPublishableKey = "pk_test_ZnVubnktc2tpbmstODA5NS5jbGVyay5hY2NvdW50cy5kZXYk"
-  static let sidebarAnimation = Animation.spring(response: 0.34, dampingFraction: 0.86)
+  /// The sidebar's open and close: quick and settled, with no wobble.
+  static let sidebarAnimation = Animation.spring(response: 0.28, dampingFraction: 0.9)
   static let sidebarSettleDelay = Duration.milliseconds(520)
   static let sidebarRouteCommitDelay = Duration.milliseconds(200)
   static let minimumTapTarget: CGFloat = 44

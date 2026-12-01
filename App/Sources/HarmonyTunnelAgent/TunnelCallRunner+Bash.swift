@@ -1,4 +1,5 @@
 import Foundation
+import HarmonyClient
 import HarmonyCore
 
 extension TunnelCallRunner {
@@ -8,7 +9,11 @@ extension TunnelCallRunner {
   func runCommand(_ command: String, timeout: Int64) async throws -> String {
     let (events, sink) = AsyncStream.makeStream(of: LiveOutputEvent.self)
     return try await withThrowingTaskGroup(of: Void.self) { group in
-      group.addTask { await streamLiveOutput(events) }
+      group.addTask {
+        try await Self.streamLiveOutput(events, call: call, monitor: false, logger: logger) {
+          try await connection.progressTunnelCall($0)
+        }
+      }
       group.addTask {
         while true {
           try await Task.sleep(for: Self.progressInterval)
@@ -20,6 +25,8 @@ extension TunnelCallRunner {
         group.cancelAll()
       }
       let result = try await TunnelBashCommand.run(command, in: folder, timeout: timeout) { sink.yield(.chunk($0)) }
+      sink.finish()
+      _ = try await group.next()
       return result.answer
     }
   }

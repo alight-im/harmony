@@ -19,17 +19,54 @@ given to both the server and the apps.
   identity, and every table's primary key starts with `owner`, so a
   subscription holds exactly one account's rows. The exceptions are the
   tables the server publishes for everyone, `providers`, `plans` and
-  `default_models`, whose keys have no `owner`; no query exposes `plans` or
+  `default_models`, and the server-only `account_identities`, whose keys
+  have no `owner`; no query exposes `plans` or
   `default_models` to an app, except that `harmony-account` answers the
   caller's own plan (and, for the owner, every plan's id and name). Some owned tables hold secrets
   (`model_logins`, `model_login_requests`): their queries answer only the
   fields an app may see.
-- **Sign-in.** `hello` credentials are a token as text. The app sends its
-  Clerk session token; the server verifies it (RS256 against the instance's
-  JWKS, `exp`/`nbf` with 10 s leeway, `iss` = the Frontend API named by
-  `CLERK_PUBLISHABLE_KEY`, session not pending) and the identity is the Clerk
-  user id (`sub`). Fixed `token=account` pairs in `HARMONY_ACCOUNT_TOKENS`
-  serve development and service clients. At least one of the two is set.
+- **Sign-in.** `hello` credentials are a token as text. The app sends the
+  device's Alight access token (`alt1.…`,
+  infrastructure/alight-cloud-services/docs/ALIGHT_TOKENS.md; Alight Account
+  issues it, never Cognito). The server verifies it offline with
+  `AlightTokens`: the Ed25519 signature against Alight Account's keys
+  (`ALIGHT_ACCOUNT_URL` `/v1/keys`), `issuer`, `expires` with 10 s leeway, and
+  `client` = `harmony`. The identity is the Harmony account the token's
+  active `account` (the person, or a linked work account, each its own
+  Harmony account) is linked to in the server-only
+  `account_identities` table. The owner is Harmony's own stable account id,
+  never the token's subject:
+  - An identity's account is linked once and never changes
+    (`harmony-account-identity-link`, first write wins). The operator links
+    an Alight Account to an existing account — such as one made while apps
+    signed in with Clerk, whose id stays that Clerk user id, so nothing it
+    owns moves — with `HARMONY_ACCOUNT_LINKS` (`subject=owner` pairs), which
+    the server writes at start before it lets any Alight Account sign in; a
+    subject already linked to another account is refused and logged, never
+    overwritten. A person with no link gets a new account
+    `account_<32 hex>` at their first sign-in; with
+    `HARMONY_ALIGHT_NEW_ACCOUNTS=off` their sign-in is refused instead and
+    their subject logged, so the operator can link them first.
+  - `GET /account` with `Authorization: Bearer <token>` answers that owner
+    as plain text; the app asks it before opening the account's replica.
+  - Until Clerk sign-in ends, older apps still send a Clerk session token;
+    the server verifies it (RS256 against the instance's JWKS, `exp`/`nbf`
+    with 10 s leeway, `iss` = the Frontend API named by
+    `CLERK_PUBLISHABLE_KEY`, session not pending) and the identity is the
+    Clerk user id (`sub`). It ends at `HARMONY_CLERK_SIGN_IN_ENDS` (a UTC
+    date) or when `CLERK_PUBLISHABLE_KEY` is removed. A token's unverified
+    `iss` only picks the verifier.
+  - A token starting `adt1.` is an Alight delegation token: another
+    Alight service calling a hook for the person (HOOKS.md). The identity
+    is the account the token's subject is linked to, never a new one, and
+    the session may call only the hook functions its scopes name.
+  - The token's `programs` claim (`alight:programs`, the person's Alight
+    program memberships, infrastructure/alight-cloud-services/docs/PROGRAMS.md)
+    is read at every `hello` and kept server-only in `account_programs`
+    (`owner`: `programs`, `verified`), so the worker can check a program
+    without the token (Model logins, Devin).
+  - Fixed `token=account` pairs in `HARMONY_ACCOUNT_TOKENS` serve
+    development and service clients. At least one way to sign in is set.
 - **Ids.** Rows are named by ids the app makes (lowercase UUID text), so a
   conversation or message created offline already has its final id.
 - **Time.** A mutation runs on the replica and again on the server, so it never
@@ -44,37 +81,44 @@ given to both the server and the apps.
 
 | Table | Primary key | Holds |
 | --- | --- | --- |
-| `projects` | `owner, project` | A project: title, description, archive time, times. A project only groups: conversations, artifacts and pages name it (Projects) |
-| `conversations` | `owner, conversation` | One conversation: project, title, kind, pin/archive times, run state, unread, model route and thinking level, active leaf, Work folder, `bashMode` (BASH_MODE.md), times, `failure`: why the last reply failed, nil otherwise, and `unsent`: the message that reply answered (text, attachments), taken out of the conversation (Streaming replies), `temporary`: `personalized` or `unpersonalized` while the conversation is temporary, nil otherwise (Temporary chats), `generatedTitle`: the title the worker last wrote, nil before one (Titles), `loadedTools`: the HSR tools a Work script loaded with `HSR.loadTools`, as called (`HSR.files.read`), nil before any (PLUGIN_ARCHITECTURE.md, Tool discovery), `openedApps`: the ids of the Apps whose UI was opened from the conversation, in the order first opened, nil before any (ALIGHT.md, App UIs in chats), `contextTokens`, `contextLimit` (model capacity) and `compactionTarget` (history compaction threshold): how full its context is, nil before the first reply (Context), `parent`: the conversation whose sub-agent it is, nil for every other, `steering`: messages waiting for a working reply's next step, nil when none (Sub-agents) |
+| `projects` | `owner, project` | A project: title, description, archive and pin times, times. A project only groups: conversations, artifacts and pages name it (Projects) |
+| `conversations` | `owner, conversation` | One conversation: project, title, kind, pin/archive times, run state, unread, model route and thinking level, active leaf, `folder` and `device`: where it works (Where a conversation works), `bashMode` (BASH_MODE.md), times, `failure`: why the last reply failed, nil otherwise, and `unsent`: the message that reply answered (text, attachments), taken out of the conversation (Streaming replies), `temporary`: `personalized` or `unpersonalized` while the conversation is temporary, nil otherwise (Temporary chats), `generatedTitle`: the title the worker last wrote, nil before one (Titles), `loadedTools`: the HSR tools a Work script loaded with `HSR.loadTools`, as called (`HSR.files.read`), nil before any (PLUGIN_ARCHITECTURE.md, Tool discovery), `openedApps`: the ids of the Apps whose UI was opened from the conversation, in the order first opened, nil before any (PLUGINS.md, App UIs in chats), `contextTokens`, `contextLimit` (model capacity) and `compactionTarget` (history compaction threshold): how full its context is, nil before the first reply (Context), `parent`: the conversation whose sub-agent it is, nil for every other, `steering`: messages waiting for a working reply's next step, nil when none (Sub-agents), `upgrade`: how a chat became Work (`after`, `reason`, `at`), nil for every conversation that did not (Where a conversation works), `review`: the code review this conversation is a session of, nil for every other (REVIEW.md, Review sessions) |
 | `conversation_index` | `owner, position` | Ordered title/navigation index; position is a fixed-width reverse updated timestamp followed by conversation id. Created by schema backfill and maintained with conversation writes. |
 | `project_conversation_index` | `owner, project, position` | Per-project ordered navigation entries, with bounded first-page subscription. |
 | `messages` | `owner, conversation, message` | One message: parent (branching), role, text, thinking, parts (tool calls and results), blocks (the assistant's output blocks in order), attachments, delivery state, actual model, usage, times; while an assistant reply streams, its text and thinking are durable streams |
 | `commands` | `owner, command` | One request for the worker: kind, conversation, target message, model route, state, failure; index `state, created` is the worker's queue |
-| `preferences` | `owner` | Home model and thinking level, favorites and presets, title/memory/fallback model routes, profile text |
+| `preferences` | `owner` | Home model and thinking level, favorites and presets, title/memory/fallback model routes, profile text, the account's picture |
 | `providers` | `provider` | The model catalog the server publishes: provider name, availability, models with display name, icon and reasoning efforts, `harmonyServes` (true on `openRouter` when the server has Harmony's key; nil otherwise) |
 | `files` | `owner, file` | One stored file (attachment or Library text): name, type, size, file store key, where it came from; index `by-created` is `owner, created` |
 | `artifacts` | `owner, artifact` | One artifact: type, title, language, content, the conversation and message that made it, project, times |
 | `app_data` | `owner, app, key` | One app-owned opaque durable value: Kten bytes and update time (Apps and plugins) |
-| `pages` | `owner, page` | One Alight page: parent, title, icon, section, blocks (JSON text), order, project, times |
+| `pages` | `owner, page` | One page, as Paper shows it (PAGES.md): parent, title, icon, section, typed blocks, order, project, version, changedBy, legacyBlocks, times. A save names the `version` it was made on and is refused when the page moved on; Paper then merges that version into its edits by block id, the later write winning, and saves again (PAPER.md, Saving and changes from elsewhere) |
 | `work_folders` | `owner, folder` | The folders Work conversations can act in |
 | `conversation_contexts` | `owner, conversation` | The token use of the conversation's last model call |
 | `memories` | `owner, memory` | A fact kept about the person; index `by-created` is `owner, created` |
 | `memory_pages` | `owner, page` | Detailed memory notes grouped by topic |
-| `memory_documents` | `owner` | The profile document built from the memories, and the backfill state |
+| `memory_documents` | `owner` | The profile document built from the memories, the work profile, and the backfill state |
 | `memory_history` | `owner, entry` | The trail of edits to the profile and the pages |
 | `accounts` | `owner` | The account's plan, entitlement overrides, limit boost, blocked and enforce flags, usage windows and spend |
 | `plans` | `plan` | Plans the operator defined or changed (server-wide) |
-| `apps` | `owner, app` | An App the account has: `name`, `enabled`, `current` (the version every device installs while enabled), `builtIn`, `updated` (PLUGIN_ARCHITECTURE.md, Every device has every App) |
-| `app_versions` | `owner, app, version` | One uploaded `.hsr` of an App, the five newest kept: `file` (in the file store), `size`, `sha256`, `uploaded` |
+| `apps` | `owner, app` | An App the account has: `name`, `enabled`, `current` (the version every device installs while enabled), `builtIn`, `updated` (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps) |
+| `app_versions` | `owner, app, version` | One uploaded `.hsr` of an App, the five newest kept: `file` (in the file store), `size`, `sha256`, `uploaded`, and `details` (what the Apps pages show and the Work prompt reads: its functions, each with `header`, `description`, `access` and its `group`; its `groups`, each `name`, `module`, `summary`; its `skill`; its `build`; PLUGIN_ARCHITECTURE.md, Script interfaces). `groups`, `skill` and `build` are optional: rows of Apps published before them have none |
 | `subscriptions` | `owner` | The account's App Store subscription (Accounts) |
 | `default_models` | `scope` | The server's default model per scope (server-wide) |
 | `model_logins` | `owner, login` | One model login the account linked (Model logins): `provider`, `email`, `order`, credentials, usage windows |
 | `model_login_requests` | `owner, request` | A sign-in in progress (Model logins) |
-| `prompt_caches` | `owner, model` | The prefix one model was last sent: the shared instructions (`instructions`), the memory they hold (`profile`, `pages`), the tool names (`tools`), when that prefix leaves the provider's cache (`expires`), `updated` (Memory in prompts). Server-only; no query reads it |
-| `tunnel_devices` | `owner, device` | A computer the account set up to run Work's tools (Tunnel): `name`, `platform`, `keyHash`, `seen`, `created` |
+| `librarian_asks` | `owner, ask` | Requests Work scripts made of the librarian, and their answers (Asking the librarian) |
+| `prompt_caches` | `owner, model` | The prefix one model was last sent: the shared instructions (`instructions`), the memory they hold (`profile`, `pages`) and how many `memory_history` entries it includes (`memoryEntries`), the tool names (`tools`), when that prefix leaves the provider's cache (`expires`), `updated` (Memory in prompts). Server-only; no query reads it |
+| `tunnel_devices` | `owner, device` | A computer the account set up to run Work's tools (Tunnel): `name`, `platform`, `keyHash`, `seen`, `created`, `hostTools`, `missingTools` |
 | `tunnel_calls` | `owner, call` | One tool call sent to a computer (Tunnel): `device`, `conversation`, `input`, `state`, `output`, times |
 | `device_logs` | `owner, device, entry` | A debug build's log line until the server has written it to its own log: `level`, `label`, `message`, `metadata` (`key=value` pairs), `at` (Device logs). No query reads it, so it never syncs to a device |
+| `model_usage` | `owner, call` | One model request the server made: purpose, conversation, reply, round, provider, model, login, status, fresh, cache-read, cache-write, output and reasoning tokens, API-price cost, the login's usage windows, and the cache diagnosis (outcome, cause, detail, missed tokens). Kept ninety days; read by `harmony-model-usage` (docs/USAGE.md) |
 | `recordings` | `owner` | A context export session's state: `started` (when it began; 0 when not recording), `session`, `updated` (Context export) |
+| `review_settings` | `owner` | The account's code review settings: `reviewers` (one to five `model`/`thinking` choices), `judge`, `folder` (the Work folder reviews run in), `updated` (REVIEW.md, Settings) |
+| `code_reviews` | `owner, review` | One code review of one change: the change (`system`, `repository`, `change`, `revision`, `title`, `url`, `snapshot`), the settings it started with (`folder`, `reviewers`, `judge`), `state`, `sessions`, `reports`, `decision`, `publication`, the adapter call out (`call`, `attempts`, `due`), `waiting`, `failure`, times (REVIEW.md, Data) |
+| `account_identities` | `issuer, subject` | Server-only: an outside sign-in identity (the Alight Account pool and the person's Cognito `sub`) and the Harmony account it signs in as: `owner`, `linked` (`operator` or `new`), `created` (Rules, Sign-in). No query reads it |
+| `account_programs` | `owner` | Server-only: the Alight programs the account's last verified token carried, `programs` and `verified` (Rules, Sign-in). No query reads it |
+| `hook_requests` | `owner, hook` | One hook another service called for the account (HOOKS.md): `actor`, `kind`, `review`, `organization`, `seat`, `subject`, `at`; index `hook_requests_by_time` is `owner, at` |
 
 ### App data
 
@@ -104,6 +148,29 @@ each with a `kind`:
 
 A user or system message has no blocks. Empty `signature`, `origin` and
 `phase` are left out.
+
+The worker writes the blocks as the reply streams, in the order the model
+produces them: each text or reasoning delta extends the last block when it is
+of the same kind and opens a new block otherwise, and each tool call adds a
+`call` block when it starts. A block's text is made of the same deltas as the
+text or thinking stream, so the texts of one kind's blocks, joined without a
+separator, are where that stream starts. `harmony-reply-parts` writes the
+blocks with the parts: when a tool call starts or settles, while its live
+output is written, and at the first flush after a block opens, after that
+flush's stream appends. Between those writes the newest text and thinking are
+only in the streams; what a stream holds beyond its kind's blocks (counted in
+UTF-8) belongs at the end of the blocks: the kind the last block is extends
+that block, and the other kind follows as a new block
+(`MessageRecord.streamedBlocks`). `harmony-reply-finish` applies the same rule
+to the final text and thinking, so a settled reply's blocks are complete and
+in the order they streamed.
+
+The app shows an assistant reply in its block order. Consecutive reasoning and
+`call` blocks form one activity group, a collapsed row ("Thought, used 2
+tools") whose details list them; a text block, or an artifact card, closes the
+group and shows in place, and the activity after it starts a new group. A
+reply with no blocks (written before replies kept them) shows its thinking and
+calls as one group, then its text.
 
 ### Files
 
@@ -194,7 +261,11 @@ nil).
 - A body over 64 MB answers 413.
 
 An app uploads an attachment first, then sends the message with the
-attachment's `location` set to the key the upload answered. `harmony-send`
+attachment's `location` set to the key the upload answered. The apps upload
+each file as soon as it is added to the composer (a photo converted to JPEG
+first when its type or size needs it), show its progress on its thumbnail,
+and keep the message from being sent until every file is stored; a failed
+upload offers a retry and removing the file cancels its upload. `harmony-send`
 refuses a `location` that is not the caller's key for that attachment id,
 and adds a `files` row for each attachment with a location that has none
 yet (`conversation` and `message` set, `created` the send's `at`); an edit
@@ -239,7 +310,21 @@ The memory engine is V1's, run by the worker on every instance (prompts in
   correction: …` per correction, `Created from a conversation.`, `Updated
   with detail from a conversation.`, `Updated to match a memory change.`,
   `Created while organizing memory.`, `Created the page during a conversation.`,
-  `Rewrote the page during a conversation.`).
+  `Rewrote the page during a conversation.`), plus `Edited by hand` and
+  `Deleted by hand` for a person's edit of the profile or a page and a
+  page's deletion.
+- **Origins.** Every entry records the conversation that caused it
+  (`conversation`): the one whose exchange was mined, or whose reply called
+  `remember`, `revise_memory` or `save_memory_page`; the page edits the
+  librarian makes while folding or correcting carry the origin of that fold
+  or correction. A fold takes in facts from whichever conversations sent
+  them in its 20 seconds, and writes one profile entry for each of those
+  conversations (`Folded N new facts into the profile.` with that
+  conversation's facts), all with the one document write, so each entry
+  has a single origin. Hand edits, hand deletions and personality rewrites
+  have none (nil), and so do the page edits of a fold whose facts came from
+  more than one conversation. A hand edit of the profile records in
+  `changes` the lines it removed and added (`Removed: …`, `Added: …`).
 - Regenerating the profile from all memories and the backfill over old
   conversations are not ported yet.
 
@@ -260,29 +345,151 @@ SDK sets for an hour; five minutes for every other provider).
 
 When a reply starts and that model-and-scope row has not expired, the reply
 sends the row's instructions and offers only the row's tools, so the cached
-prefix stays valid. Ordinary conversations share the ordinary scope. An
-eligible Work conversation with a computer folder has its own `#work` scope,
-so a warm ordinary prefix cannot hide its tunnel tools. When the tools the
-reply would offer now differ from the row's, Harmony's tools changed (a
-deploy added or removed one): the reply offers its current tools and the row
-takes them, so a new tool is never hidden by a pin that stays warm. If what the
-instructions would be now differs:
+prefix stays valid: nothing in it changes while it is warm. Ordinary
+conversations share the ordinary scope. A Work conversation with a computer
+folder has its own `#work` scope, so a warm ordinary prefix cannot hide its
+tunnel tools, and one without a computer the `#work-memory` scope; both hold
+Work memory instead of the main memory (Work memory). Bash mode adds
+`#bash`. When the tools the reply would offer now differ from
+the row's, Harmony's tools changed (a deploy added or removed one): the reply
+offers its current tools and the row takes them, so a new tool is never
+hidden by a pin that stays warm.
 
-- when only the memory changed, the user's turn starts with the
-  `agent.memory-update` section holding the current memory;
-- otherwise (a deploy changed the prompts), it starts with the
-  `agent.instructions-update` section holding the whole current instructions.
-  Tools added since stay hidden until the row expires.
+**Memory changes.** The row records how many `memory_history` entries its
+memory includes (`memoryEntries`: every entry numbered below it), read in
+the same transaction as the profile and pages it holds. While the row is
+warm, the memory changes since are told with the user's turn, never in the
+prefix, and only as changes, never the whole memory:
 
-A transcript that already holds the same update does not get it again, so it
-stays in place for the turns after. Once the row has expired, the reply sends
-the current instructions and tools and the row takes them. The row's
+- The reply reads the entries from `memoryEntries` on, leaving out those
+  whose `conversation` is the reply's own: its model saw them happen, so the
+  conversation that caused a change never receives it.
+- The transcript records which entries it has been told (`memorySeen`:
+  `from` and `to`, every entry in between other than the conversation's
+  own). It is kept with the transcript (`agent-transcripts`), so a branch
+  made from an earlier message knows only what its own messages were told,
+  and the transcript is never searched for an earlier copy.
+- The turn starts with the `agent.memory-update` section holding the
+  entries read that `memorySeen` does not cover: each profile entry's
+  detail and `changes` in order (`agent.memory-update.profile`), then each
+  page the entries touched, once, with its index line as it is now
+  (`agent.memory-update.pages`), or as deleted
+  (`agent.memory-update.deleted-pages`). Page text is never sent; the model
+  reads a page when it needs it.
+- Afterwards `memorySeen` covers the entries from `memoryEntries` to the
+  newest, joined with what it covered when the two ranges meet. A range
+  wholly below the row's `memoryEntries` is dropped: the instructions hold
+  it. So each change reaches each conversation once, a conversation moving
+  between models or scopes is told what the new prefix lacks and nothing it
+  was already told, and once a row expires and is written with the current
+  memory, no conversation is told changes the new prefix already holds.
+- When the update would be longer than the whole current memory (a long
+  warm row and a new conversation), the turn gets the whole memory instead,
+  in the `agent.memory-replace` section, and `memorySeen` then covers every
+  entry.
+- A compaction clears `memorySeen`, since the summary may have dropped
+  earlier updates; the next turn tells again what the instructions lack.
+- A row written before `memoryEntries` existed cannot say what its prefix
+  lacks and is used as if it had expired.
+
+**Instructions.** If the prompts themselves changed (a deploy, or a new
+personality), the user's turn starts with the `agent.instructions-update`
+section holding the whole current instructions, written with the memory the
+row holds so the update stays the same while the row is warm. A transcript
+that already holds the same update does not get it again. A turn that gets
+it is told the memory changes since the row's `memoryEntries` again, since
+the update replaces the instructions earlier updates came after. Tools added
+since stay hidden until the row expires.
+
+Once the row has expired, the reply sends the current instructions and tools
+and the row takes them, with the current `memoryEntries`. The row's
 `expires` is set when the reply starts and again when it ends.
 
+#### Work memory
+
+Work conversations (`kind` `work`) have a memory of their own beside the main
+one: the **work profile** (`memory_documents.work`) and the **work pages**
+(`memory_pages` rows with `work` true). It is meant to stay small: where the
+person's projects live, how they are built, tested and shipped, the rules they
+set, and one-line mentions of what was finished.
+
+- **What each conversation gets.** A Work conversation's instructions hold
+  only the work profile and the index of work pages, in the
+  `agent.work-memory` section in place of `agent.memory`; never the main
+  profile. It reads the main profile on demand with `read_main_profile`, and
+  any page, main or work, with `read_memory_page`; `search_memories` searches
+  both. An ordinary conversation gets everything except Work memory: its
+  instructions, index, `read_memory_page` and `search_memories` never show a
+  work page or the work profile.
+- **What a Work conversation saves.** `remember` and `revise_memory` there
+  act on the work profile, and `save_memory_page` writes work pages. Each
+  memory writes only its own pages: a page id the other memory holds is
+  refused, so Work never rewrites a main page and an ordinary conversation
+  never a work page.
+- **Prefixes and changes.** A Work conversation's prompt-cache scope is its
+  own (`#work` with a computer, `#work-memory` without one; Memory in
+  prompts), so its prefix holds Work memory and its memory changes are Work
+  memory's: `work-profile` and `work-page` entries of `memory_history`. An
+  ordinary conversation is told only `profile` and `page` entries. Entries
+  are numbered in one trail for both, so `memoryEntries` and `memorySeen`
+  work the same way in either.
+- **Kept in sync.** The librarian owns both memories and keeps them
+  consistent (The librarian, below). Work memory is plain notes: it is not
+  written in a personality's voice and a personality rewrite leaves it as it
+  is.
+- **The librarian's part.** After a Work reply, the librarian files the
+  exchange with `memory.work-mine` through a forced `file_work_memories`
+  call: `facts` for the work profile, `pages` (small notes for work pages)
+  and `chat`, one-line mentions for the main memory, given only when the
+  exchange matters outside Work (a project shipped, a big subsystem now
+  exists). Most exchanges add nothing. A mention becomes a `memories` row
+  (`source` the Work conversation) and is folded into the main profile like
+  any fact. Work facts are folded into the work profile with
+  `memory.work-librarian`, whose rules keep it small: short mentions over
+  detail, a work page for lasting detail, nothing about one task, and the
+  profile returned unchanged when nothing is worth keeping. A correction is
+  applied to the profile it was made in (`memory.task.revise` or
+  `memory.task.revise-work`) and then to the other one
+  (`memory.task.revise-sync`), which is written only when it states the
+  corrected claim and so changes; each write has its own history entry.
+
+#### Asking the librarian
+
+A Work script asks the librarian, Luna, in plain words with
+`HSR.librarian.ask(_:)` (PLUGIN_ARCHITECTURE.md, Asking the librarian). It
+answers a small `summary` and at most five `mentions`, each the exact `text`
+from one page (or `profile`, `work-profile`) and that `page`, so the model
+need not read the page again.
+
+- The computer's connection calls `harmony-librarian-ask` with a new `ask`
+  id, the script's conversation and the request (at most 4,000 characters),
+  which adds a `queued` `librarian_asks` row, and follows the row with the
+  `harmony-librarian-ask-state` query until it is `answered` or `failed`,
+  for at most 120 seconds.
+- Every instance's librarian looks for `queued` rows every second and takes
+  one with `harmony-librarian-ask-claim`, which only one instance wins
+  (`answering`, `instance` set). It answers beside its job queue, since a
+  script is waiting, on the person's background model, then once on the
+  fallback model if that fails.
+- The model gets `memory.answer` and the request with the index of every
+  page (work pages marked), and the tools `search_memories`,
+  `read_memory_page`, `read_main_profile`, `read_work_profile`,
+  `update_memory_page` (work pages only, the change's `conversation` the
+  asker's, so the asking conversation is never told it back) and
+  `answer_request`, which it calls once at the end. A mention whose text is
+  not found verbatim in the page or profile it names is dropped, the summary
+  is cut at 1,500 characters and the mentions at five; a model that never
+  calls `answer_request` answers its final text as the summary.
+- `harmony-librarian-ask-finish` writes the answer (`answered`) or the error
+  (`failed`, `failure`). Rows last changed more than an hour ago are deleted
+  hourly (`harmony-librarian-asks-prune`).
+
+- `librarian_asks`: `ask` (id, made by the caller), `conversation` (the asking script's; nil when none), `request`, `state` (`queued`, `answering`, `answered` or `failed`), `answer` (`summary`, `mentions`: `page`, `text`), `failure`, `instance` (the instance answering it), `created`, `updated`.
+
 - `memories`: `memory` (id), `text` (one self-contained fact), `reason`, `source` (`manual`, `tool`, or the id of the conversation it was mined from), `durability` (`long_term`, `short_term` or `temporary`; nil when not stated), `created`.
-- `memory_pages`: `page` (a kebab-case slug the profile points at as `[[page]]`), `title`, `summary`, `content` (Markdown without the title), `created`, `updated`.
-- `memory_documents`: `document` (the profile, Markdown), `version` (counts each change), `voice` (the personality the document and pages are written in; nil before voices, Personality), `manualEdited` (when a person last edited it by hand; nil when only the model has), `updated`, and `backfill`: `status` (`running`, `completed` or `stopped`), `processed` (conversations looked at), `added` (memories added), `error`, `updated`.
-- `memory_history`: `entry` (position in the trail from 0, oldest first; the next edit takes the next number), `at`, `kind` (`profile` or `page`), `title` (the page; nil for the profile), `detail`, `changes` (what the edit changed: the facts folded in, the correction applied or the page text written; nil when unknown, as for hand edits and entries written before it existed), `reason` (why: the reasons given with the facts, or what prompted the edit; nil when unknown). V1 kept the last 200 entries.
+- `memory_pages`: `page` (a kebab-case slug the profile points at as `[[page]]`), `title`, `summary`, `content` (Markdown without the title), `created`, `updated`, `work` (true for a work page; nil for a page of the main memory, Work memory).
+- `memory_documents`: `document` (the profile, Markdown), `version` (counts each change), `voice` (the personality the document and pages are written in; nil before voices, Personality), `manualEdited` (when a person last edited it by hand; nil when only the model has), `updated`, `work` (the work profile, Markdown; nil before there is one, Work memory), `workVersion` (counts each change to it), and `backfill`: `status` (`running`, `completed` or `stopped`), `processed` (conversations looked at), `added` (memories added), `error`, `updated`.
+- `memory_history`: `entry` (position in the trail from 0, oldest first; the next edit takes the next number), `at`, `kind` (`profile` or `page`, or `work-profile` or `work-page` for Work memory), `title` (the page; nil for the profile), `page` (the page's id; nil for the profile and for entries written before migration 4), `detail`, `changes` (what the edit changed: the facts folded in, the correction applied, the lines a hand edit of the profile removed and added, or the page text written; nil when unknown, as for hand edits of a page and entries written before it existed), `reason` (why: the reasons given with the facts, or what prompted the edit; nil when unknown), `conversation` (the conversation that caused the edit; nil when none did alone, Origins). Every entry is kept: conversations are told changes by entry number.
 
 ### Personality
 
@@ -319,6 +526,82 @@ model answers in the register its context is written in.
   running, replies go on with the memory as it is: the voice of a fact never
   decides whether it is used.
 
+### Where a conversation works
+
+Every conversation, chat or Work, picks where it runs when it is made: a
+computer and a folder on it. Chat and Work stay two kinds of conversation
+(`kind` `chat` and `work`), listed in two tabs; a chat switches to Work, once
+and one way, when the model decides the request needs real work.
+
+- **Where.** `conversations.device` is the computer: a `tunnel_devices`
+  id, or nil for Cloud (the server). `conversations.folder` is the folder:
+  the `path` of one of the owner's `work_folders` on that computer, nil only
+  when the computer has none. Both are set when the conversation is made,
+  from `NewConversation.folder` and `device`; a sub-agent takes its parent's.
+  An app that sends no `device` (older apps) gets the computer of the
+  owner's first Work folder at that `path`, or Cloud when Cloud has a folder
+  there.
+- **Picking them.** Chat's home page shows Work's own controls, the same
+  computer and folder controls, in the same place above the new-chat
+  composer and only while the composer is up, as Work's new-chat page. Both pages share the pick, kept on
+  each device: the computer last picked, and the folder last picked while it
+  is on that computer, else that computer's first folder. A person who never
+  touches them still gets both. An existing conversation shows no picker: its
+  place is its own.
+- **What the place gives.** Only `kind` `work` acts in it: Work's tunnel
+  tools run on `device` in `folder` (Tunnel). A chat's place is where it
+  works once it switches.
+- **The model switches** with the chat tool `switch_to_work` (`reason`, one
+  line the person sees), given only to replies in a `chat` that is not a
+  sub-agent. The worker switches with `harmony-work-switch`, which sets
+  `kind` `work` and `upgrade`: `after` (the reply that called the tool),
+  `reason` and `at`; the conversation keeps its `folder` and `device`. It
+  refuses a conversation that is not a chat or is a sub-agent, and answers a
+  conversation the same reply already switched unchanged, so a retried call
+  is harmless. The tool answers "Switched to Work in `<path>` on
+  <computer>." (on Cloud, "with no computer tools") and the reply is handed
+  over: after that round's tools have answered, the harness ends the chat run
+  (`AgentRunResult.handedOff`) and the worker reads the conversation again,
+  builds a Work reply's prompt, tools and memory, and continues the same
+  transcript in the same assistant message with the
+  `agent.work-switch-continue` note as the next user turn. The reply's text,
+  tool calls and usage add up across both parts; titles and the librarian
+  treat the reply as Work's.
+- **What it gets.** From the switch on, replies are Work replies: Work
+  memory (the work profile and work pages, never the main profile; Work
+  memory) and the Work prompt-cache scope, no tool-round limit, and the
+  tunnel tools when its computer is not Cloud (Tunnel). Memory filed from
+  the chat before the switch stays in the main memory.
+- **Where it is listed.** It is a Work conversation: the Work tab lists it,
+  and the Chat tab's sidebar marks it Work as it marks every Work
+  conversation. Opening it lights the Work tab.
+- **In the transcript.** The apps show the switch under the `after` reply:
+  "Switched to Work", the folder's name and computer, and the model's
+  `reason`, beside the reply's own `switch_to_work` call.
+- **Conversations made before places** get them from migration 6
+  (Database migrations).
+
+### The Work list
+
+The apps' Work list, most recently active first (`updated`), narrows its
+conversations with a filter
+button at the top right of its navigation bar, in the manner of Photos,
+from what the `conversations` rows already hold; the choices are kept on
+each device. The button fills while anything is left out.
+
+- **Filter:** All Conversations, Pinned (`pinned`), Running Now (`runState`
+  not `idle`), Needs Attention (`failure`) or Unread (`unread`).
+- **Machines:** Cloud and every computer (`device`), each on or off.
+- **Folders:** every folder Work conversations use (`folder`), and No
+  Folder, each on or off.
+- **Types:** Work, Reviews (`review`; off by default, REVIEW.md) and
+  Switched from Chat (`upgrade`).
+- **View Options:** Show Archived (`archived`), Group By (pinned and
+  recent, machine or folder) and Compact Rows.
+
+Rows show the title with a pin, spinner, warning or unread dot, and below
+it the machine, folder, type and when it last changed.
+
 ### Projects
 
 A project holds no content of its own: it is a title, a description and the
@@ -328,7 +611,7 @@ moving one into a project takes it out of the one it was in. Each of the three
 tables has the index `by-project` (`owner, project`). There is no project
 memory: the account's memory serves every conversation.
 
-- `projects`: `project` (id), `title`, `description` (nil when empty), `archived` (when it was archived; nil when it is not), `created`, `updated`. The worker gives the description to the model in the system prompt of the project's conversations.
+- `projects`: `project` (id), `title`, `description` (nil when empty), `archived` (when it was archived; nil when it is not), `pinned` (when it was pinned to the top of the Projects list; nil when it is not), `created`, `updated`. In `harmony-project-save`, `pinned` true pins (keeping the first pin time), false unpins and nil keeps it as it is. The worker gives the description to the model in the system prompt of the project's conversations.
 
 #### Upgrading a database with workspaces
 
@@ -350,9 +633,9 @@ current schema: rows keep every field the schema still has. This is how
 ### Library and settings
 
 - `artifacts`: `artifact` (id), `type` (`html`, `react`, `svg`, `mermaid`, `markdown`, `code` or `text`), `title`, `language` (of a `code` artifact; nil otherwise), `content` (text), `conversation` and `message` (where it was made; nil when a person made it), `project`, `created`, `updated`. The worker's artifact tool is not ported yet.
-- `pages`: Alight pages, the account's documents. `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (the editor's JSON array, kept as text), `order` (position among siblings, ascending), `project`, `created`, `updated`.
-- `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder is `conversations.folder`; its `kind` (`chat` or `work`) says whether it acts in one.
-- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins).
+- `pages`: the account's documents, which Paper shows and edits (PAGES.md, PAPER.md). `parent` (nil at the top), `title`, `icon`, `section` (nil when empty), `blocks` (typed blocks, PAGES.md, The typed form), `order` (position among siblings, ascending), `project`, `version`, `changedBy`, `legacyBlocks`, `created`, `updated`.
+- `work_folders`: `path`, `device` (the computer the folder is on; nil for the server). A conversation's own folder and computer are `conversations.folder` and `device`; its `kind` (`chat` or `work`) says whether it acts in them (Where a conversation works).
+- `preferences`: the model new conversations start with is `homeModel`; `titleModel`, `fallbackModel` and `backgroundModel` serve every conversation. `personality` is the account's voice (Personality); `loginAffinity` and `loginRetry` (Model logins). `avatar` is the account's own picture: the id of a file in its file store (`files/<owner>/<avatar>`, Files), whose bytes the app stores with `PUT /files/<file>` first; nil shows the account's initials. In `harmony-preferences-save` a nil `avatar` keeps the stored one (an app built before pictures never sends it), an empty one removes it, and any other must be a single key segment.
 
 #### Background and fallback models
 
@@ -365,6 +648,16 @@ different model, and the warning says so. Compaction tries `backgroundModel`,
 then `fallbackModel`, then the reply's own model; naming tries `titleModel`,
 then `fallbackModel`, then the reply's model. A route that does not resolve is
 skipped as if it failed.
+
+A reply does not stop when its own model fails. A transient failure (a
+timeout, a 5xx, a rate limit) is retried with backoff; a login that is out of
+usage (`429` of kind `model_login`) is not retried, since it stays out for
+hours. When the failure is final, or retries run out, the same history goes to
+the owner's `fallbackModel`, then `backgroundModel`, skipping a route that does
+not resolve or is the model already in use, and the reply carries on there
+without its reasoning effort. The person sees a retry notice naming the
+model. A bad request (`400`, `413`, `422`) does not move on, since the next
+model would fail the same way. The reply fails only when every model has.
 - `conversation_contexts`: `prompt` (tokens, cached ones included), `output`, `route` (the model of the call), `at`.
 
 ### Accounts
@@ -529,6 +822,31 @@ key, through OpenRouter's API at `https://openrouter.ai/api/v1`). Apps show
 them as "Claude", "OpenAI", "NVIDIA NIM" and "OpenRouter". An OpenRouter
 login is added like a NIM key. The curated Nemotron 3 Super and Ultra models have direct
 NIM routes; their existing OpenRouter routes remain available separately.
+
+**Devin** (`devin`, shown as "Devin") is a Devin subscription, through the
+Windsurf/Codeium language server's Connect RPC at
+`https://server.codeium.com` (`exa.api_server_pb.ApiServerService`:
+`GetChatMessage`, a server stream, for replies; `GetCascadeModelConfigs`
+for the models it serves; `GetUserStatus` for quota), hand-written
+protobuf in `swift-packages/ai-subscriptions` (`DevinSubscription`), auth
+`Basic <token>-<token>` with the person's `devin-session-token$…`. It is an
+unofficial internal surface, allowed for personal use under Devin's terms,
+so it is offered **only to Alight Accounts with the `internal-developer`
+program** and never to anyone else:
+
+- `harmony-models` lists the `devin` provider only to an account whose
+  `account_programs` holds `internal-developer`; to every other account it
+  does not exist (not "unavailable": absent).
+- `harmony-model-login-key` with `provider` `devin` (the session token,
+  pasted like a NIM key; its label is the Devin account's email, read with
+  `GetUserStatus` before it is saved) is refused without the program:
+  "Devin is available only to Alight internal developers."
+- Every reply routed to a `devin` login checks `account_programs` again
+  when it starts; an account that lost the program keeps its login row,
+  which serves nothing until the program is back.
+- Served models come from `GetCascadeModelConfigs`; quota windows from
+  `GetUserStatus` (`windows`: `name` the plan's credit pool, `used` percent
+  of its credits, `resets` the cycle end).
 
 Served models: when the server starts and every hour after, it asks each
 login which models it serves, through the provider's model-list endpoint
@@ -696,7 +1014,11 @@ finds `running` that it did not start (it restarted meanwhile) it answers
   lowercase letters and digits derived from `device` (FNV-1a 64 of its
   UTF-8, in base 36, the last six digits), so every replica computes the
   same one and devices saved before machine ids have one. A device is
-  online while `seen` is under 60 seconds old.
+  online while `seen` is under 60 seconds old. `hostTools` and
+  `missingTools` (migration 15, `tunnel-host-tools`) are the installed
+  Apps' declared host tools the computer has and lacks, from its last
+  heartbeat; nil before an agent that reports them (PLUGIN_ARCHITECTURE.md,
+  Required host tools).
 - `tunnel_calls`: `call` (random id), `device`, `conversation`, `input` (the
   tool, Swift `script`, optional V4A `patch`, optional `timeout`, optional
   `patches` with `path`, `find`, `replace`, and expected occurrence count, and
@@ -713,15 +1035,18 @@ finds `running` that it did not start (it restarted meanwhile) it answers
   call that no longer reads as a call (such as one with a tool that no longer
   exists): such a row would break the device's whole list of calls.
 
-The tools, given to a reply only when its conversation's `kind` is `work` and
-a `work_folders` row of the owner with a `device` has the conversation's
-`folder` as its `path` (the first such row):
+The tools, given to a reply only when its conversation's `kind` is `work`, its
+`device` is a computer (not Cloud), and a `work_folders` row of the owner on
+that `device` has the conversation's `folder` as its `path` (Where a
+conversation works):
 
 | Tool | Does on the computer |
 | --- | --- |
 | `run_script` | Compiles a Swift script without optimizations and runs it in the local WASM runtime with the selected Work folder as its only filesystem capability |
-| `patch_and_run_script` | Validates every exact replacement before writing any of them, then runs the supplied Swift script in the same scoped runtime |
-| `apply_patch_v4a` | For GPT-family models, validates and applies a V4A Add/Delete/Update/Move patch inside the selected Work folder |
+| `patch_and_run_script` | Applies exact find/replace edits to the conversation's previous script (its latest script call's, which keeps the patched script) and runs it again; never edits files |
+| `run_monitor_script` | Starts a script as a background monitor, with a required `maxSeconds` from 1 to 1,800 |
+| `patch_and_run_monitor_script` | Patches the previous monitor script and starts it again with a new `maxSeconds` |
+| `apply_patch_v4a` | No longer offered (scripts call `ApplyPatchV4A.apply`); stored calls keep it, and the tunnel answers one that still arrives with where V4A went |
 
 A conversation with experimental bash mode on also gets the `bash` tool,
 whose commands are tunnel calls with tool `bash` run by the agent with
@@ -781,10 +1106,31 @@ time."; a job nobody waits on is left to the agent, which stops a script at
 its timeout. Jobs outlive the reply that started them: a later reply in the
 conversation can wait on them.
 
+**Monitor scripts.** A monitor starts as a job immediately, so the model
+continues while it runs. Its printed lines become `monitor-output` events;
+its completion, failure, timeout or stop becomes a `monitor-ended` event.
+Output does not wake an idle conversation; an ending does. The computer
+sends complete lines with progress and flushes the final partial line before
+finishing. A batch stays pending until acknowledged; its sequence is stored
+as `tunnel_calls.monitorSequence`, so a retry cannot deliver it twice. The
+conversation keeps the newest 8,000 characters of adjacent waiting output
+from one monitor. Tasks shows the monitor's elapsed and maximum time and a
+stop button.
+
+**Automatic Work folder sync.** The account's optional
+`autoSyncWorkspaces` preference defaults to off (migration 18). After a
+completed top-level Work reply, the worker queues a sync on its selected
+computer only when no reply, steering message, script or sub-agent is
+waiting or running. The computer rechecks before claiming it; new work
+prevents the sync. The installed Cairn or Git App performs `cairn sync` or
+`git pull --ff-only`. Its result is a quiet `workspace-sync` event; an
+offline computer, conflict or failed command is shown as a failure, with
+the reason.
+
 The apps show a Work conversation's jobs the way they run: while any runs,
-"N running scripts" sits above the composer and opens **Background
-scripts**, the running ones (each its description, "Script", how long it has
-run, and a stop button) over the finished ones. A job opens as its script
+they count in "N running tasks" above the composer (Sub-agents), whose
+**Tasks** sheet lists the running ones (each its description,
+"Script", how long it has run, and a stop button) over the finished ones. A job opens as its script
 with its output streaming live (`harmony-tunnel-call`), as does the tool
 call that started it. Stopping one is `harmony-tunnel-job-stop`.
 
@@ -824,6 +1170,90 @@ logins.
 - The stream carries the provider's raw HTTP response back (status, headers,
   then the body bytes as they arrive); the server decodes it with the AI SDK
   as it does today.
+
+### Feedback reports
+
+Shaking an iPhone or iPad opens the feedback sheet in every build,
+production included: a translucent glass sheet over the app, with a
+screenshot of the app taken as the device was shaken. The person picks a
+problem or an idea, writes what happened, can look at the screenshot or
+leave it out, and can add any number of images from Photos; each picture
+opens whole and can be removed. Internal (debug) builds add a severity menu
+for problems:
+minor, moderate, major or critical.
+
+Each picture is uploaded first as a file (Moving bytes), in order; then
+`harmony-feedback-send` (`FeedbackReportSave`: `report`, `kind` `bug` or
+`idea`, `text`, `screenshot?` the first picture's file store key,
+`additionalScreenshots?` the others' keys in order, `device`, `system`, `app`,
+`screen`, `conversation?`, `severity?` 1–4, internal builds only, `at`) stores a row in
+`feedback_reports` (primary key `owner`, `report`) and writes a
+`harmony.feedback` line to the server's log. A report needs text or a
+picture; sending the same `report` twice keeps the first. Reports from
+before migration 17 have at most `screenshot`. The apps read
+no reports; `harmony-feedback-reports` answers the caller's own, newest
+first, each with its resolution, for `harmony get feedback` (CLI.md, Data).
+
+Resolving a report adds a row to the server-only table
+`feedback_resolutions` (`owner`, `report`, `note`, `resolved` ms; primary
+key `owner`, `report`), a table of its own so `feedback_reports` stays as
+it is: `harmony-feedback-resolve` (`FeedbackResolve`: `report`, `note`,
+`at`) refuses a report the caller does not have and replaces an earlier
+resolution of the same report.
+
+### App functions
+
+An App's details list only its ungrouped functions, with `functionCount`,
+the total, and each group's `functionCount`: an App with groups (AWS has
+about 19,800 functions) never sends them all with its details. Every
+function of every published version is a row of the shared table
+`app_functions` (`app`, `version`, `function`, `group` (empty for an
+ungrouped one), `header`, `description`, `access`, `order`; primary key
+`app, version, function`), filled when harmonyd publishes the version from
+the publication's `functions` (the CLI's `harmony app publish` sends them
+all, server-side only). `harmony-app-functions` (`AppFunctionsQuery`:
+`app`, optional `version` (the published one when nil), `group` (empty for
+the ungrouped functions, nil for all), `search` words, `after` cursor)
+answers `AppFunctionsPage`: at most 100 functions in the App's order, the
+cursor of the `next` page and the `total` matching. The Apps page reads a
+group's functions with it as the list scrolls; the CLI has `harmony app
+functions <app> [--group] [--search] [--after]`; the Work prompt reads a
+loaded group's functions from the table. Migration 13 moved what was
+stored before.
+
+### Publishers
+
+Every App has a publisher. Its stored details name only the publisher's id
+(`harmony`, under the key `developer`); the name people read, "By Harmony",
+is the publisher's own,
+in the shared table `publishers` (`publisher`, `name`, `members` account
+ids, `updated` ms; primary key `publisher`). Renaming a publisher renames
+it on every App it publishes at once, with no App republished.
+
+`harmony-apps` answers each listing with `publisherName` and whether the
+caller may rename it (`canRenamePublisher`). `harmony-publisher-rename`
+(`PublisherRename`: `publisher`, `name` 1–60 characters, `at`) is allowed
+to the publisher's `members` and the server's owner; the App's page offers
+it on its "By …" line, and the CLI has `harmony publisher rename`.
+Migration 11 adds `harmony`, named Harmony, and moves Harmony's Apps off
+the name "Sunday" they were packaged with.
+
+A package never names its publisher; the publishing account does. A
+publication (`<data>/apps/<app>.app`, PLUGIN_ARCHITECTURE.md, The Apps page)
+carries `publisher`, the publisher it is published as (nil: the publishing
+account's one publisher), and `publishedBy`, the account the server
+identified the publishing CLI's sign-in as (`harmony-account` answers the
+caller's `owner`). harmonyd publishes it only when that account is one of
+the publisher's `members`, and writes the publisher into its details; a
+refused publication is logged and leaves its App as it was. A publication
+written before this names neither: it is the server owner's
+(`HARMONY_OWNER`), published as its details' publisher.
+`harmony-publisher-members` (`PublisherMembers`: `publisher`, `add` and
+`remove` account ids, `at`) changes the members; it is allowed to the
+publisher's members and the server's owner, and never leaves a publisher
+with members empty. The CLI has `harmony publisher members <publisher>
+[--add <account>] [--remove <account>] [--add-me]`. Verifying publishers'
+display names is not built.
 
 ### Device logs
 
@@ -883,7 +1313,9 @@ counted them (Anthropic: input plus cache reads and writes; the others:
 input, which holds their cached part), `contextLimit`, the model's context
 capacity, and `compactionTarget`, the separate threshold for summarizing
 history (`harmony-conversation-context`). The apps' context ring shows
-`contextTokens` over `contextLimit` and names the compaction target separately.
+`contextTokens` over `compactionTarget`, so it is full when the history
+compacts, and names `contextLimit` separately; without a target it shows
+`contextTokens` over `contextLimit`.
 
 **Compaction.** Once a request's context reaches the compaction target, the
 history compacts before the next request: 350,000 tokens generally, 256,000
@@ -903,7 +1335,9 @@ latest request, and says where work stands and which background jobs still run.
 A Work reply can hand parts of its task to **sub-agents**: each is a Work
 conversation of its own whose `parent` is the conversation that started it,
 in the same Work folder. Sub-agents are not throwaway: their conversations
-stay in history and list like every other, and the main agent can steer one
+stay in history, but not in the person's lists (sidebar, Chat, Work,
+projects, search): each is reached from its parent's Tasks sheet, so the
+lists hold only conversations the person started. The main agent can steer one
 at any time, while it works, after it ended, or after it was stopped (which
 sends it its next message and starts its next reply).
 
@@ -914,12 +1348,13 @@ with the owner's own functions (`harmony-send`, `harmony-stop`,
 
 | Function | Does |
 | --- | --- |
-| `HSR.agents.spawn(name:task:model:effort:)` | Starts a sub-agent named `name` on `task` (its first message), with `model` (`provider/model`, from `HSR.models()`), and answers its id, the first 8 characters of its conversation's id. `effort` is optional, one the model takes; without it the model's default. The function's description tells the model to set `effort` only when the person asked for one |
+| `HSR.agents.spawn(name:task:model:effort:)` | Starts a sub-agent named `name` on `task` (its first message) and answers its id, the first 8 characters of its conversation's id. Without `model` it runs on the conversation's own model (the home model when it has none); `model` is `provider/model` or what the person called it, resolved as `HSR.models(matching:)` finds it. Without `effort` it takes the conversation's own effort when its model has it, else its model's default. The function's description tells the model to set neither unless the person asked |
 | `HSR.agents.wait(_:seconds:)` | Waits until the sub-agent is idle or `seconds` pass (30 by default, 1 to 300), then answers its state, its last reply (at most 4,000 characters, the first and last 2,000) and its failure, if any |
-| `HSR.agents.message(_:_:)` | Steers the sub-agent, whatever its state: an idle one (ended or stopped) gets it as its next message, which starts its next reply; a working one reads it at its next step (`harmony-steer`), between tool rounds |
+| `HSR.agents.message(_:_:interrupts:)` | Steers the sub-agent, whatever its state: an idle one gets its next message; a working one reads it immediately by default, or at its next step when `interrupts` is false |
 | `HSR.agents.stop(_:)` | Stops a sub-agent's reply |
 | `HSR.agents.list()` | Every sub-agent the conversation started, ended ones included: id, name, state |
-| `HSR.models()` | Each available provider's models: `provider/model`, display name and the efforts it takes |
+| `HSR.models(matching:)` | At most 12 models the account can use, each `provider/model`, display name and the efforts it takes: with `matching`, the ones it names without the exact string (`ModelSearch`: its words, split also between letters and digits, looked for in each model's id and name with separators taken out; those holding every word first, shortest name first, else those holding the most), else the first 12 |
+| `HSR.librarian.ask(_:)` | Asks the librarian in plain words and answers a small summary with at most five exact excerpts and their pages (Asking the librarian) |
 
 `harmony-send` takes the new conversation's `parent` and refuses one that is
 not the caller's Work conversation. A sub-agent's replies get the
@@ -934,19 +1369,34 @@ they work; a script waiting on one is a background job like any other past
 stopped), the worker reports it to the parent with `harmony-agent-report`:
 "Sub-agent `<id>` (<name>) finished:" and its reply (at most 4,000
 characters, the first and last 2,000), or "failed:" and why, or "was
-stopped.". A working parent gets it as steering, at its next step; an idle
-one, for example one that ended its turn to wait for its sub-agents, gets it
-as a new message from the person, which starts its next reply.
+stopped.". A report is a `subagent-report` event, not a message from the
+person. A working parent takes it at its next step; an idle parent starts a
+reply to a system message holding it.
 
-**Steering.** `harmony-steer` (`conversation`, `text`, `at`) adds `text` to
-a working conversation's `steering`; before each model request after the
-first, the worker takes the conversation's `steering` and adds it to the
-history as a user message after the last tool results, then clears it. Steering
-an idle conversation is sending it a message.
+**Conversation events.** A working conversation keeps events in
+`conversations.events`, oldest first. The reply takes them before a model
+request; a report or monitor event is labelled as an event, not a person's
+turn. Events that arrive after the reply's last read are settled atomically
+when it ends: waking events start a new reply, and non-waking output is shown
+and waits for the next turn. The app shows events in compact rows separate
+from tool calls; events arriving together share a row and open in a sheet.
+Existing `steering` is still read for compatibility.
 
-The apps' "N running tasks" over a Work composer counts its running scripts
-and its sub-agents that are not idle (`harmony-subagents`), and opens
-**Background tasks**: running sub-agents and scripts over the finished ones.
+**Steering.** `harmony-steer` (`conversation`, `text`, `at`, optional
+`message` and `interrupts`) queues a message event for a working reply.
+By default a waiting script becomes a background job and `wait_script`
+stops waiting so the model reads the message; `interrupts: false` waits for
+the next step. Other tools finish normally. The composer sends immediately
+or offers the next-step choice on long press. An idle conversation needs a
+normal send instead.
+
+**Tasks.** Every tool call is a task, as are background scripts and
+sub-agents. The apps' "N running tasks" over a conversation's composer, in
+blue, counts its running tool calls, its running scripts and its sub-agents
+that are not idle (`harmony-subagents`); a script that runs as a background
+job counts once, as the job. It opens **Tasks** as a blurred half sheet that
+pulls up to full height: the running tasks over the finished ones (finished
+tool calls newest first). A tool call opens as its input and result.
 A sub-agent opens as its conversation, history and composer, inside the
 sheet; the person can write to it there like to any conversation.
 
@@ -963,6 +1413,15 @@ the user messages on the reply's branch:
   active leaf. A message sent meanwhile hands the wait to its own reply;
 - Work conversations keep the title of their second reply.
 
+The person can also ask for a conversation's title again from any of its
+menus: `harmony-conversation-retitle` (`command`, `conversation`, `at`) records
+a `title` command for one of the caller's conversations, refused for a
+conversation it does not have or a command id already used. The worker takes
+it (marking it completed so it runs once) and names the conversation at once
+from its active branch, its user messages joined and its last reply, replacing
+whatever title it has, a rename included; the model order is the same, the
+conversation's own model last.
+
 The worker stores each title it writes in `generatedTitle`. When `title`
 differs from it, the person renamed the conversation and no title is
 generated again. A conversation without `generatedTitle` (one made before
@@ -970,11 +1429,11 @@ this rule) takes only the first two.
 
 Each naming asks the title model
 (`preferences.titleModel`, else `fallbackModel`, else the reply's model)
-for a title of at most six words over the last 2,000 characters of the
+for a title of two to five words, with no subtitle, over the last 2,000 characters of the
 branch's user messages (joined, oldest first) and the first 2,000 of the reply (prompts
 `title` and `title.prompt`). The answer's first line
-is kept without quotes, Markdown marks or a final period, cut to 60 characters
-plus `...` past 80; an empty answer or a moderation verdict is asked again, up
+is kept without quotes, Markdown marks or a final period, cut to 80 characters
+plus `...` past 100; an empty answer or a moderation verdict is asked again, up
 to three times, then the first-message title stays.
 `harmony-conversation-title` writes it only while the conversation still has
 the title the reply began with, so a rename made meanwhile wins.
@@ -1010,7 +1469,7 @@ everything so far and every later chunk.
 | `harmony-conversation-page` | `after?` | Live cursor page of at most 50 conversation metadata rows; next cursor is the last emitted key if more rows exist |
 | `harmony-conversation` | `conversation` | One conversation row; opened chats are persistently tracked by the device and individually resubscribed after app restarts |
 | `harmony-project-items` | `project` | The project's 50 most recent conversations, artifacts and pages |
-| `harmony-messages` | `conversation` | Every message of the conversation, with streaming content inlined |
+| `harmony-messages` | `conversation`, `latest?` | Every message of the conversation, with streaming content inlined; with `latest`, only the newest that many, oldest first. The apps keep that page (40) subscribed and in memory for every chat a list shows on screen (the sidebar, Work, Search, a project) and six rows on either side, plus the 25 most recent, so opening or scrolling to a chat never waits |
 | `harmony-command` | `command` | One command and its state |
 | `harmony-preferences` | — | The caller's preferences, or defaults |
 | `harmony-models` | — | The provider catalog; models within each provider are sent newest version first, in catalog order for equal versions. Clients preserve that order. |
@@ -1029,9 +1488,17 @@ everything so far and every later chunk.
 | `harmony-tunnel-call` | `call` | One of the caller's calls in any state, or nil (a forwarded call's caller follows it) |
 | `harmony-tunnel-jobs` | `conversation` | The conversation's script calls (not forwarded or `bash` calls), newest first, at most 50 (Background jobs) |
 | `harmony-subagents` | `conversation` | The conversation's sub-agents, newest first (Sub-agents) |
+| `harmony-librarian-ask-state` | `ask` | One of the caller's librarian asks, with its answer once there is one (Asking the librarian) |
 | `harmony-tunnel-job` | `job` | The caller's newest script call (not forwarded or `bash`) whose id starts with `job`, or nil (Background jobs) |
 | `harmony-account` | — | The caller's standing (Accounts): plan id and name, entitlements in effect, `grants`, `revokes`, `enforce`, `boost`, whether it is the owner, each window's limit (after `boost`), used spend, start and length (the app works out from the time whether it is still open and when it resets), and, for the owner only, `spend` and the plans it can choose (built-in and `plans`, by id and name) |
+| `harmony-review-settings` | — | The caller's code review settings, or nothing before they are saved (REVIEW.md, Settings) |
+| `harmony-version-control-systems` | — | The systems the caller can review: each enabled App whose current version adapts one, with the system's id and name (REVIEW.md, Adapters) |
+| `harmony-code-reviews` | — | The caller's 50 newest code reviews, without their snapshots |
+| `harmony-code-review` | `review` | One code review, whole |
+| `harmony-hooks` | — | The caller's 50 newest `hook_requests`, newest first (HOOKS.md) |
 | `harmony-recording` | — | The caller's context export state: `started`, `session` (Context export); nothing when never recorded |
+| `harmony-feedback-reports` | — | The caller's feedback reports, newest first, each as `report` and its `resolution` from `feedback_resolutions`, nil while unresolved (Feedback reports; CLI.md, Data) |
+| `harmony-rows` | `table`, `conditions` (`column`, `value` as text) | Up to 500 raw rows of one of the caller's tables (one with a text `owner` column), the caller's only, matching every condition (a value read as its column's type; text, number and bool columns only), without `model_logins`' `access`, `refresh`, `idToken`, `model_login_requests`' `verifier`, `oauthState`, `nonce`, `code`, `returnedState` or `tunnel_devices`' `keyHash` (CLI.md, Data) |
 
 ## Mutations
 
@@ -1045,7 +1512,8 @@ everything so far and every later chunk.
 | `harmony-conversation-dismiss-failure` | Clears `failure` and `unsent` |
 | `harmony-send` | Adds the user's message (new, edited version, or retry target), lists its stored attachments in `files` (Moving bytes) and queues a `reply` command; clears the conversation's `failure` and `unsent`; creates the conversation when it is new |
 | `harmony-stop` | Queues a `stop` command for a conversation's running reply |
-| `harmony-steer` | Adds a message to a working conversation's `steering`, for its reply's next step (Sub-agents) |
+| `harmony-conversation-retitle` | Queues a `title` command: the worker names the conversation again from its current branch (Titles) |
+| `harmony-steer` | Adds a message event to a working conversation, interrupting a waiting script by default (Sub-agents) |
 | `harmony-preferences-save` | Replaces the caller's preferences |
 | `harmony-artifact-save` | Creates or replaces an artifact, including moving it to a project (or out of one) |
 | `harmony-artifact-delete` | Deletes an artifact |
@@ -1056,7 +1524,8 @@ everything so far and every later chunk.
 | `harmony-memory-document-save` | Saves a person's edit of the profile: adds 1 to `version`, sets `manualEdited` and `updated` to `at`, keeps `backfill`, and adds a `profile` entry with the detail `Edited by hand` to `memory_history` |
 | `harmony-memory-delete` | Deletes a memory |
 | `harmony-memory-page-save` | Saves a person's edit of an existing memory page's `content`: sets `updated` to `at` and adds a `page` entry titled with the page and the detail `Edited by hand` to `memory_history` |
-| `harmony-memory-page-delete` | Deletes a memory page |
+| `harmony-memory-page-delete` | Deletes a memory page and adds a `page` (or `work-page`) entry with the detail `Deleted by hand` to `memory_history`, at `at` (the page's `updated` from an app that does not send it) |
+| `harmony-librarian-ask` | Queues a request for the librarian: a `queued` `librarian_asks` row with the caller's `ask` id; a repeated call answers the existing row (Asking the librarian) |
 | `harmony-model-login-start` | Starts a sign-in: a `model_login_requests` row in `starting` (Model logins) |
 | `harmony-model-login-key` | Links an NVIDIA NIM API key to the account (Model logins) |
 | `harmony-model-login-finish` | Hands a sign-in's callback (`code`, `state`, `client`, or `error`) to the server |
@@ -1069,11 +1538,16 @@ everything so far and every later chunk.
 | `harmony-tunnel-device-delete` | Deletes a computer and its calls |
 | `harmony-tunnel-seen` | Sets a computer's `seen` |
 | `harmony-tunnel-relay` | Adds a forwarded call (`host_call`) for one of the caller's machines; answers the call id (Calls on another machine) |
+| `harmony-feedback-resolve` | Marks one of the caller's feedback reports resolved with a `note`, replacing an earlier resolution; refuses an unknown report (Feedback reports) |
+| `harmony-tunnel-script-run` | Adds a `run_script` call with no conversation (`call`, `device`, `folder`, `script`, `timeout?`, `at`) for one of the caller's online computers in one of its Work folders there; answers the call id (CLI.md, `harmony work run`) |
 | `harmony-tunnel-call-claim` | Moves a `queued` call to `running`; answers nothing when it is not queued |
 | `harmony-tunnel-call-finish` | Sets a `running` call's `output` and `loaded` and moves it to `done` |
 | `harmony-tunnel-call-progress` | Sets a `running` call's `output` to its live output's last 16,000 characters (Background jobs) |
 | `harmony-tunnel-job-stop` | Moves one of the caller's `queued` or `running` calls to `cancelled`; the computer stops it (Background jobs) |
 | `harmony-device-log` | Saves a debug build's log lines (at most 500) to `device_logs` (Device logs) |
+| `harmony-review-settings-save` | Replaces the caller's code review settings: one to five reviewers, a final review model, a Work folder of the caller's (REVIEW.md, Settings) |
+| `harmony-review-request` | Records a `requested` code review of a change (`review`, `system`, `repository`, `change`, `at`), with the caller's settings; answers the review's id, or the running review of the same change (REVIEW.md, Requesting a review) |
+| `harmony-hook-review` | Hook sessions only (HOOKS.md): records a review another service asked for, idempotent by `hook`, superseding the running review of an older revision of the same change; answers a `HookReceipt` |
 | `harmony-recording-start` | Starts a context export session (`session`, `at`); answers the session's id. Refused without the `context_export` entitlement |
 | `harmony-recording-stop` | Ends the account's context export session (`at`) |
 
@@ -1096,11 +1570,11 @@ these), with typed `Codable` arguments:
 | --- | --- |
 | `harmony-reply-claim` | Claims a `reply` command if it is still `queued` (`running`, `instance`, `lease`), creates the streaming assistant message and its two streams, marks the conversation `running`; answers the reply's start, or nothing when another worker won |
 | `harmony-reply-append` | Appends one chunk to the reply's text or thinking stream |
-| `harmony-reply-parts` | Replaces the streaming reply's `parts` |
+| `harmony-reply-parts` | Replaces the streaming reply's `parts`, and its `blocks` when given (Message blocks) |
 | `harmony-reply-renew` | Renews the command's `lease` |
-| `harmony-reply-finish` | Ends the reply: final text, thinking and usage into the row, state `sent`/`cancelled`, or on failure the reply and the message it answered removed, streams completed or failed, command and conversation settled, the conversation's `failure` and `unsent` set or cleared |
+| `harmony-reply-finish` | Ends the reply: final text, thinking and usage into the row, the blocks completed with what streamed after they were last written, state `sent`/`cancelled`, or on failure the reply and the message it answered removed, streams completed or failed, command and conversation settled, the conversation's `failure` and `unsent` set or cleared |
 | `harmony-reply-recover` | Requeues running commands whose lease expired, and fails their streaming replies |
-| `harmony-stop-complete` | Completes a queued `stop` command |
+| `harmony-stop-complete` | Completes a queued `stop` command, or a `title` command the worker takes |
 | `harmony-session-save` | Saves an agent transcript |
 | `harmony-schema-install` | Creates Harmony's tables, or checks they match (server setup) |
 | `harmony-catalog-publish` | Makes `providers` hold exactly the server's model catalog (server setup) |
@@ -1108,6 +1582,9 @@ these), with typed `Codable` arguments:
 | `harmony-memory-document-write` | Writes the librarian's profile while `memory_documents.version` is still `base`: version + 1, its `voice` stamped, `updated`, `manualEdited` and `backfill` kept, a `profile` history entry; answers whether it wrote |
 | `harmony-memory-page-write` | Creates or replaces a memory page (an existing page keeps `created`) and adds a `page` history entry; a page already as given is left alone |
 | `harmony-prompt-cache-pin` | Saves a `prompt_caches` row |
+| `harmony-librarian-ask-claim` | Takes a `queued` librarian ask for an instance (`answering`); answers whether this call took it |
+| `harmony-librarian-ask-finish` | Ends a librarian ask: `answered` with its answer, or `failed` with the reason |
+| `harmony-librarian-asks-prune` | Deletes librarian asks last changed before a time |
 | `harmony-device-logs-printed` | Deletes the `device_logs` lines the server has written to its log |
 | `harmony-model-login-save` | Creates or replaces a `model_logins` row (sign-in, refresh) |
 | `harmony-model-login-usage` | Sets a login's `windows`, `quotaUpdated` and `limited` |
@@ -1120,8 +1597,18 @@ these), with typed `Codable` arguments:
 | `harmony-account-owner` | Sets `serverOwner` on `owner`'s row (made on `max20x` when missing) and clears it on every other row (Accounts) |
 | `harmony-conversation-loaded-tools` | Adds HSR tool names to a conversation's `loadedTools`, keeping order and skipping ones already there (Tool discovery) |
 | `harmony-conversation-context` | Sets a conversation's `contextTokens`, model `contextLimit` and `compactionTarget` (Context) |
-| `harmony-agent-report` | Reports a sub-agent's ended reply to its parent: as steering while the parent works, else as its next message (Sub-agents) |
-| `harmony-steering-take` | Answers a working conversation's `steering` and clears it (Sub-agents) |
+| `harmony-agent-report` | Delivers a sub-agent's ended reply as a conversation event (Sub-agents) |
+| `harmony-steering-take` | Answers and clears a working conversation's waiting events and legacy steering (Sub-agents) |
+| `harmony-review-call-start` | Sends a code review's adapter call (`vcs.snapshot` or `vcs.publish`) to the Work folder's computer as a `host_call` in that folder, unless one is out (Code reviews) |
+| `harmony-review-call-failed` | Ends a code review's failed adapter call: retried later, or the review `failed` after five attempts |
+| `harmony-review-wait` | Sets or clears why a code review waits (`waiting`) |
+| `harmony-review-snapshot` | Stores a `requested` review's snapshot and starts its reviewer sessions: `reviewing` |
+| `harmony-review-judge` | Stores a `reviewing` review's reviewer reports and starts its final review session: `judging` |
+| `harmony-review-judge-again` | Sends a `judging` review's final review session the reason its answer could not be read, once |
+| `harmony-review-decide` | Stores a `judging` review's decision: `publishing` |
+| `harmony-review-published` | Stores a `publishing` review's publication: `published` |
+| `harmony-review-fail` | Ends a review that is not `published` as `failed`, with why |
+| `harmony-work-switch` | Switches a chat to Work for its reply's `switch_to_work` call: sets `kind` `work` and `upgrade` with the reply as `after` and the model's `reason`, keeping its `folder` and `device` (Where a conversation works) |
 **Server setup.** A replicated database is written only through its log, so
 an instance never creates tables or publishes the catalog directly. At start,
 before its worker runs, every instance calls `harmony-schema-install` and then
@@ -1163,7 +1650,10 @@ A running worker renews `lease` on its commands at least three times per
 expiry (every 1.5 seconds against an expiry of 4.5), so a live reply's lease
 never runs out however long it streams. A command whose lease is older than
 three election timeouts belongs to an instance that died: any worker sets it back to `queued` and fails its streaming message with
-the partial text kept. At startup a worker does the same for every command
+the partial text kept. The failed message stays as an earlier version of the
+reply: the conversation's `activeLeaf` goes back to the message it answers, so
+while the command waits, every device shows that message waiting for its
+reply, never a failed reply under a running composer. At startup a worker does the same for every command
 marked as its own instance's, and waits for a leader when the group has none
 yet.
 
@@ -1172,7 +1662,10 @@ as above. `stop` cancels the conversation's running reply on whichever
 instance runs it, since that instance sees the `stop` command commit. A stop
 cancels only the model stream. The reply then settles at once, outside that
 cancellation: the gathered text is written and the reply ends `cancelled`, so
-a stop never waits on the lease or a recovery.
+a stop never waits on the lease or a recovery. A stop that finds the
+conversation `queued`, its reply not started by any instance, ends that
+reply's command and makes the conversation `idle` at once, so a reply stopped
+before it starts never keeps a running composer.
 
 **What a reply asks the model for.** A reply runs on the command's model
 route, else its conversation's, else the server's default, with the command's
@@ -1190,14 +1683,31 @@ pages, up to 40,000 characters). Both answer the model with numbered sources
 (title, URL, date, text); a failed request answers with why, and the reply
 goes on. Without the key, replies have no web tools.
 
+**Code reviews.** `ReviewCoordinator` (REVIEW.md, The pipeline) looks at
+`code_reviews` that are not `published` or `failed` every 5 seconds, on
+every instance, like the scheduler's dispatcher: its reads only suggest what
+to do and every write is one of the `harmony-review-*` worker mutations,
+which re-check the review's state on the leader, so a step happens once
+however many instances try it. Session ids, command ids and message ids are
+made by the coordinator and passed in, so a repeated call finds its own
+rows. An adapter call is a `tunnel_calls` row (`host_call`, the App's plugin,
+`vcs.snapshot` or `vcs.publish`, the review's Work folder and its device,
+timeout 300 seconds) that the coordinator follows to its end; its answer is
+the HSR answer's payload. Sessions are started with the same records
+`harmony-send` writes (a `work` conversation with `review` set, the first
+message, a queued `reply` command), so the reply worker runs them like any
+Work reply.
+
 ## Database migrations
 
 A change to data already stored (re-encoding keys, moving rows, reshaping
 values) is a numbered migration that the server applies once, before it
 serves anything. `HarmonyMigrations.all` (`Core/Sources/HarmonyCore/Data/Migrations`)
-lists them by id; KwiftDB's `DatabaseMigrator` runs them. Schema changes
-`harmony-schema-install` already handles (new tables, optional fields added
-or removed) are not migrations.
+lists them by id; KwiftDB's `DatabaseMigrator` runs them. New tables are
+not migrations: `harmony-schema-install` creates them. A change to an existing
+table's schema, optional columns added included, is a migration
+(`TableColumnsMigration` remakes the named tables with their current schema
+and carries every row across unchanged).
 
 **Ids.** Every migration has a permanent positive id and a kebab-case name.
 A new migration takes an id above every existing one and is appended to the
@@ -1252,39 +1762,40 @@ member logs the migrations and starts.
 **`harmony-migrations`** (the `Server` package) works on a stopped server's
 data directory: `status` prints the ledger and what is pending, `rehearse`
 runs every pending migration on a checkpoint copy and throws the copy away,
-and `apply` does what the server does at start. Anything else is a usage
+`apply` does what the server does at start, `checkpoint <data directory>
+<destination>` hard-links a copy of a stopped server's database (seconds;
+refused while a run or restore is unfinished), `survey <directory>` runs
+migration 1's rewrite on such a copy without writing anything and reports
+what it would move and every key it would refuse (exit status 3 when it
+would), so a production run's refusals are found while the server serves,
+and `abandon` ends an
+interrupted run without restoring its checkpoint (the run marker goes, the
+checkpoint is kept until pruned). `abandon` is for a run known to have
+changed nothing, such as one stopped while migration 1 was still surveying,
+after which the server kept writing: restoring would lose those writes.
+Anything else is a usage
 error that touches nothing; KwiftDB's directory lock refuses every command
 while `harmonyd` has the database open.
 
 | Id | Name | What it does |
 | --- | --- | --- |
-| 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification; `LegacyNumericKeyCompatibility`) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides. Stream chunks (`d`) are left alone. |
+| 1 | `keyspace-number-encoding` | Moves every key in `t`, `i`, `c`, `s` and `r` that KwiftDB wrote with the legacy numeric encoding (each number's exponent one lower than the specification, as KwiftDB wrote them before 2026-11-26) to its specification position. Where both readings of a row key's table id name real tables, the table whose schema the row's fields fit decides; an index key's id is read among the catalog's index ids. It is one KwiftDB bulk rewrite (`Database.rewrite`): the store is read once and written once as new tables, which replace the old in one manifest write, so its memory follows the tables being merged, not the database. A move landing on a key that holds different bytes, or on a key that is itself moving, is a conflict; conflicts and keys it cannot place stop it before anything is installed. Progress is logged every few seconds. Stream chunks (`d`) are left alone. |
 | 2 | `preferences-model-names` | Renames `preferences.titleFallbackModel` to `fallbackModel` and `memoryModel` to `backgroundModel`: the table is remade with the current schema and every row is carried across with only those two fields renamed. |
-
-### Repairing damaged tables
-
-A sorted table whose block fails its checksum stops every read that reaches
-it, and the migrator's block check stops the server at start.
-`harmony-database-repair` (the `Server` package) works on a stopped server's
-data directory:
-
-- `damage <data directory>` reads every block of every table and lists the
-  unreadable ones with the key range each held. It changes nothing.
-- `salvage <data directory> <table number>` takes a checkpoint into
-  `migration-checkpoints/<time>-before-salvage-<table>`, replaces the table
-  with a new one at the same level holding every entry of its readable
-  blocks, keeps the damaged file as `<table>.table.corrupt`, and reads every
-  block again.
-
-Both work on the closed directory and open each table on its own, so a
-table that stops the database opening can still be read: an unreadable
-filter is rebuilt (nothing is lost), and when the index is unreadable the
-data blocks are found by walking the file, each block's end being where its
-checksum matches, up to the first stretch that no block explains. The
-entries of an unreadable block are lost. Where a deeper table holds an
-older version of one of their keys, that older version becomes visible
-again; `damage` prints the affected key range so the rows can be checked.
-Rehearse a salvage on a hard-linked copy of the data directory first.
+| 5 | `work-memory` | Gives `memory_documents` its optional `work` and `workVersion` columns and `memory_pages` its optional `work` (Work memory): each table is remade with the current schema and every row is carried across unchanged. |
+| 4 | `memory-change-origins` | Gives `memory_history` its optional `page` and `conversation` columns and `prompt_caches` its optional `memoryEntries` (Memory in prompts): each table is remade with the current schema and every row is carried across unchanged. |
+| 6 | `conversation-work-places` | Gives `conversations` its optional `device` and `upgrade` columns (Where a conversation works): the table is remade with the current schema and every row is carried across, changed only so: a row with a `folder` gets the `device` of the owner's first Work folder (key order) with that `path` and a device, the computer its tunnel tools already ran on, else stays on Cloud; a `chat` with no `folder` gets the `folder` and `device` of the owner's most recently updated Work conversation with a folder, else stays on Cloud with no folder. |
+| 7 | `code-review-sessions` | Gives `conversations` its optional `review` column (REVIEW.md, Review sessions): the table is remade with the current schema and every row is carried across unchanged. |
+| 8 | `remove-alight-app` | Removes the `alight` App, which became Paper, native in the app (PAPER.md), from every account: its `apps`, `app_versions` and `app_catalog` rows, its `plugin_hooks`, the `timers` it created and its `scheduled_runs`, as `harmony-app-remove` would. Pages are untouched; a `changedBy` of `alight` keeps naming who last changed a page. |
+| 9 | `preferences-avatar` | Gives `preferences` its optional `avatar` column (Library and settings): the table is remade with the current schema and every row is carried across unchanged. |
+| 10 | `project-pins` | Gives `projects` its optional `pinned` column (Projects): the table is remade with the current schema and every row is carried across unchanged. |
+| 11 | `harmony-publisher` | Adds the `harmony` publisher, named Harmony (Publishers), and has every `app_catalog` and `app_versions` row whose details name "Sunday" name `harmony`, in place. |
+| 12 | `unlisted-subagents` | Takes every sub-agent (a conversation with a `parent`) out of `conversation_index` and `project_conversation_index`, in place: sub-agents show only in their parent's Tasks (Sub-agents). |
+| 13 | `app-function-groups` | In place, every `app_catalog` and `app_versions` row of an App with groups keeps only its ungrouped functions, with `functionCount` and each group's count; every function of that version moves to `app_functions` (App functions). |
+| 14 | `conversation-events` | Adds the optional `events` column to conversations (Conversation events). |
+| 15 | `tunnel-host-tools` | Adds optional host-tool reports to tunnel devices (Required host tools). |
+| 16 | `monitor-progress-sequence` | Adds the optional last committed monitor batch sequence to tunnel calls (Monitor scripts). |
+| 17 | `feedback-screenshots` | Adds the optional list of additional screenshots to feedback reports (Feedback reports). |
+| 18 | `workspace-sync-preference` | Adds the optional automatic Work folder sync preference (Automatic Work folder sync). |
 
 ## Tool calls as the person sees them
 
@@ -1497,14 +2008,18 @@ the new one in the same transaction.
 
 The sidebar and Chats page request older cursor pages when scrolled. Displayed
 chat titles and opened chats are added to the device's persistent tracked set;
-tracked conversations keep their dedicated metadata subscription. A
-conversation's messages are subscribed only while its screen is open: the
-replica keeps rows the server releases, so a chat opened before shows its
-cached messages at once and offline, then syncs. Subscribing every tracked
-chat's messages made each reconnect re-send and re-run dozens of message
-queries on the device. The replica keeps the 12 queries let go last
-subscribed (`Replica.keepLingering`), so going back to a chat opened lately
-shows it at once, already synced, with no loading page.
+tracked conversations keep their dedicated metadata subscription. The 25
+most recent conversations (newest first by `updated`, as the list orders them)
+keep their messages subscribed while the app runs, so opening one shows it at
+once and already synced; a conversation that leaves the 25 is let go, and one
+that joins them is subscribed. Any other conversation's messages are
+subscribed only while its screen is open. Subscribing every tracked chat's
+messages made each reconnect re-send and re-run dozens of message queries on
+the device, which is why the always-subscribed set is bounded. The replica
+keeps rows the server releases, so a chat opened before shows its cached
+messages at once and offline, then syncs, and it keeps the 12 queries let go
+last subscribed (`Replica.keepLingering`), so going back to a chat opened
+lately shows it at once, already synced, with no loading page.
 
 A reconnect re-subscribes every live query, and the server restates each
 held range. The replica writes and reports only rows that differ from what it

@@ -37,8 +37,11 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   public var summary: String
   /// What the App does, a paragraph or more (Markdown).
   public var description: String
-  /// Who made it.
-  public var developer: String
+  /// When it was packaged, `202611291547` (UTC, to the minute): written by
+  /// `hsr-package`, never by hand. A package never names its publisher: the
+  /// server sets it from the publishing account (docs/DATA.md, Publishers),
+  /// and the `developer` key older packages hold is ignored.
+  public var build: String?
   /// A square PNG, 256 px or more, at most ``maximumIconBytes``.
   public var icon: Data?
   public var ui: UserInterface?
@@ -55,15 +58,50 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   /// for, named as a script calls them; the Work prompt lists only these
   /// (PLUGIN_ARCHITECTURE.md, Tool discovery). At most ``maximumCoreTools``.
   public var coreTools: [String]?
+  /// The executables its plugin runs as host processes, from `HostTools`
+  /// (PLUGIN_ARCHITECTURE.md, Required host tools); nil when it needs none.
+  public var hostTools: [String]?
+  /// The version control system whose code review adapter the plugin is
+  /// (docs/REVIEW.md, Adapters); nil for most Apps.
+  public var versionControl: VersionControl?
+  /// What scripts can call through the App's script module, as data
+  /// (PLUGIN_ARCHITECTURE.md, Script interfaces): `hsr-package` extracts it
+  /// from the App's declared script API, and each computer writes the
+  /// module from it. Nil for an App without one, as every package made
+  /// before interfaces existed: it then has no script module.
+  public var scriptInterface: HSRScriptInterface?
+
+  /// A version control system an App's plugin adapts for code review.
+  public struct VersionControl: Codable, Sendable, Equatable {
+    /// Its id: `cairn`, `github`, `git`.
+    public var system: String
+    /// The name people read: `Cairn`.
+    public var name: String
+
+    public init(system: String, name: String) {
+      self.system = system
+      self.name = name
+    }
+  }
 
   public static let maximumCoreTools = 10
 
+  enum CodingKeys: String, CodingKey {
+    case id, name, version, abiVersion, summary, description, icon, ui, plugin, helper, skill, module, coreTools
+    case hostTools
+    case versionControl, scriptInterface, build
+  }
+
   public init(
     id: String, name: String, version: String, abiVersion: Int = Self.currentABIVersion,
-    summary: String, description: String, developer: String, icon: Data? = nil,
+    summary: String, description: String, build: String? = nil, icon: Data? = nil,
     ui: UserInterface? = nil, plugin: Data? = nil, helper: Data? = nil, skill: String? = nil,
-    module: String? = nil, coreTools: [String]? = nil
+    module: String? = nil, coreTools: [String]? = nil, hostTools: [String]? = nil,
+    versionControl: VersionControl? = nil, scriptInterface: HSRScriptInterface? = nil
   ) {
+    self.hostTools = hostTools
+    self.scriptInterface = scriptInterface
+    self.versionControl = versionControl
     self.module = module
     self.coreTools = coreTools
     self.id = id
@@ -72,7 +110,7 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     self.abiVersion = abiVersion
     self.summary = summary
     self.description = description
-    self.developer = developer
+    self.build = build
     self.icon = icon
     self.ui = ui
     self.plugin = plugin
@@ -95,8 +133,29 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     guard Self.isValidID(id) else { throw HSRAppPackageError.invalidID(id) }
     guard abiVersion == Self.currentABIVersion else { throw HSRAppPackageError.unsupportedABI(abiVersion) }
     if let icon, icon.count > Self.maximumIconBytes { throw HSRAppPackageError.moduleTooLarge(id, icon.count) }
+    for tool in hostTools ?? [] where !Self.isValidHostTool(tool) {
+      throw HSRAppPackageError.invalidHostTool(id, tool)
+    }
     if let coreTools, coreTools.count > Self.maximumCoreTools {
       throw HSRAppPackageError.tooManyCoreTools(id, coreTools.count)
+    }
+    if let versionControl {
+      guard Self.isValidID(versionControl.system), !versionControl.name.isEmpty, plugin != nil else {
+        throw HSRAppPackageError.invalidVersionControl(id)
+      }
+    }
+    if let scriptInterface {
+      // The interface is the script module: it needs the module's name and
+      // a plugin to answer its calls.
+      guard scriptInterface.module == module, plugin != nil else {
+        throw HSRAppPackageError.invalidScriptInterface(
+          id, "it needs an HSR plugin and must name the package's module \(module ?? "(none)")")
+      }
+      do {
+        try HSRScriptInterfaceRules.validate(scriptInterface)
+      } catch {
+        throw HSRAppPackageError.invalidScriptInterface(id, "\(error)")
+      }
     }
     let runtime = [plugin, helper].compactMap { $0 }
     let interface = [ui?.phone, ui?.desktop].compactMap { $0 }
@@ -107,6 +166,13 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     }
     if let large = interface.first(where: { $0.count > Self.maximumUIModuleBytes }) {
       throw HSRAppPackageError.moduleTooLarge(id, large.count)
+    }
+  }
+
+  /// Whether a host executable can be named in a process request.
+  public static func isValidHostTool(_ name: String) -> Bool {
+    !name.isEmpty && name != "." && name != ".." && name.utf8.allSatisfy {
+      ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90) || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 46 || $0 == 95
     }
   }
 }
@@ -120,6 +186,9 @@ public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
   case notInstalled(String)
   case componentMissing(String, String)
   case tooManyCoreTools(String, Int)
+  case invalidHostTool(String, String)
+  case invalidVersionControl(String)
+  case invalidScriptInterface(String, String)
 
   public var errorDescription: String? {
     switch self {
@@ -129,8 +198,13 @@ public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
     case .moduleTooLarge(let id, let size): "A module in \(id).hsr is too large (\(size) bytes)."
     case .notInstalled(let id): "No installed .hsr file has App id \(id)."
     case .componentMissing(let id, let component): "App \(id) has no \(component)."
+    case .invalidHostTool(let id, let tool):
+      "App \(id) names host tool \"\(tool)\"; a host tool is an executable's bare name, such as `kcode`."
     case .tooManyCoreTools(let id, let count):
       "App \(id) names \(count) core tools; at most \(HSRAppPackage.maximumCoreTools)."
+    case .invalidVersionControl(let id):
+      "\(id)'s versionControl needs a system id, a name and an HSR plugin to adapt it."
+    case .invalidScriptInterface(let id, let reason): "\(id)'s script interface is invalid: \(reason)"
     }
   }
 }

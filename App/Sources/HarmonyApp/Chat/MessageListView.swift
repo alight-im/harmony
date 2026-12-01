@@ -1,5 +1,7 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 /// The conversation's messages in a scroll view that stays at the bottom while
@@ -25,11 +27,17 @@ struct MessageListView: View {
   var dock: ComposerDockLink?
   /// Room kept above the first message, when the list runs under something.
   var topInset: CGFloat = 0
+  /// Where the chat switched to Work, shown under the message it follows;
+  /// nil for a conversation that did not switch.
+  var workSwitch: WorkSwitchMarker?
+  /// The conversation shown, whose running tasks the transcript ends with
+  /// (``RunningTasksLink``).
+  var conversation: String?
 
   static let bottomID = "message-list-bottom"
 
   @State private var scrollDriver = MessageListScrollDriver()
-  @Environment(ToastCenter.self) private var toastCenter
+  @Environment(\.showBanner) private var showBanner
   @Environment(SendFlight.self) private var flight: SendFlight?
   @State private var didInitialScroll = false
   @State private var tailTop: CGFloat = 0
@@ -60,6 +68,8 @@ struct MessageListView: View {
 
   /// The turn still generating: its messages get no controls until it stops.
   private var liveIDs: Set<String> {
+    // Messages waiting for the reply's next step show after it (Steering).
+    let messages = messages.filter { $0.id != ConversationModel.waitingMessagesID }
     guard let last = messages.last, last.isStreaming else { return [] }
     guard last.role == .assistant, messages.count > 1, messages[messages.count - 2].role == .user
     else { return [last.id] }
@@ -77,7 +87,7 @@ struct MessageListView: View {
       onSelectVersion: onSelectVersion,
       onOpenArtifact: onOpenArtifact
     )
-    .id(message.id)
+    .id(message.rowIdentity)
     .onGeometryChange(for: CGFloat.self) {
       $0.frame(in: .named(Self.space)).minY
     } action: { top in
@@ -153,16 +163,31 @@ struct MessageListView: View {
   }
 
   private var rows: some View {
-    VStack(spacing: messageDensity.messageSpacing) {
-      ForEach(shown) { message in
-        row(message)
+    VStack(spacing: 0) {
+      VStack(spacing: messageDensity.messageSpacing) {
+        ForEach(shown, id: \.rowIdentity) { message in
+          row(message)
+          if let workSwitch, workSwitch.upgrade.after == message.id {
+            WorkSwitchDivider(upgrade: workSwitch.upgrade, place: workSwitch.place)
+          }
+        }
+        if let notice {
+          ComposerNoticeBanner(text: notice, onDismiss: onDismissNotice)
+            .transition(.opacity)
+        }
       }
-      if let notice {
-        ComposerNoticeBanner(text: notice, onDismiss: onDismissNotice)
-          .transition(.opacity)
+      // At the end of the reply and part of it: it sits under the reply's
+      // last row at the reply's own spacing, not a message's, and scrolls
+      // with the conversation rather than riding on the composer.
+      if let conversation {
+        RunningTasksLink(
+          conversation: conversation, messages: messages, spacingAbove: messageDensity.bubbleInternalSpacing
+        )
+        .padding(.horizontal, 4)
       }
       Color.clear
         .frame(height: 1)
+        .padding(.top, messageDensity.messageSpacing)
         .id(Self.bottomID)
     }
     .coordinateSpace(.named(Self.space))
@@ -181,7 +206,7 @@ struct MessageListView: View {
         first: shown.first?.id,
         hasEarlier: messages.count > windowSize,
         contains: { id in shown.contains { $0.id == id } },
-        content: rows.environment(toastCenter).environment(flight)
+        content: rows.environment(\.showBanner, showBanner).environment(flight)
       )
       .ignoresSafeArea()
     }

@@ -4,7 +4,7 @@ import HarmonyCore
 import HarmonyHSR
 
 /// Synchronous adapter for HSR's WebAssembly host ABI. The replica connection
-/// stays async; a single bounded wait bridges it to WasmKit's sync import.
+/// stays async; a single bounded wait bridges it to Wasmtime's sync import.
 struct HSRConnectionBridge: Sendable {
   let connection: HarmonyConnection
   let timeoutSeconds: Int64
@@ -18,6 +18,20 @@ struct HSRConnectionBridge: Sendable {
     let conversation = conversation
     let task = Task.detached { [connection] in
       do {
+        if HSRSchedulerOperations.handles(operation) {
+          reply.complete(.success(try await HSRSchedulerOperations(connection: connection, appID: appID)
+            .perform(operation, payload: payload)))
+          return
+        }
+        if operation.hasPrefix("reviews.") || operation.hasPrefix("serviceHooks.") {
+          reply.complete(.success(try await ReviewOperations(connection: connection).perform(operation, payload: payload)))
+          return
+        }
+        if operation.hasPrefix("librarian.") {
+          reply.complete(.success(try await LibrarianOperations(connection: connection, conversation: conversation)
+            .perform(operation, payload: payload)))
+          return
+        }
         if operation.hasPrefix("agents.") || operation == "models.list" {
           reply.complete(.success(try await SubagentOperations(connection: connection, conversation: conversation)
             .perform(operation, payload: payload)))
@@ -60,6 +74,18 @@ struct HSRConnectionBridge: Sendable {
     appID: String, operation: String, payload: Data, connection: HarmonyConnection
   ) async throws -> Data {
     switch operation {
+    case "settings.autoSyncWorkspaces":
+      let preferences = try await Self.preferences(connection)
+      return try JSONEncoder().encode(preferences.autoSyncWorkspaces ?? false)
+
+    case "settings.setAutoSyncWorkspaces":
+      let enabled = try JSONDecoder().decode(Bool.self, from: payload)
+      let current = try await Self.preferences(connection)
+      var save = PreferencesSave(keeping: current, at: TunnelAgent.now())
+      save.autoSyncWorkspaces = enabled
+      try await connection.savePreferences(save)
+      return try JSONEncoder().encode(true)
+
     case "appData.read":
       guard !appID.isEmpty else { throw HSRConnectionBridgeError.appIDMissing }
       let request = try JSONDecoder().decode(HSRAppDataReadRequest.self, from: payload)
@@ -89,8 +115,8 @@ struct HSRConnectionBridge: Sendable {
         let pages = snapshot.value.map { page in
           HSRPage(
             id: page.page, parent: page.parent, title: page.title, icon: page.icon,
-            section: page.section, blocks: page.blocks, order: page.order,
-            project: page.project, created: page.created, updated: page.updated)
+            section: page.section, order: page.order,
+            project: page.project, version: page.version, created: page.created, updated: page.updated)
         }
         return try JSONEncoder().encode(pages)
       }
@@ -98,20 +124,35 @@ struct HSRConnectionBridge: Sendable {
 
     case "pages.save":
       let page = try JSONDecoder().decode(HSRPage.self, from: payload)
+      let existing = try await Self.page(page.id, connection: connection)
       try await connection.savePage(PageSave(
         page: page.id, parent: page.parent, title: page.title, icon: page.icon,
-        section: page.section, blocks: page.blocks, order: page.order,
-        project: page.project, at: page.updated))
+        section: page.section, blocks: existing?.blocks ?? [], order: page.order,
+        project: page.project, expectedVersion: page.version, app: appID.isEmpty ? nil : appID, at: page.updated))
       return try JSONEncoder().encode(true)
 
     case "pages.delete":
       let page = try JSONDecoder().decode(HSRPageID.self, from: payload)
-      try await connection.deletePage(PageTarget(page: page.id))
+      try await connection.deletePage(PageTarget(page: page.id, app: appID.isEmpty ? nil : appID, at: TunnelAgent.now()))
       return try JSONEncoder().encode(true)
 
     default:
       throw HSRConnectionBridgeError.unsupportedOperation(operation)
     }
+  }
+
+  /// The first preferences the server confirms.
+  private static func preferences(_ connection: HarmonyConnection) async throws -> PreferencesRecord {
+    for try await snapshot in connection.preferences() where snapshot.isSynced { return snapshot.value }
+    throw HSRConnectionBridgeError.queryEnded
+  }
+
+  /// The page `id` as the replica holds it once synced, or nil.
+  static func page(_ id: String, connection: HarmonyConnection) async throws -> PageRecord? {
+    for try await snapshot in connection.pages() where snapshot.isSynced {
+      return snapshot.value.first { $0.page == id }
+    }
+    throw HSRConnectionBridgeError.queryEnded
   }
 }
 

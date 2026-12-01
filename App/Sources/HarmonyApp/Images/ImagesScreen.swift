@@ -1,5 +1,7 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
+import HarmonyUI
 import SwiftUI
 
 #if os(iOS)
@@ -87,9 +89,6 @@ private struct ImagesContent: View {
     .overlay(alignment: .top) { topBar }
     .safeAreaInset(edge: .bottom) {
       VStack(spacing: 6) {
-        if let message = errorMessage {
-          Text(message).font(.caption).foregroundStyle(.red)
-        }
         composer
       }
       // The resting composer clears the tab bar; the keyboard, taller,
@@ -102,6 +101,7 @@ private struct ImagesContent: View {
     }
     .background(Color.harmonySystemBackground)
     .ignoresSafeArea()
+    .errorBanner(errorMessage)
     #if os(iOS)
       .task {
         for await note in NotificationCenter.default.notifications(named: UIResponder.keyboardWillShowNotification) {

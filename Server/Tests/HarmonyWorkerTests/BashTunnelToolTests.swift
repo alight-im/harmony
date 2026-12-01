@@ -24,7 +24,7 @@ struct BashTunnelToolTests {
         seen: seen.map { now - $0 }, created: now))
     }
     return TunnelTools(
-      owner: owner, conversation: "c1", device: device, folder: folder, offersV4APatch: false,
+      owner: owner, conversation: "c1", device: device, folder: folder,
       database: harness.database, server: harness.server)
   }
 

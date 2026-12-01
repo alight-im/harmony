@@ -61,12 +61,7 @@ enum AppMutations {
     let rows = HarmonyRows(run)
     let record = try await installed(change.app, rows, caller)
     guard !record.builtIn else { throw FunctionFailure.refused("\(record.name) is built in; disable it instead") }
-    for version in try await rows.all(AppVersionRecord.self, where: [
-      .equals("owner", record.owner), .equals("app", record.app),
-    ]) {
-      try await rows.remove(version.key)
-    }
-    try await rows.remove(record.key)
+    try await AppRemoval.remove(record, in: rows)
     return .bool(true)
   }
 

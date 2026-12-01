@@ -1,4 +1,5 @@
 import HarmonyClient
+import HarmonyUI
 import SwiftUI
 
 /// A stored picture, loaded through the app's ``FileTransfer`` and decoded

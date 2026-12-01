@@ -8,7 +8,25 @@ enum HarmonyQueries {
       projects, conversations, conversationPage, conversation, projectItems, messages, command, preferences, models,
       artifacts, appData, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
       modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
-    ]
+      pluginHooks, timers, librarianAsk,
+    ] + ReviewQueries.all + InspectionQueries.all + AppFunctionQueries.all + BotQueries.all
+  }
+
+  /// One App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
+  static let pluginHooks = QueryFunction(name: HarmonyQueryName.pluginHooks.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(PluginHookTarget.self, from: arguments)
+    return try Check.answer(try await HarmonyRows(run).all(
+      PluginHookRecord.self, where: [.equals("owner", owner), .equals("app", target.app)]))
+  }
+
+  /// One App's timers, by when they fire next (SCHEDULER.md).
+  static let timers = QueryFunction(name: HarmonyQueryName.timers.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(PluginHookTarget.self, from: arguments)
+    let timers = try await HarmonyRows(run).all(
+      TimerRecord.self, where: [.equals("owner", owner), .equals("createdBy", target.app)])
+    return try Check.answer(timers.sorted { ($0.nextRun, $0.timer) < ($1.nextRun, $1.timer) })
   }
 
   /// The account's Apps at their current version, then the catalog's Apps
@@ -19,6 +37,20 @@ enum HarmonyQueries {
     let mine = try await rows.all(AppRecord.self, where: [.equals("owner", owner)])
     let versions = try await rows.all(AppVersionRecord.self, where: [.equals("owner", owner)])
     let catalog = try await rows.all(AppCatalogRecord.self)
+    // Each App shows its publisher's name, kept once per publisher. A
+    // database from before publishers (a server not yet updated, and the
+    // app's replica of it) has no such table: the Apps still list, under
+    // their publisher's id.
+    let publisherRows: [PublisherRecord]
+    do {
+      publisherRows = try await rows.all(PublisherRecord.self)
+    } catch FunctionFailure.missingTable(HarmonyTable.publishers.name) {
+      publisherRows = []
+    }
+    var publishers: [String: (name: String, mayRename: Bool)] = [:]
+    for publisher in publisherRows {
+      publishers[publisher.publisher] = (publisher.name, try await PublisherMutations.mayRename(publisher, owner, rows))
+    }
     var listings: [AppListing] = []
     for record in mine.sorted(by: { $0.name.lowercased() < $1.name.lowercased() }) {
       let kept = versions.filter { $0.app == record.app }.sorted { $0.uploaded > $1.uploaded }
@@ -26,14 +58,18 @@ enum HarmonyQueries {
       listings.append(AppListing(
         app: record.app, version: record.current, sha256: current.sha256, details: current.details, installed: true,
         enabled: record.enabled, builtIn: record.builtIn, versions: kept.map(\.version),
-        sections: catalog.first { $0.app == record.app }?.sections ?? []))
+        sections: catalog.first { $0.app == record.app }?.sections ?? [],
+        publisherName: publishers[current.details.publisher]?.name,
+        canRenamePublisher: publishers[current.details.publisher]?.mayRename))
     }
     let installed = Set(mine.map(\.app))
     for offered in catalog where !installed.contains(offered.app) {
       listings.append(AppListing(
         app: offered.app, version: offered.version, sha256: offered.sha256, details: offered.details,
         installed: false, enabled: false,
-        builtIn: false, versions: [], sections: offered.sections))
+        builtIn: false, versions: [], sections: offered.sections,
+        publisherName: publishers[offered.details.publisher]?.name,
+        canRenamePublisher: publishers[offered.details.publisher]?.mayRename))
     }
     return try Check.answer(listings)
   }
@@ -43,7 +79,9 @@ enum HarmonyQueries {
     let rows = HarmonyRows(run)
     let record = try await rows.find(AccountRecord.Key(owner: owner))
     let custom = try await rows.all(PlanRecord.self, where: [])
-    return try Check.answer(AccountStanding(account: record, custom: custom))
+    var standing = AccountStanding(account: record, custom: custom)
+    standing.owner = owner
+    return try Check.answer(standing)
   }
 
   /// The caller's context export state, or nothing when never recorded
@@ -106,10 +144,15 @@ enum HarmonyQueries {
     let owner = try caller.owner
     let query = try Check.arguments(MessagesQuery.self, from: arguments)
     let access = HarmonyRows(run)
-    var rows = try await access.all(MessageRecord.self,
-      where: [.equals("owner", owner), .equals("conversation", query.conversation)],
-      orderedBy: [Order(column: "created")]
-    )
+    let named: [Condition] = [.equals("owner", owner), .equals("conversation", query.conversation)]
+    var rows: [MessageRecord]
+    if let latest = query.latest {
+      rows = try await access.all(MessageRecord.self, where: named,
+        orderedBy: [Order(column: "created", direction: .descending)], limit: max(latest, 1)
+      ).reversed()
+    } else {
+      rows = try await access.all(MessageRecord.self, where: named, orderedBy: [Order(column: "created")])
+    }
     // A streaming reply's text so far lives in its streams. Reading them here
     // records their keys, so every new chunk re-runs this query.
     let streams = await access.streams()
@@ -143,37 +186,7 @@ enum HarmonyQueries {
   /// (docs/DATA.md, Model logins).
   static let models = QueryFunction(name: HarmonyQueryName.models.rawValue) { run, caller, _ in
     let owner = try caller.owner
-    let rows = HarmonyRows(run)
-    let logins = try await rows.all(ModelLoginRecord.self, where: [.equals("owner", owner)])
-      .sorted { ($0.order, $0.created) < ($1.order, $1.created) }
-    let providers = try await rows.all(ProviderRecord.self).map { provider in
-      guard let kind = ModelLoginProvider(catalogProvider: provider.provider) else { return provider }
-      var mine = provider
-      let linked = logins.filter { $0.provider == kind }
-      guard !linked.isEmpty else {
-        // Without a login of its own, only what Harmony serves everyone
-        // (Accounts: Harmony-served models).
-        if provider.harmonyServes == true {
-          mine.models = provider.models.filter { HarmonyServedModels.serves($0.model) }
-          mine.available = provider.available && !mine.models.isEmpty
-        } else {
-          mine.available = false
-        }
-        return mine
-      }
-      // Only the models a login of the account serves, under the id that
-      // login uses (docs/DATA.md, Model logins, served models).
-      let published = Dictionary(provider.models.map { ($0.model, $0) }, uniquingKeysWith: { first, _ in first })
-      mine.models = ModelCatalogOrder.newestFirst.compactMap { model in
-        guard let id = ServedModels.id(of: model, on: kind.service, logins: linked) else { return nil }
-        return published[id] ?? CatalogModel(
-          model: id, displayName: model.displayName, namespace: model.identity.family.displayName,
-          reasoningEfforts: model.capabilities.reasoningEfforts)
-      }
-      mine.available = provider.available && !mine.models.isEmpty
-      return mine
-    }
-    return try Check.answer(providers)
+    return try Check.answer(try await AccountModels.providers(of: owner, in: HarmonyRows(run)))
   }
 
   // MARK: Library and memory
@@ -320,6 +333,14 @@ enum HarmonyQueries {
 
   /// One of the caller's calls by id, whatever its state; nil when there is
   /// none (a forwarded call's caller follows it until it is `done`).
+  /// One of the caller's librarian asks (docs/DATA.md, Asking the
+  /// librarian).
+  static let librarianAsk = QueryFunction(name: HarmonyQueryName.librarianAsk.rawValue) { run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(LibrarianAskTarget.self, from: arguments)
+    return try Check.answer(try await HarmonyRows(run).find(LibrarianAskRecord.Key(owner: owner, ask: target.ask)))
+  }
+
   static let tunnelCall = QueryFunction(name: HarmonyQueryName.tunnelCall.rawValue) { run, caller, arguments in
     let owner = try caller.owner
     let target = try Check.arguments(TunnelCallTarget.self, from: arguments)

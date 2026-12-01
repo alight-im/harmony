@@ -39,8 +39,13 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   public var thinking: String?
   /// The last message of the branch being shown.
   public var activeLeaf: String?
-  /// The Work folder this conversation acts in.
+  /// The Work folder's path the conversation works in, picked with its
+  /// computer when it was made; nil when that computer had no Work folder
+  /// (docs/DATA.md, Where a conversation works).
   public var folder: String?
+  /// The computer the conversation works on: a tunnel device id, or nil for
+  /// Cloud (docs/DATA.md, Where a conversation works).
+  public var device: String?
   /// Whether experimental bash mode is on (docs/BASH_MODE.md); nil when off.
   public var bashMode: Bool?
   /// Why the last reply failed, shown in the composer on every device until
@@ -74,11 +79,31 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// The conversation whose sub-agent this is; nil for every other
   /// (docs/DATA.md, Sub-agents).
   public var parent: String?
+
+  /// Whether it is in the person's lists (sidebar, Chat, Work, projects,
+  /// search): not a temporary chat, and not a sub-agent, which shows only
+  /// inside its parent's Tasks (docs/DATA.md, Sub-agents).
+  public var isListed: Bool { temporary == nil && parent == nil }
   /// Messages waiting for a working reply's next step, oldest first; nil
   /// when none (docs/DATA.md, Sub-agents, Steering).
   public var steering: [String]?
+  /// Events waiting for the reply's next step, oldest first: messages sent
+  /// into a running reply, sub-agent reports, monitor output and endings,
+  /// workspace sync results; nil when none (docs/DATA.md, Conversation
+  /// events). `steering` is what older servers wrote, still taken.
+  public var events: [ConversationEvent]?
+  /// How this chat became Work; nil for every conversation that did not
+  /// (docs/DATA.md, Where a conversation works).
+  public var upgrade: WorkUpgrade?
+  /// The code review this conversation is a session of; nil for every other
+  /// (docs/REVIEW.md, Review sessions).
+  public var review: String?
 
   public var id: String { conversation }
+
+  /// Whether the conversation is a code review's session, which Work lists
+  /// only when asked to (docs/REVIEW.md, Review sessions).
+  public var isReviewSession: Bool { review != nil }
 
   /// The login `provider` served the conversation with, if any.
   public func login(for provider: ModelLoginProvider) -> String? {
@@ -100,6 +125,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
     thinking: String? = nil,
     activeLeaf: String? = nil,
     folder: String? = nil,
+    device: String? = nil,
     bashMode: Bool? = nil,
     failure: String? = nil,
     unsent: UnsentMessage? = nil,
@@ -125,6 +151,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
     self.thinking = thinking
     self.activeLeaf = activeLeaf
     self.folder = folder
+    self.device = device
     self.bashMode = bashMode
     self.failure = failure
     self.unsent = unsent

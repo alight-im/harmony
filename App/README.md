@@ -2,8 +2,8 @@
 
 The SwiftUI app for iOS and macOS, a pure SwiftPM package on `HarmonyClient`
 (`../Core`). Data reaches it only through KwiftDB sync over QUIC; sign-in is
-Clerk, and the Clerk session token is the connection's credential (see
-`../docs/DATA.md`).
+the device's Alight Account, whose access token is the connection's
+credential (see `../docs/DATA.md`, Sign-in).
 
 - `Sources/HarmonyApp` is the library with the views and app logic.
   `App/` holds the root, `Shell/` the sliding sidebar, `Conversations/` the

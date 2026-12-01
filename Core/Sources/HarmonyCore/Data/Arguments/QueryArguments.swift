@@ -23,7 +23,13 @@ public struct ProjectItems: Codable, Sendable, Equatable {
 /// Arguments of `harmony-messages`.
 public struct MessagesQuery: Codable, Sendable, Equatable {
   public var conversation: String
-  public init(conversation: String) { self.conversation = conversation }
+  /// Only the newest this many messages, oldest first: the page a chat
+  /// list keeps ready for each chat it shows. Nil for every message.
+  public var latest: Int?
+  public init(conversation: String, latest: Int? = nil) {
+    self.conversation = conversation
+    self.latest = latest
+  }
 }
 
 /// Arguments of `harmony-command`.
@@ -53,5 +59,45 @@ public struct ConversationPage: Codable, Sendable, Equatable {
   public init(conversations: [ConversationRecord], next: String?) {
     self.conversations = conversations
     self.next = next
+  }
+}
+
+/// The arguments of `harmony-app-functions` (docs/DATA.md, App functions).
+public struct AppFunctionsQuery: Codable, Sendable, Equatable {
+  /// The most functions one page holds.
+  public static let pageSize = 100
+
+  public var app: String
+  /// The version; nil for the published one.
+  public var version: String?
+  /// The group, by the name it loads with (`HSRAWS.EC2`); empty for the
+  /// ungrouped functions, nil for every function.
+  public var group: String?
+  /// Words every function found holds in its name or description.
+  public var search: String?
+  /// The page after this cursor, from the last page's `next`.
+  public var after: String?
+
+  public init(app: String, version: String? = nil, group: String? = nil, search: String? = nil, after: String? = nil) {
+    self.app = app
+    self.version = version
+    self.group = group
+    self.search = search
+    self.after = after
+  }
+}
+
+/// One page of an App's functions.
+public struct AppFunctionsPage: Codable, Sendable, Equatable {
+  public var functions: [AppDetails.Function]
+  /// The cursor of the next page; nil on the last.
+  public var next: String?
+  /// How many functions match in all.
+  public var total: Int
+
+  public init(functions: [AppDetails.Function], next: String?, total: Int) {
+    self.functions = functions
+    self.next = next
+    self.total = total
   }
 }

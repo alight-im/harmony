@@ -98,7 +98,7 @@ target_link_libraries(harmony-relay PRIVATE harmony-core)
 add_executable(harmony-tunnel src/tunnel_host_main.cpp)
 target_link_libraries(harmony-tunnel PRIVATE harmony-core)
 
-add_executable(harmony-core-tests tests/store_tests.cpp)
+add_executable(harmony-core-tests Tests/store_tests.cpp)
 target_link_libraries(harmony-core-tests PRIVATE harmony-core)
 target_include_directories(harmony-core-tests PRIVATE src)
 add_test(NAME harmony-core-tests COMMAND harmony-core-tests)

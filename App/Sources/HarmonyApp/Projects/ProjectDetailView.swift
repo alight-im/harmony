@@ -29,6 +29,7 @@ struct ProjectDetailView: View {
             ProjectConversationRow(conversation: conversation)
           }
           .tint(.primary)
+          .warmsConversation(conversation.conversation)
           .onAppear {
             if searchText.isEmpty, conversation.id == filteredConversations.last?.id {
               app.list.loadMoreConversations()
@@ -43,6 +44,7 @@ struct ProjectDetailView: View {
       }
     }
     .listStyle(.plain)
+    .warmConversationOrder(filteredConversations.map(\.conversation))
     .overlay { emptyState }
     .navigationTitle(project.title)
     #if os(iOS)

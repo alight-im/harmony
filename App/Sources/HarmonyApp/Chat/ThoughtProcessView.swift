@@ -1,3 +1,4 @@
+import HarmonyUI
 import SwiftUI
 
 /// The full reasoning text of a reply.
@@ -8,13 +9,12 @@ struct ThoughtProcessView: View {
   var content: String
 
   var body: some View {
-    List {
+    SheetList {
       Text(InlineMarkdown.attributed(content))
         .font(.body)
         .textSelection(.enabled)    }
     .transaction { $0.animation = nil }
     .navigationTitle("Thought Process")
-    .sheetPage()
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

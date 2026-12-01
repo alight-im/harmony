@@ -53,6 +53,46 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case appCatalog = "app_catalog"
   /// Context export sessions (docs/DATA.md, Context export).
   case recordings
+  /// Hooks Apps' plugins registered (PLUGIN_ARCHITECTURE.md, Hooks).
+  case pluginHooks = "plugin_hooks"
+  /// The scheduler's timers (SCHEDULER.md).
+  case timers
+  /// Owner-scoped bot definitions (BOTS.md).
+  case bots
+  /// Durable, server-written Agent Bot wake requests, separate from plugin runs.
+  case botWakes = "bot_wakes"
+  /// The scheduler's runs: timers' plugin runs and hook runs (SCHEDULER.md).
+  case scheduledRuns = "scheduled_runs"
+  /// Requests Work scripts made of the librarian (docs/DATA.md, Asking the
+  /// librarian).
+  case librarianAsks = "librarian_asks"
+  /// Server-only: the outside sign-in identities and the Harmony account each
+  /// signs in as (docs/DATA.md, Sign-in); no query reads it.
+  case accountIdentities = "account_identities"
+  /// The account's code review settings (REVIEW.md, Settings).
+  case reviewSettings = "review_settings"
+  /// Code reviews, from request to publication (REVIEW.md, The pipeline).
+  case codeReviews = "code_reviews"
+  /// Hooks other Alight services called for the account (docs/HOOKS.md).
+  case hookRequests = "hook_requests"
+  /// Server-only: the Alight programs each account's last token carried
+  /// (docs/DATA.md, Sign-in); no query reads it.
+  case accountPrograms = "account_programs"
+  /// Reports sent from the apps' shake sheet (docs/DATA.md, Feedback
+  /// reports); only `harmony-feedback-reports` reads it, for the CLI.
+  case feedbackReports = "feedback_reports"
+  /// Server-only: which feedback reports are resolved, and how (docs/DATA.md,
+  /// Feedback reports); read only joined to its report.
+  case feedbackResolutions = "feedback_resolutions"
+  /// Who publishes Apps, and their names, for everyone (docs/DATA.md,
+  /// Publishers).
+  case publishers
+  /// Every function of every published App version, for everyone, read a
+  /// group's page at a time (docs/DATA.md, App functions).
+  case appFunctions = "app_functions"
+  /// One row per model request the server made, what it cost and why
+  /// (docs/USAGE.md); read through `harmony-model-usage`.
+  case modelUsage = "model_usage"
 
   /// The table's name in the catalog.
   public var name: String { rawValue }
@@ -94,6 +134,22 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .appVersions: try HarmonyColumns.appVersions
       case .appCatalog: try HarmonyColumns.appCatalog
       case .recordings: try HarmonyColumns.recordings
+      case .pluginHooks: try HarmonyColumns.pluginHooks
+      case .timers: try HarmonyColumns.timers
+      case .bots: try HarmonyColumns.bots
+      case .botWakes: try HarmonyColumns.botWakes
+      case .scheduledRuns: try HarmonyColumns.scheduledRuns
+      case .librarianAsks: try HarmonyColumns.librarianAsks
+      case .accountIdentities: try HarmonyColumns.accountIdentities
+      case .reviewSettings: try HarmonyColumns.reviewSettings
+      case .codeReviews: try HarmonyColumns.codeReviews
+      case .hookRequests: try HarmonyColumns.hookRequests
+      case .accountPrograms: try HarmonyColumns.accountPrograms
+      case .feedbackReports: try HarmonyColumns.feedbackReports
+      case .feedbackResolutions: try HarmonyColumns.feedbackResolutions
+      case .publishers: try HarmonyColumns.publishers
+      case .appFunctions: try HarmonyColumns.appFunctions
+      case .modelUsage: try HarmonyColumns.modelUsage
       }
     }
   }
@@ -145,7 +201,7 @@ public enum HarmonySchema {
        let projectIndex = try await catalog.table(named: HarmonyTable.projectConversationIndex.name) {
       for row in try await catalog.query(Query(table: conversations)) {
         let record = try ValueDecoder().decode(ConversationRecord.self, from: .document(row))
-        guard record.temporary == nil else { continue }
+        guard record.isListed else { continue }
         if needsIndexBackfill {
           try await catalog.replace(Document(encoding: ConversationIndexRecord(record)), in: index)
         }

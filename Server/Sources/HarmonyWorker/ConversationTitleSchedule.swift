@@ -32,8 +32,10 @@ enum ConversationTitleSchedule {
   /// last one generated, so the person has not renamed it. A conversation
   /// never titled under this rule (``ConversationRecord/generatedTitle`` nil)
   /// takes only its first two titles, so a rename made before it can never
-  /// be overwritten later.
+  /// be overwritten later. A code review session keeps the title its review
+  /// gave it (docs/REVIEW.md, Review sessions).
   static func mayRetitle(_ conversation: ConversationRecord, userMessages: Int) -> Bool {
+    guard !conversation.isReviewSession else { return false }
     guard let generated = conversation.generatedTitle else { return userMessages <= 2 }
     return generated == conversation.title
   }

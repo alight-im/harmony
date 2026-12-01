@@ -27,8 +27,13 @@ public final class ConversationModel {
   public var thinking: String?
   /// The kind the conversation is created with by its first message.
   public var newKind: ConversationKind = .chat
-  /// The Work folder a new Work conversation acts in; nil for none.
+  /// The Work folder's path a new conversation works in, chat or Work;
+  /// nil when its computer has none (docs/DATA.md, Where a conversation
+  /// works).
   public var newFolder: String?
+  /// The computer a new conversation works on: a tunnel device id, or nil
+  /// for Cloud.
+  public var newDevice: String?
   /// Set to start the new conversation as a temporary one.
   public var newTemporary: TemporaryChat?
   /// The experimental bash-mode choice for a conversation that does not exist
@@ -63,6 +68,16 @@ public final class ConversationModel {
     self.connection = connection
     self.minter = minter
     (modelChoices, modelChoiceSink) = AsyncStream.makeStream(of: ConversationSave.self, bufferingPolicy: .unbounded)
+    // A warm conversation shows at once; the subscription takes over when
+    // its first snapshot arrives.
+    if let warm = WarmConversations.entry(id) {
+      conversation = warm.record
+      if let tree = warm.tree {
+        self.tree = tree
+        isSynced = warm.isSynced
+      }
+      rebuild()
+    }
   }
 
   /// Whether experimental bash mode is on: the conversation's durable state,
@@ -100,7 +115,26 @@ public final class ConversationModel {
   /// the worker's reply takes its place when it starts. A send the server
   /// refuses is undone on the replica, and the waiting reply goes with it.
   public var shownMessages: [ChatMessage] {
-    guard let conversation, conversation.runState != .idle, let last = messages.last, last.role == .user else {
+    let waiting = waitingMessages
+    guard let conversation, !waiting.isEmpty else { return branchWithWaitingReply }
+    // Messages sent into the running reply show after it until it reads
+    // them (docs/DATA.md, Steering).
+    let pending = MessageRecord(
+      owner: conversation.owner, conversation: id, message: Self.waitingMessagesID, parent: messages.last?.id,
+      role: .system, text: "", parts: waiting.map(MessagePart.init(event:)), state: .sent,
+      created: waiting[0].at, updated: waiting[waiting.count - 1].at)
+    return branchWithWaitingReply
+      + [ChatMessage(record: pending, position: BranchPosition(versions: [pending.message], index: 0))]
+  }
+
+  /// The id of the row holding ``waitingMessages`` in ``shownMessages``.
+  public static let waitingMessagesID = "waiting-messages"
+
+  /// ``messages``, and the reply that has not started yet.
+  private var branchWithWaitingReply: [ChatMessage] {
+    // A `system` message (events, docs/DATA.md, Conversation events) is
+    // answered like the person's.
+    guard let conversation, conversation.runState != .idle, let last = messages.last, last.role != .assistant else {
       return messages
     }
     let waiting = MessageRecord(
@@ -151,6 +185,7 @@ public final class ConversationModel {
       let built = await MessageTree.building(snapshot.value)
       isSynced = snapshot.isSynced
       tree = built
+      WarmConversations.store(built, isSynced: snapshot.isSynced, for: id)
       rebuild()
       Self.logger.debug("messages", metadata: [
         "conversation": "\(id)", "rows": "\(snapshot.value.count)", "shown": "\(messages.count)",
@@ -165,6 +200,7 @@ public final class ConversationModel {
         "conversation": "\(id)", "found": "\(record != nil)", "run": "\(record.map { "\($0.runState)" } ?? "-")",
       ])
       conversation = record
+      if let record { WarmConversations.store(record) }
       settleModelChoice()
       rebuild()
       if conversation?.unread == true { await markRead() }
@@ -241,6 +277,33 @@ public final class ConversationModel {
     ))
   }
 
+  /// The messages sent into the running reply that it has not read yet,
+  /// oldest first: shown after it, as the person's, until its next step
+  /// takes them (docs/DATA.md, Steering).
+  public var waitingMessages: [ConversationEvent] {
+    guard isReplying else { return [] }
+    return (conversation?.events ?? []).filter { $0.kind == .message }
+  }
+
+  /// Sends `text` into the running reply (docs/DATA.md, Steering): with
+  /// `interrupts` (the default) it goes in at once and the tool the reply
+  /// waits on becomes a background job; without, at the reply's next step.
+  /// A reply that ended meanwhile is sent `text` as a new message instead.
+  ///
+  /// - Returns: Whether the server took it.
+  @discardableResult
+  public func steer(_ text: String, interrupts: Bool = true) async -> Bool {
+    do {
+      let steered = try await connection.steer(SteerMessage(
+        conversation: id, text: text, at: minter.now(), message: minter.id(), interrupts: interrupts))
+      if steered { return true }
+    } catch {
+      record(error)
+      return false
+    }
+    return await send(text)
+  }
+
   /// Asks the worker to stop the running reply.
   public func stop() async {
     guard isReplying, !isStopping else { return }
@@ -296,7 +359,7 @@ public final class ConversationModel {
     let title = String(text.prefix(60)).trimmingCharacters(in: .whitespacesAndNewlines)
     return NewConversation(
       project: project, title: title.isEmpty ? "New conversation" : title, kind: newKind,
-      folder: newKind == .work ? newFolder : nil, bashMode: newBashMode,
+      folder: newFolder, device: newDevice, bashMode: newBashMode,
       temporary: project == nil ? newTemporary : nil)
   }
 
