@@ -1,5 +1,6 @@
 import AI
 import AISubscriptions
+import AISubscriptionsInternal
 import Foundation
 import HarmonyAuth
 import HarmonyCore
@@ -75,7 +76,7 @@ struct ModelSignInWorker: Sendable {
           client: client, redirect: request.redirect, challenge: pkce.challenge, state: pkce.state,
           nonce: pkce.nonce, hostID: hostID, agentName: "Harmony"
         ).absoluteString
-    case .nvidiaNIM, .openRouter:
+    case .nvidiaNIM, .openRouter, .devin:
       throw SignInFailure("\(request.provider.title) uses an API key instead of browser sign-in.")
     }
     next.state = .open
@@ -117,7 +118,7 @@ struct ModelSignInWorker: Sendable {
       guard scopes.contains(OpenAISignIn.directUse) else {
         throw SignInFailure("This OpenAI plan cannot be used directly by apps.")
       }
-    case .nvidiaNIM, .openRouter:
+    case .nvidiaNIM, .openRouter, .devin:
       throw SignInFailure("\(request.provider.title) uses an API key instead of browser sign-in.")
     }
 

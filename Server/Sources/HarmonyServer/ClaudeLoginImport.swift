@@ -1,5 +1,6 @@
 import AI
 import AISubscriptions
+import AISubscriptionsInternal
 import Foundation
 import HarmonyCore
 import HarmonyWorker

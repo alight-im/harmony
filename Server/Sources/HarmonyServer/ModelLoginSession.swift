@@ -1,5 +1,6 @@
 import AI
 import AISubscriptions
+import AISubscriptionsInternal
 import Foundation
 import HarmonyCore
 import HarmonyWorker
@@ -39,6 +40,10 @@ actor ModelLoginSession {
 
   /// A token good for at least ``refreshMargin``, refreshing first when needed.
   func accessToken() async throws -> String {
+    // A Devin login keeping only a `cog_` key mints its first session token.
+    if record.provider == .devin, record.access.isEmpty, DevinSessionMint.isAPIKey(record.refresh) {
+      return try await refresh(replacing: record.access).access
+    }
     if record.provider.usesAPIKey { return record.access }
     if !record.access.isEmpty, record.expires - milliseconds() > Self.refreshMargin {
       return record.access
@@ -80,6 +85,22 @@ actor ModelLoginSession {
           ServiceFailure(status: 401, kind: "model_login", message: "Sign in to OpenAI again."))
       }
       grant = try await OpenAISignIn.refresh(record.refresh, client: client, transport: transport)
+    case .devin:
+      // A login that keeps a durable `cog_` key (a Devin team plan) mints its
+      // own session tokens; one linked from the Devin CLI is relinked by the
+      // app when the CLI renews it.
+      guard DevinSessionMint.isAPIKey(record.refresh) else {
+        throw AIError.service(
+          ServiceFailure(
+            status: 401, kind: "model_login",
+            message: "Devin refused the session token: sign in again with `devin auth login`, then relink Devin."))
+      }
+      var minted = record
+      minted.access = try await DevinSessionMint.mint(apiKey: record.refresh, transport: transport)
+      minted.expires = .max
+      minted.updated = milliseconds()
+      try await rows.save(minted)
+      return minted
     }
     var fresh = record
     fresh.access = grant.access

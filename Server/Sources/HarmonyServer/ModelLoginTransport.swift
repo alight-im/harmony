@@ -1,5 +1,6 @@
 import AI
 import AISubscriptions
+import AISubscriptionsInternal
 import Foundation
 import HarmonyCore
 import HarmonyWorker
@@ -9,7 +10,7 @@ import Logging
   import FoundationNetworking
 #endif
 
-/// Signs Claude, OpenAI, and NVIDIA NIM requests with a login of the account the request
+/// Signs Claude, OpenAI, NVIDIA NIM, OpenRouter and Devin requests with a login of the account the request
 /// is made for (``ModelLoginScope``), choosing the login by rotation or by
 /// the conversation's affinity, and moving to the next login when one is out
 /// of usage (docs/DATA.md, Model logins).
@@ -40,6 +41,13 @@ struct ModelLoginTransport: HTTPTransport {
     guard let provider = Self.provider(of: request) else { return try await base.open(request) }
     guard let scope = ModelLoginScope.current else {
       throw Self.failure(401, "A model request was made for no account.")
+    }
+    // Devin's surface is unofficial: only Alight internal developers, checked
+    // on every request (docs/DATA.md, Model logins).
+    if provider.requiresInternalDeveloper,
+      try await rows.programs(of: scope.owner)?.isInternalDeveloper != true
+    {
+      throw Self.failure(403, "\(provider.title) is available only to Alight internal developers.")
     }
     let all = try await rows.logins(of: scope.owner, with: provider)
     guard !all.isEmpty else {
@@ -146,10 +154,11 @@ struct ModelLoginTransport: HTTPTransport {
     -> HTTPResponse
   {
     let token = try await session.accessToken()
-    let response = try await base.open(Self.signed(request, with: token))
-    guard response.head.status == 401, !provider.usesAPIKey else { return response }
+    let response = try await base.open(try Self.signed(request, with: token, provider: provider))
+    // Keys do not refresh; a Devin login refreshes when it can mint.
+    guard response.head.status == 401, !provider.usesAPIKey || provider == .devin else { return response }
     let fresh = try await session.refresh(replacing: token)
-    return try await base.open(Self.signed(request, with: fresh.access))
+    return try await base.open(try Self.signed(request, with: fresh.access, provider: provider))
   }
 
   /// Whether `response` says the login is out of usage, and the response to
@@ -173,7 +182,7 @@ struct ModelLoginTransport: HTTPTransport {
         continuation.finish()
       }
       return (HTTPResponse(head: response.head, body: replay), limited)
-    case .nvidiaNIM, .openRouter:
+    case .nvidiaNIM, .openRouter, .devin:
       return (response, response.head.status == 429)
     }
   }
@@ -237,6 +246,8 @@ struct ModelLoginTransport: HTTPTransport {
   ///
   /// - Throws: When the body is not the JSON object a model request sends.
   static func model(of request: URLRequest) throws -> String? {
+    // Devin's requests are protobuf; their model is not read here.
+    if DevinRequestSigning.isPlaceholder(request) { return nil }
     guard let body = request.httpBody, !body.isEmpty else { return nil }
     struct Named: Decodable { let model: String? }
     do {
@@ -251,12 +262,22 @@ struct ModelLoginTransport: HTTPTransport {
     if authorization == "Bearer \(openAIKey)" { return .openai }
     if authorization == "Bearer \(nvidiaNIMKey)" { return .nvidiaNIM }
     if authorization == "Bearer \(openRouterKey)" { return .openRouter }
+    if DevinRequestSigning.isPlaceholder(request) { return .devin }
     if authorization == nil,
       request.value(forHTTPHeaderField: "anthropic-beta")?.contains(ClaudeSubscription.beta) == true
     {
       return .claude
     }
     return nil
+  }
+
+  /// `request` with a login's token: in Devin's `Basic` header and request
+  /// metadata, a Bearer token for everyone else.
+  private static func signed(_ request: URLRequest, with token: String, provider: ModelLoginProvider) throws
+    -> URLRequest
+  {
+    if provider == .devin { return try DevinRequestSigning.signing(request, with: token) }
+    return signed(request, with: token)
   }
 
   private static func signed(_ request: URLRequest, with token: String) -> URLRequest {
@@ -272,7 +293,7 @@ struct ModelLoginTransport: HTTPTransport {
       switch provider {
       case .claude: SubscriptionQuota.claude(head)
       case .openai: SubscriptionQuota.codex(head, now: now)
-      case .nvidiaNIM, .openRouter: nil as SubscriptionQuota?
+      case .nvidiaNIM, .openRouter, .devin: nil as SubscriptionQuota?
       }
     return quota.map { $0.windows.map(LoginUsageWindow.init) }
   }

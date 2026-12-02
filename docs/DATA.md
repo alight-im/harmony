@@ -828,9 +828,10 @@ Windsurf/Codeium language server's Connect RPC at
 `https://server.codeium.com` (`exa.api_server_pb.ApiServerService`:
 `GetChatMessage`, a server stream, for replies; `GetCascadeModelConfigs`
 for the models it serves; `GetUserStatus` for quota), hand-written
-protobuf in `swift-packages/ai-subscriptions` (`DevinSubscription`), auth
-`Basic <token>-<token>` with the person's `devin-session-token$…`. It is an
-unofficial internal surface, allowed for personal use under Devin's terms,
+protobuf in the private `swift-packages/ai-subscriptions-internal`
+(`DevinBackend`, `DevinSession`; never published, unlike the public
+`ai-subscriptions`), auth `Basic <token>-<token>` with the person's
+`devin-session-token$…`. It is an unofficial internal surface, allowed for personal use under Devin's terms,
 so it is offered **only to Alight Accounts with the `internal-developer`
 program** and never to anyone else:
 

@@ -41,6 +41,8 @@ let package = Package(
     .package(path: "../../../swift-packages/ai-sdk/openai"),
     .package(path: "../../../swift-packages/ai-sdk/anthropic"),
     .package(path: "../../../swift-packages/ai-subscriptions"),
+    // Claude and Devin subscription logins: private, never mirrored.
+    .package(path: "../../../swift-packages/ai-subscriptions-internal"),
     .package(path: "../../../swift-packages/kten"),
     .package(path: "../../../swift-packages/ai-sdk/openrouter"),
     .package(path: "../../../swift-packages/model-board"),
@@ -110,6 +112,7 @@ let package = Package(
         .product(name: "AIOpenAI", package: "openai"),
         .product(name: "AIAnthropic", package: "anthropic"),
         .product(name: "AISubscriptions", package: "ai-subscriptions"),
+        .product(name: "AISubscriptionsInternal", package: "ai-subscriptions-internal"),
         .product(name: "AsyncHTTPClient", package: "async-http-client"),
         .product(name: "NIOCore", package: "swift-nio"),
         .product(name: "NIOHTTP1", package: "swift-nio"),
@@ -132,8 +135,6 @@ let package = Package(
         .product(name: "Kten", package: "kten"),
         .product(name: "KwiftDBQUIC", package: "kwift-db"),
       ],
-      // Loopback certificates for the replicated-group tests.
-      resources: [.copy("Fixtures")],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),
