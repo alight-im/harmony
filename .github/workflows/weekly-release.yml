@@ -3,7 +3,7 @@ name: Weekly release
 # The same weekly release as the Kira packages: when the `version` constant
 # in every Package.swift names the current release week (`YY.month.week`, Europe/Paris, weeks capped at 4)
 # and RELEASE.md has a heading for it, the server's container image is
-# built for amd64 and arm64 and pushed to ghcr.io/tessera-os/harmony-server
+# built for amd64 and arm64 and pushed to ghcr.io/alight-im/harmony-server
 # as that version and `latest`, then the GitHub release is created with
 # RELEASE.md as its notes. Anything else skips.
 
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/tessera-os/harmony-server
+  IMAGE: ghcr.io/alight-im/harmony-server
 
 jobs:
   check:
@@ -101,8 +101,8 @@ jobs:
         with:
           app-id: ${{ secrets.CAIRN_APP_ID }}
           private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
-          owner: tessera-os
-          repositories: ai-subscriptions
+          owner: alight-im
+          repositories: alight-internal
           permission-contents: read
       - uses: actions/checkout@v4
         with:
