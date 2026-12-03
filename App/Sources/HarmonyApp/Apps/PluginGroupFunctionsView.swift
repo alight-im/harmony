@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// One group of an App's functions (PLUGIN_ARCHITECTURE.md, The Apps page),

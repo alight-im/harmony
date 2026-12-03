@@ -7,11 +7,10 @@
 	     another team falls back to its own group (AlightAccountKeychainGroup). -->
 	<key>keychain-access-groups</key>
 	<array>
-		<string>F3U5976KWH.ai.sunday.SundayAI</string>
-		<string>F3U5976KWH.com.sundaycloud.alight.account</string>
+		<string>F3U5976KWH.im.alight.harmony</string>
+		<string>$(AppIdentifierPrefix)im.alight.account</string>
 		<!-- Read once to move a Tessera Account item over; keep until every
 		     device has run a migrating version. -->
-		<string>F3U5976KWH.com.sundaycloud.tessera.account</string>
 	</array>
 </dict>
 </plist>

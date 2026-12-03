@@ -1,5 +1,4 @@
 import AlightUI
-import HarmonyUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI

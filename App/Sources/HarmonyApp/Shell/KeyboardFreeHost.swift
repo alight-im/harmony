@@ -15,6 +15,11 @@
   /// any safe area, so the content's own view is laid out `bottomOverhang`
   /// taller than its container, by UIKit itself; a taller SwiftUI frame is
   /// clamped back to the window (`SidebarLayerView.bottomOverhang`).
+  ///
+  /// A sheet, cover or alert presented from inside it is presented by this
+  /// hosting controller, and UIKit confines its backdrop (the dimming and
+  /// the receding view behind a sheet) to this controller's region. Content
+  /// here presents through the shell instead (``PresentFromShellAction``).
   struct KeyboardFreeHost<Content: View>: UIViewControllerRepresentable {
     var bottomOverhang: CGFloat = 0
     @ViewBuilder var content: Content

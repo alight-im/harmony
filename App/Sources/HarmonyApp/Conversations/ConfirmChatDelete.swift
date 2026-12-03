@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// Asks before a chat is deleted, in a small popover pointing at the chat.
@@ -26,7 +27,7 @@ struct ConfirmChatDelete: ViewModifier {
             .font(.body.weight(.semibold))
             .foregroundStyle(.red)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color.red.opacity(0.14), in: Capsule())
+            .alightSurface(.tinted(Color.red.opacity(0.14)), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

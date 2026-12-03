@@ -41,7 +41,7 @@ public struct CatalystTarget: DeploymentTarget {
   private var appBundle: AppBundle {
     AppBundle(
       info: InfoPlist(
-        bundleIdentifier: environment["HARMONY_CATALYST_BUNDLE_ID"] ?? "ai.sunday.SundayAI.catalyst",
+        bundleIdentifier: environment["HARMONY_CATALYST_BUNDLE_ID"] ?? "im.alight.harmony.catalyst",
         name: name,
         executable: Self.executable,
         version: environment["HARMONY_APP_VERSION"] ?? AppVersion().version,

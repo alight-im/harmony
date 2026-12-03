@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import Foundation
 import HarmonyCore
@@ -36,8 +37,8 @@ struct PaperIconPicker: View {
                 Text(emoji)
                   .font(.system(size: 28))
                   .frame(width: 44, height: 44)
-                  .background(
-                    emoji == current ? Color.accentColor.opacity(0.18) : Color.clear,
+                  .alightSurface(
+                    .tinted(emoji == current ? Color.accentColor.opacity(0.18) : Color.clear),
                     in: RoundedRectangle(cornerRadius: 10, style: .continuous))
               }
               .buttonStyle(.plain)

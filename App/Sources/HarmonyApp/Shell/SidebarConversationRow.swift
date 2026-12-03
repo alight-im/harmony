@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// One conversation in the sidebar: in Pinned, its kind's icon before the
@@ -18,7 +18,9 @@ struct SidebarConversationRow: View {
   /// Whether the row leads with its kind's icon, as pinned ones do.
   var showsKindIcon = false
   var onSelect: () -> Void
-  @State private var prompt: ConversationPrompt?
+  /// The menu's prompts are presented by the shell, over the whole window,
+  /// not from inside the sidebar (``ShellPresentation``).
+  @Environment(\.presentFromShell) private var presentFromShell
 
   var body: some View {
     HStack(spacing: 12) {
@@ -49,10 +51,10 @@ struct SidebarConversationRow: View {
       if conversation.runState != .idle {
         ProgressView()
           .controlSize(.mini)
-          .tint(Color.harmonySurfaceForeground)
+          .tint(Color.alightLabel)
       } else if conversation.unread {
         Circle()
-          .fill(Color.harmonySurfaceForeground)
+          .fill(Color.alightLabel)
           .frame(width: 7, height: 7)
       }
     }
@@ -61,15 +63,20 @@ struct SidebarConversationRow: View {
     .padding(.vertical, 4)
     .padding(.horizontal, 8)
     .frame(minHeight: Constants.minimumTapTarget)
-    .background(
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .fill(isSelected ? Color.harmonySurface : Color.clear)
-    )
+    .alightSurface(isSelected ? .raised : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .sidebarTap(onSelect)
     .contextMenu {
-      ConversationMenuItems(conversation: conversation, prompt: $prompt)
+      ConversationMenuItems(conversation: conversation, prompt: shellPrompt)
     }
-    .conversationPrompts(for: conversation, prompt: $prompt)
     .accessibilityLabel(conversation.title)
+  }
+
+  /// Hands the prompt the menu asks for to the shell.
+  private var shellPrompt: Binding<ConversationPrompt?> {
+    Binding(
+      get: { nil },
+      set: { prompt in
+        if let prompt { presentFromShell(.conversation(conversation, prompt)) }
+      })
   }
 }

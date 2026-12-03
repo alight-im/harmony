@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The clickable card that stands in for a `create_artifact` / `update_artifact`
@@ -13,7 +13,7 @@ struct ArtifactCardView: View {
       HStack(spacing: 12) {
         ZStack {
           RoundedRectangle(cornerRadius: 11, style: .continuous)
-            .fill(Color.harmonySystemBackground)
+            .fill(Color.alightPage)
           Image(systemName: glyph)
             .font(.title3)
             .foregroundStyle(.secondary)
@@ -36,10 +36,7 @@ struct ArtifactCardView: View {
           .foregroundStyle(.tertiary)
       }
       .padding(10)
-      .background(
-        Color.harmonySurface,
-        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-      )
+      .alightSurface(.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
       .overlay(
         RoundedRectangle(cornerRadius: 16, style: .continuous)
           .strokeBorder(Color.primary.opacity(0.06), lineWidth: 1)

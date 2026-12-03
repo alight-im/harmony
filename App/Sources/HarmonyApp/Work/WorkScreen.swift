@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The Work page: every work conversation, newest first, with search. It is
@@ -78,7 +78,7 @@ struct WorkScreen: View {
       // the page up), so the list comes back exactly as it was.
       .overlay {
         if composing, presentedChat == nil {
-          Color.harmonySystemBackground
+          Color.alightPage
             .ignoresSafeArea()
             .transition(.opacity)
         }

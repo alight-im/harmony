@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A ring filled to `fraction`, orange from 90%.
@@ -9,11 +9,11 @@ struct ContextRing: View {
   var body: some View {
     ZStack {
       Circle()
-        .stroke(Color.harmonySurfaceForeground.opacity(0.18), lineWidth: lineWidth)
+        .stroke(Color.alightLabel.opacity(0.18), lineWidth: lineWidth)
       Circle()
         .trim(from: 0, to: fraction)
         .stroke(
-          fraction >= 0.9 ? Color.orange : Color.harmonySurfaceForeground,
+          fraction >= 0.9 ? Color.orange : Color.alightLabel,
           style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
         .rotationEffect(.degrees(-90))
     }

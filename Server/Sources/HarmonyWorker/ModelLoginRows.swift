@@ -42,6 +42,11 @@ public struct ModelLoginRows: Sendable {
     try await WorkerReads.read(database) { rows in try await rows.find(PreferencesRecord.Key(owner: owner)) }
   }
 
+  /// The Alight programs `owner`'s last verified token carried, if any.
+  public func programs(of owner: String) async throws -> AccountProgramsRecord? {
+    try await WorkerReads.read(database) { rows in try await rows.find(AccountProgramsRecord.Key(owner: owner)) }
+  }
+
   /// One of `owner`'s conversations, if it exists.
   public func conversation(_ conversation: String, of owner: String) async throws -> ConversationRecord? {
     try await WorkerReads.read(database) { rows in

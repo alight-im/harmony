@@ -1,5 +1,5 @@
 import HarmonyClient
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A stored picture, loaded through the app's ``FileTransfer`` and decoded
@@ -28,7 +28,7 @@ struct AttachmentImageView: View {
           .resizable()
           .aspectRatio(contentMode: contentMode)
       } else {
-        Color.harmonySurface
+        Color.alightRaised
         if failed || file == nil {
           Image(systemName: "photo").font(.title3).foregroundStyle(.secondary)
         } else {

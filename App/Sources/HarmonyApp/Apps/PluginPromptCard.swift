@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// The example requests on a plugin's page: frosted cards on a soft
@@ -19,11 +20,11 @@ struct PluginPromptCard: View {
               .font(.system(size: 15, weight: .semibold))
               .foregroundStyle(.black)
               .frame(width: 30, height: 30)
-              .background(.white, in: Circle())
+              .alightSurface(.tinted(.white), in: Circle())
           }
           .padding(.horizontal, 15)
           .padding(.vertical, 14)
-          .background(.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+          .alightSurface(.tinted(.white.opacity(0.55)), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
           .overlay {
             RoundedRectangle(cornerRadius: 17, style: .continuous)
               .strokeBorder(.white.opacity(0.7), lineWidth: 1)
@@ -32,7 +33,7 @@ struct PluginPromptCard: View {
       }
     }
     .padding(19)
-    .background {
+    .alightSurface {
       LinearGradient(
         colors: [
           Color(red: 0.78, green: 0.88, blue: 0.97),

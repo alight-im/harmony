@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A message at the top of the composer: a failed send, an attachment problem.
@@ -11,7 +11,7 @@ struct ComposerNoticeBanner: View {
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 10) {
       Text(text)
-        .font(.harmonyValue)
+        .font(.alightValue)
         .foregroundStyle(.primary.opacity(0.85))
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -41,6 +41,6 @@ struct ComposerNoticeBanner: View {
     .padding(.leading, 14)
     .padding(.trailing, onDismiss == nil ? 14 : 6)
     .padding(.vertical, 10)
-    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .alightSurface(.tinted(Color.primary.opacity(0.06)), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
   }
 }

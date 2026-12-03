@@ -78,7 +78,7 @@ struct SearchScreen: View {
             .foregroundStyle(selected ? .primary : .secondary)
             .padding(.horizontal, 16)
             .padding(.vertical, 9)
-            .background {
+            .alightSurface {
               if selected {
                 Capsule().fill(.fill.secondary).matchedGeometryEffect(id: "scope", in: scopeSpace)
               }

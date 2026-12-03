@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
 import SwiftUI
 
 /// The glass composer surface: text field and the plus, model and
@@ -175,11 +174,12 @@ struct ComposerBar: View {
       }
     }
     .padding(isComposing ? Self.padding : Self.restingPadding)
-    .background(
+    // The bar's empty glass, under its controls, focuses the editor.
+    .alightSurface {
       Color.clear
         .contentShape(Rectangle())
         .onTapGesture { editorProxy.focus() }
-    )
+    }
     .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     // The glass's frame, which the add menu lines up with.
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glassFrame = $0 }
@@ -207,7 +207,7 @@ struct ComposerBar: View {
         Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
           .font(.callout)
           .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
-          .foregroundStyle(Color.harmonySurfaceForeground)
+          .foregroundStyle(Color.alightLabel)
           .frame(width: 38, height: 38)
           .frame(width: 44, height: 44)
           .contentShape(Circle())
@@ -219,7 +219,7 @@ struct ComposerBar: View {
     #else
       Image(systemName: "mic.fill")
         .font(.callout)
-        .foregroundStyle(Color.harmonySurfaceForeground.opacity(0.35))
+        .foregroundStyle(Color.alightLabel.opacity(0.35))
         .frame(width: 38, height: 38)
         .frame(width: 44, height: 44)
         .accessibilityLabel("Voice input, not available on the Mac yet")
@@ -248,10 +248,10 @@ struct ComposerBar: View {
       }
       .font(.callout)
       .frame(width: 38, height: 38)
-      .foregroundStyle(lit ? Color.harmonySurface : stops ? Color.harmonySurfaceForeground : Color.secondary)
+      .foregroundStyle(lit ? Color.alightRaised : stops ? Color.alightLabel : Color.secondary)
       // Filled only once it does something: black to send, grey to stop;
       // no disc at all while there is nothing to send.
-      .background(lit ? Color.harmonySurfaceForeground : stops ? Color.harmonySurface : Color.clear, in: Circle())
+      .alightSurface(.tinted(lit ? Color.alightLabel : stops ? Color.alightRaised : Color.clear), in: Circle())
       .frame(width: 44, height: 44)
       .contentShape(Circle())
     }

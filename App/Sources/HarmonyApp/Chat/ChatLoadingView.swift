@@ -1,6 +1,6 @@
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Shown on top of the whole page while an existing conversation has
@@ -22,7 +22,7 @@ struct ChatLoadingView: View {
         showsSpinner = true
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(Color.harmonySystemBackground)
+      .alightSurface(.page)
       .ignoresSafeArea(.container, edges: .bottom)
       .accessibilityLabel("Loading conversation")
   }

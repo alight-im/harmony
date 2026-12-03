@@ -1,7 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The glass capsule over the keyboard while a block is edited (PAPER.md,
@@ -78,7 +78,7 @@ struct PaperKeyboardToolbar: View {
       Image(systemName: symbol)
         .font(.body.weight(.medium))
         .frame(width: 40, height: 36)
-        .background(isOn ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .alightSurface(.tinted(isOn ? Color.accentColor.opacity(0.22) : .clear), in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

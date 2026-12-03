@@ -63,6 +63,7 @@ extension ModelLoginProvider {
     case .openai: .openAI
     case .nvidiaNIM: .nvidiaNIM
     case .openRouter: .openRouter
+    case .devin: .devin
     }
   }
 }

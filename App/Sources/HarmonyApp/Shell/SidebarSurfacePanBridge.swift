@@ -5,7 +5,8 @@
   /// A window-level pan that closes the sidebar once it is fully open.
   ///
   /// Opening belongs to ``SidebarOpenPanBridge``, so a horizontal drift while
-  /// typing, selecting text or scrolling never drags the sidebar.
+  /// typing, selecting text or scrolling never drags the sidebar. Once this
+  /// pan begins, the taps under the finger fail (``SidebarPanCompanions``).
   struct SidebarSurfacePanBridge: UIViewRepresentable {
     var shouldBegin: (CGSize) -> Bool
     var onChanged: (SidebarOpenPanValue) -> Void
@@ -53,11 +54,15 @@
       if let recognizer { recognizer.view?.removeGestureRecognizer(recognizer) }
     }
 
+    /// Only a scroll view's pan runs alongside: a row's tap or the shield's
+    /// tap under the finger fails once the close drag begins, so the swipe
+    /// that closes the sidebar never also opens the row it started on
+    /// (``SidebarPanCompanions``).
     func gestureRecognizer(
       _ gestureRecognizer: UIGestureRecognizer,
       shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-      true
+      SidebarPanCompanions.mayRecognize(alongside: otherGestureRecognizer)
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

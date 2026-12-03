@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The glass bar while blocks are selected (PAPER.md, Selecting and moving

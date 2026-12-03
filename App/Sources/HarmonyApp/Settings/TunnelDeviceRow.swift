@@ -1,5 +1,5 @@
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// One computer in Settings > Tunnel: its name, whether its agent is
@@ -16,7 +16,7 @@ struct TunnelDeviceRow: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(isThisComputer ? "\(device.name) (this Mac)" : device.name)
         Text(isOnline ? "Online" : "Offline")
-          .font(.harmonyDetail)
+          .font(.alightDetail)
           .foregroundStyle(.secondary)
       }
       Spacer()

@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyCore
 import SwiftUI
 
@@ -39,7 +40,7 @@ struct LibraryCardView: View {
       .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
       .overlay(
         RoundedRectangle(cornerRadius: 16, style: .continuous)
-          .strokeBorder(Color.harmonySurface.opacity(0.5), lineWidth: 2)
+          .strokeBorder(Color.alightRaised.opacity(0.5), lineWidth: 2)
       )
   }
 
@@ -62,6 +63,6 @@ struct LibraryCardView: View {
     }
     .padding(14)
     .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
-    .background(Color.harmonySurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .alightSurface(.raised, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
   }
 }

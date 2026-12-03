@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// One component of an App on its page, side by side with the others: an
@@ -14,7 +15,7 @@ struct PluginComponentTile: View {
           .font(.system(size: 22, weight: .regular))
           .foregroundStyle(.secondary)
           .frame(width: AppsStyle.rowIcon, height: AppsStyle.rowIcon)
-          .background(AppsStyle.tile, in: RoundedRectangle(cornerRadius: AppsStyle.rowIcon * 0.225, style: .continuous))
+          .alightSurface(.tinted(AppsStyle.tile), in: RoundedRectangle(cornerRadius: AppsStyle.rowIcon * 0.225, style: .continuous))
         VStack(alignment: .leading, spacing: 3) {
           Text(title)
             .font(AppsStyle.rowTitle)

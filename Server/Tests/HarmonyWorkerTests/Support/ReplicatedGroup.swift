@@ -30,13 +30,13 @@ enum ReplicatedGroup {
   /// Creates `count` members named `m1`, `m2`, ... under `root`, each server
   /// given `functions`, bound and not yet serving.
   static func members(count: Int, root: URL, functions: Functions) async throws -> [GroupMember] {
-    let fixtures = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+    let certificates = try await LoopbackCertificates.make(in: root.appending(path: "certificates"))
     let certificate = SyncHostCertificate(
       serverName: "localhost",
-      chainPath: fixtures.appending(path: "loopback-chain.pem").path,
-      privateKeyPath: fixtures.appending(path: "loopback-key.pem").path
+      chainPath: certificates.chain.path,
+      privateKeyPath: certificates.privateKey.path
     )
-    let trust = SyncTrust.roots(path: fixtures.appending(path: "loopback-root.pem").path)
+    let trust = SyncTrust.roots(path: certificates.root.path)
     let ports = try (0..<count).map { _ in try reserveUDPPort() }
     let list = (0..<count).map { Member(id: "m\($0 + 1)", address: "localhost:\(ports[$0])") }
 

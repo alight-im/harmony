@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The model picker: the account's favorites in one card, then Effort and

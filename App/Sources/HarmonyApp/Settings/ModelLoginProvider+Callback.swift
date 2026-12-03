@@ -6,7 +6,7 @@ extension ModelLoginProvider {
   var callbackPort: UInt16? {
     switch self {
     case .claude: 54545
-    case .openai, .nvidiaNIM, .openRouter: nil
+    case .openai, .nvidiaNIM, .openRouter, .devin: nil
     }
   }
 
@@ -14,7 +14,7 @@ extension ModelLoginProvider {
   var callbackPath: String {
     switch self {
     case .claude: "/callback"
-    case .openai, .nvidiaNIM, .openRouter: "/auth/callback"
+    case .openai, .nvidiaNIM, .openRouter, .devin: "/auth/callback"
     }
   }
 }

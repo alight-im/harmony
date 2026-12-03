@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// One message of the conversation: the person's own bubble, or the
@@ -72,10 +71,10 @@ struct MessageBubbleView: View {
         // pasted log into hundreds of nested texts and overflowed the stack.
         UserMessageText(id: message.id, text: message.text, padding: messageDensity.bubblePadding)
           .opacity(flight?.hides(message.id) == true ? 0 : 1)
-          .background {
+          .alightSurface(level: .raised) {
             let hidden = flight?.hides(message.id) == true
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-              .fill(Color.harmonyBubble)
+              .fill(.alightSurface(.bubble))
               .opacity(hidden ? 0 : 1)
               .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
           }

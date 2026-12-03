@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// One tool call in full: what it does, each argument, and its output or

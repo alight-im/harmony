@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// Body text cut to a few lines, with a blue "More" at the end of the last
@@ -15,7 +16,8 @@ struct ExpandableText: View {
       .lineSpacing(3)
       .lineLimit(expanded ? nil : lineLimit)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background { measurement }
+      // Measured unseen over the text: it draws nothing and takes no touches.
+      .overlay { measurement.allowsHitTesting(false) }
       .overlay(alignment: .bottomTrailing) {
         if truncated && !expanded {
           Button("More") { withAnimation(.snappy) { expanded = true } }
@@ -23,7 +25,7 @@ struct ExpandableText: View {
             .foregroundStyle(AppsStyle.link)
             .buttonStyle(.plain)
             .padding(.leading, 28)
-            .background {
+            .alightSurface {
               LinearGradient(
                 stops: [.init(color: AppsStyle.page.opacity(0), location: 0), .init(color: AppsStyle.page, location: 0.35)],
                 startPoint: .leading, endPoint: .trailing)

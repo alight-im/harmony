@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
 import Foundation
 import SwiftUI
 
@@ -71,7 +70,7 @@ struct PluginDetailView: View {
     .scrollIndicators(.hidden)
     // The hero already names the App: the bar shows it once the hero scrolls away.
     .scrollRevealedNavigationTitle(plugin.name)
-    .background(AppsStyle.page.ignoresSafeArea())
+    .alightSurface(.page)
     .safeAreaBar(edge: .bottom) {
       // An enabled App only offers Try; enabling is the one-time step.
       AppsActionButton(title: plugin.isEnabled ? "Try" : "Enable and try", action: tryIt)

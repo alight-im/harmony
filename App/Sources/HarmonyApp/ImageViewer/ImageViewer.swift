@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -35,7 +34,7 @@ struct ImageViewer: View {
         // In the app's own appearance, as Photos: forcing dark here
         // (`preferredColorScheme`) turned the whole window dark while the
         // viewer was up, so the app flashed black behind it.
-        .background(.background)
+        .alightSurface(.page)
         .ignoresSafeArea()
         .gesture(magnify)
         // Zoomed in, a drag moves around the picture; at rest the system's

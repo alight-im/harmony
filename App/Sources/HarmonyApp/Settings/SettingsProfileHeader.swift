@@ -18,7 +18,7 @@ struct SettingsProfileHeader: View {
               .font(.caption2.weight(.semibold))
               .foregroundStyle(.white)
               .frame(width: 96, height: 22)
-              .background(.black.opacity(0.4))
+              .alightSurface(.tinted(.black.opacity(0.4)))
           }
           .clipShape(Circle())
       }

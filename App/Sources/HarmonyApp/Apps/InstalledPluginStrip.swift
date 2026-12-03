@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// The installed plugins as a row of tiles: the first few, then a "+N" tile
@@ -19,7 +20,7 @@ struct InstalledPluginStrip: View {
           .font(.system(size: 17, weight: .medium))
           .foregroundStyle(.primary)
           .frame(width: AppsStyle.rowIcon, height: AppsStyle.rowIcon)
-          .background(AppsStyle.tile, in: RoundedRectangle(cornerRadius: AppsStyle.rowIcon * 0.225, style: .continuous))
+          .alightSurface(.tinted(AppsStyle.tile), in: RoundedRectangle(cornerRadius: AppsStyle.rowIcon * 0.225, style: .continuous))
           .appsTapTarget("\(rest) more installed Apps") { open(.installedPlugins) }
       }
     }

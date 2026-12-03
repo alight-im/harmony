@@ -1,3 +1,7 @@
+// An unfinished feature: the rich-text editor for Harmony Apps (ALIGHT.md,
+// Editing). It needs `PluginTextStyle`, which isn't built yet, so it compiles
+// only with `-D HARMONY_RICH_TEXT_EDITOR`.
+#if HARMONY_RICH_TEXT_EDITOR
 import HarmonyPluginWire
 import SwiftUI
 
@@ -213,4 +217,5 @@ import SwiftUI
   final class WasmRichTextCoordinator {
     func apply(_ style: PluginTextStyle) {}
   }
+#endif
 #endif

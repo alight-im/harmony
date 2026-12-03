@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The Memory page: view and edit Harmony's memory profile, see its pages and
@@ -93,7 +92,7 @@ struct MemoryContent: View {
         EmptyView()
       } else if model.document.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
         Text("No profile yet. Harmony builds it as it learns about you.")
-          .font(.harmonyValue)
+          .font(.alightValue)
           .foregroundStyle(.secondary)
       } else {
         ClampedContent(onMore: { readingProfile = true }) {

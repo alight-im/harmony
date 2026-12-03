@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// Settings for how the app behaves on this device and account.

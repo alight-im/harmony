@@ -165,6 +165,32 @@ public struct HSRSwiftToolchains: Sendable {
     return ["--sdk", path]
   }
 
+  // MARK: - swift.org's toolchain for Xcode
+
+  /// The `swift` of the swift.org toolchain installed beside Xcode (the
+  /// `.xctoolchain` swift.org's macOS installer puts in the person's or the
+  /// system's `Library/Developer/Toolchains`), with the first line of its
+  /// `swift --version`; nil where there is no Xcode or no such toolchain.
+  ///
+  /// xcrun finds it by the alias every swift.org toolchain declares,
+  /// `swift`, as `xcrun --toolchain swift` does in a terminal; no folder is
+  /// written down here. It is on no `PATH`, so neither a launch agent nor a
+  /// login shell finds it as `swift`.
+  public func swiftOrgSwift() throws -> (executable: String, version: String)? {
+    guard try isAvailable("xcrun") else { return nil }
+    let found = try run("xcrun", ["--toolchain", "swift", "--find", "swift"], [:])
+    guard found.succeeded else { return nil }
+    let executable = found.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    // Without such a toolchain, xcrun answers with Xcode's own `swift`.
+    let xcodeSwift = try run("xcrun", ["--find", "swift"], [:])
+    guard !executable.isEmpty,
+      !xcodeSwift.succeeded || xcodeSwift.output.trimmingCharacters(in: .whitespacesAndNewlines) != executable
+    else { return nil }
+    let version = try output(
+      "xcrun", ["--toolchain", "swift", "swift", "--version"], doing: "reading the swift.org toolchain's swift --version")
+    return (executable, version.split(whereSeparator: \.isNewline).first.map(String.init) ?? version)
+  }
+
   // MARK: - swiftly
 
   /// swiftly's installed toolchains; none when swiftly is not installed.

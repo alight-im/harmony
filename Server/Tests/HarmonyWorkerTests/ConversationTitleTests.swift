@@ -78,10 +78,10 @@ struct ConversationTitleTests {
     await rig.harness.close()
   }
 
-  @Test("the title model is asked for at most nine words")
-  func nineWords() throws {
+  @Test("the title model is asked for two to five words")
+  func twoToFiveWords() throws {
     let prompts = try AgentPromptLibrary.loadBundled()
-    #expect(try prompts.render(section: "title").contains("at most nine words"))
+    #expect(try prompts.render(section: "title").contains("two to five words"))
   }
 
   @Test("titles follow the first and second messages, then pauses from the fifth on, never in Work after the second")

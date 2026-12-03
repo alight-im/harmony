@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 #if os(iOS)
@@ -18,10 +18,9 @@ struct SidebarLayerView: View {
   @Environment(AppModel.self) private var model
   @Environment(SessionManager.self) private var session
   @Environment(DockedComposerMetrics.self) private var composerMetrics
-  @State private var showSettings = false
-  /// Where the profile page zooms from and back to: the profile button.
-  @Namespace private var profileZoom
-  @State private var showSearch = false
+  /// Settings, search and the conversations' prompts are presented by the
+  /// shell, over the whole window (``ShellPresentation``).
+  @Environment(\.presentFromShell) private var presentFromShell
   /// Whether the Pinned group is open.
   @State private var pinnedExpanded = true
   /// Whether every pinned conversation shows, not only the first few.
@@ -60,34 +59,6 @@ struct SidebarLayerView: View {
     // placed by hand, from the window's own insets; the bar's own inset
     // still applies inside.
     .ignoresSafeArea()
-    #if os(iOS)
-      // The profile page fills the screen, top included, yet a swipe down
-      // closes it: a full-screen cover that zooms out of the profile button,
-      // whose system transition follows the finger back into it.
-      .fullScreenCover(isPresented: $showSettings) {
-        SettingsView { showSettings = false }
-          .navigationTransition(.zoom(sourceID: Self.profileZoomID, in: profileZoom))
-      }
-    #else
-      .sheet(isPresented: $showSettings) {
-        SettingsView { showSettings = false }
-      }
-    #endif
-    #if os(iOS)
-      .fullScreenCover(isPresented: $showSearch) { search }
-    #else
-      .sheet(isPresented: $showSearch) { search.frame(minWidth: 560, minHeight: 520) }
-    #endif
-  }
-
-  /// The profile button's id in ``profileZoom``.
-  private static let profileZoomID = "profile"
-
-  private var search: some View {
-    SearchScreen { destination in
-      showSearch = false
-      navigate(destination)
-    }
   }
 
   // MARK: Conversations
@@ -204,10 +175,7 @@ struct SidebarLayerView: View {
   /// compose button.
   private var bottomArea: some View {
     HStack(spacing: 10) {
-      SidebarProfileButton(user: currentUser, action: { showSettings = true })
-        #if os(iOS)
-          .matchedTransitionSource(id: Self.profileZoomID, in: profileZoom)
-        #endif
+      SidebarProfileButton(user: currentUser, action: { presentFromShell(.settings) })
       searchButton
       newChatButton
     }
@@ -259,7 +227,7 @@ struct SidebarLayerView: View {
   /// A search field between the buttons; tapping it opens search.
   private var searchButton: some View {
     Button {
-      showSearch = true
+      presentFromShell(.search)
     } label: {
       HStack(spacing: 8) {
         Image(systemName: "magnifyingglass")
@@ -285,9 +253,9 @@ struct SidebarLayerView: View {
     } label: {
       Image(systemName: "square.and.pencil")
         .font(.body.weight(.semibold))
-        .foregroundStyle(Color.harmonyPrimaryButtonForeground)
+        .foregroundStyle(Color.alightOnPrimary)
         .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
-        .glassEffect(.regular.tint(Color.harmonyPrimaryButtonBackground).interactive(), in: Circle())
+        .glassEffect(.regular.tint(Color.alightPrimaryFill).interactive(), in: Circle())
         .expandedTapArea(Constants.floatingButtonTapOutset)
     }
     .buttonStyle(.plain)

@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The trail of changes made to the memory profile and its pages, newest first.
@@ -18,7 +17,7 @@ struct MemoryHistoryView: View {
         if model.isSynced {
           Section {
             Text("No edits recorded yet.")
-              .font(.harmonyValue)
+              .font(.alightValue)
               .foregroundStyle(.secondary)
           }
         }

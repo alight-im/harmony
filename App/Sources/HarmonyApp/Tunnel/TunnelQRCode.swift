@@ -3,6 +3,7 @@ import KCoreImage
 #else
 import CoreImage.CIFilterBuiltins
 #endif
+import AlightUI
 import SwiftUI
 
 struct TunnelQRCode: View {
@@ -15,7 +16,7 @@ struct TunnelQRCode: View {
                 .resizable()
                 .scaledToFit()
                 .padding(12)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                .alightSurface(.tinted(.white), in: RoundedRectangle(cornerRadius: 16))
         }
     }
 

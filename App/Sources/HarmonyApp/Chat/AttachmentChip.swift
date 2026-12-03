@@ -1,5 +1,5 @@
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A sent attachment as a small pill: its kind's icon and its file name.
@@ -19,7 +19,7 @@ struct AttachmentChip: View {
     .font(.subheadline)
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
-    .background(Color.harmonySurface, in: Capsule())
+    .alightSurface(.raised, in: Capsule())
     .contentShape(Capsule())
     .onTapGesture { if attachment.location != nil { previewing = true } }
     #if os(iOS)

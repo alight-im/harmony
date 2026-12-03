@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyCore
 import SwiftUI
 
@@ -14,7 +15,7 @@ struct PluginFunctionView: View {
           .textSelection(.enabled)
           .padding(18)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(AppsStyle.card, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
+          .alightSurface(.raised, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
         Text(function.access == "write" ? "Changes data" : "Only reads")
           .font(AppsStyle.rowDetail)
           .foregroundStyle(.secondary)
@@ -24,7 +25,7 @@ struct PluginFunctionView: View {
       .padding(20)
     }
     .scrollIndicators(.hidden)
-    .background(AppsStyle.page.ignoresSafeArea())
+    .alightSurface(.page)
     .navigationTitle(function.name)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

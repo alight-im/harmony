@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -109,7 +110,7 @@ private struct LibraryPickerContent: View {
               }
               .padding(12)
               .frame(maxWidth: .infinity, maxHeight: .infinity)
-              .background(Color.harmonySurface)
+              .alightSurface(.raised)
             }
           }
           .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

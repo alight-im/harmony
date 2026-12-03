@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The actions floating over Home and a page in a compact width (PAPER.md,
@@ -30,14 +30,16 @@ struct PaperBottomBar: View {
         Button(action: onNewPage) {
           Label("New page", systemImage: "plus")
             .font(.body.weight(.semibold))
+            // The primary fill's own lettering, as on every primary
+            // button: the page's color, white in light and black in dark.
+            .foregroundStyle(Color.alightOnPrimary)
             .padding(.horizontal, 6)
             .frame(height: 32)
         }
-        // Filled with the label color and lettered in the background's, so
-        // it reads as the screen's one primary action in light and dark.
+        // Filled with the label color, so it reads as the screen's one
+        // primary action in light and dark.
         .buttonStyle(.glassProminent)
-        .tint(Color.primary)
-        .foregroundStyle(.background)
+        .tint(Color.alightPrimaryFill)
         .keyboardShortcut("n", modifiers: [.command, .shift])
       }
     }

@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 struct ToastView: View {
@@ -8,7 +9,7 @@ struct ToastView: View {
       .font(.callout.weight(.medium))
       .padding(.horizontal, 14)
       .padding(.vertical, 10)
-      .background(.regularMaterial, in: Capsule())
+      .alightSurface(.material(.regular), in: Capsule())
       .shadow(radius: 12)
   }
 }

@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyCore
 import HarmonyClient
 import SwiftUI
@@ -30,7 +31,7 @@ struct AppsScreen: View {
         .padding(.bottom, 24)
       }
       .scrollIndicators(.hidden)
-      .background(AppsStyle.page.ignoresSafeArea())
+      .alightSurface(.page)
       .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
       .navigationTitle(kind.title)
       // A native large title, as Work and every page has; Apps or Skills is

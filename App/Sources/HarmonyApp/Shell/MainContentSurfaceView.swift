@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// What the main surface shows for the app's route, with the connection banner on top.
@@ -10,7 +10,7 @@ struct MainContentSurfaceView: View {
   var body: some View {
     content
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(Color.harmonySystemBackground)
+      .alightSurface(.page)
       .overlay(alignment: .top) {
         ConnectionBanner()
           .allowsHitTesting(model.list.failure != nil)

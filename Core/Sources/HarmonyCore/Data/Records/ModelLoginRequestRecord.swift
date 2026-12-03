@@ -50,7 +50,7 @@ public struct ModelLoginRequestRecord: Codable, Sendable, Equatable {
   public var redirect: String {
     switch provider {
     case .claude: "http://localhost:\(port)/callback"
-    case .openai, .nvidiaNIM, .openRouter: "http://127.0.0.1:\(port)/auth/callback"
+    case .openai, .nvidiaNIM, .openRouter, .devin: "http://127.0.0.1:\(port)/auth/callback"
     }
   }
 

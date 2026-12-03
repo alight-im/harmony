@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Adds an API key for an API-key provider (NVIDIA NIM, OpenRouter): an
@@ -80,6 +80,7 @@ struct ModelLoginKeyPage: View {
   private var headline: String {
     switch provider {
     case .openRouter: "Use OpenRouter models"
+    case .devin: "Use your Devin subscription"
     default: "Use NVIDIA-hosted models"
     }
   }
@@ -87,6 +88,8 @@ struct ModelLoginKeyPage: View {
   private var explanation: String {
     switch provider {
     case .openRouter: "Connect your OpenRouter API key to run the models it routes."
+    case .devin:
+      "Paste the session token from the Devin CLI (`devin auth login`, stored in ~/.local/share/devin/credentials.toml), or a `cog_` API key on a Devin team plan. Available only to Alight internal developers."
     default: "Connect your NVIDIA API Catalog key to run NIM models."
     }
   }
@@ -96,6 +99,7 @@ struct ModelLoginKeyPage: View {
     switch provider {
     case .openRouter: URL(string: "https://openrouter.ai/settings/keys")
     case .nvidiaNIM: URL(string: "https://build.nvidia.com")
+    case .devin: URL(string: "https://docs.devin.ai/cli")
     case .claude, .openai: nil
     }
   }

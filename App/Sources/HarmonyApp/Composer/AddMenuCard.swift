@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// The add menu card, measured off ChatGPT's (a 428-point iPhone at 3 px a
@@ -24,7 +25,7 @@ struct AddMenuCard: View {
             Image(systemName: item.icon)
               .font(.system(size: 18, weight: .regular))
               .frame(width: Self.disc, height: Self.disc)
-              .background(Color.primary.opacity(0.06), in: Circle())
+              .alightSurface(.tinted(Color.primary.opacity(0.06)), in: Circle())
             Text(item.title).font(.system(size: 22))
             Spacer(minLength: 0)
           }

@@ -1,3 +1,4 @@
+import AlightUI
 import Foundation
 import HarmonyClient
 import HarmonyCore
@@ -18,7 +19,7 @@ struct PaperChatButton: View {
         .font(.system(size: 13, weight: .semibold))
         .foregroundStyle(.white)
         .frame(width: 28, height: 28)
-        .background(Color.orange.gradient, in: Circle())
+        .alightSurface { Circle().fill(Color.orange.gradient) }
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Paper")

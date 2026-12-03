@@ -41,7 +41,8 @@ struct HooksCommand: AsyncParsableCommand {
     func run() async throws {
       let (found, review) = try await connection.resolve().connect(timeout: .seconds(30)) { connection in
         let found = try await connection.hooks().synced().first { $0.hook == hook }
-        let review = try await found.map { try await connection.codeReview($0.review).synced() } ?? nil
+        var review: CodeReviewRecord? = nil
+        if let found { review = try await connection.codeReview(found.review).synced() }
         return (found, review)
       }
       guard let found else { throw ValidationError("No hook \(hook) among the account's newest 50.") }

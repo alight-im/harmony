@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A conversation: its messages, the composer and the new-chat greeting.
@@ -117,7 +117,7 @@ private struct ChatContent: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
-    .background(Color.harmonySystemBackground)
+    .alightSurface(.page)
     // The bar's height as the system lays it out, for the list running
     // under it.
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barBottom = $0 }

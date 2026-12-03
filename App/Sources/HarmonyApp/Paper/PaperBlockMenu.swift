@@ -1,7 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The block menu (PAPER.md, Editing): "Basic blocks" as a two-column grid
@@ -60,13 +60,13 @@ struct PaperBlockMenu: View {
               HStack(spacing: 10) {
                 Image(systemName: kind.paperSymbol)
                   .frame(width: 28, height: 28)
-                  .background(.background, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                  .alightSurface(.page, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 Text(kind.paperTitle).lineLimit(1)
                 Spacer(minLength: 0)
               }
               .padding(10)
-              .background(
-                isCurrent(kind) ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05),
+              .alightSurface(
+                .tinted(isCurrent(kind) ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05)),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
               .contentShape(Rectangle())
             }
@@ -97,7 +97,7 @@ struct PaperMenuRowButtonStyle: ButtonStyle {
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.vertical, 10)
       .padding(.horizontal, 8)
-      .background(configuration.isPressed ? Color.primary.opacity(0.08) : .clear)
+      .alightSurface(.tinted(configuration.isPressed ? Color.primary.opacity(0.08) : .clear))
       .contentShape(Rectangle())
   }
 }

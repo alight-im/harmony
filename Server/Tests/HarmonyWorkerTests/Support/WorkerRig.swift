@@ -54,8 +54,9 @@ struct WorkerRig: Sendable {
     )
   }
 
-  /// The memory sections a reply uses: the instructions' memory, the updates
-  /// given with a turn, and the reading tools every reply gets.
+  /// The sections a reply uses: the instructions' memory, the updates given
+  /// with a turn, the tools every reply gets, and a Work reply's tunnel tools
+  /// and Work instructions, so every tool the worker registers is described.
   static let memorySections = """
     ## tool-call.description
     WHAT THE CALL DOES
@@ -122,6 +123,33 @@ struct WorkerRig: Sendable {
 
     ## tool.patch_and_run_script
     Validates and applies test Work text edits, then runs a Swift script.
+
+    ## tool.run_monitor_script
+    Runs a Swift script on a test Work computer as a monitor.
+
+    ## tool.patch_and_run_monitor_script
+    Validates and applies test Work text edits, then runs a monitor script.
+
+    ## tool.wait_script
+    Waits for a test Work background job.
+
+    ## tool.stop_script
+    Stops a test Work background job.
+
+    ## agent.work
+    WORK FUNCTIONS {{tools}} PLUGINS {{plugins}} {{editing}}
+
+    ## agent.work-editing
+    WORK EDITING
+
+    ## agent.work-editing-v4a
+    WORK EDITING V4A
+
+    ## agent.machines
+    MACHINES {{machines}}
+
+    ## agent.loaded-tools
+    LOADED {{tools}} SKILLS {{skills}}
 
     ## transcript.user
     User: {{content}}

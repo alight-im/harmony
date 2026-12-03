@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyCore
 import SwiftUI
 
@@ -20,7 +21,7 @@ struct PluginFunctionsView: View {
       .padding(.bottom, 32)
     }
     .scrollIndicators(.hidden)
-    .background(AppsStyle.page.ignoresSafeArea())
+    .alightSurface(.page)
     .navigationTitle("Functions")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -56,7 +57,7 @@ struct PluginFunctionsView: View {
         }
       }
       .padding(.horizontal, 20)
-      .background(AppsStyle.card, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
+      .alightSurface(.raised, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
     }
   }
 
@@ -83,7 +84,7 @@ struct PluginFunctionsView: View {
         }
       }
       .padding(.horizontal, 20)
-      .background(AppsStyle.card, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
+      .alightSurface(.raised, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
     }
   }
 }

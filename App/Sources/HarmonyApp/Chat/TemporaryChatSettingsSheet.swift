@@ -1,5 +1,5 @@
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Picks whether a temporary chat's replies read memory.
@@ -29,7 +29,7 @@ struct TemporaryChatSettingsSheet: View {
       Button { dismiss() } label: {
         Text("Done")
           .fontWeight(.semibold)
-          .foregroundStyle(Color.harmonyPrimaryButtonForeground)
+          .foregroundStyle(Color.alightOnPrimary)
           .frame(maxWidth: .infinity)
       }
       .buttonStyle(.glassProminent)

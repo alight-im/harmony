@@ -2,7 +2,6 @@ import AlightUI
 import Foundation
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// Harmony Paper (PAPER.md): Home and the pages opened from it, as a stack

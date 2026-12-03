@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// One conversation on a project's page: its title with a pin, spinner or
@@ -27,11 +27,11 @@ struct ProjectConversationRow: View {
           if conversation.runState != .idle {
             ProgressView()
               .controlSize(.mini)
-              .tint(Color.harmonySurfaceForeground)
+              .tint(Color.alightLabel)
               .accessibilityLabel("Generating")
           } else if conversation.unread {
             Circle()
-              .fill(Color.harmonySurfaceForeground)
+              .fill(Color.alightLabel)
               .frame(width: 7, height: 7)
               .accessibilityLabel("Unread reply")
           }

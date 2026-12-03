@@ -1,7 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// One block of a page (PAPER.md, Blocks): its handle (the Mac's pointer
@@ -43,8 +43,8 @@ struct PaperBlockRow: View {
     .padding(.vertical, Self.verticalPadding)
     .frame(minHeight: document.isSelecting ? 44 : nil, alignment: .leading)
     .padding(.horizontal, document.isSelecting ? 6 : 0)
-    .background(
-      isSelected ? Color.accentColor.opacity(0.12) : Color.clear,
+    .alightSurface(
+      .tinted(isSelected ? Color.accentColor.opacity(0.12) : Color.clear),
       in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay(alignment: .bottomLeading) {
       if isTargeted {

@@ -2,7 +2,6 @@ import AlightUI
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// The banners of an open page: deleted elsewhere, or a failed save

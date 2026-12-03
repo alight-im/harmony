@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// A unified Git-style view of one tool call's edit instructions. It sits in
@@ -48,7 +49,7 @@ struct EditDiffView: View {
                   .padding(.horizontal, 10)
                   .padding(.vertical, 3)
                   .frame(maxWidth: .infinity, alignment: .leading)
-                  .background(tint(line.kind).opacity(line.kind == .context ? 0 : 0.12))
+                  .alightSurface(.tinted(tint(line.kind).opacity(line.kind == .context ? 0 : 0.12)))
                   .accessibilityElement(children: .combine)
                   .accessibilityLabel("\(spokenKind(line.kind)) \(line.text)")
                 }

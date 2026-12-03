@@ -1,5 +1,4 @@
 import AlightUI
-import HarmonyUI
 import SwiftUI
 
 /// The app's window, for the `@main` app of the `Harmony` executable.
@@ -14,7 +13,7 @@ public struct HarmonyScene: Scene {
 
 
   public init() {
-    // Harmony paints with HarmonyUI's neutral greys only: Developer › UI no
+    // Harmony paints with AlightUI's neutral greys only: Developer › UI no
     // longer offers a palette, so a choice stored by an older build must not
     // linger.
     UserDefaults.standard.set(ColorPalette.foreign.rawValue, forKey: ColorPalette.key)

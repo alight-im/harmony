@@ -37,9 +37,26 @@ enum ModelLoginMutations {
       throw FunctionFailure.refused("enter a valid \(input.provider.title) API key")
     }
     let rows = HarmonyRows(run)
+    // Devin only for Alight internal developers (docs/DATA.md, Model logins).
+    // `account_programs` is server-only: a replica, which never holds it,
+    // leaves the decision to the server.
+    if input.provider.requiresInternalDeveloper {
+      guard let programs = try await rows.find(AccountProgramsRecord.Key(owner: owner)) else {
+        return .null
+      }
+      guard programs.isInternalDeveloper else {
+        throw FunctionFailure.refused("\(input.provider.title) is available only to Alight internal developers.")
+      }
+    }
+    // A Devin login is its session token, or a durable `cog_` key (a Devin
+    // team plan) that mints session tokens: kept as the refresh credential.
+    let devinKey = input.provider == .devin && apiKey.hasPrefix("cog_")
+    if input.provider == .devin, !devinKey, !apiKey.hasPrefix("devin-session-token$") {
+      throw FunctionFailure.refused("enter a Devin session token (`devin-session-token$…`) or a `cog_` API key")
+    }
     let allLogins = try await rows.all(ModelLoginRecord.self, where: [.equals("owner", owner)])
     let logins = allLogins.filter { $0.provider == input.provider }
-    let existing = logins.first { $0.access == apiKey }
+    let existing = logins.first { $0.access == apiKey || (!$0.refresh.isEmpty && $0.refresh == apiKey) }
     let requestedLabel = input.label.trimmingCharacters(in: .whitespacesAndNewlines)
     let label =
       requestedLabel.isEmpty
@@ -52,8 +69,8 @@ enum ModelLoginMutations {
       provider: input.provider,
       email: label,
       order: existing?.order ?? ((logins.map(\.order).max() ?? -1) + 1),
-      access: apiKey,
-      refresh: "",
+      access: devinKey ? "" : apiKey,
+      refresh: devinKey ? apiKey : "",
       expires: .max,
       windows: existing?.windows,
       limited: existing?.limited,

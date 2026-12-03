@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The composer's model chip: the model in effect, by name only (its
@@ -31,7 +31,7 @@ struct ModelPickerChip: View {
     } label: {
       Text(choice.modelName)
         .font(.subheadline.weight(.medium))
-        .foregroundStyle(Color.harmonySurfaceForeground)
+        .foregroundStyle(Color.alightLabel)
         .frame(height: 38)
       .padding(.horizontal, 4)
     }

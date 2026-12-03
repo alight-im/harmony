@@ -1,7 +1,7 @@
 import HarmonyCore
 import HarmonyClient
 import AlightAccountUI
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The window's content: sign-in when the device has no Alight Account, the

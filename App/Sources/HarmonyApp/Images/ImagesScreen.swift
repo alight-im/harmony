@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 #if os(iOS)
@@ -20,7 +19,7 @@ struct ImagesScreen: View {
       if let model {
         ImagesContent(model: model)
       } else {
-        Color.harmonySystemBackground
+        Color.alightPage
       }
     }
     .onAppear {
@@ -99,7 +98,7 @@ private struct ImagesContent: View {
     .onChange(of: isKeyboardHeld, initial: true) { _, held in
       heldKeyboardHeight = held ? keyboardHeight : nil
     }
-    .background(Color.harmonySystemBackground)
+    .alightSurface(.page)
     .ignoresSafeArea()
     .errorBanner(errorMessage)
     #if os(iOS)
@@ -163,10 +162,10 @@ private struct ImagesContent: View {
             .foregroundStyle(tab == item ? Color.primary : Color.secondary)
             .padding(.horizontal, 18)
             .frame(height: 44)
-            .background {
+            .alightSurface {
               if tab == item {
                 Capsule()
-                  .fill(Color.harmonySurface)
+                  .fill(.alightSurface(.raised))
                   .matchedGeometryEffect(id: "pill", in: tabPill)
               }
             }

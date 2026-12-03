@@ -1,3 +1,4 @@
+import AlightUI
 import HarmonyPluginWire
 import SwiftUI
 
@@ -81,7 +82,7 @@ struct WasmNodeView: View {
       let behind = node.children[..<primary]
       let above = node.children[(primary + 1)...]
       WasmNodeView(node: node.children[primary], host: host)
-        .background(alignment: alignment) {
+        .alightSurface(alignment: alignment) {
           ZStack(alignment: alignment) { ForEach(behind, id: \.key) { WasmNodeView(node: $0, host: host) } }
         }
         .overlay(alignment: alignment) {

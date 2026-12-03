@@ -1,5 +1,4 @@
 import AlightUI
-import HarmonyUI
 import SwiftUI
 
 #if os(iOS)

@@ -1,6 +1,6 @@
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
+import AlightUI
 import KwiftDB
 import SwiftUI
 
@@ -31,7 +31,7 @@ struct SignedInRoot: View {
       } else {
         ProgressView("Opening Harmony…")
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(Color.harmonySystemBackground)
+          .alightSurface(.page)
       }
     }
     .task(id: endpoint) {

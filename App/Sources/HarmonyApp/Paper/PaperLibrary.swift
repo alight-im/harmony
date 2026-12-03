@@ -122,6 +122,17 @@ final class PaperLibrary {
     return await attempt("creating a page") { try await connection.savePage(save) } ? id : nil
   }
 
+  /// Makes "Untitled" as the last page inside `parent` and links it at the
+  /// end of `parent`'s blocks, as Notion lists a page's pages inside it
+  /// (PAPER.md, Pages inside pages); answers the new page's id, or nil when
+  /// it was refused. For a page open in a ``PaperDocument``, use
+  /// ``PaperDocument/addPageInside()``, which links it through the editor.
+  func createPage(inside parent: PageRecord) async -> String? {
+    guard let child = await createPage(parent: parent.page) else { return nil }
+    await update(parent) { $0.blocks.append(PageBlock(id: minter.id(), kind: .page, text: child)) }
+    return child
+  }
+
   /// Saves `page` changed by `edit`, on the version it was read at.
   func update(_ page: PageRecord, _ edit: (inout PageSave) -> Void) async {
     var save = PageSave(

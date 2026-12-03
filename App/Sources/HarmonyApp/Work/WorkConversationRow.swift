@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// One conversation in the Work list: its title with a pin, spinner,
@@ -48,7 +48,7 @@ struct WorkConversationRow: View {
     if conversation.runState != .idle {
       ProgressView()
         .controlSize(.small)
-        .tint(Color.harmonySurfaceForeground)
+        .tint(Color.alightLabel)
         .accessibilityLabel("Running")
     } else if conversation.failure != nil {
       Image(systemName: "exclamationmark.triangle.fill")
@@ -56,7 +56,7 @@ struct WorkConversationRow: View {
         .accessibilityLabel("Needs attention")
     } else if conversation.unread {
       Circle()
-        .fill(Color.harmonySurfaceForeground)
+        .fill(Color.alightLabel)
         .frame(width: 8, height: 8)
         .accessibilityLabel("Unread reply")
     }

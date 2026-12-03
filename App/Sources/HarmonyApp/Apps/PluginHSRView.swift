@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// An App's HSR plugin (PLUGIN_ARCHITECTURE.md, The Plugins page): what it
@@ -17,7 +18,7 @@ struct PluginHSRView: View {
           Text(plugin.permission).font(AppsStyle.body).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 20)
-        .background(AppsStyle.card, in: Capsule())
+        .alightSurface(.raised, in: Capsule())
         .padding(.top, 18)
 
         row {
@@ -26,7 +27,7 @@ struct PluginHSRView: View {
           Text("\(plugin.functionCount)").font(AppsStyle.body).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 20)
-        .background(AppsStyle.card, in: Capsule())
+        .alightSurface(.raised, in: Capsule())
         .appsTapTarget("Functions") { open(.pluginFunctions(plugin.id)) }
         .padding(.top, 12)
 
@@ -45,7 +46,7 @@ struct PluginHSRView: View {
             }
           }
           .padding(.horizontal, 20)
-          .background(AppsStyle.card, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
+          .alightSurface(.raised, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
         }
       }
       .padding(.horizontal, 20)
@@ -53,7 +54,7 @@ struct PluginHSRView: View {
       .padding(.bottom, 32)
     }
     .scrollIndicators(.hidden)
-    .background(AppsStyle.page.ignoresSafeArea())
+    .alightSurface(.page)
     .navigationTitle("HSR")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -73,7 +74,7 @@ struct PluginHSRView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(18)
-    .background(AppsStyle.card, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
+    .alightSurface(.raised, in: RoundedRectangle(cornerRadius: AppsStyle.cardRadius, style: .continuous))
   }
 
   private func row(@ViewBuilder content: () -> some View) -> some View {

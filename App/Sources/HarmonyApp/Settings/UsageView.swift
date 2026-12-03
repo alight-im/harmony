@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// How much of the plan is used: one limit per row, with a bar and when it
@@ -115,7 +114,7 @@ private struct UsageBar: View {
   let share: Double
 
   private var tint: Color {
-    share >= 0.8 ? .harmonyProgressHigh : .harmonyProgress
+    share >= 0.8 ? .alightProgressHigh : .alightProgress
   }
 
   var body: some View {

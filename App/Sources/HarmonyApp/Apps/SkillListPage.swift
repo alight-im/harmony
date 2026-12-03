@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// Every skill of one list, pushed from its "›" title.
@@ -13,7 +14,7 @@ struct SkillListPage: View {
       .padding(.horizontal, AppsStyle.margin)
       .padding(.vertical, 12)
     }
-    .background(AppsStyle.page.ignoresSafeArea())
+    .alightSurface(.page)
     .navigationTitle(title)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

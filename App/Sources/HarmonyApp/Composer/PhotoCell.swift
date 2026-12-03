@@ -1,5 +1,6 @@
 #if os(iOS)
   import Photos
+  import AlightUI
   import SwiftUI
 
   /// One recent photo in the add menu's grid, with its place in the
@@ -39,7 +40,7 @@
           .font(.system(size: 13, weight: .bold))
           .foregroundStyle(.white)
           .frame(width: 24, height: 24)
-          .background(Circle().fill(Color.accentColor))
+          .alightSurface(.tinted(Color.accentColor), in: Circle())
           .overlay(Circle().stroke(.white, lineWidth: 1.5))
       }
     }

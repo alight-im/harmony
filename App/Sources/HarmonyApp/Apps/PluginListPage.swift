@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// Every plugin of one shelf, pushed from its "›" title.
@@ -14,7 +15,7 @@ struct PluginListPage: View {
       .padding(.horizontal, AppsStyle.margin)
       .padding(.vertical, 12)
     }
-    .background(AppsStyle.page.ignoresSafeArea())
+    .alightSurface(.page)
     .navigationTitle(title)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

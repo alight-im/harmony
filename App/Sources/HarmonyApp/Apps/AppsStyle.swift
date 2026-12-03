@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Sizes, type and colours of the Apps pages, measured from the reference.
@@ -39,8 +39,8 @@ enum AppsStyle {
   static let bodyLineHeight: CGFloat = 25.5
 
   /// The page, cards, the "+N" tile and hairlines: the system's colors.
-  static var page: Color { .harmonySystemBackground }
-  static var card: Color { .harmonySurface }
+  static var page: Color { .alightPage }
+  static var card: Color { .alightRaised }
   #if os(iOS)
     static var tile: Color { Color(uiColor: .tertiarySystemBackground) }
     static var hairline: Color { Color(uiColor: .separator) }

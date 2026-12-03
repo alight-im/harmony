@@ -51,6 +51,8 @@ struct BrandLogo: View {
     case .claude: "claude-color"
     case .nvidiaNIM: "nvidia-color"
     case .openRouter: "openrouter-color"
+    // No Devin logo yet: ProviderLoginMark draws a symbol instead.
+    case .devin: "devin"
     }
   }
 }

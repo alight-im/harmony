@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A message the person sent into a running reply: their bubble, where the
@@ -21,7 +21,7 @@ struct SteerBubble: View {
           .fixedSize(horizontal: false, vertical: true)
           .padding(.horizontal, 14)
           .padding(.vertical, 10)
-          .background(Color.harmonyBubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+          .alightSurface(.bubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
           .opacity(isWaiting ? 0.6 : 1)
           .textSelection(.enabled)
       }

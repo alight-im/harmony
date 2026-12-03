@@ -78,18 +78,21 @@ struct MemoryPinningTests {
     await rig.harness.close()
   }
 
-  @Test("changed instructions come whole with the turn and new tools stay hidden while the cache is warm")
+  @Test("changed instructions come whole with the turn while the cache is warm, and new tools are offered at once")
   func instructionsPinned() async throws {
     let rig = try await WorkerRig(responses: [.stream(AnthropicWire.answer("Okay.", inputTokens: 3, outputTokens: 1))])
     let chat = try await rig.chat("c1")
-    // The previous deploy's prefix, still warm: its instructions and tools.
+    // The previous deploy's prefix, still warm: its instructions in the
+    // account's personality (friendly when unset) and its tools, with the
+    // memory entries it holds counted (a pin without them is used as if it
+    // had expired).
     let before = try WorkerRig.agent(
       provider: rig.provider, server: rig.harness.server, database: rig.harness.database, base: "BASE-ONE")
     let previous = PromptCacheRecord(
       owner: Chat.owner, model: PromptCachePins.name(of: WorkerRig.model),
-      instructions: try before.instructions(section: AgentPromptLibrary.defaultAgentSection, memory: nil),
+      instructions: try before.instructions(section: Personality.standard.promptSection, memory: nil),
       profile: "", pages: "", tools: ["read_memory_page", "search_memories"],
-      expires: Chat.now() + 3_600_000, updated: Chat.now())
+      expires: Chat.now() + 3_600_000, updated: Chat.now(), memoryEntries: 0)
     try await rig.harness.server.change { run in try await HarmonyRows(run).save(previous) }
 
     // This deploy changed the instructions and added a tool.
@@ -115,10 +118,13 @@ struct MemoryPinningTests {
 
     let bodies = await rig.provider.bodies
     try #require(bodies.count == 2)
-    // While the cache is warm, the old prefix stays and the new instructions come with the turn.
+    // While the cache is warm, the old instructions stay and the new ones
+    // come with the turn. The tools differ from the pin's, so a deploy
+    // changed them: the reply offers the new tool at once and the pin takes
+    // it, instead of hiding it for as long as the pin stays warm.
     #expect(bodies[0].contains("BASE-ONE"))
-    #expect(occurrences("NEW INSTRUCTIONS BASE-TWO", in: bodies[0]) == 1)
-    #expect(!bodies[0].contains("\"echo\""))
+    #expect(occurrences("NEW INSTRUCTIONS FRIENDLY BASE-TWO", in: bodies[0]) == 1)
+    #expect(bodies[0].contains("\"echo\""))
     // Once it expired, the current prefix is sent.
     #expect(!bodies[1].contains("BASE-ONE"))
     #expect(bodies[1].contains("\"echo\""))
@@ -138,7 +144,7 @@ struct MemoryPinningTests {
       try await rows.save(PromptCacheRecord(
         owner: Chat.owner, model: PromptCachePins.name(of: WorkerRig.model), instructions: "OLD CHAT PREFIX",
         profile: "", pages: "", tools: ["read_memory_page", "search_memories"],
-        expires: Chat.now() + 3_600_000, updated: Chat.now()))
+        expires: Chat.now() + 3_600_000, updated: Chat.now(), memoryEntries: 0))
     }
 
     try await withWorkers([rig.worker("a", members: ["a"])]) {
@@ -148,12 +154,17 @@ struct MemoryPinningTests {
       try await Eventually.until("Work reply to start", deadline: .seconds(3)) {
         try await work.replies().count == 1
       }
+      // A failed reply is not kept: its failure is the conversation's.
+      let key = ConversationRecord.Key(owner: Chat.owner, conversation: "work")
       try await Eventually.until("Work reply to finish") {
         let replies = try await work.replies()
-        return replies.count == 1 && replies[0].state != .streaming
+        let failure = try await rig.harness.find(key)?.failure
+        return failure != nil || (replies.count == 1 && replies[0].state != .streaming)
       }
+      let failure = try await rig.harness.find(key)?.failure
+      #expect(failure == nil, "Work reply failure: \(failure ?? "")")
       let reply = try #require(await work.replies().first)
-      #expect(reply.state == .sent, "Work reply failure: \(reply.failure ?? "unknown")")
+      #expect(reply.state == .sent)
     }
 
     let bodies = await rig.provider.bodies

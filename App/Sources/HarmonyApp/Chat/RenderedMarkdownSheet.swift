@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A tool call's Markdown text, rendered the way messages are.

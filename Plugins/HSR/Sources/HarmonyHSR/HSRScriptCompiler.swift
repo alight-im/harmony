@@ -678,7 +678,8 @@ public actor HSRScriptCompiler {
 
   /// The `swift` of the toolchain scripts compile with, ``swiftVersion``:
   /// as configured (`HARMONY_SWIFT_EXECUTABLE`), else swiftly's toolchain of
-  /// that version, else the login `PATH`'s `swift` when it is that version
+  /// that version, else swift.org's toolchain installed beside Xcode when it
+  /// is that version, else the login `PATH`'s `swift` when it is that version
   /// (HSRSwiftToolchains, the resolution Swift Tools uses); nil when none is.
   private static func findSwift() throws -> URL? {
     if let configured = ProcessInfo.processInfo.environment["HARMONY_SWIFT_EXECUTABLE"] {
@@ -689,6 +690,14 @@ public actor HSRScriptCompiler {
     if let installed = HSRSwiftToolchains.swiftly(swiftVersion, in: try toolchains.swiftlyToolchains()) {
       let swift = URL(filePath: installed.location).appending(path: "usr/bin/swift")
       if FileManager.default.isExecutableFile(atPath: swift.path(percentEncoded: false)) { return swift }
+    }
+    // swift.org's macOS installer puts its toolchain beside Xcode's, on no
+    // PATH: the tunnel's launch agent, the installer's run of it and a
+    // terminal all find it through xcrun alike.
+    if let installed = try toolchains.swiftOrgSwift(), installed.version.contains("(swift-\(swiftVersion)-RELEASE)"),
+      FileManager.default.isExecutableFile(atPath: installed.executable)
+    {
+      return URL(filePath: installed.executable)
     }
     guard try toolchains.isAvailable("swift"),
       try toolchains.version(of: nil).contains("(swift-\(swiftVersion)-RELEASE)")

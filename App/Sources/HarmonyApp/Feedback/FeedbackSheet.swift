@@ -2,7 +2,6 @@
   import AlightUI
   import HarmonyClient
   import HarmonyCore
-  import HarmonyUI
   import PhotosUI
   import SwiftUI
   import UIKit
@@ -114,7 +113,7 @@
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(16)
-      .background(.background.secondary.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+      .alightSurface(.tinted(Color.alightRaised.opacity(0.6)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     /// One picture: tapped, it opens whole; its button leaves it out.
@@ -182,7 +181,7 @@
           .sensoryFeedback(.selection, trigger: severity)
         }
         .padding(16)
-        .background(.background.secondary.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .alightSurface(.tinted(Color.alightRaised.opacity(0.6)), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
       }
     #endif
 

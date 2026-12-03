@@ -1,3 +1,4 @@
+import AlightUI
 import SwiftUI
 
 /// A connected account's picture, or its initial on a gray circle.
@@ -21,6 +22,6 @@ struct AccountBadge: View {
     Text(account.name.prefix(1).uppercased())
       .font(.system(size: 14, weight: .semibold))
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(AppsStyle.tile)
+      .alightSurface(.tinted(AppsStyle.tile))
   }
 }

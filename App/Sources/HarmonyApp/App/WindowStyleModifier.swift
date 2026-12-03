@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 #if os(iOS)
@@ -27,7 +27,7 @@ import SwiftUI
       for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
         for window in scene.windows {
           window.overrideUserInterfaceStyle = style
-          window.backgroundColor = UIColor(Color.harmonySystemBackground)
+          window.backgroundColor = UIColor(Color.alightPage)
         }
       }
     }

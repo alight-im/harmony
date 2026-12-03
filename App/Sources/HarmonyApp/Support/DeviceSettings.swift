@@ -1,5 +1,5 @@
 import Foundation
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Settings that belong to this device, not to the account: appearance,

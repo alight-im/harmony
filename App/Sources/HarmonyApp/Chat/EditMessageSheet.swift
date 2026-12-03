@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Full-screen editor for a sent user message, shaped like the main composer.
@@ -78,10 +78,9 @@ struct EditMessageSheet: View {
         Button(action: save) {
           Image(systemName: "arrow.up")
             .font(.body.weight(.semibold))
-            .foregroundStyle(Color.harmonySurface)
+            .foregroundStyle(Color.alightRaised)
             .frame(width: 38, height: 38)
-            .background(
-              canSave ? Color.harmonySurfaceForeground : Color.secondary.opacity(0.3), in: Circle())
+            .alightSurface(.tinted(canSave ? Color.alightLabel : Color.secondary.opacity(0.3)), in: Circle())
         }
         .disabled(!canSave)
         .accessibilityLabel("Save")

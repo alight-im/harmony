@@ -1,5 +1,5 @@
 #if os(iOS)
-  import HarmonyUI
+  import AlightUI
   import SwiftUI
   import UIKit
 
@@ -62,7 +62,7 @@
           Color.black.opacity(0.001)
             .onTapGesture { close(nil) }
           ComposerPlusGlyph()
-            .foregroundStyle(Color.harmonySurfaceForeground.opacity(0.8))
+            .foregroundStyle(Color.alightLabel.opacity(0.8))
             .position(x: anchor.midX + (shown ? Self.plusTravel : 0), y: anchor.midY)
             .opacity(plusShown ? 1 : 0)
             .allowsHitTesting(false)
@@ -103,7 +103,7 @@
           .glassEffect(AddMenuCard.glass, in: shape)
           .shadow(color: .black.opacity(0.08), radius: 40, y: 12)
         shape.fill(.black).opacity(panel == .camera ? 1 : 0)
-        shape.fill(Color.harmonySystemBackground).opacity(panel == .photos ? 1 : 0)
+        shape.fill(Color.alightPage).opacity(panel == .photos ? 1 : 0)
         ZStack(alignment: .topLeading) {
           AddMenuCard(items: menuItems, select: select)
             .fixedSize()

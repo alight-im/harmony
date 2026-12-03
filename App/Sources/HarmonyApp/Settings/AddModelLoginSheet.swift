@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Lets someone pick a provider to link: a subscription to sign in to, or an
@@ -114,6 +114,7 @@ extension ModelLoginProvider {
     case .openai: "OpenAI subscription"
     case .claude: "Claude subscription"
     case .nvidiaNIM, .openRouter: "API key"
+    case .devin: "Devin subscription · internal developers"
     }
   }
 }

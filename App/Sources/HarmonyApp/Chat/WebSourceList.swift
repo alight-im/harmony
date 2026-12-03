@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A web tool's sources, each its site's icon, title and site, opening the
@@ -26,7 +26,7 @@ struct WebSourceList: View {
       }
       .frame(width: 18, height: 18)
       .padding(4)
-      .background(Color.harmonyPageBackground, in: Circle())
+      .alightSurface(.page, in: Circle())
       .padding(.top, 1)
       VStack(alignment: .leading, spacing: 3) {
         Text(source.title)

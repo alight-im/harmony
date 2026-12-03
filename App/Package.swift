@@ -42,7 +42,6 @@ let package = Package(
     .package(path: "../../../swift-packages/kwift-db"),
     .package(path: "../../../swift-packages/kten"),
     .package(path: "../../../swift-packages/model-board"),
-    .package(path: "../../../swift-packages/harmony-ui"),
     .package(path: "../../../swift-packages/alight-ui"),
     .package(path: "../../../swift-packages/alight-account"),
     .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", from: "2.4.1"),
@@ -63,7 +62,6 @@ let package = Package(
         .product(name: "HSRAppPackage", package: "HSR"),
         .product(name: "Kten", package: "kten"),
         .product(name: "Logging", package: "swift-log"),
-        .product(name: "HarmonyUI", package: "harmony-ui"),
         .product(name: "AlightUI", package: "alight-ui"),
         // Model and effort names (ReasoningEffortName).
         .product(name: "ModelBoard", package: "model-board"),

@@ -1,5 +1,5 @@
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The list behind an activity row: the thought process and every tool call.

@@ -1,6 +1,5 @@
 import AlightUI
 import AlightAccountUI
-import HarmonyUI
 import SwiftUI
 
 /// Settings, shown as a sheet (AlightUI's ``AlightSettings``): who is signed

@@ -1,5 +1,5 @@
 version: 1
-bundleID: ai.sunday.SundayAI
+bundleID: im.alight.harmony
 product: HarmonyiOS
 infoPath: Version-Info.plist
 entitlementsPath: HarmonyiOS.entitlements

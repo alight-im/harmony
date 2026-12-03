@@ -1,15 +1,16 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 #if os(iOS)
   import UIKit
 #endif
 
-/// The sidebar and the main surface: on a touch device the surface (and the
-/// tab bar with it) slides aside to open the sidebar; on a Mac the sidebar
-/// stays beside it.
+/// The sidebar and the main surface: on an iPhone, or an iPad held upright,
+/// the surface (and the tab bar with it) slides aside to open the sidebar; on
+/// an iPad in landscape and on a Mac the sidebar stays beside it, like most
+/// iPadOS apps, shown and hidden with the toolbar's sidebar button.
 struct ExpandingSidebarShellView: View {
   @Environment(AppModel.self) private var model
   @State private var sidebarStore = SidebarPresentationStore()
@@ -20,6 +21,12 @@ struct ExpandingSidebarShellView: View {
   @State private var settleSerial = 0
   @State private var pendingNavigation: PendingNavigation?
   @State private var keyboardCapture = SidebarKeyboardCapture()
+  /// Whether the sidebar sits beside the surface (iPad in landscape).
+  @State private var sidebarIsPinned = false
+  /// Whether the person hid the pinned sidebar with the toolbar button.
+  @State private var pinnedSidebarHidden = false
+  /// What the sidebar asked to show over the whole window.
+  @State private var presentation: ShellPresentation?
   private let haptics = SidebarHapticsController()
 
   /// Where a sidebar drag started.
@@ -31,17 +38,27 @@ struct ExpandingSidebarShellView: View {
   var body: some View {
     GeometryReader { proxy in
       let geometry = SidebarGeometry(width: proxy.size.width, maxCornerRadius: cornerRadius)
-      if Platform.isTouchDevice {
-        compactShell(geometry: geometry)
-      } else {
-        regularShell
+      let pinned = Self.pinsSidebar(size: proxy.size)
+      Group {
+        if pinned {
+          pinnedShell
+        } else if Platform.isTouchDevice {
+          compactShell(geometry: geometry)
+        } else {
+          regularShell
+        }
       }
+      .onChange(of: pinned, initial: true) { _, now in sidebarIsPinned = now }
     }
     .ignoresSafeArea()
     .coordinateSpace(name: "harmony.shell.window")
-    .background(Color.harmonySidebarBackground)
+    .alightSurface(.sidebar)
+    // Presented from the shell's root, never from the sidebar's own host,
+    // so a sheet covers the sidebar and the page alike.
+    .overlay { ShellPresentationHost(presentation: $presentation, navigate: navigate) }
     .environment(sidebarStore)
     .environment(\.openSidebar, OpenSidebarAction { openSidebar() })
+    .environment(\.presentFromShell, PresentFromShellAction { presentation = $0 })
     .task(id: settleRequest) { await settle() }
     .task(id: pendingNavigation) { await commitNavigation() }
     // A finished reply taps wherever the person is, to tell them it is ready.
@@ -90,7 +107,7 @@ struct ExpandingSidebarShellView: View {
         }
       #endif
     }
-    .background(Color.harmonySidebarBackground)
+    .alightSurface(.sidebar)
     .task { await keyboardCapture.watchKeyboard() }
     .onAppear { renderedSidebarProgress = sidebarStore.progress }
     .onChange(of: sidebarStore.progress) { _, progress in
@@ -112,12 +129,12 @@ struct ExpandingSidebarShellView: View {
       .ignoresSafeArea()
       .frame(width: geometry.sidebarReadableWidth)
       .frame(maxHeight: .infinity)
-      .background(Color.harmonySidebarBackground)
+      .alightSurface(.sidebar)
     #else
       SidebarLayerView(navigate: navigate, show: showBehindSidebar)
         .frame(width: geometry.sidebarReadableWidth)
         .frame(maxHeight: .infinity)
-        .background(Color.harmonySidebarBackground)
+        .alightSurface(.sidebar)
     #endif
   }
 
@@ -198,6 +215,28 @@ struct ExpandingSidebarShellView: View {
     #endif
   }
 
+  /// Whether an iPad window of `size` keeps the sidebar beside the page:
+  /// in landscape, where there is room for both, as iPadOS apps do.
+  static func pinsSidebar(size: CGSize) -> Bool {
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+      UIDevice.current.userInterfaceIdiom == .pad && size.width > size.height && size.width >= 900
+    #else
+      false
+    #endif
+  }
+
+  /// The iPad landscape shell: the sidebar beside the page, never a drawer.
+  private var pinnedShell: some View {
+    HStack(spacing: 0) {
+      if !pinnedSidebarHidden {
+        SidebarLayerView(navigate: navigate, show: showBehindSidebar)
+          .frame(width: 320)
+          .transition(.move(edge: .leading))
+      }
+      MainContentSurfaceView()
+    }
+  }
+
   private var regularShell: some View {
     HStack(spacing: 0) {
       SidebarLayerView(navigate: navigate, show: showBehindSidebar)
@@ -215,7 +254,7 @@ struct ExpandingSidebarShellView: View {
   /// Closes the sidebar and shows what it asked for once it is shut.
   private func navigate(_ navigation: PendingNavigation) {
     haptics.sidebarRowSelected()
-    if Platform.isTouchDevice {
+    if Platform.isTouchDevice && !sidebarIsPinned {
       keyboardCapture.drop()
       closeSidebar()
       pendingNavigation = navigation
@@ -262,6 +301,11 @@ struct ExpandingSidebarShellView: View {
   }
 
   private func openSidebar() {
+    // Beside the page, the toolbar's sidebar button shows and hides it.
+    if sidebarIsPinned {
+      withAnimation(Constants.sidebarAnimation) { pinnedSidebarHidden.toggle() }
+      return
+    }
     holdKeyboard()
     stopPageScrolling()
     withAnimation(Constants.sidebarAnimation) {

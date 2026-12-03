@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 #if os(iOS)
@@ -30,7 +30,7 @@ struct ArtifactViewerView: View {
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(Color.harmonySystemBackground)
+      .alightSurface(.page)
       .navigationTitle(artifact.title)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -111,7 +111,7 @@ struct ArtifactViewerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
     }
-    .background(Color.harmonyPageBackground)
+    .alightSurface(.page)
   }
 
   /// For SVG, wrap the raw markup in a minimal centered HTML page; HTML is used

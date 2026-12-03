@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import MarkdownUI
 import SwiftUI
 
@@ -28,7 +28,7 @@ extension Theme {
       .listItem { $0.label.markdownMargin(top: ChatTypography.listItemSpacing) }
       .code {
         ForegroundColor(.primary)
-        BackgroundColor(Color.harmonySurface)
+        BackgroundColor(Color.alightRaised)
         FontFamilyVariant(.monospaced)
         FontSize(ChatTypography.bodySize - 1)
       }
@@ -37,8 +37,7 @@ extension Theme {
           .font(.body.monospaced())
           .padding(10)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(
-            Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+          .alightSurface(.tinted(Color.secondary.opacity(0.08)), in: RoundedRectangle(cornerRadius: 8))
       }
       .heading1 { configuration in
         configuration.label

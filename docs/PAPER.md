@@ -52,9 +52,11 @@ and the search field.
   there are none.
 - **Pages**: the page tree. Each top-level page is a row (icon, title,
   and a disclosure chevron at the trailing edge), its children indented
-  under it while expanded. Only a page with pages inside has a chevron, and
-  no room is kept for one, so top-level pages line up with Recents. Tapping
-  a row opens the page. Each row has a context menu:
+  under it while expanded. Every page has a chevron, as in Notion's
+  sidebar; it sits at the trailing edge, so top-level pages line up with
+  Recents. An expanded page with no pages inside shows "No pages inside"
+  in secondary text under its title. Tapping a row opens the page. Each
+  row has a context menu:
   Open, Add page inside, Add to Favorites (or Remove from Favorites),
   Rename, Change icon, Duplicate, Move to…, Delete. A page is dragged onto
   another page to move it inside, or between two rows to put it there among
@@ -92,7 +94,7 @@ An empty query shows Recents.
 - **Navigation bar**, as in Notes: back (compact width); the page's title
   only once its large heading has scrolled away (never twice on screen);
   while nothing is being edited, a **favorite** star and a "…" menu:
-  Rename, Change icon, Move to…, Duplicate, Select blocks, Copy as
+  Add page inside, then Rename, Change icon, Move to…, Duplicate, Select blocks, Copy as
   Markdown, Ask AI about this page, Delete, and last, as a plain line,
   "Edited <relative time>" (with "by <App>" when the last change came from
   an App's plugin). While a block or the title is edited it shows **undo**,
@@ -239,6 +241,26 @@ toolbar shows an **Open** button for it.
 - **Select Blocks** (in the page's "…" menu) enters selection mode: each block shows a selection circle; the glass bar at the
   bottom then offers Turn into, Duplicate, Indent, Outdent, Copy, Delete
   for the selected blocks, and Done.
+
+### Pages inside pages
+
+Pages nest like Notion's: any page holds pages (its `parent`, PAGES.md),
+to any depth, and the tree, the breadcrumbs, **Move to…** and dragging all
+follow it. A page's pages inside are shown on it the way Notion shows
+them, as `page` blocks linking to them:
+
+- **Add page inside** (a page's "…" menu, a tree row's context menu)
+  creates "Untitled" as the last page inside it, adds a `page` block
+  linking to it after the page's last block, and opens it (the tree expands
+  the parent). From an open page the link goes through its editor, like the
+  block menu's Page.
+- The block menu's **Page** does the same at the cursor, without leaving
+  the page.
+- **New page** in the bottom bar stays at the top level, as Notion's new
+  page does.
+
+Moving a page (dragging it, **Move to…**) changes only its `parent` and
+`order`; links to it stay where they are.
 
 ### Reordering pages
 

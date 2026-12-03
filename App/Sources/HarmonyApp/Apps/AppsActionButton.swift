@@ -1,4 +1,4 @@
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The wide capsule button floating at the bottom of a plugin's page.
@@ -10,10 +10,10 @@ struct AppsActionButton: View {
     Button(action: action) {
       Text(title)
         .font(.system(size: 17, weight: .medium))
-        .foregroundStyle(Color.harmonyPrimaryButtonForeground)
+        .foregroundStyle(Color.alightOnPrimary)
         .frame(maxWidth: .infinity)
         .frame(height: AppsStyle.actionHeight)
-        .background(Color.harmonyPrimaryButtonBackground, in: Capsule())
+        .alightSurface(.primary, in: Capsule())
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)

@@ -31,7 +31,7 @@ struct ModelSettingsView: View {
         .disabled(!ready)
 
         Picker("Background model", selection: selection(preferences.preferences?.backgroundModel, groups) {
-          edit = PreferenceEdit(.background($0))
+          edit = PreferenceEdit(.backgroundModel($0))
         }) {
           Text("Fallback").tag(serverDefaultKey)
           modelSections(groups)

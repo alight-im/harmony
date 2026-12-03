@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A waiting file as a square tile with a remove button: the picture for a
@@ -86,7 +86,7 @@ struct PendingAttachmentThumbnailView: View {
     } else if let image {
       Image(decorative: image, scale: 1).resizable().scaledToFill()
     } else if attachment.isImage {
-      Color.harmonySurface
+      Color.alightRaised
     } else if attachment.isText {
       textTile
     } else {
@@ -107,15 +107,15 @@ struct PendingAttachmentThumbnailView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 5)
         .padding(.vertical, 2)
-        .background(Color.harmonySystemBackground, in: Capsule())
+        .alightSurface(.page, in: Capsule())
     }
     .padding(8)
-    .background(Color.harmonySurface)
+    .alightSurface(.raised)
   }
 
   private var fileTile: some View {
     ZStack {
-      Color.harmonySurface
+      Color.alightRaised
       VStack(spacing: 4) {
         Image(systemName: attachment.kind == .code ? "chevron.left.forwardslash.chevron.right" : "doc")
           .font(.title3)

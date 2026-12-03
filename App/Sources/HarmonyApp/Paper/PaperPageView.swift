@@ -1,7 +1,7 @@
 import Foundation
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A page in Paper (PAPER.md, A page): waits for the page to sync, says so
@@ -74,7 +74,7 @@ private struct PaperPageEditor: View {
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
-    .background { PaperPageStatusBanner(document: document) }
+    .overlay { PaperPageStatusBanner(document: document) }
     .toolbar { toolbar }
     .paperPageActions($action, library: library, document: document) { deleted in
       navigation.forget(deleted)
@@ -251,6 +251,14 @@ private struct PaperPageEditor: View {
   @ViewBuilder
   private var pageMenu: some View {
     let page = document.stored
+    Button("Add Page Inside", systemImage: "plus") {
+      Task {
+        guard let child = await document.addPageInside() else { return }
+        navigation.expanded.insert(document.pageID)
+        navigation.open(child)
+      }
+    }
+    Divider()
     Button("Rename", systemImage: "pencil") {
       document.focus(.title, caret: .end)
     }

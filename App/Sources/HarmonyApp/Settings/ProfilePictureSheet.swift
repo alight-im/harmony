@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
 import PhotosUI
 import SwiftUI
 import _PhotosUI_SwiftUI

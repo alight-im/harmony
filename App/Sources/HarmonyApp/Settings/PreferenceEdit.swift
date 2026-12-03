@@ -11,7 +11,7 @@ struct PreferenceEdit: Hashable {
     case toggleFavorite(FavoriteModel)
     case title(ModelRoute?)
     case fallback(ModelRoute?)
-    case background(ModelRoute?)
+    case backgroundModel(ModelRoute?)
     case profile(String)
     case personality(Personality)
     case autoSyncWorkspaces(Bool)
@@ -36,7 +36,7 @@ struct PreferenceEdit: Hashable {
       await preferences.toggleFavorite(favorite.route, thinking: favorite.thinking, subtitle: favorite.subtitle)
     case .title(let route): await preferences.update { $0.titleModel = route }
     case .fallback(let route): await preferences.update { $0.fallbackModel = route }
-    case .background(let route): await preferences.update { $0.backgroundModel = route }
+    case .backgroundModel(let route): await preferences.update { $0.backgroundModel = route }
     case .profile(let text): await preferences.setProfile(text)
     case .personality(let personality): await preferences.setPersonality(personality)
     case .autoSyncWorkspaces(let enabled): await preferences.update { $0.autoSyncWorkspaces = enabled }

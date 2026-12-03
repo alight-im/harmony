@@ -1,7 +1,7 @@
 import Foundation
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// Paper's Home: favorites, recents and the page tree, with search and the

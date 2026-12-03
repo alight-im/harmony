@@ -21,13 +21,14 @@ struct UserMessageText: View {
         ) {
           content
         }
-        .background {
+        .overlay {
           // Keep measuring while clamped: an early narrow layout must not
           // leave a short message stuck at the collapsed height.
           measuredContent
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .hidden()
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
       } else {

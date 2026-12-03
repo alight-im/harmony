@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyClient
 import HarmonyCore
-import HarmonyUI
 import SwiftUI
 
 /// One memory page: its summary and Markdown content, with edit and delete.
@@ -48,7 +47,7 @@ struct MemoryPageView: View {
     // A page of the settings stack: the grouped page color every settings
     // page shows (``SheetForm``), though it holds no form of its own.
     #if os(iOS)
-      .background(Color(.systemGroupedBackground))
+      .alightSurface(.groupedPage)
     #endif
     .navigationTitle(page?.title ?? "")
     .errorBanner(errorText)

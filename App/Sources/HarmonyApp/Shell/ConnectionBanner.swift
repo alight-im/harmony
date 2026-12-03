@@ -1,6 +1,5 @@
 import HarmonyClient
 import AlightUI
-import HarmonyUI
 import SwiftUI
 
 /// A small pill at the top of the main surface that says when the app is

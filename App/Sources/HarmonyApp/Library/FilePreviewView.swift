@@ -1,7 +1,6 @@
 import AlightUI
 import HarmonyCore
 import HarmonyClient
-import HarmonyUI
 import SwiftUI
 
 /// A stored file shown whole: a picture fitted to the screen, text in full,
@@ -28,7 +27,7 @@ struct FilePreviewView: View {
     NavigationStack {
       content
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(isImage ? Color.black : Color.harmonySystemBackground)
+        .alightSurface(isImage ? .tinted(.black) : .page)
         .navigationTitle(filename)
         #if os(iOS)
           .navigationBarTitleDisplayMode(.inline)

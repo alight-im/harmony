@@ -9,6 +9,10 @@ public enum ModelLoginProvider: String, Codable, CaseIterable, Sendable, Identif
   case nvidiaNIM
   /// An OpenRouter API key.
   case openRouter
+  /// A Devin subscription: the person's Devin session token, pasted or linked
+  /// from the Devin CLI's credentials. Only for Alight internal developers
+  /// (docs/DATA.md, Model logins).
+  case devin
 
   public var id: String { rawValue }
 
@@ -19,12 +23,17 @@ public enum ModelLoginProvider: String, Codable, CaseIterable, Sendable, Identif
     case .openai: "OpenAI"
     case .nvidiaNIM: "NVIDIA NIM"
     case .openRouter: "OpenRouter"
+    case .devin: "Devin"
     }
   }
 
   /// Whether the login is an API key the person pastes, rather than an
   /// account sign-in with tokens to refresh.
-  public var usesAPIKey: Bool { self == .nvidiaNIM || self == .openRouter }
+  public var usesAPIKey: Bool { self == .nvidiaNIM || self == .openRouter || self == .devin }
+
+  /// Whether only accounts in the `internal-developer` Alight program may
+  /// see and use the provider (Devin's surface is unofficial, for personal use).
+  public var requiresInternalDeveloper: Bool { self == .devin }
 
   /// Whether a conversation stays on the login it started on when the
   /// account has not said (`preferences.loginAffinity` is nil).
@@ -39,6 +48,7 @@ public enum ModelLoginProvider: String, Codable, CaseIterable, Sendable, Identif
     case "openAI": self = .openai
     case "nvidiaNIM": self = .nvidiaNIM
     case "openRouter": self = .openRouter
+    case "devin": self = .devin
     default: return nil
     }
   }

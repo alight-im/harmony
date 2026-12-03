@@ -1,5 +1,5 @@
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// The card an edit tool call leaves in the reply: the file it changed, how
@@ -32,7 +32,7 @@ struct EditToolCallView: View {
         }
         .font(.caption.weight(.semibold))
         .padding(12)
-        .background(Color.harmonySurface, in: RoundedRectangle(cornerRadius: 10))
+        .alightSurface(.raised, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)

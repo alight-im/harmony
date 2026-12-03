@@ -1,7 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import HarmonyUI
+import AlightUI
 import SwiftUI
 
 /// A page attached to a message or the composer, shown as a link to it
@@ -26,7 +26,7 @@ struct PaperPageCard: View {
     let record = app.paper.page(page)
     let shape = RoundedRectangle(cornerRadius: 16 * min(1, scale), style: .continuous)
     ZStack(alignment: .top) {
-      Color.harmonySurface
+      Color.alightRaised
       sheet(of: record)
         .frame(width: width * 0.7, height: height * 1.1, alignment: .top)
         .rotationEffect(.degrees(-4), anchor: .top)
@@ -54,7 +54,7 @@ struct PaperPageCard: View {
     }
     .padding(10 * scale)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(.background, in: RoundedRectangle(cornerRadius: 6 * scale, style: .continuous))
+    .alightSurface(.page, in: RoundedRectangle(cornerRadius: 6 * scale, style: .continuous))
     .shadow(color: .black.opacity(0.12), radius: 6 * scale, y: 2 * scale)
   }
 

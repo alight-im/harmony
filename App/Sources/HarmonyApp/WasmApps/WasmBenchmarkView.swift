@@ -48,7 +48,11 @@ struct WasmBenchmarkView: View {
       .toolbar {
         ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
       }
-      .background { if inWindow { WebViewAnchor(webView: host.webView) } }
+      .overlay {
+        // Keeps the hidden web view in a window so its scripts run; it draws
+        // nothing visible and takes no touches.
+        if inWindow { WebViewAnchor(webView: host.webView).allowsHitTesting(false).accessibilityHidden(true) }
+      }
     }
   }
 
