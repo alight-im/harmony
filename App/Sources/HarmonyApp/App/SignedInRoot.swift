@@ -25,6 +25,10 @@ struct SignedInRoot: View {
             .shakeToSendFeedback()
           #endif
           .environment(model)
+          .onChange(of: model.preferences.preferences, initial: true) { _, preferences in
+            guard let preferences, preferences.owner == user.id else { return }
+            SavedAccountPicture.remember(preferences.avatar, for: user)
+          }
           .tint(.primary)
       } else if let openFailure {
         Text(openFailure)

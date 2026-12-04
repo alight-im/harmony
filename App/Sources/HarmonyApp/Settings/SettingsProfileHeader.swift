@@ -11,7 +11,7 @@ struct SettingsProfileHeader: View {
   @State private var isEditingPicture = false
 
   var body: some View {
-    AlightSettingsProfileHeader(name: user.displayName, email: user.email) {
+    AlightSettingsProfileHeader(name: user.displayName, email: nil) {
       Button { isEditingPicture = true } label: {
         ProfilePicture(name: user.displayName, size: 96)
           .overlay(alignment: .bottom) {

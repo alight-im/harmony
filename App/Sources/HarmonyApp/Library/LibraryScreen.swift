@@ -40,7 +40,7 @@ private struct LibraryContent: View {
   }
 
   var body: some View {
-    NavigationStack {
+    PageStack {
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
           Picker("Section", selection: $section) {

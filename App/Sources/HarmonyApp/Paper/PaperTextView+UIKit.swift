@@ -70,6 +70,11 @@ import HarmonyCore
   final class PaperUITextView: UITextView, UITextViewDelegate, PaperNativeTextView {
     weak var coordinator: PaperTextCoordinator?
 
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      if window != nil { coordinator?.requestFocusIfNeeded() }
+    }
+
     override func deleteBackward() {
       if selectedRange == NSRange(location: 0, length: 0) {
         coordinator?.deletedAtStart()
@@ -152,7 +157,7 @@ import HarmonyCore
     }
 
     var paperIsFocused: Bool { isFirstResponder }
-    func paperFocus() { becomeFirstResponder() }
+    func paperFocus() { if window != nil { becomeFirstResponder() } }
     func paperResign() { resignFirstResponder() }
 
     /// What shows in the keyboard's place, kept alive while it does.

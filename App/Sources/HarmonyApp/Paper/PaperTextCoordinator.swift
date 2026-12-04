@@ -42,7 +42,7 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
   weak var view: (any PaperNativeTextView)?
   /// The Markdown the view shows, as last set or reported.
   private var shownMarkdown: String?
-  private var seenFocusToken = 0
+  private var scheduledFocus: PaperFocusRequest?
 
   /// Brings the view up to `line` and carries out a focus request for it.
   func update(line: PaperLine, document: PaperDocument, view: any PaperNativeTextView) {
@@ -58,18 +58,28 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
       view.setPaperText(text, selection: selection)
       view.paperTypingAttributes = PaperAttributedText.attributes([], link: nil, appearance)
     }
-    if let request = document.focusRequest, request.target == .line(line.id), request.token != seenFocusToken {
-      seenFocusToken = request.token
-      let caret = request.caret
-      // Taking the keyboard reports focus to the document, which must not
-      // change while SwiftUI updates this view.
-      Task { @MainActor [weak self] in self?.takeFocus(caret) }
+    requestFocusIfNeeded()
+  }
+
+  /// SwiftUI can update a newly split block before UIKit attaches it.
+  /// Keep the request live until that view actually owns the keyboard.
+  func requestFocusIfNeeded() {
+    guard let document, let request = document.focusRequest,
+          request.target == .line(lineID), scheduledFocus != request else { return }
+    scheduledFocus = request
+    Task { @MainActor [weak self, weak document] in
+      guard let self, scheduledFocus == request else { return }
+      scheduledFocus = nil
+      guard let document, self.document === document, document.focusRequest == request,
+            request.target == .line(lineID), let view else { return }
+      view.paperFocus()
+      guard view.paperIsFocused, document.focusRequest == request else { return }
+      placeCaret(request.caret, in: view)
+      document.didFocus(request.target)
     }
   }
 
-  private func takeFocus(_ caret: PaperCaret) {
-    guard let view else { return }
-    view.paperFocus()
+  private func placeCaret(_ caret: PaperCaret, in view: any PaperNativeTextView) {
     let length = view.paperText.length
     switch caret {
     case .start: view.paperSelection = NSRange(location: 0, length: 0)
@@ -106,11 +116,12 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
     }
     guard string.contains(where: \.isNewline), let view, let document else { return true }
     let text = view.paperText
+    guard range.location <= text.length, range.length <= text.length - range.location else { return false }
     let before = PaperAttributedText.markdown(text.attributedSubstring(from: NSRange(location: 0, length: range.location)))
     let afterStart = range.location + range.length
     let after = PaperAttributedText.markdown(
       text.attributedSubstring(from: NSRange(location: afterStart, length: text.length - afterStart)))
-    if string == "\n" || string == "\r" {
+    if string.count == 1, string.first?.isNewline == true {
       document.split(lineID, before: before, after: after)
     } else {
       document.paste(lineID, before: before, pasted: string.components(separatedBy: .newlines), after: after)

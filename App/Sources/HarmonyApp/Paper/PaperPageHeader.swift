@@ -13,34 +13,33 @@ struct PaperPageHeader: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       breadcrumbs
-      HStack(alignment: .firstTextBaseline, spacing: 5) {
+      if document.icon != nil {
         Button(action: onChangeIcon) {
-          if document.icon != nil {
-            PaperPageIcon(icon: document.icon, size: 28)
-          } else {
-            Image(systemName: "face.smiling.inverse").foregroundStyle(.secondary)
-          }
+          PaperPageIcon(icon: document.icon, size: 52)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Change icon")
-        .padding(.leading, -12)
-
-        TextField("Untitled page", text: titleBinding, axis: .vertical)
-        .font(.title.bold())
+      }
+      TextField("Untitled", text: titleBinding, axis: .vertical)
+        .font(.largeTitle.bold())
         .textFieldStyle(.plain)
         .focused($isTitleFocused)
         .onChange(of: isTitleFocused) { _, focused in
           document.isTitleFocused = focused
-          if focused { document.focusedLineID = nil }
+          if focused {
+            document.focusedLineID = nil
+            document.didFocus(.title)
+          }
         }
         // Done in the navigation bar takes the keyboard from the title too.
         .onChange(of: document.isTitleFocused) { _, focused in
           if !focused { isTitleFocused = false }
         }
-        .onChange(of: document.focusRequest) { _, request in
-          if request?.target == .title { isTitleFocused = true }
+        .onChange(of: document.focusRequest, initial: true) { _, request in
+          if request?.target == .title {
+            if isTitleFocused { document.didFocus(.title) } else { isTitleFocused = true }
+          }
         }
-      }
     }
     .padding(.top, 8)
     .padding(.bottom, 12)
@@ -49,7 +48,7 @@ struct PaperPageHeader: View {
   /// The title; Return in it moves to the first block.
   private var titleBinding: Binding<String> {
     Binding(
-      get: { document.title == "Untitled" && document.stored.title == "Untitled" ? "" : document.title },
+      get: { document.title },
       set: { newValue in
         if newValue.contains(where: \.isNewline) {
           document.setTitle(newValue.filter { !$0.isNewline })

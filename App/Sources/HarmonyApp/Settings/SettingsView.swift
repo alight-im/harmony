@@ -1,6 +1,7 @@
 import AlightUIInternalUI
 import AlightUIOutsiderUI
 import AlightAccountUI
+import HarmonyCore
 import SwiftUI
 
 /// Settings, shown as a sheet (AlightUI's ``AlightSettings``): who is signed
@@ -10,6 +11,7 @@ import SwiftUI
 /// Usage, plans, tunnel and developer data have no source in `HarmonyClient`
 /// yet, so those pages show stubbed values.
 struct SettingsView: View {
+  @Environment(AppModel.self) private var model
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
   let onClose: () -> Void
@@ -19,6 +21,35 @@ struct SettingsView: View {
     AlightSettings(onClose: onClose) {
       if case .signedIn(let user) = session.state {
         SettingsProfileHeader(user: user)
+        AlightSettingsSection("Accounts") {
+          NavigationLink {
+            AccountDetails(user: user)
+          } label: {
+            AlightSettingsRow("Account", systemImage: user.organization == nil ? "person.circle" : "building.2.crop.circle") {
+              HStack(spacing: 6) {
+                Text(user.displayName)
+                if let badge = AccountDetails.badge(for: model.account?.plan) {
+                  Text(badge)
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .overlay { Capsule().stroke(.secondary) }
+                }
+              }
+              .foregroundStyle(.secondary)
+            }
+          }
+          AlightSettingsLink("Switch Account", systemImage: "person.2.circle") {
+            AlightAccountSwitcher(account: DeviceAccount.device.client)
+              .accountPicture { subject, name in
+                if subject == user.request.subject {
+                  ProfilePicture(name: name, size: 40)
+                } else {
+                  SavedAccountPicture(subject: subject, name: name, base: user.request.base)
+                }
+              }
+          }
+        }
       }
 
       AlightSettingsSection("Customize Harmony") {
@@ -41,13 +72,7 @@ struct SettingsView: View {
 
       AlightSettingsSection("Account") {
         if case .signedIn(let user) = session.state {
-          AlightSettingsRow("Email", systemImage: "envelope") {
-            Text(user.email ?? "—")
-          }
           ConnectionRow()
-          AlightSettingsLink("Alight Accounts", systemImage: "person.2", subtitle: user.displayName) {
-            AlightAccountSwitcher(account: DeviceAccount.device.client)
-          }
           if user.organization == nil {
             AlightSettingsLink("Passkeys", systemImage: "person.badge.key") {
               AlightSettingsPage("Passkeys") {

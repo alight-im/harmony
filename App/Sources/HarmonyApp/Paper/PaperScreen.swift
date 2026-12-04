@@ -11,15 +11,27 @@ struct PaperScreen: View {
   let navigation: PaperNavigation
   /// Whether Paper is in a chat's sheet (PAPER.md, Paper in chats).
   var isInSheet = false
+  var pushedPage: String?
   @Environment(AppModel.self) private var app
   @Environment(\.horizontalSizeClass) private var sizeClass
+
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.popMoreDestination) private var popMore
 
   private var library: PaperLibrary { app.paper }
   private var isCompact: Bool { isInSheet || sizeClass == .compact }
 
   var body: some View {
     Group {
-      if isCompact { stack } else { columns }
+      if let pushedPage {
+        PaperPageView(pageID: pushedPage, navigation: navigation, library: library, onAskAI: askAI)
+      } else if isCompact, popMore != nil, !isInSheet {
+        home
+      } else if isCompact {
+        stack
+      } else {
+        columns
+      }
     }
     .task(id: ObjectIdentifier(library.model)) {
       while !Task.isCancelled {
@@ -74,6 +86,8 @@ struct PaperScreen: View {
   /// chat already has the page tools, so nothing is mentioned), with the
   /// page attached as a page card when asked from one.
   private func askAI(_ page: PageRecord?) {
+    if isInSheet { dismiss() } else { popMore?() }
+    app.mode = .chat
     app.startNewConversation(draft: "", attaching: page.map { [PaperPageAttachment.attachment(for: $0)] } ?? [])
   }
 }

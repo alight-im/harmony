@@ -15,9 +15,8 @@ struct MoreScreen: View {
   @State private var openedDestination: Item?
   @State private var editing: [String]?
   @State private var dragged: String?
-  @Namespace private var cardZoom
 
-  private enum Item: Identifiable {
+  private enum Item: Identifiable, Hashable {
     case page(MoreDestination)
     case plugin(Plugin)
 
@@ -38,8 +37,38 @@ struct MoreScreen: View {
     return ordered + all.filter { remaining[$0.id] != nil }
   }
 
+  private enum Step: Hashable {
+    case shortcut(Item)
+    case paperPage(String)
+  }
+
+  /// Paper can navigate by breadcrumb or search. Project its existing path
+  /// into the same stack so Back and the interactive pop gesture agree.
+  private var stackPath: Binding<[Step]> {
+    Binding {
+      guard let openedDestination else { return [] }
+      var steps = [Step.shortcut(openedDestination)]
+      if case .page(.paper) = openedDestination, app.paperNavigation.isCompact {
+        steps += app.paperNavigation.path.map(Step.paperPage)
+      }
+      return steps
+    } set: { steps in
+      guard case .shortcut(let item)? = steps.first else {
+        openedDestination = nil
+        return
+      }
+      openedDestination = item
+      if case .page(.paper) = item, app.paperNavigation.isCompact {
+        app.paperNavigation.path = steps.dropFirst().compactMap {
+          guard case .paperPage(let id) = $0 else { return nil }
+          return id
+        }
+      }
+    }
+  }
+
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: stackPath) {
       ScrollView {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 14) {
           ForEach(items) { item in cardView(item) }
@@ -78,22 +107,19 @@ struct MoreScreen: View {
       .navigationDestination(isPresented: $showingCustomize) {
         MoreCustomizeScreen()
       }
+      .navigationDestination(for: Step.self) { step in
+        Group {
+          switch step {
+          case .shortcut(let item): destinationView(item)
+          case .paperPage(let id): PaperScreen(navigation: app.paperNavigation, pushedPage: id)
+          }
+        }
+        .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
+        #if os(iOS)
+          .toolbar(.hidden, for: .tabBar)
+        #endif
+      }
     }
-    #if os(iOS)
-      .fullScreenCover(item: $openedDestination) { destination in
-        destinationView(destination)
-          .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
-          .tint(.primary)
-          .zoomDismissEdgeOnly()
-          .navigationTransition(.zoom(sourceID: destination.id, in: cardZoom))
-      }
-    #else
-      .sheet(item: $openedDestination) { destination in
-        destinationView(destination)
-          .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
-          .frame(minWidth: 640, minHeight: 480)
-      }
-    #endif
   }
 
   @ViewBuilder private func cardView(_ item: Item) -> some View {
@@ -102,10 +128,7 @@ struct MoreScreen: View {
     let label = MoreCard(title: card?.title ?? plugin?.name ?? item.id,
                          systemImage: card?.symbol ?? "app", color: .primary, icon: plugin?.icon) {
       guard editing == nil else { return }
-      withAnimation(.snappy) { openedDestination = item }
-    }
-    .matchedTransitionSource(id: item.id, in: cardZoom) {
-      $0.clipShape(MoreCard.shape)
+      openedDestination = item
     }
     .modifier(MoreJiggle(active: editing != nil && !reduceMotion && dragged != item.id))
     .accessibilityAction(named: "Reorder") { beginEditing() }
@@ -116,8 +139,9 @@ struct MoreScreen: View {
     }
     .onDrop(of: [.plainText], delegate: MoreDrop(id: item.id, order: $editing, dragging: $dragged))
     .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in beginEditing() })
-    if let card, editing != nil {
-      label.overlay(alignment: .topTrailing) {
+    ZStack(alignment: .topTrailing) {
+      label
+      if let card, editing != nil {
         Button {
           if app.isPinned(card) { app.unpin(card) } else { app.pin(card) }
         } label: {
@@ -129,7 +153,7 @@ struct MoreScreen: View {
         .offset(x: 10, y: -12)
         .accessibilityLabel(app.isPinned(card) ? "Remove from Tab Bar" : "Add to Tab Bar")
       }
-    } else { label }
+    }
   }
 
   private func beginEditing() {
@@ -141,9 +165,7 @@ struct MoreScreen: View {
     switch item {
     case .page(let card): nestedDestination(card)
     case .plugin(let plugin):
-      NavigationStack {
-        WasmAppScreen(appID: plugin.id, name: plugin.name).pageSidebarToolbar()
-      }
+      WasmAppScreen(appID: plugin.id, name: plugin.name)
     }
   }
 

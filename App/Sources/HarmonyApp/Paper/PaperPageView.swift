@@ -65,7 +65,7 @@ private struct PaperPageEditor: View {
                 Image(systemName: "photo.badge.plus")
                   .foregroundStyle(.secondary)
                   .frame(maxWidth: .infinity, minHeight: 116)
-                  .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+                  .alightSurface(.tinted(.primary.opacity(0.05)), in: RoundedRectangle(cornerRadius: 9))
                   .overlay { RoundedRectangle(cornerRadius: 9).stroke(.tertiary, style: StrokeStyle(dash: [4, 4])) }
               }
               .buttonStyle(.plain)
@@ -85,7 +85,7 @@ private struct PaperPageEditor: View {
       .scrollRevealedNavigationTitle(document.title.isEmpty ? "Untitled" : document.title, threshold: 80)
       .onChange(of: document.focusRequest) { _, request in
         guard case .line(let line)? = request?.target else { return }
-        withAnimation(.snappy) { proxy.scrollTo(line, anchor: nil) }
+        proxy.scrollTo(line, anchor: nil)
       }
       .onAppear {
         guard let block = navigation.revealBlock else { return }
@@ -146,15 +146,17 @@ private struct PaperPageEditor: View {
     let numbers = PaperOutline.numbers(of: lines)
     let visible = PaperOutline.visibleIndices(of: lines).map { (index: $0, line: lines[$0]) }
     ForEach(visible, id: \.line.id) { index, line in
-      PaperBlockRow(
-        line: line,
-        number: numbers[line.id],
-        isEmptyToggle: line.kind == .toggle && line.open != false
-          && (index + 1 >= lines.count || lines[index + 1].depth <= line.depth),
-        document: document,
-        onOpenPage: { navigation.open($0) },
-        onMenu: showMenu
-      )
+      VStack(alignment: .leading, spacing: 0) {
+        PaperBlockRow(
+          line: line,
+          number: numbers[line.id],
+          isEmptyToggle: line.kind == .toggle && line.open != false
+            && (index + 1 >= lines.count || lines[index + 1].depth <= line.depth),
+          document: document,
+          onOpenPage: { navigation.open($0) },
+          onMenu: showMenu
+        )
+      }
       .id(line.id)
     }
   }
@@ -344,6 +346,7 @@ private struct PaperPageEditor: View {
   // MARK: Actions
 
   private func askAI() {
+    endEditing()
     Task {
       await document.save()
       guard !document.isDirty else { return }

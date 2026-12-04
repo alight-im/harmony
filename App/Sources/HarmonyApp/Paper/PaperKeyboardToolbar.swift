@@ -39,7 +39,7 @@ struct PaperKeyboardToolbar: View {
   private func groups(size: CGFloat) -> some View {
     HStack(spacing: 8) {
       HStack(spacing: 0) {
-        Button(action: onAskAI) { glyph("text.bubble", "Ask Harmony", size) }
+        Button(action: onAskAI) { glyph("sparkles", "Ask AI", size) }
         #if os(iOS)
           Button(action: listen) {
             glyph(dictation.isListening ? "stop.fill" : "mic", dictation.isListening ? "Stop dictation" : "Dictate", size)

@@ -177,8 +177,15 @@ final class PaperDocument {
     focusRequest = PaperFocusRequest(target: target, caret: caret, token: focusTokens)
   }
 
+  /// Retire the transfer only when its destination has the keyboard. A
+  /// recycled row must never replay a completed transfer.
+  func didFocus(_ target: PaperFocusTarget) {
+    if focusRequest?.target == target { focusRequest = nil }
+  }
+
   /// Puts the keyboard away from whichever block has it.
   func endEditing() {
+    focusRequest = nil
     activeEditor?.endEditing()
     focusedLineID = nil
   }

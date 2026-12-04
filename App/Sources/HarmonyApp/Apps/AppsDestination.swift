@@ -4,7 +4,6 @@ import Foundation
 enum AppsDestination: Hashable {
   /// An App's page.
   case plugin(Plugin.ID)
-  case icon(Plugin.ID, UUID)
   /// An App's HSR plugin: permissions, accounts and the Functions link.
   case pluginHSR(Plugin.ID)
   /// The functions of an App's HSR plugin.
@@ -19,8 +18,6 @@ enum AppsDestination: Hashable {
   case installedPlugins
   /// Every App on a shelf.
   case shelf(PluginShelf)
-  /// Every installed skill.
-  case installedSkills
   /// A Wasm app, running.
   case wasmApp(WasmApp.ID)
   /// The configured Cairn server's repository browser.

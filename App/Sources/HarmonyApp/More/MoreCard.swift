@@ -1,7 +1,7 @@
 import AlightUIOutsiderUI
 import SwiftUI
 
-/// A More shortcut is also the source of its return transition.
+/// A shortcut on the More grid.
 struct MoreCard: View {
   static let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
 

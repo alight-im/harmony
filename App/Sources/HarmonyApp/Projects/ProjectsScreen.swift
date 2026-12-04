@@ -12,7 +12,7 @@ struct ProjectsScreen: View {
   @State private var searchText = ""
 
   var body: some View {
-    NavigationStack {
+    PageStack {
       List {
         ForEach(filteredProjects) { project in
           ProjectListRow(project: project)

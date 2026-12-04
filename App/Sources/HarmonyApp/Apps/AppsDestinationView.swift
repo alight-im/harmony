@@ -3,20 +3,18 @@ import SwiftUI
 
 /// The page for a pushed ``AppsDestination``.
 struct AppsDestinationView: View {
-  @Environment(\.pluginIconZoom) private var iconZoom
   let destination: AppsDestination
-  let open: (AppsDestination) -> Void
+  @State private var next: AppsDestination?
   @Environment(AppModel.self) private var app
 
   var body: some View {
+    page.navigationDestination(item: $next) { AppsDestinationView(destination: $0) }
+  }
+
+  private func open(_ destination: AppsDestination) { next = destination }
+
+  @ViewBuilder private var page: some View {
     switch destination {
-    case .icon(let id, let source):
-      if let plugin = app.apps.plugin(id), let iconZoom {
-        PluginDetailView(plugin: plugin, open: open)
-          .navigationTransition(.zoom(sourceID: source, in: iconZoom))
-      } else if let plugin = app.apps.plugin(id) {
-        PluginDetailView(plugin: plugin, open: open)
-      } else { unavailable }
     case .plugin(let id):
       if let plugin = app.apps.plugin(id) {
         PluginDetailView(plugin: plugin, open: open)
@@ -50,11 +48,9 @@ struct AppsDestinationView: View {
     case .pluginGroupFunction(let function):
       PluginFunctionView(function: function)
     case .installedPlugins:
-      PluginListPage(title: "Installed", plugins: app.apps.installedPlugins, open: open)
+      PluginListPage(title: "Installed", plugins: app.apps.installedPlugins)
     case .shelf(let shelf):
-      PluginListPage(title: shelf.title, plugins: app.apps.plugins(on: shelf), open: open)
-    case .installedSkills:
-      SkillListPage(title: "Installed", skills: app.apps.installedSkills)
+      PluginListPage(title: shelf.title, plugins: app.apps.plugins(on: shelf))
     case .wasmApp(let id):
       if let plugin = app.apps.plugin(id), plugin.hasUI {
         WasmAppScreen(appID: plugin.id, name: plugin.name)

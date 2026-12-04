@@ -6,6 +6,7 @@ import SwiftUI
 /// opens the chat list directly, even when the network is unavailable.
 struct AccountLinkingView: View {
   let profile: DeviceAccountProfile
+  @Environment(DeviceSettings.self) private var settings
   @Environment(SessionManager.self) private var session
   @Environment(\.colorScheme) private var scheme
   @State private var signingIn = false
@@ -29,6 +30,9 @@ struct AccountLinkingView: View {
     .sheet(isPresented: $choosing) {
       NavigationStack {
         AlightAccountSwitcher(account: DeviceAccount.device.client)
+          .accountPicture { subject, name in
+            SavedAccountPicture(subject: subject, name: name, base: ServerEndpoint(settings).filesBase)
+          }
           .toolbar {
             ToolbarItem(placement: .cancellationAction) {
               Button("Close", systemImage: "xmark") { choosing = false }

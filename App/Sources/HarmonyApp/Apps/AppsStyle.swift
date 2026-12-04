@@ -3,22 +3,12 @@ import SwiftUI
 
 /// Sizes, type and colours of the Apps pages, measured from the reference.
 enum AppsStyle {
-  /// Left and right of the page's content.
-  static let margin: CGFloat = 16
-  /// A list row's icon, and the installed strip's tiles.
+  /// A plugin component icon.
   static let rowIcon: CGFloat = 44
-  /// A skill row's icon.
-  static let skillIcon: CGFloat = 42
   /// The icon at the top of a plugin's page.
   static let heroIcon: CGFloat = 52
   /// The icon in the settings header card.
   static let headerIcon: CGFloat = 44
-  /// Between the tiles of the installed strip.
-  static let stripSpacing: CGFloat = 12
-  /// How many installed tiles show before the "+N" tile.
-  static let stripLimit = 5
-  /// From one list row's top to the next.
-  static let rowPitch: CGFloat = 75
   /// Rounded corners of cards on the settings page.
   static let cardRadius: CGFloat = 24
   /// A row inside a settings card.
@@ -26,8 +16,6 @@ enum AppsStyle {
   /// The tall capsule button at the bottom of a plugin's page.
   static let actionHeight: CGFloat = 48
 
-  /// A shelf's title: "Installed ›", "Popular ›".
-  static let shelfTitle = Font.system(size: 17, weight: .semibold)
   static let rowTitle = Font.system(size: 19)
   static let rowDetail = Font.system(size: 15)
   /// A plugin's name at the top of its page.

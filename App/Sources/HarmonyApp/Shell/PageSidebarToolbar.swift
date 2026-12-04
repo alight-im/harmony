@@ -34,21 +34,22 @@ private struct PageSidebarToolbar: ViewModifier {
 
   func body(content: Content) -> some View {
     content.toolbar {
-      if Platform.isTouchDevice {
+      if Platform.isTouchDevice, popMoreDestination == nil {
         ToolbarItem(placement: .navigation) {
-          if let popMoreDestination {
-            Button { popMoreDestination() } label: {
-              Image(systemName: "chevron.left")
-                .font(.body.weight(.semibold))
-                .reportsToolbarButtonRow()
-            }
-            .accessibilityLabel("Back")
-          } else {
-            Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
-              .accessibilityLabel("Open sidebar")
-          }
+          Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
+            .accessibilityLabel("Open sidebar")
         }
       }
     }
+  }
+}
+
+/// Tab roots own their stack. Shortcuts pushed from More inherit its stack.
+struct PageStack<Content: View>: View {
+  @Environment(\.popMoreDestination) private var popMore
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    if popMore == nil { NavigationStack { content } } else { content }
   }
 }

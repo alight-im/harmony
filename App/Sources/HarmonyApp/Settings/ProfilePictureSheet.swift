@@ -16,6 +16,9 @@ struct ProfilePictureSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var item: PhotosPickerItem?
   @State private var isSaving = false
+  @State private var confirmingRemoval = false
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.verticalSizeClass) private var heightClass
   @State private var failure: String?
 
   /// The longest side a stored picture keeps, in pixels.
@@ -25,7 +28,7 @@ struct ProfilePictureSheet: View {
     NavigationStack {
       SheetList {
         Section {
-          ProfilePicture(name: name, size: 160)
+          ProfilePicture(name: name, size: 132)
             .overlay {
               if isSaving { ProgressView().controlSize(.large) }
             }
@@ -38,11 +41,25 @@ struct ProfilePictureSheet: View {
           }
           if app.preferences.avatar != nil {
             Button("Remove Photo", systemImage: "trash", role: .destructive) {
-              Task { await app.preferences.setAvatar(nil) }
+              confirmingRemoval = true
             }
           }
         }
         .disabled(isSaving)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+      #if os(iOS)
+        .scrollDisabled(!typeSize.isAccessibilitySize && heightClass != .compact)
+      #endif
+      .confirmationDialog("Remove profile picture?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+        Button("Remove Photo", role: .destructive) {
+          isSaving = true
+          Task {
+            await app.preferences.setAvatar(nil)
+            isSaving = false
+          }
+        }
+        Button("Cancel", role: .cancel) {}
       }
       .navigationTitle("Profile Picture")
       #if os(iOS)
@@ -55,8 +72,8 @@ struct ProfilePictureSheet: View {
       }
     }
     #if os(iOS)
-      .presentationDetents([.height(430)])
-      .presentationContentInteraction(.scrolls)
+      .presentationDetents(typeSize.isAccessibilitySize || heightClass == .compact ? [.large] : [.height(430)])
+      .presentationContentInteraction(.resizes)
       .presentationDragIndicator(.visible)
     #endif
     .task(id: item) {

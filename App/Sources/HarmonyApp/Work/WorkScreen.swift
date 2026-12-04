@@ -41,7 +41,7 @@ struct WorkScreen: View {
   }
 
   var body: some View {
-    NavigationStack {
+    PageStack {
       List { rows }
       .warmConversationOrder(shown.map(\.conversation))
       .listStyle(.plain)
