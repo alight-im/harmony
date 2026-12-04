@@ -3,26 +3,45 @@ import HarmonyCore
 import HarmonyClient
 import SwiftUI
 
-/// The touch-device navigation: AlightUI's ``AlightTabView`` (the native tab
-/// bar, icon-only and made smaller) for Home, Bot, More and an optional pinned shortcut. Drawn inside the main surface, bar and
-/// all, it slides away with the page when the sidebar opens.
-///
-/// The route still decides what the live tab shows — a page, a conversation
-/// or the new-chat screen — just as on the Mac; Catalyst keeps the sidebar.
-/// The bar takes the window's bottom safe area, so scroll content inside a
-/// tab clears it on its own, while the composer lifts over it by
-/// ``DockedComposerMetrics/tabBarLift``.
+/// Harmony’s touch destinations, with the shared lens strip sliding alongside the page.
 struct TouchTabView: View {
   @Environment(AppModel.self) private var model
 
+  @Environment(DockedComposerMetrics.self) private var metrics
+
   var body: some View {
-    AlightTabView(selection: selection) {
+    GeometryReader { container in
+      tabPages
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          if !KeyboardVisibility.shared.isUp {
+            lensStrip
+              .padding(.bottom, max(0, metrics.resolvedBottomInset - container.safeAreaInsets.bottom))
+          }
+        }
+    }
+  }
+
+  private var tabPages: some View {
+    TabView(selection: selection) {
       ForEach(model.visibleTabs, id: \.self) { tab in
-        AlightTab(tab.title, systemImage: tab.systemImage, value: tab) {
+        Tab(tab.title, systemImage: tab.systemImage, value: tab) {
           content(tab)
+            #if os(iOS)
+              .toolbarVisibility(.hidden, for: .tabBar)
+            #endif
         }
       }
     }
+  }
+
+  private var lensStrip: some View {
+    AlightLensTabBar(model.visibleTabs, selection: selection, title: \.title, symbol: \.systemImage,
+      bottomExtension: metrics.resolvedBottomInset)
+      .onGeometryChange(for: CGFloat?.self) { proxy in
+        metrics.windowHeight.map { $0 - proxy.frame(in: .global).minY }
+      } action: { distance in
+        if let distance, distance > 0 { FloatingTabBarGeometry.shared.record(platterTopFromBottom: distance) }
+      }
   }
 
   /// The bar's selection: the route's tab to read, ``AppModel/select(_:)``
