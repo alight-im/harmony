@@ -56,16 +56,6 @@ enum CloudArgument {
     return value
   }
 
-  /// `value` percent-encoded for a query string.
-  static func query(_ value: String) -> String {
-    // Every byte but the unreserved ones, so non-ASCII letters too.
-    value.utf8.map { byte in
-      let scalar = Unicode.Scalar(byte)
-      if isASCIIAlphanumeric(scalar) || "-._~".unicodeScalars.contains(scalar) { return String(Character(scalar)) }
-      return (byte < 16 ? "%0" : "%") + String(byte, radix: 16, uppercase: true)
-    }.joined()
-  }
-
   private static func isASCIIAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
     switch scalar {
     case "a"..."z", "A"..."Z", "0"..."9": true

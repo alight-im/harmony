@@ -24,16 +24,6 @@ public enum HSRACS {
     try call("regions", HSRACSRequest(), on: machine)
   }
 
-  /// Any control-plane call, for what no typed function covers: `method`
-  /// (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), `path` such as
-  /// `v1/queues` or `v1/iam/audit?limit=20`, and an optional JSON `body`
-  /// for the request. Answers the response body, JSON as text.
-  public static func call(
-    method: String, path: String, body: String? = nil, region: String? = nil, on machine: String? = nil
-  ) throws -> String {
-    try call("call", HSRACSRequest(region: region, path: path, method: method, body: body), on: machine)
-  }
-
   /// The options of `apply`, set in any order: `HSRACS.Apply().dryRun(true)`.
   public struct Apply: HSRRequest, Equatable {
     /// Only report the plan; change nothing.

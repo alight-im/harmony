@@ -6,52 +6,88 @@ import Testing
 
 @Suite("ACS plugin")
 struct ACSPluginTests {
-  private func body(_ fixture: String) throws -> Data {
+  private static func body(_ fixture: String) throws -> Data {
     Data(try CloudPluginFixtures.text("acs-call-\(fixture).txt").utf8)
   }
 
-  @Test func listsInstancesInTheRequestedRegionAndState() throws {
+  @Test(arguments: ["call", "raw", "GET", "instances.list/../secrets"])
+  func refusesUnrecognizedActionsBeforeTheHost(_ operation: String) throws {
+    let payload = try HSRWire.encode(HSRACSRequest(path: "v1/iam/whoami"))
+    #expect(throws: CloudCommandError.unsupported(app: "ACS", operation: operation)) {
+      try ACSPlugin.handle(operation, payload: payload) { _, _ in
+        Issue.record("Unknown operation reached the host")
+        return Data()
+      }
+    }
+  }
+
+  @Test func listsInstancesInTheRequestedRegionAndState() async throws {
     let request = HSRACSRequest(region: "us-west-2", state: "running")
-    let data = try ACSPlugin.handle("instances.list", payload: try HSRWire.encode(request)) { operation, input in
-      #expect(operation == "raw")
-      #expect(input.method == "GET" && input.path == "v1/compute/instances")
-      #expect(input.region == request.region)
-      return try body("instances")
+    let payload = try ACSPlugin.handle("instances.list", payload: HSRWire.encode(request)) { operation, input in
+      #expect(operation == "instances.list" && input == request)
+      return try HSRWire.encode(input)
+    }
+    let input = try HSRWire.decode(HSRACSRequest.self, from: payload)
+    let action = try #require(try ACSPlugin.validate("instances.list", input))
+    let data = try await action.perform(input) { method, path, _, _ in
+      #expect(method == "GET" && path == "v1/compute/instances")
+      return try Self.body("instances")
     }
     let instances = try HSRWire.decode([HSRACSInstance].self, from: data)
     #expect(instances.map(\.id) == ["i-9f2c"])
     #expect(instances.first?.size == HSRACSCapacity(cpus: 2, memoryMib: 2048, storageGib: 20))
     #expect(instances.first?.tags == ["team": "web"])
-    let catalog = try ACSPlugin.handle("regions", payload: try HSRWire.encode(HSRACSRequest())) { _, input in
-      #expect(input.region == nil)
-      return try body("regions")
+    let catalog = try await ACSResourceAction.regions.perform(HSRACSRequest()) { method, path, _, _ in
+      #expect(method == "GET" && path == "v1/system/regions")
+      return try Self.body("regions")
     }
     #expect(try HSRWire.decode([HSRACSRegion].self, from: catalog).contains { $0.name == request.region })
   }
 
-  @Test func aSecretVersionTravelsOnlyInTheBody() throws {
+  @Test func aSecretVersionTravelsOnlyInTheBody() async throws {
     let value = UUID().uuidString
     let request = HSRACSRequest(project: "prj_web", name: "db-pw", value: value)
-    let data = try ACSPlugin.handle("secrets.put", payload: try HSRWire.encode(request)) { _, input in
-      if input.method == "GET" { return try body("secrets") }
-      #expect(input.method == "POST" && input.path == "v1/secrets/sec_41/versions")
-      let bytes = Data(try #require(input.body).utf8)
+    let data = try await ACSResourceAction.secretsPut.perform(request) { method, path, _, body in
+      if method == "GET" { return try Self.body("secrets") }
+      #expect(method == "POST" && path == "v1/secrets/sec_41/versions")
+      let bytes = try #require(body)
       #expect(try JSONDecoder().decode([String: String].self, from: bytes)["value"] == value)
       return Data(#"{"id":"sec_41","name":"db-pw","versions":[{"version":1},{"version":2}]}"#.utf8)
     }
     #expect(try HSRWire.decode(HSRACSSecret.self, from: data).versions?.count == 2)
   }
 
-  @Test func invokeWaitsForTheResultAndSendsThePayload() throws {
+  @Test func invokeWaitsForTheResultAndSendsThePayload() async throws {
     let request = HSRACSRequest(id: "fn_resize", version: "3", payload: #"{"w":64}"#, waitSeconds: 10)
-    let data = try ACSPlugin.handle("functions.invoke", payload: try HSRWire.encode(request)) { _, input in
-      #expect(input.method == "POST" && input.body == request.payload)
-      #expect(input.path == "v1/workers/functions/fn_resize/invoke?sync=true&wait=10&version=3")
-      return try body("invocation")
+    let data = try await ACSResourceAction.functionsInvoke.perform(request) { method, path, query, body in
+      #expect(method == "POST" && body == request.payload.map { Data($0.utf8) })
+      #expect(path == "v1/workers/functions/fn_resize/invoke")
+      #expect(query == ["sync": "true", "wait": "10", "version": "3"])
+      return try Self.body("invocation")
     }
     let invocation = try HSRWire.decode(HSRACSInvocation.self, from: data)
     #expect(invocation.state == "completed")
     #expect(invocation.result == #"{"ok":true}"#)
+  }
+
+  @Test func queuePageKeepsItsContinuationAtScale() async throws {
+    let input = HSRACSRequest(limit: 1, offset: 1_000_000)
+    let action = try #require(try ACSPlugin.validate("queues.list", input))
+    let elapsed = try await ContinuousClock().measure {
+      for _ in 0..<1000 {
+        let response = try await action.perform(input) { method, path, query, body in
+          #expect(method == "GET" && path == "v1/queues" && body == nil)
+          #expect(query == ["limit": "1", "offset": "1000000"])
+          return Data("""
+            {"items":[{"id":"q1","name":"orders","project":"p1","region":"west","visibilityTimeout":60,
+            "maxReceive":3,"createdAt":"2026-01-01T04:30:01Z"}],"nextOffset":1000001}
+            """.utf8)
+        }
+        let page = try HSRWire.decode(HSRACSQueuePage.self, from: response)
+        #expect(page.items.first?.name == "orders" && page.nextOffset == 1_000_001)
+      }
+    }
+    print("Read 1000 individual queue pages through HSR in \(elapsed)")
   }
 
   @Test func refusesUntrustedRegionsAndEscapingPathsBeforeCallingTheHost() throws {

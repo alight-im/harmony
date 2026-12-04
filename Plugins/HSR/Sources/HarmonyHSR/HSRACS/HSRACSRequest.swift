@@ -56,7 +56,7 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var filter: String?
   /// A vault.
   public var vault: String?
-  /// A path inside a vault, or a request path for `call`.
+  /// A file or folder path inside a vault.
   public var path: String?
   /// A path inside the Work folder.
   public var localPath: String?
@@ -78,10 +78,6 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var dryRun: Bool?
   /// Delete what the spec does not declare.
   public var prune: Bool?
-  /// An HTTP method, for `call`.
-  public var method: String?
-  /// A JSON body, for `call`.
-  public var body: String?
   /// Resume a log stream after this event sequence.
   public var after: Int?
   /// Fleet machines explicitly selected for a release.
@@ -102,7 +98,7 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     tail: Int? = nil, filter: String? = nil, vault: String? = nil, path: String? = nil, localPath: String? = nil,
     ttlSeconds: Int? = nil, value: String? = nil, zone: String? = nil, recordType: String? = nil, ttl: Int? = nil,
     principal: String? = nil, action: String? = nil, dryRun: Bool? = nil, prune: Bool? = nil,
-    method: String? = nil, body: String? = nil, after: Int? = nil, machines: [String]? = nil,
+    after: Int? = nil, machines: [String]? = nil,
     volume: String? = nil, address: String? = nil
   ) {
     self.region = region
@@ -146,7 +142,5 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     self.action = action
     self.dryRun = dryRun
     self.prune = prune
-    self.method = method
-    self.body = body
   }
 }

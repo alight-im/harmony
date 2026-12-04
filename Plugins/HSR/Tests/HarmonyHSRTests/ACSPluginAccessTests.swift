@@ -27,7 +27,7 @@ struct ACSPluginAccessTests {
     arguments: [nil, "acs", "notes"] as [String?])
   func scriptsAreRefused(appID: String?) throws {
     let router = router(refusing: true)
-    for operation in ["acs.health", "acs.raw", "acs.secrets.reveal"] {
+    for operation in ["acs.health", "acs.instances.stop", "acs.secrets.reveal"] {
       let answer = router.respond(to: try request(operation, appID: appID))
       #expect(throws: HSRPluginCallError.self) { try HSRRemoteCall.payload(of: answer) }
     }
