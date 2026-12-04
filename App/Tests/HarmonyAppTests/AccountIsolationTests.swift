@@ -1,0 +1,206 @@
+import Foundation
+import Testing
+
+@testable import HarmonyApp
+
+@MainActor
+struct AccountIsolationTests {
+  private let base = URL(string: "https://harmony.example")!
+  private let person = DeviceAccountProfile(subject: "same-person", email: "shared@example.test", name: nil)
+
+  /// Two selections can have an identical profile while the server
+  /// authenticates their access tokens as different Harmony owners.
+  private final class Account: SessionAccount {
+    var subject = "same-person"
+    var token = UUID().uuidString
+
+    func changes() -> AsyncStream<DeviceAccountProfile?> {
+      AsyncStream { $0.finish() }
+    }
+
+    func accessToken(forSubject expected: String) async throws(SessionError) -> String {
+      guard expected == subject else { throw .signedOut }
+      return token
+    }
+
+    func signOut() async { subject = "" }
+  }
+
+  @Test func offlineRestoreRequiresTheVerifiedCredentialAndServer() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    let personal = account.token
+    var lookups = 0
+    func open() -> SessionManager {
+      SessionManager(account: account, defaults: defaults) { _, token in
+        lookups += 1
+        return token == personal ? "personal" : "work"
+      }
+    }
+    let first = open()
+    first.select(person)
+    await first.link(try #require(first.linkRequest(base: base)))
+    #expect(first.userId == "personal")
+    let restored = open()
+    #expect(restored.state == .restoring)
+    restored.select(person)
+    #expect(restored.state == .linking(person))
+    await restored.link(try #require(restored.linkRequest(base: base)))
+    #expect(restored.userId == "personal")
+    #expect(lookups == 1)
+
+    account.token = UUID().uuidString
+    let switched = open()
+    switched.select(person)
+    #expect(switched.userId == nil)
+    await switched.link(try #require(switched.linkRequest(base: base)))
+    #expect(switched.userId == "work")
+    let other = try #require(URL(string: "https://another.example"))
+    #expect(switched.state(on: other) == .linking(person))
+    await switched.link(try #require(switched.linkRequest(base: other)))
+    #expect(lookups == 3)
+  }
+
+  @Test func aLateOwnerLookupCannotReopenAPreviousSelection() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    var whileLinking: (() -> Void)?
+    let session = SessionManager(account: account, defaults: defaults) { _, _ in
+      whileLinking?()
+      return "personal"
+    }
+    session.select(person)
+    let initial = try #require(session.linkRequest(base: base))
+    whileLinking = {
+      session.select(nil)
+      session.select(person)
+    }
+    await session.link(initial)
+    whileLinking = nil
+    #expect(session.state == .linking(person))
+    let fingerprint = RememberedUser.fingerprint(account.token)
+    #expect(RememberedUser(defaults: defaults).owner(for: initial, fingerprint: fingerprint) == nil)
+    await session.link(try #require(session.linkRequest(base: base)))
+    #expect(session.userId == "personal")
+  }
+
+  @Test func transfersAndSyncStayWithTheReplicaOwner() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    let workToken = UUID().uuidString
+    let session = SessionManager(account: account, defaults: defaults) { _, token in
+      token == workToken ? "work" : "personal"
+    }
+    session.select(person)
+    await session.link(try #require(session.linkRequest(base: base)))
+    guard case .signedIn(let previous) = session.state else {
+      Issue.record("The original account could not sign in")
+      return
+    }
+    account.token = UUID().uuidString
+    #expect(try await session.token(for: previous) == account.token)
+    account.token = workToken
+    await #expect(throws: SessionError.signedOut) { try await session.token(for: previous) }
+    #expect(session.userId == nil)
+    await session.link(try #require(session.linkRequest(base: base)))
+    #expect(session.userId == "work")
+    await #expect(throws: SessionError.signedOut) { try await session.token(for: previous) }
+    guard case .signedIn(let work) = session.state else {
+      Issue.record("The work account could not sign in")
+      return
+    }
+    account.subject = "different-person"
+    await #expect(throws: SessionError.signedOut) { try await session.token(for: work) }
+    #expect(session.userId == nil)
+    await session.signOut()
+    #expect(session.state == .signedOut)
+  }
+
+  @Test func unverifiedReplacementTokenLocksThePreviousAccount() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    let first = account.token
+    let offline = AccountOwnerLookupError.unavailable("offline")
+    let session = SessionManager(account: account, defaults: defaults) { _, token in
+      guard token == first else { throw offline }
+      return "work"
+    }
+    session.select(person)
+    await session.link(try #require(session.linkRequest(base: base)))
+    guard case .signedIn(let work) = session.state else {
+      Issue.record("The original account could not sign in")
+      return
+    }
+    account.token = UUID().uuidString
+    await #expect(throws: offline) { try await session.token(for: work) }
+    #expect(session.state == .linking(person))
+  }
+
+  @Test func draftsArePrivateEvenWhenConversationKeysCoincide() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let personal = ComposerDrafts(owner: "personal", defaults: defaults)
+    let work = ComposerDrafts(owner: "work", defaults: defaults)
+    for key in ["new.chat.none", "new.work.none", UUID().uuidString] {
+      personal.save("private", for: key)
+      #expect(work.text(for: key).isEmpty)
+      work.save("business", for: key)
+      #expect(personal.text(for: key) == "private")
+      personal.save("", for: key)
+      #expect(work.text(for: key) == "business")
+    }
+  }
+
+  @Test func locationChoicesAndHiddenPathsFollowTheirOwner() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let work = WorkLocations(owner: "work", defaults: defaults)
+    work.device = "office"
+    work.folder = "design"
+    work.hiddenMachines = ["laptop"]
+    work.hiddenFolders = ["payroll"]
+    let personal = WorkLocations(owner: "personal", defaults: defaults)
+    #expect(personal.device == nil && personal.folder == nil)
+    #expect(personal.hiddenMachines.isEmpty && personal.hiddenFolders.isEmpty)
+    personal.folder = "private"
+    let reopened = WorkLocations(owner: "work", defaults: defaults)
+    #expect(reopened.device == work.device && reopened.folder == work.folder)
+    #expect(reopened.hiddenMachines == work.hiddenMachines && reopened.hiddenFolders == work.hiddenFolders)
+  }
+
+  @Test func repeatedTransfersReuseOneVerifiedAccount() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    var lookups = 0
+    let session = SessionManager(account: account, defaults: defaults) { _, _ in
+      lookups += 1
+      return "work"
+    }
+    session.select(person)
+    await session.link(try #require(session.linkRequest(base: base)))
+    guard case .signedIn(let user) = session.state else {
+      Issue.record("The work account could not sign in")
+      return
+    }
+    let requests = 10_000
+    let elapsed = try await ContinuousClock().measure {
+      for _ in 0..<requests {
+        _ = try await session.token(for: user)
+      }
+    }
+    #expect(lookups == 1)
+    print("Verified \(requests) transfer credentials in \(elapsed)")
+  }
+}

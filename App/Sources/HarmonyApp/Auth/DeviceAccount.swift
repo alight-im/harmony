@@ -1,11 +1,18 @@
 import AlightAccount
-import AlightUIOutsiderUI
 import Foundation
+
+/// What a Harmony session needs from the active device account.
+@MainActor
+protocol SessionAccount {
+  func changes() -> AsyncStream<DeviceAccountProfile?>
+  func accessToken(forSubject subject: String) async throws(SessionError) -> String
+  func signOut() async
+}
 
 /// The device's Alight Account, the one account every Alight app shares
 /// (like an Apple Account): someone signs in once, in any Alight app, and
 /// Harmony is signed in as them too.
-struct DeviceAccount: Sendable {
+struct DeviceAccount: Sendable, SessionAccount {
   /// The account every Alight app on the device shares, or — when this build
   /// is not entitled to the shared Keychain group — Harmony's own.
   static let device: DeviceAccount = {
@@ -45,9 +52,9 @@ struct DeviceAccount: Sendable {
   ///
   /// - Throws: ``SessionError/signedOut`` when the device has no account or
   ///   its sign-in ended elsewhere; ``SessionError/account(_:)`` otherwise.
-  func accessToken() async throws(SessionError) -> String {
+  func accessToken(forSubject subject: String) async throws(SessionError) -> String {
     do {
-      return try await client.accessToken()
+      return try await client.accessToken(forSubject: subject)
     } catch .signedOut {
       throw .signedOut
     } catch {

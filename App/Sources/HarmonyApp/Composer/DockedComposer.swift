@@ -73,7 +73,7 @@ struct DockedComposer: View {
       .onAppear(perform: takeDraft)
       .onChange(of: focusRequests) { editorProxy.focus() }
       .task(id: editorProxy.isFocused) { await followFocus() }
-      .onChange(of: text) { ComposerDrafts.save(text, for: draftKey) }
+      .onChange(of: text) { app.drafts.save(text, for: draftKey) }
       .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
       .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #else
@@ -82,7 +82,7 @@ struct DockedComposer: View {
         .padding(.bottom, 8)
         .modifier(sendTasks)
         .onAppear(perform: takeDraft)
-        .onChange(of: text) { ComposerDrafts.save(text, for: draftKey) }
+        .onChange(of: text) { app.drafts.save(text, for: draftKey) }
         .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
         .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #endif
@@ -94,7 +94,7 @@ struct DockedComposer: View {
   /// fresh id.
   private var draftKey: String {
     guard model.conversation == nil else { return model.id }
-    return ComposerDrafts.newConversationKey(kind: model.newKind, project: model.project)
+    return "new.\(model.newKind.rawValue).\(model.project ?? "none")"
   }
 
   /// Switches drafts when the key changes under the composer: the text
@@ -103,8 +103,8 @@ struct DockedComposer: View {
   /// each; a new conversation becoming real on send has an empty field by
   /// then, which clears the new-chat draft.
   private func moveDraft(from old: String, to new: String) {
-    ComposerDrafts.save(text, for: old)
-    text = ComposerDrafts.text(for: new)
+    app.drafts.save(text, for: old)
+    text = app.drafts.text(for: new)
   }
 
   /// The pictures being sent, each from its thumbnail in the composer, to
@@ -150,7 +150,7 @@ struct DockedComposer: View {
   /// Starts with the conversation's draft, or the text "Try in chat" left
   /// for the next new chat, which the composer takes once.
   private func takeDraft() {
-    if text.isEmpty { text = ComposerDrafts.text(for: draftKey) }
+    if text.isEmpty { text = app.drafts.text(for: draftKey) }
     if !app.pendingAttachments.isEmpty {
       attachments.add(app.pendingAttachments)
       app.pendingAttachments = []

@@ -2,99 +2,114 @@ import Foundation
 import Logging
 import Observation
 
-/// Who is signed in: the device's Alight Account, and the Harmony account the
-/// server links it to. The account's access token is the app's credential
-/// for the sync connection.
+/// Follows the device's Alight Account. A selection must resolve to a
+/// verified Harmony owner before its local files or replica can open.
 @MainActor
 @Observable
 final class SessionManager {
-  /// Where sign-in stands.
   enum State: Equatable {
     case restoring
     case signedOut
-    /// Signed in to Alight Account; asking the server for the Harmony account.
     case linking(DeviceAccountProfile)
     case signedIn(HarmonyUser)
   }
 
-  init(account: DeviceAccount = .device, defaults: UserDefaults = .standard) {
+  init(
+    account: any SessionAccount = DeviceAccount.device, defaults: UserDefaults = .standard,
+    lookup: @escaping @MainActor (URL, String) async throws -> String = {
+      try await AccountOwnerLookup.owner(base: $0, token: $1)
+    }
+  ) {
     self.account = account
-    self.defaults = defaults
-    remembered = HarmonyUser(remembered: defaults.dictionary(forKey: Self.rememberedKey))
+    self.remembered = RememberedUser(defaults: defaults)
+    self.lookup = lookup
   }
 
-  private let account: DeviceAccount
-  private let defaults: UserDefaults
-  private static let rememberedKey = "session.user"
+  private let account: any SessionAccount
+  private let remembered: RememberedUser
+  private let lookup: @MainActor (URL, String) async throws -> String
   private static let logger = Logger(label: "harmony.session")
 
-  /// Whether the device's account has been read since launch.
   private var loaded = false
-  /// The device's Alight Account, once read.
   private var profile: DeviceAccountProfile?
-  /// The Harmony account the server linked `profile` to.
+  /// Distinguishes switching away and back, even for the same person.
+  private var selection = UUID()
   private var linked: HarmonyUser?
-  /// The account signed in when the app last ran. Until the device's account
-  /// has been read and linked, a remembered account of the same person is
-  /// taken as signed in, so the app opens on its local data at once instead
-  /// of waiting on the network.
-  private var remembered: HarmonyUser?
-  /// Why the last link attempt failed, for the linking screen.
+  @ObservationIgnored private var verifiedFingerprint: Data?
   private(set) var linkFailure: String?
 
   var state: State {
-    guard loaded else { return remembered.map(State.signedIn) ?? .restoring }
+    guard loaded else { return .restoring }
     guard let profile else { return .signedOut }
-    if let linked, linked.subject == profile.subject { return .signedIn(linked) }
-    if let remembered, remembered.belongs(to: profile) { return .signedIn(remembered) }
+    if let linked { return .signedIn(linked) }
     return .linking(profile)
   }
 
-  /// The account remembered from before Alight Account, whose email the
-  /// sign-in screen suggests: signing in with it keeps the person's data.
-  var previousEmail: String? {
-    guard let remembered, remembered.subject == nil else { return nil }
-    return remembered.email
+  /// A server change must hide the old replica before its replacement opens.
+  func state(on base: URL) -> State {
+    if let profile, let linked, linked.request.base != base { return .linking(profile) }
+    return state
   }
 
-  /// What the sign-in should link next: the device's account on the server
-  /// at `base`; nil while there is nothing to link.
+  var previousEmail: String? { remembered.previousEmail }
+  var userId: String? { linked?.id }
+
   func linkRequest(base: URL) -> LinkRequest? {
-    guard let profile, linked?.subject != profile.subject else { return nil }
-    return LinkRequest(subject: profile.subject, base: base)
+    guard let profile, linked?.request.base != base else { return nil }
+    return LinkRequest(subject: profile.subject, base: base, selection: selection)
   }
 
-  /// Follows the device's account until cancelled: signing in or out here
-  /// or in any other Alight app.
+  /// Observe every selection, including a different active account under
+  /// the same person's profile. A late reply from the old selection cannot
+  /// authorize the next one.
   func followAccount() async {
     for await profile in account.changes() {
-      if profile != self.profile { linkFailure = nil }
-      self.profile = profile
-      loaded = true
-      remember()
+      guard !Task.isCancelled else { return }
+      select(profile)
     }
   }
 
-  /// Asks the server at `request.base` for the Harmony account the device's
-  /// account signs in as, retrying while it cannot be reached.
+  func select(_ profile: DeviceAccountProfile?) {
+    selection = UUID()
+    linked = nil
+    verifiedFingerprint = nil
+    linkFailure = nil
+    self.profile = profile
+    loaded = true
+    if profile == nil { remembered.clear() }
+  }
+
+  /// Links the current selection, retrying while the server is unreachable.
   func link(_ request: LinkRequest) async {
     var delay = Duration.seconds(2)
-    while !Task.isCancelled, let profile, profile.subject == request.subject {
+    while !Task.isCancelled, let profile, request == linkRequest(base: request.base) {
       do {
-        let token = try await account.accessToken()
-        let owner = try await AccountOwnerLookup.owner(base: request.base, token: token)
-        linked = HarmonyUser(owner: owner, profile: profile)
+        let token = try await account.accessToken(forSubject: request.subject)
+        guard !Task.isCancelled, request == linkRequest(base: request.base) else { return }
+        let fingerprint = RememberedUser.fingerprint(token)
+        let owner: String
+        if let cached = remembered.owner(for: request, fingerprint: fingerprint) {
+          owner = cached
+        } else {
+          remembered.clear()
+          owner = try await lookup(request.base, token)
+          guard try await account.accessToken(forSubject: request.subject) == token else { continue }
+        }
+        guard !Task.isCancelled, request == linkRequest(base: request.base) else { return }
+        let user = HarmonyUser(owner: owner, request: request, profile: profile)
+        remembered.save(user, fingerprint: fingerprint)
+        verifiedFingerprint = fingerprint
+        linked = user
         linkFailure = nil
-        remember()
-        ClerkKeychainItems.removeOnce(defaults: defaults)
         return
-      } catch let error as AccountOwnerLookupError {
-        Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
-        linkFailure = error.message
-        if case .refused = error { return }
+      } catch is CancellationError {
+        Self.logger.debug("account link cancelled")
+        return
       } catch {
+        guard !Task.isCancelled, request == linkRequest(base: request.base) else { return }
         Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
-        linkFailure = "\(error)"
+        linkFailure = (error as? AccountOwnerLookupError)?.message ?? "\(error)"
+        if case AccountOwnerLookupError.refused = error { return }
         if case SessionError.signedOut = error { return }
       }
       do { try await Task.sleep(for: delay) } catch {
@@ -105,60 +120,53 @@ final class SessionManager {
     }
   }
 
-  /// Keeps the remembered account in step with ``state``; call it whenever
-  /// the state changes. Only a linked account, or signing out, changes it.
-  func remember() {
-    guard loaded else { return }
-    let user: HarmonyUser?
-    if profile == nil {
-      user = nil
-    } else if let linked, linked.subject == profile?.subject {
-      user = linked
-    } else {
-      return
-    }
-    guard user != remembered else { return }
-    remembered = user
-    if let user { defaults.set(user.rememberedFields, forKey: Self.rememberedKey) }
-    else { defaults.removeObject(forKey: Self.rememberedKey) }
-  }
-
-  /// The signed-in user's id, which is also the owner of every row.
-  var userId: String? {
-    if case .signedIn(let user) = state { user.id } else { nil }
-  }
-
-  /// Signs the device out of its Alight Account, which signs out every
-  /// Alight app on it.
   func signOut() async {
+    select(nil)
     await account.signOut()
-    profile = nil
-    linked = nil
-    loaded = true
-    remember()
   }
 
-  /// A fresh access token for the sync connection.
-  ///
-  /// - Throws: ``SessionError/signedOut`` when nobody is signed in.
-  func token() async throws(SessionError) -> String {
-    // A launch on the remembered account asks before the account is read.
-    if !loaded {
-      for await isLoaded in Observations({ self.loaded }) where isLoaded { break }
+  /// A connection and its transfers may use a refreshed credential only
+  /// after the server confirms the same owner. Recheck the selection after
+  /// suspension so an old connection cannot borrow the new account's token.
+  func token(for user: HarmonyUser) async throws -> String {
+    guard linked == user else { throw SessionError.signedOut }
+    let request = user.request
+    let token: String
+    do {
+      token = try await account.accessToken(forSubject: request.subject)
+    } catch {
+      if case .signedOut = error, linked == user { select(nil) }
+      throw error
     }
-    return try await account.accessToken()
+    guard linked == user else { throw SessionError.signedOut }
+    let fingerprint = RememberedUser.fingerprint(token)
+    if verifiedFingerprint != fingerprint {
+      do {
+        let owner = try await lookup(request.base, token)
+        let current = try await account.accessToken(forSubject: request.subject)
+        guard linked == user, current == token, owner == user.id else { throw SessionError.signedOut }
+      } catch {
+        // A different credential with no verified owner cannot leave the
+        // previous account on screen while the linking task retries.
+        if linked == user, verifiedFingerprint != fingerprint { select(profile) }
+        throw error
+      }
+      remembered.save(user, fingerprint: fingerprint)
+      verifiedFingerprint = fingerprint
+    }
+    return token
   }
 }
 
-/// One link to ask the server for: which account, on which server.
+/// One device selection on one Harmony server.
 struct LinkRequest: Hashable {
   let subject: String
   let base: URL
+  let selection: UUID
 }
 
-/// Why ``SessionManager/token()`` has no token.
+/// Why a device account could not return a token.
 enum SessionError: Error, Equatable {
   case signedOut
-  /// The account could not give a token, saying why.
   case account(String)
 }

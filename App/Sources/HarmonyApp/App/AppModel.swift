@@ -15,6 +15,12 @@ import Observation
 @MainActor
 @Observable
 final class AppModel {
+  /// The account that opened this replica. Its identity stays fixed for
+  /// every operation, including transfers finishing during an account switch.
+  let user: HarmonyUser
+  let drafts: ComposerDrafts
+  let workLocations: WorkLocations
+  let decodedImages = DecodedImageCache()
   /// The sync connection.
   let connection: HarmonyConnection
   /// The conversations and projects, for the sidebar.
@@ -43,12 +49,14 @@ final class AppModel {
   /// device, or `nil` for the server (Cloud). Picked in the Work controls
   /// and kept on this device, so the next conversation starts where the last
   /// one was (docs/DATA.md, Where a conversation works).
-  var workDevice: String? = UserDefaults.standard.string(forKey: "work.device") {
-    didSet { UserDefaults.standard.set(workDevice, forKey: "work.device") }
+  var workDevice: String? {
+    get { workLocations.device }
+    set { workLocations.device = newValue }
   }
   /// The Work folder last picked in the Work controls, kept on this device.
-  var workFolder: String? = UserDefaults.standard.string(forKey: "work.folder") {
-    didSet { UserDefaults.standard.set(workFolder, forKey: "work.folder") }
+  var workFolder: String? {
+    get { workLocations.folder }
+    set { workLocations.folder = newValue }
   }
   /// The folder a new conversation, chat or Work, is made with: the last
   /// picked while it is on ``workDevice``, else that computer's first
@@ -116,7 +124,10 @@ final class AppModel {
   private let preferenceEditSink: AsyncStream<PreferenceEdit>.Continuation
 
   /// Wraps an already built connection.
-  init(connection: HarmonyConnection, minter: Minter = .system, files: FileTransfer? = nil) {
+  init(user: HarmonyUser, connection: HarmonyConnection, minter: Minter = .system, files: FileTransfer? = nil) {
+    self.user = user
+    self.drafts = ComposerDrafts(owner: user.id)
+    self.workLocations = WorkLocations(owner: user.id)
     self.connection = connection
     self.minter = minter
     self.files = files
@@ -138,8 +149,9 @@ final class AppModel {
   /// after ``run()`` returns.
   ///
   /// - Throws: When the replica's directory cannot be opened.
-  static func open(user: String, endpoint: ServerEndpoint, session: SessionManager) async throws -> AppModel {
-    let directory = replicaDirectory(user: user)
+  static func open(user: HarmonyUser, endpoint: ServerEndpoint, session: SessionManager) async throws -> AppModel {
+    guard user.request.base == endpoint.filesBase else { throw SessionError.signedOut }
+    let directory = replicaDirectory(user: user.id)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let replica = try await Replica.harmony(in: directory)
     let tracking: ConversationTracking
@@ -154,11 +166,11 @@ final class AppModel {
     let trust: SyncTrust = endpoint.trustRoots.map { .roots(path: $0) } ?? .systemRoots
     let transport = QUICSyncTransport(replica: replica, host: endpoint.host, port: endpoint.port, trust: trust)
     let connection = HarmonyConnection(
-      replica: replica, tracking: tracking, transport: transport, credentials: { try await session.token() })
+      replica: replica, tracking: tracking, transport: transport, credentials: { try await session.token(for: user) })
     let files = FileTransfer(
-      base: endpoint.filesBase, credentials: { try await session.token() },
-      directory: URL.cachesDirectory.appending(path: "\(localDataFolder)/\(user)/files", directoryHint: .isDirectory))
-    return AppModel(connection: connection, files: files)
+      base: endpoint.filesBase, credentials: { try await session.token(for: user) },
+      directory: URL.cachesDirectory.appending(path: "\(localDataFolder)/\(user.id)/files", directoryHint: .isDirectory))
+    return AppModel(user: user, connection: connection, files: files)
   }
 
   private static let logger = Logger(label: "harmony.app")

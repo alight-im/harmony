@@ -69,7 +69,7 @@ struct DeveloperSettingsView: View {
     #endif
     .task {
       do {
-        token = try await session.token()
+        token = try await session.token(for: app.user)
       } catch {
         tokenFailure = "\(error)"
       }

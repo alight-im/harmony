@@ -6,15 +6,16 @@ import SwiftUI
 
 /// The window's content: sign-in when the device has no Alight Account, the
 /// linking view while the server finds a new device account's Harmony
-/// account, and the app once someone is signed in. A remembered account opens
-/// at once, before the device's account has been read.
+/// account, and the app once the selected account's owner is known.
 struct RootView: View {
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
 
   var body: some View {
+    let base = ServerEndpoint(settings).filesBase
+    let request = session.linkRequest(base: base)
     Group {
-      switch session.state {
+      switch session.state(on: base) {
       case .restoring, .signedOut:
         // The sign-in screen is usable while the account is read. A first
         // launch must not wait forever on a branded launch view.
@@ -22,16 +23,17 @@ struct RootView: View {
       case .linking(let profile):
         AccountLinkingView(profile: profile)
       case .signedIn(let user):
-        // A new palette redraws the window: the color tokens resolve it when drawn.
-        SignedInRoot(user: user).id(user.id)
+        SignedInRoot(user: user).id(user.request)
       }
     }
     // After a password sign-in or a new Alight Account, offer a passkey once.
     .alightAccountPasskeyOffer(account: DeviceAccount.device.client)
-    .onChange(of: session.state, initial: true) { session.remember() }
+    .onChange(of: session.state, initial: true) {
+      if case .signedIn = session.state { ClerkKeychainItems.removeOnce(defaults: .standard) }
+    }
     .task { await session.followAccount() }
-    .task(id: session.linkRequest(base: ServerEndpoint(settings).filesBase)) {
-      guard let request = session.linkRequest(base: ServerEndpoint(settings).filesBase) else { return }
+    .task(id: request) {
+      guard let request else { return }
       await session.link(request)
     }
     #if os(iOS)

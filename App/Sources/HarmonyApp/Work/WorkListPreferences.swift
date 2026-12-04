@@ -2,13 +2,12 @@ import SwiftUI
 
 /// The Work list's ``WorkListFilter``, kept on this device.
 ///
-/// Each part is its own `AppStorage` value; sets are stored as their
-/// members one per line. The review switch keeps the key it had before the
-/// filter menu, so the choice carries over.
+/// Display choices belong to the device. Hidden computers and folders
+/// belong to the account that selected them.
+@MainActor
 struct WorkListPreferences: DynamicProperty {
+  @Environment(AppModel.self) private var app
   @AppStorage("work.list.scope") private var scope = WorkListScope.all
-  @AppStorage("work.list.hiddenMachines") private var hiddenMachines = ""
-  @AppStorage("work.list.hiddenFolders") private var hiddenFolders = ""
   @AppStorage("work.list.showsWork") private var showsWork = true
   @AppStorage("work.showsReviewSessions") private var showsReviews = false
   @AppStorage("work.list.showsSwitched") private var showsSwitched = true
@@ -23,14 +22,14 @@ struct WorkListPreferences: DynamicProperty {
       if showsReviews { types.insert(.review) }
       if showsSwitched { types.insert(.switchedFromChat) }
       return WorkListFilter(
-        scope: scope, hiddenMachines: Self.set(hiddenMachines),
-        hiddenFolders: Self.set(hiddenFolders), shownTypes: types, showsArchived: showsArchived,
+        scope: scope, hiddenMachines: app.workLocations.hiddenMachines,
+        hiddenFolders: app.workLocations.hiddenFolders, shownTypes: types, showsArchived: showsArchived,
         grouping: grouping, compactRows: compactRows)
     }
     nonmutating set {
       scope = newValue.scope
-      hiddenMachines = Self.text(newValue.hiddenMachines)
-      hiddenFolders = Self.text(newValue.hiddenFolders)
+      app.workLocations.hiddenMachines = newValue.hiddenMachines
+      app.workLocations.hiddenFolders = newValue.hiddenFolders
       showsWork = newValue.shownTypes.contains(.work)
       showsReviews = newValue.shownTypes.contains(.review)
       showsSwitched = newValue.shownTypes.contains(.switchedFromChat)
@@ -42,13 +41,5 @@ struct WorkListPreferences: DynamicProperty {
 
   var binding: Binding<WorkListFilter> {
     Binding(get: { filter }, set: { filter = $0 })
-  }
-
-  private static func set(_ text: String) -> Set<String> {
-    Set(text.split(separator: "\n").map(String.init))
-  }
-
-  private static func text(_ set: Set<String>) -> String {
-    set.sorted().joined(separator: "\n")
   }
 }

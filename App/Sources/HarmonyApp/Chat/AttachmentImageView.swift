@@ -18,7 +18,7 @@ struct AttachmentImageView: View {
   /// The picture to draw: this view's, or one decoded earlier at this size,
   /// so a page shown again draws its pictures at once.
   private var shown: CGImage? {
-    image ?? file.flatMap { DecodedImageCache.shared.image(file: $0, maxPixels: maxPixels) }
+    image ?? file.flatMap { app.decodedImages.image(file: $0, maxPixels: maxPixels) }
   }
 
   var body: some View {
@@ -41,14 +41,14 @@ struct AttachmentImageView: View {
 
   private func load() async {
     guard let file, let files = app.files else { return }
-    if let cached = DecodedImageCache.shared.image(file: file, maxPixels: maxPixels) {
+    if let cached = app.decodedImages.image(file: file, maxPixels: maxPixels) {
       image = cached
       return
     }
     do {
       let data = try await files.data(for: file)
       image = await AttachmentImageDecoder.image(from: data, maxPixels: maxPixels)
-      if let image { DecodedImageCache.shared.insert(image, file: file, maxPixels: maxPixels) }
+      if let image { app.decodedImages.insert(image, file: file, maxPixels: maxPixels) }
       failed = image == nil
     } catch {
       failed = !Task.isCancelled

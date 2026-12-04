@@ -7,7 +7,8 @@ import Foundation
 enum AccountOwnerLookup {
   /// The Harmony account `token` signs in as on the server at `base`.
   static func owner(base: URL, token: String, session: URLSession = .shared) async throws(AccountOwnerLookupError) -> String {
-    var request = URLRequest(url: base.appending(path: "account"))
+    var request = URLRequest(url: base.appending(path: "account"), cachePolicy: .reloadIgnoringLocalCacheData)
+    request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
     request.timeoutInterval = 30
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     let body: Data

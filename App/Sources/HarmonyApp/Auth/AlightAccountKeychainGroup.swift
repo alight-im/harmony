@@ -1,5 +1,4 @@
 import AlightAccount
-import AlightUIOutsiderUI
 import Foundation
 import Logging
 import Security

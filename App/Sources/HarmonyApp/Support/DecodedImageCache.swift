@@ -10,8 +10,6 @@ import CoreGraphics
 /// Bounded by the decoded bytes; the least recently used pictures go first.
 @MainActor
 final class DecodedImageCache {
-  static let shared = DecodedImageCache()
-
   /// Decoded bytes held at most.
   private let capacity = 96 * 1024 * 1024
   private var images: [Key: CGImage] = [:]
