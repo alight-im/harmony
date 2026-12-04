@@ -23,4 +23,15 @@ struct ToolCallTextTests {
     #expect(fields.map(\.name) == ["objective", "mode", "extra"])
     #expect(fields.first?.value == "find it")
   }
+
+  @Test("a part reads an argument by the first name it has, and nothing before fields were kept")
+  func partField() {
+    let fields = ToolCallText.fields(.object(["file_path": .string("a.swift"), "replace_all": .bool(true)]))
+    let part = MessagePart(call: "1", tool: "str_replace", input: "", fields: fields, state: .completed)
+    #expect(part.field("path", "file_path") == "a.swift")
+    #expect(part.field("replace_all") == "yes")
+    #expect(part.field("missing") == nil)
+    let stored = MessagePart(call: "2", tool: "str_replace", input: #"{"path":"a.swift"}"#, state: .completed)
+    #expect(stored.field("path") == nil)
+  }
 }

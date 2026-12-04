@@ -11,7 +11,7 @@ struct ToolCallDetailView: View {
   var body: some View {
     SheetList {
       Group {
-        if let diff = EditDiff.parse(toolName: call.tool, input: call.input) {
+        if let diff = EditDiff.parse(call) {
           Section("Requested changes") {
             EditDiffView(diff: diff)
           }

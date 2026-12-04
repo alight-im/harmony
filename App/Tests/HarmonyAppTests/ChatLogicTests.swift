@@ -34,10 +34,20 @@ struct ChatLogicTests {
   }
 
   @Test func editDiffParsesAStringReplacement() {
-    let input = #"{"path":"a.swift","old_string":"x","new_string":"y\nz"}"#
-    let diff = EditDiff.parse(toolName: "str_replace", input: input)
+    let fields = [
+      ToolCallField(name: "path", value: "a.swift"), ToolCallField(name: "old_string", value: "x"),
+      ToolCallField(name: "new_string", value: "y\nz"),
+    ]
+    let call = MessagePart(call: "1", tool: "str_replace", input: "", fields: fields, state: .completed)
+    let diff = EditDiff.parse(call)
     #expect(diff?.additions == 2)
     #expect(diff?.deletions == 1)
+  }
+
+  @Test func editDiffNeedsFields() {
+    let input = #"{"path":"a.swift","old_string":"x","new_string":"y"}"#
+    let call = MessagePart(call: "1", tool: "str_replace", input: input, state: .completed)
+    #expect(EditDiff.parse(call) == nil)
   }
 
   @Test func markdownChunksKeepCodeBlocksApart() {

@@ -9,7 +9,7 @@ struct EditToolCallView: View {
   @State private var presented = false
 
   var body: some View {
-    if let diff = EditDiff.parse(toolName: call.tool, input: call.input) {
+    if let diff = EditDiff.parse(call) {
       Button {
         presented = true
       } label: {

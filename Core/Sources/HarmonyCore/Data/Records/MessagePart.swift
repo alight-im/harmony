@@ -29,6 +29,17 @@ public struct MessagePart: Codable, Sendable, Equatable, Identifiable {
 
   public var id: String { call }
 
+  /// The text of the first argument in `names` that the call has, read from
+  /// ``fields``; nil when it has none of them, or when the call was stored
+  /// before fields were kept.
+  public func field(_ names: String...) -> String? {
+    guard let fields else { return nil }
+    for name in names {
+      if let field = fields.first(where: { $0.name == name }) { return field.value }
+    }
+    return nil
+  }
+
   /// The `tool` of an event's part, which apps that predate events show as
   /// a finished call.
   public static let eventTool = "event"

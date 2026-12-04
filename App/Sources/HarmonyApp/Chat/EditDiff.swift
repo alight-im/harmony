@@ -1,4 +1,5 @@
 import Foundation
+import HarmonyCore
 
 /// The changes requested by one edit tool, kept with its original call.
 /// Replacement fragments have no source line numbers; V4A supplies context,
@@ -27,42 +28,31 @@ struct EditDiff: Hashable {
     ["edit_file", "str_replace", "str_replace_editor", "apply_patch", "apply_patch_v4a"].contains(name)
   }
 
-  static func parse(toolName: String, input: String?) -> EditDiff? {
-    guard supports(toolName), let input else { return nil }
-    let object = jsonObject(input)
-    if toolName == "apply_patch" || toolName == "apply_patch_v4a" {
-      return patch((object?["input"] as? String) ?? (object?["patch"] as? String) ?? input)
+  /// The changes `call` requests; nil when it is not an edit tool or its
+  /// arguments name no change.
+  ///
+  /// The arguments come from the call's typed ``MessagePart/fields``. A patch
+  /// tool's patch is its `input` or `patch` argument, else the call's input
+  /// text, which for a bare patch is the patch itself. A string replacement
+  /// needs `path` (or `file_path`), `old_string` (or `old_str`) and
+  /// `new_string` (or `new_str`); a call stored before fields were kept has
+  /// none, so it shows no diff.
+  static func parse(_ call: MessagePart) -> EditDiff? {
+    guard supports(call.tool) else { return nil }
+    if call.tool == "apply_patch" || call.tool == "apply_patch_v4a" {
+      return patch(call.field("input", "patch") ?? call.input)
     }
-    guard let object,
-      let path = (object["path"] as? String) ?? (object["file_path"] as? String)
+    guard let path = call.field("path", "file_path"),
+      let old = call.field("old_string", "old_str"),
+      let new = call.field("new_string", "new_str")
     else { return nil }
-    var edits = object["edits"] as? [[String: Any]] ?? []
-    if object["old_string"] != nil || object["old_str"] != nil {
-      edits.insert(object, at: 0)
-    }
+    // ToolCallText writes a true argument as "yes".
+    let all = call.field("replace_all") == "yes"
     var file = File(path: path, operation: "String replacement")
-    for (index, edit) in edits.enumerated() {
-      guard let old = (edit["old_string"] as? String) ?? (edit["old_str"] as? String),
-        let new = (edit["new_string"] as? String) ?? (edit["new_str"] as? String)
-      else { continue }
-      let all = edit["replace_all"] as? Bool == true
-      file.lines.append(Line(kind: .hunk, text: "Replacement \(index + 1)\(all ? " · all matches" : "")"))
-      file.lines += textLines(old).map { Line(kind: .deletion, text: $0) }
-      file.lines += textLines(new).map { Line(kind: .addition, text: $0) }
-    }
-    return file.lines.isEmpty ? nil : EditDiff(files: [file])
-  }
-
-  /// `text` as a JSON object, or nil when it is not one. A patch tool's input
-  /// is often the bare patch text, and a call still streaming in is cut off
-  /// mid-JSON, so "not JSON" is the expected answer here, not a failure.
-  private static func jsonObject(_ text: String) -> [String: Any]? {
-    guard let data = text.data(using: .utf8) else { return nil }
-    do {
-      return try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    } catch {
-      return nil
-    }
+    file.lines.append(Line(kind: .hunk, text: "Replacement 1\(all ? " · all matches" : "")"))
+    file.lines += textLines(old).map { Line(kind: .deletion, text: $0) }
+    file.lines += textLines(new).map { Line(kind: .addition, text: $0) }
+    return EditDiff(files: [file])
   }
 
   private static func textLines(_ text: String) -> [String] {
