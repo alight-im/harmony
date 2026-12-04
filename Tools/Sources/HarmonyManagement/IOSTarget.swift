@@ -5,6 +5,9 @@ import Foundation
 /// Xcode. xtool reads `App/xtool.yml` (`version`, `bundleID` or `orgID`,
 /// `product`, `infoPath`, ...).
 public struct IOSTarget: DeploymentTarget {
+  /// The iOS app identifier declared by the xtool product.
+  public static let bundleIdentifier = "im.alight.harmony"
+
   /// Where to get xtool, shown when it is missing.
   public static let installHint =
     "Install it from https://xtool.sh (macOS: `brew install xtool-org/tap/xtool`), then run `xtool setup`."

@@ -30,19 +30,16 @@ public struct AppVersion: Equatable, Sendable {
       format: "%04d%02d%02d%02d%02d", now.year ?? 0, now.month ?? 0, now.day ?? 0, now.hour ?? 0, now.minute ?? 0)
   }
 
-  /// The keys xtool merges into the iOS app's `Info.plist`.
-  public func infoPlist() throws -> Data {
-    let encoder = PropertyListEncoder()
-    encoder.outputFormat = .xml
-    return try encoder.encode([
+  /// The version and app metadata xtool merges into the iOS app's Info.plist.
+  public func infoPlist(bundleIdentifier: String = IOSTarget.bundleIdentifier) throws -> Data {
+    let values: [String: Any] = [
       "CFBundleShortVersionString": version, "CFBundleVersion": build,
-      // The image viewer's Download adds the picture to Photos.
+      "CFBundleURLTypes": [PasskeyCallbackRegistration(bundleIdentifier: bundleIdentifier).propertyList],
       "NSPhotoLibraryAddUsageDescription": "Harmony adds the pictures you download to your photo library.",
-      // The composer's microphone dictates into the message.
       "NSMicrophoneUsageDescription": "Harmony listens while you dictate a message.",
       "NSSpeechRecognitionUsageDescription": "Harmony turns what you dictate into text.",
-      // The composer's camera takes a photo to attach.
       "NSCameraUsageDescription": "Harmony takes the photos you attach to a message.",
-    ])
+    ]
+    return try PropertyListSerialization.data(fromPropertyList: values, format: .xml, options: 0)
   }
 }

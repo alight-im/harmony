@@ -58,6 +58,7 @@ public struct InfoPlist: Encodable, Equatable, Sendable {
     case supportedPlatforms = "CFBundleSupportedPlatforms"
     case deviceFamily = "UIDeviceFamily"
     case minimumOSVersion = "MinimumOSVersion"
+    case urlTypes = "CFBundleURLTypes"
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -71,6 +72,7 @@ public struct InfoPlist: Encodable, Equatable, Sendable {
     try container.encode(version, forKey: .version)
     try container.encode(build, forKey: .build)
     try container.encode(minimumSystemVersion, forKey: .minimumSystemVersion)
+    try container.encode([PasskeyCallbackRegistration(bundleIdentifier: bundleIdentifier)], forKey: .urlTypes)
     switch platform {
     case .macOS:
       try container.encode("NSApplication", forKey: .principalClass)
