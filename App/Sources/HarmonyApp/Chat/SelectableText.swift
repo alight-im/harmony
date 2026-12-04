@@ -12,6 +12,8 @@ import SwiftUI
   struct SelectableText: UIViewRepresentable {
     let text: NSAttributedString
 
+    static func releaseMemory() { TextHeights.releaseMemory() }
+
     func makeUIView(context: Context) -> UITextView {
       let view = SelectableText.makeTextView()
       view.isSelectable = true
@@ -50,13 +52,19 @@ import SwiftUI
   /// Heights of text as `SelectableText` draws it, by text and width.
   @MainActor
   private enum TextHeights {
-    private static let cache = NSCache<NSString, NSNumber>()
+    private static let cache = RenderingCache<String, CGFloat>(count: 256, bytes: 512 * 1024)
+
+    static func releaseMemory() {
+      cache.removeAll()
+      sizer.attributedText = nil
+    }
+
     private static let sizer = SelectableText.makeTextView()
 
     static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
-      let key = "\(Int((width * 4).rounded()))|\(text.string)" as NSString
-      if let cached = cache.object(forKey: key) {
-        return CGFloat(cached.doubleValue)
+      let key = "\(Int((width * 4).rounded()))|\(text.string)"
+      if let cached = cache[key] {
+        return cached
       }
       #if DEBUG
         let height = FrameTimingLog.shared.measure("text-size") {
@@ -67,7 +75,7 @@ import SwiftUI
         sizer.attributedText = text
         let height = ceil(sizer.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
       #endif
-      cache.setObject(NSNumber(value: Double(height)), forKey: key)
+      cache.insert(height, for: key, cost: 64 + key.utf8.count)
       return height
     }
   }

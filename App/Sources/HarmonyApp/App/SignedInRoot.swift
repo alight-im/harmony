@@ -21,6 +21,11 @@ struct SignedInRoot: View {
   private func releaseMemory(_ model: AppModel) {
     model.list.setMemoryConstrained(true)
     model.decodedImages.removeAll()
+    #if os(iOS)
+      MarkdownAttributedText.releaseMemory()
+      SelectableText.releaseMemory()
+      RecentPhotos.releaseMemory()
+    #endif
     Task.detached(priority: .utility) { BlockCacheBudget.shared.discardIdleBlocks() }
     if let files = model.files { Task { await files.releaseMemory() } }
   }

@@ -37,21 +37,27 @@ struct AttachmentImageView: View {
       }
     }
     .task(id: file) { await load() }
+    .onDisappear { image = nil }
   }
 
   private func load() async {
-    guard let file, let files = app.files else { return }
+    failed = false
+    image = nil
+    guard !Task.isCancelled, let file, let files = app.files else { return }
     if let cached = app.decodedImages.image(file: file, maxPixels: maxPixels) {
       image = cached
       return
     }
     do {
       let data = try await files.data(for: file)
-      image = await AttachmentImageDecoder.image(from: data, maxPixels: maxPixels)
+      guard !Task.isCancelled else { return }
+      let decoded = await AttachmentImageDecoder.image(from: data, maxPixels: maxPixels)
+      guard !Task.isCancelled else { return }
+      image = decoded
       if let image { app.decodedImages.insert(image, file: file, maxPixels: maxPixels) }
       failed = image == nil
     } catch {
-      failed = !Task.isCancelled
+      if !Task.isCancelled { failed = true }
     }
   }
 }

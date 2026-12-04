@@ -30,8 +30,11 @@
         .overlay(alignment: .topTrailing) { badge.padding(6) }
         .contentShape(Rectangle())
         .task(id: asset.localIdentifier) {
-          if image == nil { image = await RecentPhotos.thumbnail(asset) }
+          if image == nil, let thumbnail = await RecentPhotos.thumbnail(asset), !Task.isCancelled {
+            image = thumbnail
+          }
         }
+        .onDisappear { image = nil }
     }
 
     @ViewBuilder private var badge: some View {

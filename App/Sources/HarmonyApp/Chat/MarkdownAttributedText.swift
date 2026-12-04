@@ -8,7 +8,9 @@ import SwiftUI
   @MainActor
   enum MarkdownAttributedText {
     private static let bodySize = ChatTypography.bodySize
-    private static let cache = NSCache<NSString, NSAttributedString>()
+    private static let cache = RenderingCache<String, NSAttributedString>(count: 128, bytes: 3 * 1024 * 1024)
+
+    static func releaseMemory() { cache.removeAll() }
     private static let logger = Logger(label: "harmony.markdown")
     private static let linkDetector: NSDataDetector? = {
       do {
@@ -20,7 +22,7 @@ import SwiftUI
     }()
 
     static func build(_ markdown: String) -> NSAttributedString {
-      if let cached = cache.object(forKey: markdown as NSString) {
+      if let cached = cache[markdown] {
         return cached
       }
       #if DEBUG
@@ -28,7 +30,8 @@ import SwiftUI
       #else
         let built = render(markdown)
       #endif
-      cache.setObject(built, forKey: markdown as NSString)
+      // Include the source string and an allowance for styles and runs.
+      cache.insert(built, for: markdown, cost: 512 + markdown.utf8.count + built.length * 16)
       return built
     }
 

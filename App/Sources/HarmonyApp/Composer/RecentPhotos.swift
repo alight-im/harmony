@@ -13,7 +13,14 @@
     var denied = false
 
     private static let manager = PHCachingImageManager()
-    private static let thumbnails = NSCache<NSString, UIImage>()
+    private static let thumbnails = RenderingCache<String, UIImage>(count: 24, bytes: 12 * 1024 * 1024)
+    private static var generation = 0
+
+    static func releaseMemory() {
+      generation &+= 1
+      manager.stopCachingImagesForAllAssets()
+      thumbnails.removeAll()
+    }
     private static let thumbnailSide: CGFloat = 420
     private static var targetSize: CGSize { CGSize(width: thumbnailSide, height: thumbnailSide) }
     private static var thumbnailOptions: PHImageRequestOptions {
@@ -38,17 +45,19 @@
       var assets: [PHAsset] = []
       result.enumerateObjects { asset, _, _ in assets.append(asset) }
       if assets.map(\.localIdentifier) != self.assets.map(\.localIdentifier) { self.assets = assets }
+      Self.manager.stopCachingImagesForAllAssets()
       Self.manager.startCachingImages(
-        for: Array(assets.prefix(36)), targetSize: Self.targetSize, contentMode: .aspectFill,
+        for: Array(assets.prefix(9)), targetSize: Self.targetSize, contentMode: .aspectFill,
         options: Self.thumbnailOptions)
     }
 
     static func cachedThumbnail(_ asset: PHAsset) -> UIImage? {
-      thumbnails.object(forKey: asset.localIdentifier as NSString)
+      thumbnails[asset.localIdentifier]
     }
 
     static func thumbnail(_ asset: PHAsset) async -> UIImage? {
       if let cached = cachedThumbnail(asset) { return cached }
+      let started = generation
       // PhotoKit answers through a callback; this is its only form.
       let image: UIImage? = await withCheckedContinuation { continuation in
         manager.requestImage(for: asset, targetSize: targetSize, contentMode: .aspectFill, options: thumbnailOptions) {
@@ -57,7 +66,10 @@
           continuation.resume(returning: image)
         }
       }
-      if let image { thumbnails.setObject(image, forKey: asset.localIdentifier as NSString) }
+      guard !Task.isCancelled else { return nil }
+      if let image, let cg = image.cgImage, generation == started {
+        thumbnails.insert(image, for: asset.localIdentifier, cost: cg.height * cg.bytesPerRow)
+      }
       return image
     }
 
