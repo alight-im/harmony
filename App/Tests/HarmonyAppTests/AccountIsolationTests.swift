@@ -73,7 +73,7 @@ struct AccountIsolationTests {
       Issue.record("Personal session could not open")
       return
     }
-    account.failure = .account(.unavailable)
+    account.failure = .account(.unavailable(.network))
     await session.resume()
     #expect(session.state == .linking(person))
     #expect(session.linkFailure != nil)
@@ -145,7 +145,7 @@ struct AccountIsolationTests {
     let cache = RememberedUser(defaults: defaults)
     let other = LinkRequest(subject: person.subject, base: URL(string: "https://other.example")!, selection: UUID())
     #expect(cache.owner(for: other, binding: binding) == nil)
-    account.failure = .account(.unavailable)
+    account.failure = .account(.unavailable(.network))
     let reopened = SessionManager(account: account, defaults: defaults) { _, _ in
       Issue.record("Opening a verified replica required the network")
       throw AccountOwnerLookupError.unavailable("offline")
