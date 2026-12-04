@@ -1,0 +1,3 @@
+Alight Build lets Harmony build, package and install any Alight app or service on your computers: the iOS apps as IPAs in iCloud Drive, the Mac apps into Applications, and the servers for this computer or for Linux. Each app describes itself in Alight Build's catalog, so one set of calls covers Harmony, Cairn, the ACS Console and the rest. It has no screen of its own; Harmony uses it in Work sessions.
+
+The `HSRAlightBuild` plugin runs the machine's `alight` command line with arguments as an array, never through a shell. Build `alight` with `swift build --package-path swift-packages/alight-build --product alight` and put it on the machine's `PATH`.

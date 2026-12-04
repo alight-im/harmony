@@ -13,7 +13,6 @@
         <string>HSRHarmonyServer.status</string>
         <string>HSRHarmonyServer.logs</string>
         <string>HSRHarmonyServer.health</string>
-        <string>HSRHarmonyServer.build</string>
         <string>HSRHarmonyServer.deploy</string>
         <string>HSRHarmonyServer.restart</string>
         <string>HSRHarmonyServer.start</string>

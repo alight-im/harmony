@@ -20,12 +20,6 @@ private struct HarmonyServerInvocation {
     let timeoutSeconds: Int64
 
     switch operation {
-    case "build":
-      arguments = ["build"]
-      if request.release == true { arguments.append("--release") }
-      arguments += (request.targets ?? []).map(\.rawValue)
-      input = nil
-      timeoutSeconds = 1_800
     case "status":
       arguments = ["server", "status"]
       if request.json == true { arguments.append("--json") }

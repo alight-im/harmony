@@ -42,6 +42,7 @@ let package = Package(
     .executable(name: "Aven", targets: ["Aven"]),
     .executable(name: "AvenHSR", targets: ["AvenHSR"]),
     .executable(name: "MeshScaleHSR", targets: ["MeshScaleHSR"]),
+    .executable(name: "AlightBuildHSR", targets: ["AlightBuildHSR"]),
     .executable(name: "ACSHSR", targets: ["ACSHSR"]),
     .executable(name: "AWSHSR", targets: ["AWSHSR"]),
   ],
@@ -158,6 +159,14 @@ let package = Package(
     // processes, credentials through the process's environment.
     .executableTarget(
       name: "MeshScaleHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // Alight Build's HSR plugin: the machine's `alight`, for the
+    // `HSRAlightBuild` script module.
+    .executableTarget(
+      name: "AlightBuildHSR",
       dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling

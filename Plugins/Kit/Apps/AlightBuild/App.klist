@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">alight-build</string>
+    <string key="Name">Alight Build</string>
+    <string key="Summary">Build, package and install Alight's apps and services</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRAlightBuild</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">AlightBuildHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRAlightBuild.apps</string>
+        <string>HSRAlightBuild.build</string>
+        <string>HSRAlightBuild.install</string>
+    </array>
+    <array key="HostTools">
+        <string>alight</string>
+    </array>
+    <true key="Internal"/>
+</dict>
+</klist>

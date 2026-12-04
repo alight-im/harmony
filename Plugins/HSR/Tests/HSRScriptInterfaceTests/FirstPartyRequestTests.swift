@@ -12,6 +12,7 @@ struct FirstPartyRequestTests {
     let apps = [
       ("HSRACS", "acs"), ("HSRAWS", "aws"), ("HSRCargo", "cargo-tools"),
       ("HSRHarmonyServer", "harmony-server"), ("HSRMeshScale", "meshscale"), ("HSRSwift", "swift-tools"),
+      ("HSRAlightBuild", "alight-build"),
     ]
     for (module, app) in apps {
       let directory = sdk.appending(path: module, directoryHint: .isDirectory)

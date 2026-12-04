@@ -2,24 +2,10 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRHarmonyServer` module's
 // interface from it, and the App's plugin shares its types.
 
-/// Named server and build commands for Harmony's internal maker App.
-/// This API is separate from the public `HSRHarmony` access gate.
+/// Named server commands for Harmony's internal maker App; Alight Build's
+/// `HSRAlightBuild` builds Harmony. This API is separate from the public
+/// `HSRHarmony` access gate.
 public enum HSRHarmonyServer {
-  /// A target accepted by `harmony build`.
-  public enum Target: String, Codable, Sendable {
-    case server
-    case mac
-    case catalyst
-    case ios
-  }
-
-  /// Builds the named Harmony targets, or all targets when `targets` is empty.
-  public static func build(
-    targets: [Target] = [], release: Bool = false, on machine: String? = nil
-  ) throws -> HSRCommandResult {
-    try call("build", HSRHarmonyServerRequest(targets: targets, release: release), on: machine)
-  }
-
   /// Shows harmonyd's state on the production box.
   public static func status(json: Bool = false, on machine: String? = nil) throws -> HSRCommandResult {
     try call("status", HSRHarmonyServerRequest(json: json), on: machine)
@@ -144,8 +130,6 @@ public enum HSRHarmonyServer {
 
 /// The typed input shared by the script SDK and the maker App's prebuilt plugin.
 public struct HSRHarmonyServerRequest: Codable, Sendable {
-  public var targets: [HSRHarmonyServer.Target]?
-  public var release: Bool?
   public var json: Bool?
   public var since: String?
   public var grep: String?
@@ -159,12 +143,10 @@ public struct HSRHarmonyServerRequest: Codable, Sendable {
   public var calls: Bool?
 
   public init(
-    targets: [HSRHarmonyServer.Target]? = nil, release: Bool? = nil, json: Bool? = nil,
+    json: Bool? = nil,
     since: String? = nil, grep: String? = nil, lines: Int? = nil, name: String? = nil, value: String? = nil,
     by: String? = nil, conversation: String? = nil, purpose: String? = nil, top: Int? = nil, calls: Bool? = nil
   ) {
-    self.targets = targets
-    self.release = release
     self.json = json
     self.since = since
     self.grep = grep
