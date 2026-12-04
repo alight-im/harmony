@@ -1,10 +1,7 @@
 name: CI
 
-# Every Swift package of Harmony, built and tested: on macOS 27, on the iOS
-# 27 simulator for the packages the iPhone app ships, and on Linux for the
-# packages the server runs. The server's container image is built too, so
-# a broken Dockerfile shows before a release needs it. The C++ in Core/src
-# and gateway/ is kept for reference only and is not built.
+# Test the independent packages against public Swift dependencies. Only a
+# complete private checkout can run the app, tooling and image checks.
 
 on:
   push:
@@ -21,27 +18,18 @@ concurrency:
 
 jobs:
   macos:
+    if: github.event.repository.private
     name: macOS ${{ matrix.package }}
+    timeout-minutes: 90
     runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
         package: [Core, Server, Tools, Plugins/Kit, Plugins/Wire, App]
     steps:
-      - id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.CAIRN_APP_ID }}
-          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
-          owner: alight-im
-          repositories: alight-internal
-          permission-contents: read
       - uses: actions/checkout@v4
         with:
-          path: apps/harmony-swift
-      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
-        with:
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - name: Use the newest Xcode 27
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
       - uses: actions/cache@v4
@@ -54,27 +42,18 @@ jobs:
         run: swift test
 
   ios:
+    if: github.event.repository.private
     name: iOS ${{ matrix.package }}
+    timeout-minutes: 90
     runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
         package: [Core, Plugins/Wire, App]
     steps:
-      - id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.CAIRN_APP_ID }}
-          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
-          owner: alight-im
-          repositories: alight-internal
-          permission-contents: read
       - uses: actions/checkout@v4
         with:
-          path: apps/harmony-swift
-      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
-        with:
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - name: Use the newest Xcode 27
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)"
       - name: Test on the iOS simulator
@@ -98,13 +77,15 @@ jobs:
               done
 
   linux:
-    name: Linux ${{ matrix.package }} (${{ matrix.arch }})
+    name: Linux ${{ matrix.package == 'Plugins/Wire' && 'Plugins/Wire + ReplyStream' || matrix.package }} (${{ matrix.arch }})
+    timeout-minutes: 90
     runs-on: ${{ matrix.runner }}
     container: swift:6.4.2-noble
     strategy:
       fail-fast: false
       matrix:
-        package: [Core, Server]
+        # Pair the two smaller suites on the second runner of each architecture.
+        package: ${{ fromJSON(github.event.repository.private && '["Core","Server"]' || '["Core","Plugins/Wire"]') }}
         arch: [x86_64, aarch64]
         include:
           - arch: x86_64
@@ -112,47 +93,64 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     steps:
-      - id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.CAIRN_APP_ID }}
-          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
-          owner: alight-im
-          repositories: alight-internal
-          permission-contents: read
+      # A complete tree already has the workspace layout and its own dependencies.
       - uses: actions/checkout@v4
+        if: github.event.repository.private
+        with:
+          persist-credentials: false
+      - name: Check out the public Swift dependencies
+        if: ${{ !github.event.repository.private }}
+        uses: actions/checkout@v4
+        with:
+          repository: alight-im/alight
+          ref: 6e722abc219774f15efa358d312c09d82ad47c0e
+          persist-credentials: false
+          sparse-checkout: |
+            swift-packages/ai-sdk/ai-core
+            swift-packages/kten
+            swift-packages/kwift-db
+            swift-packages/model-board
+            swift-packages/swallowed-error-check
+      - name: Check out Harmony alongside its dependencies
+        if: ${{ !github.event.repository.private }}
+        uses: actions/checkout@v4
         with:
           path: apps/harmony-swift
-      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
-        with:
-          token: ${{ steps.app-token.outputs.token }}
-      - uses: actions/cache@v4
-        with:
-          path: apps/harmony-swift/${{ matrix.package }}/.build
-          key: linux-${{ matrix.arch }}-${{ matrix.package }}-${{ hashFiles('apps/harmony-swift/**/Package.resolved', 'apps/harmony-swift/**/Package.swift') }}
-          restore-keys: linux-${{ matrix.arch }}-${{ matrix.package }}-
+          persist-credentials: false
+      - name: Create a fresh certificate for the QUIC loopback test
+        if: ${{ !github.event.repository.private && matrix.package == 'Core' }}
+        working-directory: apps/harmony-swift/Core/Tests/HarmonyClientTests
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p Fixtures
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+            -subj '/CN=Harmony loopback test root' -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+            -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$RUNNER_TEMP/root.key" -out Fixtures/loopback-root.crt
+          openssl ecparam -name prime256v1 -genkey -noout -out Fixtures/loopback-key-Internal
+          openssl req -new -key Fixtures/loopback-key-Internal -subj '/CN=localhost' |
+            openssl x509 -req -CA Fixtures/loopback-root.crt -CAkey "$RUNNER_TEMP/root.key" -set_serial 2 -days 1 \
+              -extfile <(printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature' \
+                'extendedKeyUsage=serverAuth' 'subjectAltName=DNS:localhost') -out Fixtures/loopback-chain.crt
+          openssl verify -purpose sslserver -verify_hostname localhost -CAfile Fixtures/loopback-root.crt Fixtures/loopback-chain.crt
       - name: Test
         working-directory: apps/harmony-swift/${{ matrix.package }}
-        run: swift test
+        run: swift test --scratch-path "$RUNNER_TEMP/tests"
+      - name: Test ReplyStream
+        if: matrix.package == 'Plugins/Wire'
+        working-directory: apps/harmony-swift/ReplyStream
+        run: swift test --scratch-path "$RUNNER_TEMP/stream"
 
   server-image:
+    if: github.event.repository.private
     name: Server image builds
+    timeout-minutes: 90
     runs-on: ubuntu-24.04
     steps:
-      - id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.CAIRN_APP_ID }}
-          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
-          owner: alight-im
-          repositories: alight-internal
-          permission-contents: read
       - uses: actions/checkout@v4
         with:
-          path: apps/harmony-swift
-      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
-        with:
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:

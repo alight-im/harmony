@@ -55,7 +55,7 @@ struct QUICTests {
     let certificate = SyncHostCertificate(
       serverName: "localhost",
       chainPath: fixtures.appending(path: "loopback-chain.crt").path,
-      privateKeyPath: fixtures.appending(path: "loopback-key").path
+      privateKeyPath: fixtures.appending(path: "loopback-key-Internal").path
     )
     let trust = SyncTrust.roots(path: fixtures.appending(path: "loopback-root.crt").path)
 

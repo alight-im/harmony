@@ -1,6 +1,0 @@
-# Build output and version control never go into the server image's context.
-**/.build
-**/.build-*
-**/.swiftpm
-**/.git
-**/node_modules

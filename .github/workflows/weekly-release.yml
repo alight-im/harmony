@@ -25,14 +25,18 @@ env:
 
 jobs:
   check:
+    if: github.event.repository.private
     runs-on: ubuntu-latest
     outputs:
       release: ${{ steps.check.outputs.release }}
       version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - id: check
         name: Check the version
+        working-directory: apps/harmony-swift
         env:
           GH_TOKEN: ${{ github.token }}
           TZ: Europe/Paris
@@ -84,7 +88,7 @@ jobs:
   image:
     name: Server image (${{ matrix.platform }})
     needs: check
-    if: needs.check.outputs.release == 'true'
+    if: github.event.repository.private && needs.check.outputs.release == 'true'
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -99,20 +103,9 @@ jobs:
             runner: ubuntu-24.04-arm
             name: arm64
     steps:
-      - id: app-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ secrets.CAIRN_APP_ID }}
-          private-key: ${{ secrets.CAIRN_APP_PRIVATE_KEY }}
-          owner: alight-im
-          repositories: alight-internal
-          permission-contents: read
       - uses: actions/checkout@v4
         with:
-          path: apps/harmony-swift
-      - uses: ./apps/harmony-swift/.github/actions/monorepo-layout
-        with:
-          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -144,6 +137,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: github.event.repository.private && needs.check.outputs.release == 'true'
     needs: [check, image]
     runs-on: ubuntu-latest
     permissions:
@@ -151,6 +145,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: digest-*
@@ -175,4 +171,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file RELEASE.md
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file apps/harmony-swift/RELEASE.md
