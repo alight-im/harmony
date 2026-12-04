@@ -11,7 +11,7 @@ import SwiftUI
   struct ComposerTextView: View {
     @Binding var text: String
     var proxy: ComposerEditorProxy?
-    var placeholder = "Ask Harmony"
+    var placeholder = "Ask anything"
     /// Return sends; shift-Return inserts a newline.
     var onSend: (() -> Void)?
     /// Room kept at the start of the first line for what sits inline
@@ -39,7 +39,9 @@ import SwiftUI
   final class ComposerUITextView: UITextView {
     var onSend: (() -> Void)?
     var onDeleteAtStart: (() -> Void)?
-    /// The placeholder's leading edge, after what sits inline before the text.
+    /// The resting placeholder centers between the plus and microphone;
+    /// once composing starts it becomes ordinary left-aligned field copy.
+    var placeholderCenter: NSLayoutConstraint?
     var placeholderLeading: NSLayoutConstraint?
 
     override func deleteBackward() {
@@ -134,16 +136,21 @@ import SwiftUI
       // Stronger than the system's secondary label (60%) so it reads clearly
       // on the glass, still plainly a placeholder.
       label.textColor = UIColor.label.withAlphaComponent(0.72)
+      label.textAlignment = .center
       label.translatesAutoresizingMaskIntoConstraints = false
       textView.addSubview(label)
+      let center = label.centerXAnchor.constraint(equalTo: textView.centerXAnchor)
       let leading = label.leadingAnchor.constraint(
         equalTo: textView.leadingAnchor, constant: ComposerTextView.contentInset.left)
+      leading.isActive = false
+      textView.placeholderCenter = center
       textView.placeholderLeading = leading
       NSLayoutConstraint.activate([
-        leading,
+        center,
         label.topAnchor.constraint(equalTo: textView.topAnchor, constant: ComposerTextView.contentInset.top),
-        label.trailingAnchor.constraint(
-          lessThanOrEqualTo: textView.trailingAnchor, constant: -ComposerTextView.contentInset.right),
+        label.widthAnchor.constraint(
+          lessThanOrEqualTo: textView.widthAnchor,
+          constant: -(ComposerTextView.contentInset.left + ComposerTextView.contentInset.right)),
       ])
       textView.placeholderLabel = label
       textView.showPlaceholderIfEmpty()
@@ -173,7 +180,12 @@ import SwiftUI
         let room = leadingWidth > 0 ? leadingWidth + 4 : 0
         let paths = room > 0 ? [UIBezierPath(rect: CGRect(x: 0, y: 0, width: room, height: textView.font?.lineHeight ?? 22))] : []
         if textView.textContainer.exclusionPaths != paths { textView.textContainer.exclusionPaths = paths }
+        let centeredAtRest = !(proxy?.isFocused ?? false) && !(proxy?.isOpen ?? false)
+        textView.placeholderCenter?.isActive = centeredAtRest
+        textView.placeholderLeading?.isActive = !centeredAtRest
+        textView.placeholderCenter?.constant = centeredAtRest ? room / 2 : 0
         textView.placeholderLeading?.constant = ComposerTextView.contentInset.left + room
+        textView.placeholderLabel?.textAlignment = centeredAtRest ? .center : .natural
       }
       let width = uiView.bounds.width
       if width > 0 {
@@ -225,7 +237,7 @@ import SwiftUI
   struct ComposerTextView: View {
     @Binding var text: String
     var proxy: ComposerEditorProxy?
-    var placeholder = "Ask Harmony"
+    var placeholder = "Ask anything"
     var onSend: (() -> Void)?
     /// The Mac shows mentions above the field, not inline.
     var leadingWidth: CGFloat = 0

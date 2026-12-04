@@ -4,8 +4,8 @@ import HarmonyClient
 import SwiftUI
 
 /// The touch-device navigation: AlightUI's ``AlightTabView`` (the native tab
-/// bar, icon-only and made smaller) over the five sections — Chat,
-/// Projects, Work, Apps and Library. Drawn inside the main surface, bar and
+/// bar, icon-only and made smaller) over the four sections — Home,
+/// AlightBot, Codex and More. Drawn inside the main surface, bar and
 /// all, it slides away with the page when the sidebar opens.
 ///
 /// The route still decides what the live tab shows — a page, a conversation

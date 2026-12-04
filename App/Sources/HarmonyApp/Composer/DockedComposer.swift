@@ -30,6 +30,9 @@ struct DockedComposer: View {
   var onAccepted: () -> Void = {}
   /// Called whenever the composer opens or closes (``ComposerOpenReader``).
   var onComposingChange: (Bool) -> Void = { _ in }
+  /// The field's placeholder; a new conversation asks openly, an existing
+  /// one invites the next message.
+  var placeholder: String?
 
   @State private var text = ""
   @State private var editorProxy = ComposerEditorProxy()
@@ -197,7 +200,9 @@ struct DockedComposer: View {
       model: model, text: $text, editorProxy: editorProxy, canSend: canSend,
       onSend: { submit() }, onSendAtNextStep: { submit(steering: .nextStep) }, onStop: { stopRequests += 1 },
       notice: notice, onDismissNotice: dismissNotice,
-      onRetryNotice: retryAction, attachments: attachments,
+      onRetryNotice: retryAction,
+      placeholder: placeholder ?? (model.conversation == nil ? "Ask anything" : "Send a message"),
+      attachments: attachments,
       mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
       isExpanded: open
     )

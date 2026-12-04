@@ -19,6 +19,7 @@ struct MessageBubbleView: View {
   var onOpenArtifact: (ArtifactView) -> Void = { _ in }
 
   @Environment(\.showBanner) private var showBanner
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(AppModel.self) private var app
   private var speaker: ReplySpeaker { .shared }
   @Environment(SendFlight.self) private var flight: SendFlight?
@@ -73,12 +74,12 @@ struct MessageBubbleView: View {
           .opacity(flight?.hides(message.id) == true ? 0 : 1)
           .alightSurface(level: .raised) {
             let hidden = flight?.hides(message.id) == true
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-              .fill(.alightSurface(.bubble))
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+              .fill(colorScheme == .dark ? Color.accentColor.opacity(0.28) : Color.accentColor.opacity(0.12))
               .opacity(hidden ? 0 : 1)
               .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
           }
-          .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+          .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
           .onGeometryChange(for: CGRect.self) {
             #if os(iOS)
               $0.frame(in: .named(SendFlight.contentSpaceName))

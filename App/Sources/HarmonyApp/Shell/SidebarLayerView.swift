@@ -7,16 +7,15 @@ import SwiftUI
   import UIKit
 #endif
 
-/// The sidebar: the header, the page rows (Projects, Library, Apps, Images),
-/// the conversations in a folding Pinned group and in Recents, and the bottom
-/// bar with the profile picture, the search field and the compose button.
+/// The sidebar: the four top-level destinations, the conversations in a
+/// folding Pinned group and in Chats, and the floating bottom controls for a
+/// new chat, search and settings.
 struct SidebarLayerView: View {
   /// Asks the shell to show something once the sidebar has closed.
   var navigate: (PendingNavigation) -> Void
   /// Asks the shell to show something behind the sidebar, leaving it open.
   var show: (PendingNavigation) -> Void
   @Environment(AppModel.self) private var model
-  @Environment(SessionManager.self) private var session
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   /// Settings, search and the conversations' prompts are presented by the
   /// shell, over the whole window (``ShellPresentation``).
@@ -32,13 +31,16 @@ struct SidebarLayerView: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 18) {
-        SidebarHeaderView(
-          // Switching between Chat and Work keeps the sidebar open, so the
-          // new mode's conversations can be picked straight away.
-          onSwitch: { show(.newConversation) })
-        // The first section title brings its own space above it, as it
-        // does between Pinned and Recents: no extra gap after the pages.
+      VStack(spacing: 10) {
+        if !Platform.isTouchDevice {
+          SidebarHeaderView(
+            // Switching between Chat and Work keeps the sidebar open, so the
+            // new mode's conversations can be picked straight away.
+            onSwitch: { show(.newConversation) })
+        }
+        // The touch sidebar leads with the same four sections as the tab
+        // bar; its first section title brings its own space above it, as it
+        // does between Pinned and Chats.
         VStack(spacing: 0) {
           pages
           conversations
@@ -95,7 +97,7 @@ struct SidebarLayerView: View {
         }
       }
       if !recent.isEmpty {
-        SidebarSectionTitle(title: "Recents")
+        SidebarSectionTitle(title: Platform.isTouchDevice ? "Chats" : "Recents")
         let shown = Array(recent.prefix(recentsShown))
         ForEach(shown) { conversation in
           row(conversation)
@@ -136,50 +138,63 @@ struct SidebarLayerView: View {
 
   // MARK: Pages
 
-  /// Page links. On touch the tab bar already covers Projects, Work, Apps
-  /// and Library, so only the pages without a tab stay here; the Mac's
-  /// sidebar is the navigation, so it lists all of them.
+  /// The top-level destinations. On touch they mirror the new four-part
+  /// navigation exactly: Home recaps existing chats, AlightBot starts the
+  /// assistant, Codex opens computer work and More holds every secondary
+  /// surface. The Mac's sidebar remains its complete navigation.
   private var pages: some View {
-    LazyVStack(alignment: .leading, spacing: 4) {
-      if !Platform.isTouchDevice {
-        navButton(title: "Projects", icon: "folder", route: .projects)
-        navButton(title: "Library", icon: "books.vertical", route: .library)
-        navButton(title: "Apps", icon: "square.grid.2x2", route: .apps)
+    LazyVStack(alignment: .leading, spacing: 3) {
+      if Platform.isTouchDevice {
+        navButton(title: "Home", icon: "house") { navigate(.page(.overview)) }
+        navButton(title: "AlightBot", icon: "cloud") {
+          model.mode = .chat
+          navigate(.newConversation)
+        }
+        navButton(title: "Codex", icon: "chevron.left.forwardslash.chevron.right") {
+          model.mode = .work
+          navigate(.page(.work))
+        }
+        navButton(title: "More", icon: "circle.grid.2x2") { navigate(.page(.more)) }
+      } else {
+        navButton(title: "Projects", icon: "folder") { navigate(.page(.projects)) }
+        navButton(title: "Library", icon: "books.vertical") { navigate(.page(.library)) }
+        navButton(title: "Apps", icon: "square.grid.2x2") { navigate(.page(.apps)) }
+        navButton(title: "Paper", icon: "doc.richtext") { navigate(.page(.paper)) }
+        navButton(title: "Images", icon: "photo.on.rectangle") { navigate(.page(.images)) }
       }
-      navButton(title: "Paper", icon: "doc.richtext", route: .paper)
-      navButton(title: "Images", icon: "photo.on.rectangle", route: .images)
     }
   }
 
-  private func navButton(title: String, icon: String, route: AppRoute) -> some View {
-    HStack(spacing: 12) {
+  private func navButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+    HStack(spacing: 16) {
       Image(systemName: icon)
-        .frame(width: 22)
+        .font(Platform.isTouchDevice ? .title3 : .body)
+        .frame(width: 27, alignment: .leading)
       Text(title)
         .lineLimit(1)
       Spacer()
     }
-    .font(.body)
+    .font(Platform.isTouchDevice ? .title3 : .body)
     .foregroundStyle(.primary)
-    .padding(.horizontal, 8)
-    .frame(minHeight: Constants.minimumTapTarget)
+    .padding(.horizontal, 6)
+    .frame(minHeight: Platform.isTouchDevice ? 50 : Constants.minimumTapTarget)
+    .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
-    .sidebarTap { navigate(.page(route)) }
+    .sidebarTap(action)
   }
 
   // MARK: Bottom bar
 
   /// The bottom bar, over the system's soft edge, pinned to the window's
-  /// bottom: the profile picture (settings), the search field and the
-  /// compose button.
+  /// bottom: the labeled New capsule opposite search and settings.
   private var bottomArea: some View {
-    HStack(spacing: 10) {
-      SidebarProfileButton(user: currentUser, action: { presentFromShell(.settings) })
-      searchButton
+    HStack {
       newChatButton
+      Spacer(minLength: 12)
+      quickControls
     }
-    .padding(.horizontal, 12)
+    .padding(.horizontal, 16)
     .padding(.top, 8)
     // The bar hangs below the window with the list; the buttons do not.
     .padding(.bottom, buttonsBottom + Self.bottomOverhang)
@@ -220,43 +235,51 @@ struct SidebarLayerView: View {
     #endif
   }
 
-  private var currentUser: HarmonyUser? {
-    if case .signedIn(let user) = session.state { user } else { nil }
-  }
-
-  /// A search field between the buttons; tapping it opens search.
-  private var searchButton: some View {
-    Button {
-      presentFromShell(.search)
-    } label: {
-      HStack(spacing: 8) {
+  /// Search and settings in one floating capsule, as in the reference
+  /// sidebar. They remain separate 44-point controls inside the shared glass.
+  private var quickControls: some View {
+    HStack(spacing: 0) {
+      Button { presentFromShell(.search) } label: {
         Image(systemName: "magnifyingglass")
-        Text("Search")
-        Spacer(minLength: 0)
+          .font(.body.weight(.medium))
+          .frame(width: 48, height: Constants.floatingButtonSize)
+          .contentShape(Rectangle())
       }
-      .font(.body)
-      .foregroundStyle(.secondary)
-      .padding(.horizontal, 16)
-      .frame(maxWidth: .infinity)
-      .frame(height: Constants.floatingButtonSize)
-      .glassEffect(.regular.interactive(), in: Capsule())
-      .contentShape(Capsule())
+      .buttonStyle(.plain)
+      .accessibilityLabel("Search chats")
+      Button { presentFromShell(.settings) } label: {
+        Image(systemName: "gearshape")
+          .font(.body.weight(.medium))
+          .frame(width: 48, height: Constants.floatingButtonSize)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Settings")
     }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Search chats")
+    .foregroundStyle(.primary)
+    .glassEffect(.regular.interactive(), in: Capsule())
+    .clipShape(Capsule())
   }
 
-  /// The compose button: a new chat.
+  /// The new-chat button: blue, labeled and capsule-shaped, large enough to
+  /// read as the sidebar's primary action rather than a bare circular icon.
   private var newChatButton: some View {
     Button {
+      model.mode = .chat
       navigate(.newConversation)
     } label: {
-      Image(systemName: "square.and.pencil")
-        .font(.body.weight(.semibold))
-        .foregroundStyle(Color.alightOnPrimary)
-        .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
-        .glassEffect(.regular.tint(Color.alightPrimaryFill).interactive(), in: Circle())
-        .expandedTapArea(Constants.floatingButtonTapOutset)
+      HStack(spacing: 8) {
+        Image(systemName: "square.and.pencil")
+          .font(.body.weight(.semibold))
+        Text("New")
+          .font(.body.weight(.semibold))
+      }
+      .foregroundStyle(.white)
+      .padding(.horizontal, 18)
+      .frame(height: Constants.floatingButtonSize)
+      .glassEffect(.regular.tint(Color.accentColor).interactive(), in: Capsule())
+      .contentShape(Capsule())
+      .expandedTapArea(Constants.floatingButtonTapOutset)
     }
     .buttonStyle(.plain)
     .accessibilityLabel("New chat")

@@ -24,7 +24,7 @@ struct ComposerBar: View {
   var onDismissNotice: () -> Void = {}
   /// Retries what the notice reports as failed; nil when there is nothing to retry.
   var onRetryNotice: (() -> Void)?
-  var placeholder = "Ask Harmony"
+  var placeholder = "Ask anything"
   /// The files waiting to go with the message; nil where the composer takes none.
   var attachments: ComposerAttachments?
   /// The Apps mentioned in the message, shown as chips above the field.
@@ -68,9 +68,9 @@ struct ComposerBar: View {
   static let restingCornerRadius: CGFloat = restingPadding + restingRowHeight / 2
   /// How far the composer sits in from each side of the screen: narrower at
   /// rest, the screen's width while composing. Measured off ChatGPT's
-  /// composer on a 428-point iPhone: 360 points wide at rest (34 a side),
+  /// composer on a 428-point iPhone: 377 points wide at rest (25.5 a side),
   /// 403 points open (12.5 a side).
-  static let restingSideInset: CGFloat = 34
+  static let restingSideInset: CGFloat = 25.5
   static let composingSideInset: CGFloat = 12.5
   /// The composing bar's corners.
   static let composingCornerRadius: CGFloat = 24
@@ -168,8 +168,21 @@ struct ComposerBar: View {
           if ContextIndicator.isAvailable(for: model.conversation) {
             ContextIndicator(conversation: model.conversation)
           }
-          voiceButton
-          actionButton
+          // At rest the trailing control is the microphone alone, as the
+          // reference composer has it. Once there is something to send (or
+          // a reply to stop) it gives its place to send/stop with the same
+          // 44-point frame, so the glass never jumps.
+          ZStack {
+            if ComposerRules.stops(isReplying: model.isReplying, draft: text) || canSend {
+              actionButton
+                .transition(.scale(scale: 0.72).combined(with: .opacity))
+            } else {
+              voiceButton
+                .transition(.scale(scale: 0.72).combined(with: .opacity))
+            }
+          }
+          .frame(width: 44, height: 44)
+          .animation(.snappy(duration: 0.18), value: ComposerRules.stops(isReplying: model.isReplying, draft: text) || canSend)
         }
       }
     }
@@ -204,7 +217,7 @@ struct ComposerBar: View {
           Task { await dictation.start(after: text) { binding.wrappedValue = $0 } }
         }
       } label: {
-        Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
+        Image(systemName: dictation.isListening ? "waveform" : "mic")
           .font(.callout)
           .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
           .foregroundStyle(Color.alightLabel)
@@ -217,7 +230,7 @@ struct ComposerBar: View {
       .errorBanner(dictation.failure)
       .onDisappear { dictation.stop() }
     #else
-      Image(systemName: "mic.fill")
+      Image(systemName: "mic")
         .font(.callout)
         .foregroundStyle(Color.alightLabel.opacity(0.35))
         .frame(width: 38, height: 38)

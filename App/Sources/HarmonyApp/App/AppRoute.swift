@@ -1,5 +1,7 @@
 /// What the main surface shows.
 enum AppRoute: Hashable {
+  /// The touch Home tab: recent conversations and quick ways back in.
+  case overview
   /// The new-chat screen: the greeting and the composer.
   case home
   /// A conversation, and the project a new one is made in (nil for none).
@@ -16,4 +18,8 @@ enum AppRoute: Hashable {
   case apps
   /// Paper, the account's pages (docs/PAPER.md).
   case paper
+  /// The memory profile and pages.
+  case memory
+  /// The touch More tab's grid of secondary surfaces.
+  case more
 }
