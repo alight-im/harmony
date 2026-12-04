@@ -16,19 +16,11 @@ struct SignInView: View {
 
   var body: some View {
     AlightSignInPage(
-      wordmark: "Alight", headline: "Sign In", subtitle: "",
+      wordmark: "HarmonyAI", headline: "Sign In", subtitle: "",
       environment: environment,
       account: DeviceAccount.device.client
     ) { _ in
       // `SessionManager.followAccount()` sees the new account and links it.
-    } footer: {
-      if let previous = session.previousEmail {
-        Text("Harmony now signs in with Alight Account. Sign in or create one with \(previous) to keep your conversations.")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-          .multilineTextAlignment(.center)
-          .padding(.top, 6)
-      }
     }
   }
 

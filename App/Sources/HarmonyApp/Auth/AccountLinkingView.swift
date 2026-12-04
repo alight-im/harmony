@@ -44,7 +44,7 @@ struct AccountLinkingView: View {
     }
     .sheet(isPresented: $signingIn) {
       AlightSignInPage(
-        wordmark: "Alight", headline: "Sign In Again", subtitle: "",
+        wordmark: "HarmonyAI", headline: "Sign In Again", subtitle: "",
         closable: true, account: DeviceAccount.device.client
       ) { _ in signingIn = false }
       .tint(Color.primary)
