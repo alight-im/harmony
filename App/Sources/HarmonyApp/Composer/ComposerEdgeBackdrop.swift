@@ -14,12 +14,13 @@ private struct ComposerGlassBounds: PreferenceKey {
 }
 
 extension View {
-  /// Uses clear Liquid Glass over the opening while the touch composer is at rest.
+  /// Attenuates the transcript behind the resting glass while keeping its controls crisp.
   func composerGlass(radius: CGFloat, resting: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     return Group {
       if #available(iOS 26, macOS 26, *), Platform.isTouchDevice {
         glassEffect((resting ? Glass.clear : Glass.regular).interactive(), in: shape)
+          .background { shape.fill(Color.alightPage.opacity(resting ? 0.78 : 0)) }
       } else {
         alightSurface(.glass(interactive: true), in: shape)
       }
@@ -36,8 +37,8 @@ extension View {
         GeometryReader { proxy in
           if let preference {
             let glass = proxy[preference.bounds]
-            let top = glass.minY - 24
-            let height = glass.height + 24 + (KeyboardVisibility.shared.isUp ? 10 : 120)
+            let top = glass.midY
+            let height = glass.height / 2 + (KeyboardVisibility.shared.isUp ? 10 : 120)
             let local = glass.offsetBy(dx: 0, dy: -top)
             let radius = min(preference.radius, local.height / 2)
             Rectangle().fill(.ultraThinMaterial)
