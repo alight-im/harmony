@@ -57,6 +57,12 @@ public final class ConversationModel {
   /// Model choices waiting to be saved on the conversation, in order.
   private let modelChoices: AsyncStream<ConversationSave>
   private let modelChoiceSink: AsyncStream<ConversationSave>.Continuation
+  /// Requests to clear the unread mark, sent by their own task so the
+  /// conversation keeps updating while the server has not answered one.
+  private let readMarks: AsyncStream<Void>
+  private let readMarkSink: AsyncStream<Void>.Continuation
+  /// Whether a read mark was asked for since the row last showed unread.
+  private var readMarkRequested = false
   private static let logger = Logger(label: "harmony.conversation")
   private let connection: HarmonyConnection
   private let minter: Minter
@@ -68,9 +74,10 @@ public final class ConversationModel {
     self.connection = connection
     self.minter = minter
     (modelChoices, modelChoiceSink) = AsyncStream.makeStream(of: ConversationSave.self, bufferingPolicy: .unbounded)
+    (readMarks, readMarkSink) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     // A warm conversation shows at once; the subscription takes over when
     // its first snapshot arrives.
-    if let warm = WarmConversations.entry(id) {
+    if let warm = connection.warmConversations.entry(id) {
       conversation = warm.record
       if let tree = warm.tree {
         self.tree = tree
@@ -159,6 +166,7 @@ public final class ConversationModel {
         group.addTask { try await self.watchMessages() }
         group.addTask { try await self.watchConversation() }
         group.addTask { await self.saveModelChoices() }
+        group.addTask { await self.saveReadMarks() }
         try await group.waitForAll()
       }
     } catch {
@@ -180,12 +188,32 @@ public final class ConversationModel {
     }
   }
 
+  /// Asks once for the unread mark to be cleared while the row shows it.
+  ///
+  /// The request is answered by the server, which on a slow network or
+  /// offline takes a while; waiting for it here would stop the conversation's
+  /// row from updating meanwhile, so a message sent then would show without
+  /// its waiting reply and stop button.
+  private func requestReadMarkIfUnread() {
+    guard conversation?.unread == true else {
+      readMarkRequested = false
+      return
+    }
+    guard !readMarkRequested else { return }
+    readMarkRequested = true
+    readMarkSink.yield()
+  }
+
+  private func saveReadMarks() async {
+    for await _ in readMarks { await markRead() }
+  }
+
   private func watchMessages() async throws {
     for try await snapshot in connection.messages(in: id) {
       let built = await MessageTree.building(snapshot.value)
       isSynced = snapshot.isSynced
       tree = built
-      WarmConversations.store(built, isSynced: snapshot.isSynced, for: id)
+      connection.warmConversations.store(built, isSynced: snapshot.isSynced, for: id)
       rebuild()
       Self.logger.debug("messages", metadata: [
         "conversation": "\(id)", "rows": "\(snapshot.value.count)", "shown": "\(messages.count)",
@@ -200,10 +228,10 @@ public final class ConversationModel {
         "conversation": "\(id)", "found": "\(record != nil)", "run": "\(record.map { "\($0.runState)" } ?? "-")",
       ])
       conversation = record
-      if let record { WarmConversations.store(record) }
+      if let record { connection.warmConversations.store(record) }
       settleModelChoice()
       rebuild()
-      if conversation?.unread == true { await markRead() }
+      requestReadMarkIfUnread()
     }
   }
 
@@ -332,7 +360,13 @@ public final class ConversationModel {
   }
 
   private func markRead() async {
-    do { try await connection.markConversationRead(ConversationTarget(conversation: id, at: minter.now())) } catch { record(error) }
+    do {
+      try await connection.markConversationRead(ConversationTarget(conversation: id, at: minter.now()))
+    } catch {
+      // The next update that still shows the mark asks again.
+      readMarkRequested = false
+      record(error)
+    }
   }
 
   private func send(_ text: String, after parent: String?, attachments: [AttachmentRecord]) async -> Bool {
