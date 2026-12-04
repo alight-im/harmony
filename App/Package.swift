@@ -121,6 +121,8 @@ let package = Package(
         .product(name: "HarmonyCore", package: "Core"),
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "Logging", package: "swift-log"),
+        // ThemeMode, which DeviceSettings exposes and the settings tests use.
+        .product(name: "AlightUI", package: "alight-ui"),
       ],
       swiftSettings: quicSettings,
       plugins: errorHandling
