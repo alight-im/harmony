@@ -83,7 +83,7 @@ struct ExpandingSidebarShellView: View {
         .accessibilityHidden(true)
       sidebarContent
         .modifier(SidebarLayerMotion(
-          progress: progress, layer: .history(travel: min(60, geometry.openOffset * 0.16)),
+          progress: progress, layer: .history(travel: min(72, geometry.openOffset * 0.18)),
           reduceMotion: reduceMotion
         ))
         .allowsHitTesting(sidebarStore.state == .open)
@@ -120,11 +120,11 @@ struct ExpandingSidebarShellView: View {
     }
   }
 
-  /// A full-window material blurs the stationary page as the sidebar opens.
+  /// Dims the page, which blurs on its own beneath (``SidebarLayerMotion``),
+  /// so the sidebar reads over it while the page's color still shows through.
   private var sidebarBackdrop: some View {
-    Rectangle()
-      .fill(.thinMaterial)
-      .overlay(Color.alightSidebar.opacity(reduceTransparency ? 1 : colorScheme == .dark ? 0.56 : 0.68))
+    Color.alightSidebar
+      .opacity(reduceTransparency ? 1 : colorScheme == .dark ? 0.8 : 0.84)
       .ignoresSafeArea()
   }
 

@@ -15,15 +15,20 @@ struct SidebarLayerView: View {
   var navigate: (PendingNavigation) -> Void
   /// Asks the shell to show something behind the sidebar, leaving it open.
   var show: (PendingNavigation) -> Void
-  /// Closes the full-window sidebar. The adjacent sidebar has no close row.
+  /// The full-window sidebar's close action, set only on a phone. The
+  /// sidebar draws no close button (a swipe or a tap on the page closes it);
+  /// when this is set, each row fills its width as a tap target.
   var onClose: (() -> Void)? = nil
+  /// Whether this is the phone's full-window sidebar, laid out large: big
+  /// destination rows, prominent section titles and a bare list under the
+  /// floating buttons.
+  private var isFullWindow: Bool { onClose != nil }
   @Environment(AppModel.self) private var model
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   /// Settings, search and the conversations' prompts are presented by the
   /// shell, over the whole window (``ShellPresentation``).
   @Environment(\.presentFromShell) private var presentFromShell
   /// Whether the Pinned group is open.
-  @ScaledMetric(relativeTo: .caption2) private var tabMinimumWidth: CGFloat = 57
   @State private var pinnedExpanded = true
   /// Whether every pinned conversation shows, not only the first few.
   @State private var showsAllPinned = false
@@ -34,27 +39,27 @@ struct SidebarLayerView: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: onClose == nil ? 10 : 0) {
-        if let onClose {
-          compactHeader(onClose: onClose)
-          compactDestinations
-        } else if !Platform.isTouchDevice {
+      VStack(spacing: 10) {
+        if !Platform.isTouchDevice {
           SidebarHeaderView(
             // Switching between Chat and Work keeps the sidebar open, so the
             // new mode's conversations can be picked straight away.
             onSwitch: { show(.newConversation) })
         }
         VStack(spacing: 0) {
-          if onClose == nil { pages }
+          pages
+            .padding(.bottom, isFullWindow ? 14 : 0)
           conversations
         }
       }
-      .padding(.horizontal, onClose == nil ? 18 : 20)
+      .padding(.horizontal, 18)
       .padding(.top, topInset)
     }
     .scrollIndicators(.hidden)
-    // Keep the last rows scrollable clear of the floating actions.
+    // Keep the last rows scrollable clear of the floating actions; the
+    // full-window list runs bare under them.
     .scrollEdgeEffectStyle(.soft, for: .bottom)
+    .scrollEdgeEffectHidden(isFullWindow, for: .bottom)
     .safeAreaBar(edge: .bottom) { bottomArea }
     // No outer safe area at all, the keyboard's included: the page's
     // keyboard stays up while the sidebar is open, and neither the list's
@@ -76,13 +81,13 @@ struct SidebarLayerView: View {
     let sections = model.list.sections
     let pinned = chatsOnly ? sections.pinned.filter { $0.kind != .work } : sections.pinned
     let recent = chatsOnly ? sections.recent.filter { $0.kind != .work } : sections.recent
-    LazyVStack(alignment: .leading, spacing: 4) {
+    LazyVStack(alignment: .leading, spacing: isFullWindow ? 1 : 4) {
       if let temporary = model.temporaryConversation, !chatsOnly || temporary.kind != .work {
-        SidebarSectionTitle(title: "Temporary")
+        SidebarSectionTitle(title: "Temporary", prominent: isFullWindow)
         row(temporary)
       }
       if !pinned.isEmpty {
-        SidebarSectionTitle(title: "Pinned", isExpanded: $pinnedExpanded)
+        SidebarSectionTitle(title: "Pinned", isExpanded: $pinnedExpanded, prominent: isFullWindow)
         if pinnedExpanded {
           ForEach(showsAllPinned ? pinned : Array(pinned.prefix(Self.pinnedShown))) { row($0, pinned: true) }
           if pinned.count > Self.pinnedShown {
@@ -98,7 +103,7 @@ struct SidebarLayerView: View {
         }
       }
       if !recent.isEmpty {
-        SidebarSectionTitle(title: Platform.isTouchDevice ? "Chats" : "Recents")
+        SidebarSectionTitle(title: Platform.isTouchDevice ? "Chats" : "Recents", prominent: isFullWindow)
         let shown = Array(recent.prefix(recentsShown))
         ForEach(shown) { conversation in
           row(conversation)
@@ -130,7 +135,7 @@ struct SidebarLayerView: View {
       isSelected: model.route == .conversation(id: conversation.conversation, project: conversation.project),
       marksWork: !chatsOnly,
       showsKindIcon: pinned,
-      fillsRow: onClose != nil,
+      fillsRow: isFullWindow,
       onSelect: {
         navigate(.conversation(id: conversation.conversation, project: conversation.project, kind: conversation.kind))
       }
@@ -140,66 +145,28 @@ struct SidebarLayerView: View {
 
   // MARK: Pages
 
-  private func compactHeader(onClose: @escaping () -> Void) -> some View {
-    HStack(spacing: 4) {
-      Text("History")
-        .font(.title2.weight(.semibold))
-        .accessibilityAddTraits(.isHeader)
-      Spacer(minLength: 8)
-      plainAction("Search chats", icon: "magnifyingglass") { presentFromShell(.search) }
-      plainAction("Close sidebar", icon: "xmark", action: onClose)
-    }
-    .padding(.leading, 10)
-    .padding(.bottom, 4)
-  }
-
-  /// Compact shortcuts keep the history within reach, with more rows at
-  /// larger Dynamic Type sizes.
-  private var compactDestinations: some View {
-    LazyVGrid(columns: [GridItem(.adaptive(minimum: tabMinimumWidth), spacing: 4)], spacing: 2) {
-      ForEach(HarmonyTab.allCases, id: \.self) { tab in
-        Button {
-          navigate(.tab(tab))
-        } label: {
-          VStack(spacing: 5) {
-            Image(systemName: tab.systemImage)
-              .font(.subheadline.weight(.medium))
-            Text(tab.title)
-              .font(.caption2.weight(.medium))
+  private var pages: some View {
+    VStack(alignment: .leading, spacing: isFullWindow ? 0 : 2) {
+      if isFullWindow {
+        ForEach(HarmonyTab.allCases, id: \.self) { tab in
+          destinationRow(title: tab.title, icon: tab.systemImage, isSelected: tab == model.selectedTab) {
+            navigate(.tab(tab))
           }
-          .foregroundStyle(tab == model.selectedTab ? Color.alightAccent : Color.alightLabel)
-          .frame(maxWidth: .infinity, minHeight: Constants.minimumTapTarget)
-          .contentShape(Rectangle())
+        }
+        Menu {
+          exploreItems
+        } label: {
+          destinationLabel(title: "Explore", icon: "sparkle.magnifyingglass")
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(tab == model.selectedTab ? .isSelected : [])
-      }
-    }
-    .padding(.bottom, 8)
-  }
-
-  private func plainAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      Image(systemName: icon)
-        .font(.body.weight(.medium))
-        .frame(width: Constants.minimumTapTarget, height: Constants.minimumTapTarget)
-        .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(title)
-  }
-
-  private var pages: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      if Platform.isTouchDevice {
+      } else if Platform.isTouchDevice {
         ForEach(HarmonyTab.allCases, id: \.self) { tab in
           navButton(title: tab.title, icon: tab.systemImage, isSelected: tab == model.selectedTab) {
             navigate(.tab(tab))
           }
         }
         Menu {
-          Button("Recent chats overview", systemImage: "clock") { navigate(.page(.overview)) }
-          Button("More in Harmony", systemImage: "ellipsis.circle") { navigate(.page(.more)) }
+          exploreItems
         } label: {
           Label("Explore", systemImage: "sparkle.magnifyingglass")
             .font(.subheadline.weight(.medium))
@@ -217,6 +184,38 @@ struct SidebarLayerView: View {
         navButton(title: "Images", icon: "photo.on.rectangle") { navigate(.page(.images)) }
       }
     }
+  }
+
+  @ViewBuilder private var exploreItems: some View {
+    Button("Recent chats overview", systemImage: "clock") { navigate(.page(.overview)) }
+    Button("More in Harmony", systemImage: "ellipsis.circle") { navigate(.page(.more)) }
+  }
+
+  /// A destination in the full-window sidebar: a large title after its icon,
+  /// with no fill, the current one marked by weight alone.
+  private func destinationRow(
+    title: String, icon: String, isSelected: Bool, action: @escaping () -> Void
+  ) -> some View {
+    destinationLabel(title: title, icon: icon, isSelected: isSelected)
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(title)
+      .accessibilityAddTraits(isSelected ? .isSelected : [])
+      .sidebarTap(action)
+  }
+
+  private func destinationLabel(title: String, icon: String, isSelected: Bool = false) -> some View {
+    HStack(spacing: 16) {
+      Image(systemName: icon)
+        .font(.title3)
+        .frame(width: 28)
+      Text(title)
+        .font(.title2.weight(isSelected ? .medium : .regular))
+        .lineLimit(1)
+    }
+    .foregroundStyle(.primary)
+    .padding(.horizontal, 10)
+    .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+    .contentShape(Rectangle())
   }
 
   private func navButton(
@@ -248,21 +247,7 @@ struct SidebarLayerView: View {
     HStack {
       newChatButton
       Spacer(minLength: 12)
-      if onClose == nil {
-        quickControls
-      } else {
-        Menu {
-          Button("Recent chats overview", systemImage: "clock") { navigate(.page(.overview)) }
-          Button("More in Harmony", systemImage: "ellipsis.circle") { navigate(.page(.more)) }
-        } label: {
-          Image(systemName: "ellipsis")
-            .font(.body.weight(.medium))
-            .frame(width: Constants.minimumTapTarget, height: Constants.minimumTapTarget)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("More destinations")
-        plainAction("Settings", icon: "gearshape") { presentFromShell(.settings) }
-      }
+      quickControls
     }
     .padding(.horizontal, 16)
     .padding(.top, 8)
@@ -336,25 +321,18 @@ struct SidebarLayerView: View {
       model.mode = .chat
       navigate(.newConversation)
     } label: {
-      if onClose == nil {
-        newChatLabel
-          .foregroundStyle(.white)
-          .glassEffect(.regular.tint(Color.alightAccent).interactive(), in: Capsule())
-          .contentShape(Capsule())
-          .expandedTapArea(Constants.floatingButtonTapOutset)
-      } else {
-        newChatLabel
-          .foregroundStyle(Color.alightOnPrimary)
-          .alightSurface(.tinted(.alightPrimaryFill), in: RoundedRectangle(cornerRadius: 13))
-          .contentShape(RoundedRectangle(cornerRadius: 13))
-      }
+      newChatLabel
+        .foregroundStyle(.white)
+        .glassEffect(.regular.tint(Color.alightAccent).interactive(), in: Capsule())
+        .contentShape(Capsule())
+        .expandedTapArea(Constants.floatingButtonTapOutset)
     }
     .buttonStyle(.plain)
     .accessibilityLabel("New chat")
   }
 
   private var newChatLabel: some View {
-    Label("New chat", systemImage: "square.and.pencil")
+    Label(isFullWindow ? "New" : "New chat", systemImage: "square.and.pencil")
       .font(.body.weight(.semibold))
       .padding(.horizontal, 18)
       .frame(minHeight: Constants.floatingButtonSize)

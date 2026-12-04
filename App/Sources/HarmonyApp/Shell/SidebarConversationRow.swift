@@ -26,7 +26,7 @@ struct SidebarConversationRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      HStack(spacing: 12) {
+      HStack(spacing: fillsRow ? 8 : 12) {
         if conversation.temporary != nil {
           Image(systemName: "eye.slash")
             .font(.subheadline)
@@ -36,7 +36,7 @@ struct SidebarConversationRow: View {
           Image(systemName: conversation.kind == .work ? "cube" : "bubble.left")
             .font(.subheadline)
             .foregroundStyle(.secondary)
-            .frame(width: 22)
+            .frame(width: fillsRow ? 20 : 22)
         }
         Text(conversation.title)
           .lineLimit(1)

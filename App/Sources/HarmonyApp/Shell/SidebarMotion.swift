@@ -1,6 +1,13 @@
 import Foundation
 
-/// The visual state shared by the chat, backdrop and sidebar throughout a swipe.
+/// The visual state of the page, its dimming and the sidebar at one reveal
+/// progress, shared by a swipe and a released animation.
+///
+/// The page and the sidebar blur separately. The page stays where it is and
+/// leads: it blurs and dims first and stays blurred while the sidebar is
+/// open. The sidebar follows: it has its own blur, which clears as it fades
+/// in and slides in from its opening edge, so it comes into focus over a
+/// page that has already gone soft.
 struct SidebarMotion {
   private let progress: CGFloat
 
@@ -8,19 +15,30 @@ struct SidebarMotion {
     self.progress = min(max(progress, 0), 1)
   }
 
-  /// Material reveals the stationary chat gradually during dismissal.
-  var backdropOpacity: CGFloat { progress }
+  /// How far the page has gone out of focus: fast at first, so the page is
+  /// soft before the sidebar is readable.
+  var pageFraction: CGFloat { 1 - (1 - progress) * (1 - progress) }
 
-  /// Sidebar rows dissolve while the conversation is still visible underneath.
-  var foregroundOpacity: CGFloat {
-    let fraction = min(max((progress - 0.06) / 0.88, 0), 1)
+  /// The page's blur, out of `maximum`, which it keeps while the sidebar is
+  /// open.
+  func pageBlur(maximum: CGFloat) -> CGFloat { maximum * pageFraction }
+
+  /// The dimming over the blurred page.
+  var backdropOpacity: CGFloat { pageFraction }
+
+  /// How far the sidebar has come into focus. It starts once the page has
+  /// begun to soften, and eases in and out.
+  private var foregroundFraction: CGFloat {
+    let fraction = min(max((progress - 0.12) / 0.88, 0), 1)
     return fraction * fraction * (3 - 2 * fraction)
   }
 
-  /// The sidebar moves towards its opening edge as it disappears.
-  func foregroundOffset(travel: CGFloat) -> CGFloat { -travel * (1 - progress) }
+  /// The sidebar's opacity.
+  var foregroundOpacity: CGFloat { foregroundFraction }
 
-  /// Both surfaces soften during the overlap. At rest the material handles
-  /// backdrop blur and the foreground stops using a filter.
-  var overlap: CGFloat { 4 * progress * (1 - progress) }
+  /// The sidebar's own blur, out of `maximum`: none once it is open.
+  func foregroundBlur(maximum: CGFloat) -> CGFloat { maximum * (1 - foregroundFraction) }
+
+  /// The sidebar's offset from where it rests, towards its opening edge.
+  func foregroundOffset(travel: CGFloat) -> CGFloat { -travel * (1 - pageFraction) }
 }

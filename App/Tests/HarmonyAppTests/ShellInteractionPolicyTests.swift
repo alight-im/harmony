@@ -57,17 +57,21 @@ import Testing
         translationWidth: -10, predictedEndTranslationWidth: -12, currentProgress: 0.97, startedOpen: true))
   }
 
-  @Test func dismissalOverlapsBothLayersBeforeTheChatBecomesSharp() {
+  @Test func pageBlursAheadOfTheSidebarComingIntoFocus() {
     let open = SidebarMotion(progress: 1)
-    let middle = SidebarMotion(progress: 0.5)
+    let early = SidebarMotion(progress: 0.2)
     let closed = SidebarMotion(progress: 0)
 
-    #expect(open.foregroundOpacity > middle.foregroundOpacity)
-    #expect(middle.foregroundOpacity > closed.foregroundOpacity)
-    #expect(middle.backdropOpacity > closed.backdropOpacity)
-    #expect(middle.backdropOpacity < open.backdropOpacity)
-    #expect(middle.overlap > open.overlap)
-    #expect(middle.overlap > closed.overlap)
-    #expect(middle.foregroundOffset(travel: 60) < open.foregroundOffset(travel: 60))
+    // Closed: a sharp page, nothing over it.
+    #expect(closed.pageBlur(maximum: 30) == 0)
+    #expect(closed.foregroundOpacity == 0)
+    // Early: the page has gone further out of focus than the sidebar into it.
+    #expect(early.pageFraction > early.foregroundOpacity)
+    #expect(early.foregroundBlur(maximum: 14) > 0)
+    #expect(early.foregroundOffset(travel: 60) < open.foregroundOffset(travel: 60))
+    // Open: the page stays blurred behind a sharp sidebar at rest.
+    #expect(open.pageBlur(maximum: 30) > 0)
+    #expect(open.foregroundBlur(maximum: 14) == 0)
+    #expect(open.foregroundOffset(travel: 60) == 0)
   }
 }
