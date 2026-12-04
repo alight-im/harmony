@@ -1,5 +1,5 @@
 {
-  "originHash" : "e874fdd992fa9d69315c56cdd0e67d6942dfc6c388f3797198aed34d37e3c883",
+  "originHash" : "5940a17e3db4225b90b9d0870788ebfbf274910756b9409c94fc7c4d243ebfd3",
   "pins" : [
     {
       "identity" : "swift-argument-parser",
@@ -69,8 +69,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-network-evolution",
       "state" : {
-        "revision" : "ea74abb2beced205f5eb0379e4fa8cd66de2e66e",
-        "version" : "0.4.0"
+        "revision" : "cd6339a4b29b9770e294327f0ebbf59180885012",
+        "version" : "0.5.0"
       }
     },
     {
@@ -87,8 +87,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio-quic.git",
       "state" : {
-        "revision" : "11b231126952b3ef408c4e1ab95d14e16af5d867",
-        "version" : "0.6.0"
+        "revision" : "3c6da3b11d583cc0d0392a6f0e172d7406947bd8",
+        "version" : "0.7.0"
       }
     },
     {
