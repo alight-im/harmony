@@ -160,6 +160,8 @@ struct AgentAIBoundary: Sendable {
 
   private func jsonSchema(for schema: KtenSchema) throws -> AI.JSONValue {
     switch schema {
+    case .null:
+      return .object(["type": .string("null")])
     case .boolean:
       return .object(["type": .string("boolean")])
     case .integer:
