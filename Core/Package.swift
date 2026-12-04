@@ -26,8 +26,10 @@ let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling",
 
 let package = Package(
   name: "HarmonyCore",
-  // `HarmonyClient` needs the 18/15 releases: @Observable models and `AsyncIteratorProtocol.next(isolation:)`.
-  platforms: [.iOS(.v18), .macOS(.v15)],
+  // `HarmonyClient` needs iOS 18 for @Observable models and
+  // `AsyncIteratorProtocol.next(isolation:)`; its data and model packages
+  // carry a macOS 26 floor.
+  platforms: [.iOS(.v18), .macOS(.v26)],
   products: [
     .library(name: "HarmonyCore", targets: ["HarmonyCore"]),
     .library(name: "HarmonyClient", targets: ["HarmonyClient"]),
