@@ -46,10 +46,10 @@ struct HSRWasmtimeContractTests {
     let answer = try module.invokeHSRPlugin(appID: "notes", operation: "pages.list", payload: Data()) { _ in
       Data(repeating: 0x61, count: 1000)
     }
-    let text = String(decoding: answer, as: UTF8.self)
+    let notice = try HSRWire.decode(HSRHostResponse.self, from: answer)
     // The host keeps it for `hsr:collect-pending-answer` (PLUGIN_ARCHITECTURE.md, Engine).
-    #expect(text.contains("The answer is 1000 bytes, over the 512 bytes this module's buffer holds"), "\(text)")
-    #expect(text.contains("\"pending\":1000"), "\(text)")
+    #expect(notice.error?.contains("1000 bytes") == true, "\(notice)")
+    #expect(notice.pending == 1000, "\(notice)")
   }
 
   @Test("a run out of fuel stops with Wasmtime's reason")

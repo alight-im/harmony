@@ -14,11 +14,11 @@ public enum HarmonyHSRPlugin {
   static func receive(_ bytes: Data) -> Data {
     do {
       guard let handler else { throw HSRPluginRuntimeError.notStarted }
-      let request = try JSONDecoder().decode(HSRAppPluginRequest.self, from: bytes)
+      let request = try HSRWire.decode(HSRAppPluginRequest.self, from: bytes)
       let previousAppID = HSRPluginContext.appID
       HSRPluginContext.appID = request.appID
       defer { HSRPluginContext.appID = previousAppID }
-      return try JSONEncoder().encode(HSRHostResponse(payload: try handler(request), error: nil))
+      return try HSRWire.encode(HSRHostResponse(payload: try handler(request), error: nil))
     } catch {
       return HSRHostResponse.encodedFailure(error)
     }

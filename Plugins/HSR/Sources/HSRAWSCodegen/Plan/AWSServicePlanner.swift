@@ -27,7 +27,7 @@ struct AWSServicePlanner {
     "Result", "Type", "Protocol", "Self", "Any", "Codable", "Sendable", "Decoder", "Encoder", "URL", "Character",
     "Never", "Void", "Float", "CodingKey", "CodingKeys", "Equatable", "Hashable", "AWSDocument", "AWSContext",
     "AWSPaginated", "AWSError", "AWSIndirect", "AWSTagList", "AWSFilterList", "AWSStringValue", "AWSUnionKey",
-    "AWSNoInput", "AWSNoOutput", "AWSKeyValueSpelling", "HSRAWS", "AWSCallOptions", "HSRJSONValue", "HSRIndirect",
+    "AWSNoInput", "AWSNoOutput", "AWSKeyValueSpelling", "HSRAWS", "AWSCallOptions", "HSRIndirect",
     "HSRNoAnswer", "HSRCodingKey", "HSRToolGroup", "HSRRemoteCall",
   ]
 
@@ -138,7 +138,9 @@ struct AWSServicePlanner {
     case "timestamp": return .date
     case "blob": return .data
     case "structure":
-      if shape.document == true { return .document }
+      // A document is open JSON of AWS's with no Swift type: like a
+      // stream, it is left out, and `HSRAWS.call` passes it as JSON text.
+      if shape.document == true { return nil }
       if shape.exception == true || shape.eventstream == true { return nil }
       return .named(typeName(shapeName, isPublic: true))
     case "list":

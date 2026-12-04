@@ -1,14 +1,53 @@
 import Foundation
 import HarmonyHSR
+import Kten
 import Testing
 @testable import HSRCloudPlugins
 
 @Suite("AWS plugin")
 struct AWSPluginTests {
   /// A typed call as the generated functions send it: the input's members
-  /// with the call's settings under `hsr.` keys.
+  /// with the call's settings under `hsr.` keys, written here as JSON and
+  /// sent as the Kten tree a script sends; the answer comes back as JSON.
   private func typed(_ operation: String, _ request: String, host: RecordingHost) throws -> String {
-    String(decoding: try AWSPlugin.handle(operation, payload: Data(request.utf8), run: host.run), as: UTF8.self)
+    let tree = try JSONDecoder().decode(AWSJSONTree.self, from: Data(request.utf8))
+    let answer = try AWSPlugin.handle(operation, payload: try KtenBinaryCodec.encode(tree.value), run: host.run)
+    return String(decoding: try JSONEncoder().encode(AWSJSONTree(try KtenBinaryCodec.decode(answer))), as: UTF8.self)
+  }
+
+  /// What a generated function sends and reads back, for the typed test.
+  private struct Encrypt: Encodable {
+    var KeyId: String
+    var Plaintext: Data
+    var hsrRegion: String
+
+    enum CodingKeys: String, CodingKey {
+      case KeyId, Plaintext
+      case hsrRegion = "hsr.region"
+    }
+  }
+
+  private struct Encrypted: Decodable, Equatable {
+    var CiphertextBlob: String
+    var Count: Int
+    var Ratio: Double
+    var Whole: Double
+  }
+
+  @Test func aTypedRequestCrossesAsKtenAndItsAnswerDecodesTyped() throws {
+    let host = RecordingHost { _ in
+      HSRCommandResult(exitCode: 0, output: #"{"CiphertextBlob":"AQID","Count":3,"Ratio":0.5,"Whole":2}"#)
+    }
+    let request = Encrypt(KeyId: "alias/app", Plaintext: Data([1, 2, 3]), hsrRegion: "eu-west-1")
+    let answer = try AWSPlugin.handle("kms encrypt", payload: try HSRWire.encode(request), run: host.run)
+    #expect(try HSRWire.decode(Encrypted.self, from: answer)
+      == Encrypted(CiphertextBlob: "AQID", Count: 3, Ratio: 0.5, Whole: 2))
+    let command = try #require(host.commands.first)
+    #expect(Array(command.arguments.suffix(2)) == ["--region", "eu-west-1"])
+    let bytes = try #require(command.input)
+    let input = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: String])
+    // Bytes go to the CLI as base64 text, the way it reads blobs.
+    #expect(input == ["KeyId": "alias/app", "Plaintext": "AQID"])
   }
 
   @Test func runsATypedOperationWithItsInputInAPrivateFileAndItsSettingsOutOfIt() throws {

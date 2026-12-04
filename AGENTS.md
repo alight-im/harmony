@@ -1,12 +1,19 @@
+## Keep AGENTS.md current
+
+A change that makes an AGENTS.md wrong or incomplete updates it in the same change. That means this file, Harmony's (`apps/harmony-swift/AGENTS.md`) or Kios's (`kios/AGENTS.md`), whichever covers the code: a new rule, command, layout, workflow or convention, or one that no longer holds. Rewrite or remove what became wrong rather than adding a note beside it.
+
+Only durable, relevant rules and facts belong here. Don't stuff it with session notes, progress logs, to-do lists, findings or anything already said elsewhere. Never write anything tied to one machine or its current state: no local paths, user names, mount points, hostnames of a personal machine, installed versions, free disk space or what happens to be running.
+
 DO NOT create any "smoke test", "probe" and anything that isn't meant to either: showcase the iOS UI or be driven by a real human. Anything called "smoke" or "probe" is outright **banned** from this repo.
 
 Scope: the AI assistant only. Harmony is Swift end to end (Swift 6.4):
 
 - `Core/` — shared by the server and the apps: the data model and its functions (`HarmonyCore`), the agent harness, and the apps' data layer (`HarmonyClient`).
-- `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Alight Account sign-in (Clerk until it is switched off), Hummingbird for HTTP.
+- `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Alight Account sign-in, Hummingbird for HTTP.
 - `App/` — the SwiftUI app for iOS and macOS, on `HarmonyClient`.
+- `Tunnel/` — Harmony Tunnel: the agent that runs Work's tools on a person's computer and its `harmony-tunnel` executable, with no UI, for macOS, Linux and Windows. The Mac app embeds this package's library and executable, never a copy; `harmony tunnel install` runs it standalone as a service of the platform's service manager.
 
-Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (../../docs/apps/Sources/HarmonyDocumentation/Data.swift, Model requests through the tunnel). No JSON except at the AI provider boundary (the AI SDK). Prompts live in Markdown files.
+Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (../../docs/apps/Sources/HarmonyDocumentation/Data.swift, Model requests through the tunnel). No JSON in anything Harmony owns: data and sync are KwiftDB values, and HSR's calls between scripts, App plugins, the tunnel agent and the server are Kten. JSON appears only in traffic with services outside Harmony (AI providers through the AI SDK, cloud and code-host APIs and the CLIs that only speak JSON). Prompts live in Markdown files.
 
 **Pure Swift, no Xcode.** Everything builds with SwiftPM. No `.xcodeproj`, no xcodegen, no `project.yml`, no `xcodebuild`, no `devicectl`, no Xcode IDE. Never touch plists by hand; `harmony-server` generates what a bundle needs.
 
@@ -32,6 +39,10 @@ Before building or changing anything a person sees, think it through as a produc
 - A bug the user reports on one screen is rarely about that screen. Before changing anything, find where it actually comes from (the shared modifier, color, component or system the screen uses), then find every other place that shares that cause, and fix it there, once.
 - Never patch the symptom where it showed up (a color, a padding or a flag on the one screen) while the cause stays in place for everything else.
 - When it is unclear where the problem lives, or the fix would change something shared, ask the user where it happens before writing code. Don't guess and ship a local workaround.
+
+## Sign-in storage
+
+Harmony never decides where Alight Account sign-ins are stored. Alight Account's library decides from the process (the Keychain for the apps, `~/.alight` for `harmony`, the standalone tunnel and any other CLI, service or daemon; root AGENTS.md, Alight Account credentials). Harmony code calls `AlightAccountClient` or `AlightAccountSessions` and never passes a store, path, keychain group or flag, never reads a credential store directly, and never writes a sign-in file of its own. A process asks for an access token of its own client (`harmony`) and keeps it in memory; it never copies, prints or logs a credential. `harmony login` is how a person signs a computer in.
 
 ## Every feature is controllable
 

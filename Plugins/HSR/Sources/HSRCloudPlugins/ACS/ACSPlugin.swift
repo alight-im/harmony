@@ -8,11 +8,9 @@ public enum ACSPlugin {
   public static func handle(
     _ operation: String, payload: Data, send: @escaping (String, HSRACSRequest) throws -> Data
   ) throws -> Data {
-    let request = try JSONDecoder().decode(HSRACSRequest.self, from: payload)
+    let request = try HSRWire.decode(HSRACSRequest.self, from: payload)
     let acs = try ACSSession(region: request.region, send: send)
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = .sortedKeys
-    func answer<Value: Encodable>(_ value: Value) throws -> Data { try encoder.encode(value) }
+    func answer<Value: Encodable>(_ value: Value) throws -> Data { try HSRWire.encode(value) }
     func id(_ name: String = "id") throws -> String { try CloudArgument.name(request.id, name) }
 
     switch operation {

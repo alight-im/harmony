@@ -1,4 +1,5 @@
 import Foundation
+import Kten
 import HarmonyCore
 import KwiftDB
 import Logging
@@ -117,7 +118,7 @@ public struct ReviewCoordinator: Sendable {
       owner: review.owner, review: review.review, state: review.state,
       call: "review-\(review.review)-\(review.state.rawValue)-\(review.attempts + 1)",
       device: device.device, folder: folder.path,
-      request: try JSONEncoder().encode(ReviewAdapterRequest(app: system.app, operation: operation, request: request)),
+      request: try KtenEncoder().encode(ReviewAdapterRequest(app: system.app, operation: operation, request: request)),
       at: time), answer: ReviewStepOutcome.self)
   }
 

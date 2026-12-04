@@ -7,10 +7,10 @@ import HarmonyHSR
 // (`MESH_ADMIN_TOKEN` and friends), never in its argument list, so they do
 // not appear in the host's process list.
 HarmonyHSRPlugin.run { request in
-  let input = try JSONDecoder().decode(HSRMeshScaleRequest.self, from: request.payload)
+  let input = try HSRWire.decode(HSRMeshScaleRequest.self, from: request.payload)
   let command = try MeshScaleCommands.command(for: request.operation, input)
   let result = try HSRProcess.run("meshscale", command.arguments, environment: command.environment)
-  return try JSONEncoder().encode(
+  return try HSRWire.encode(
     MeshScalePages.page(result, operation: request.operation, page: input.page ?? 1))
 }
 

@@ -1,8 +1,10 @@
 import Foundation
 import HarmonyCore
+import Kten
 
 /// The HSR host request that calls a version control adapter's operation
-/// (docs/REVIEW.md, Adapters), and the reading of its answer.
+/// (docs/REVIEW.md, Adapters), and the reading of its answer, in the HSR
+/// ABI's encoding, Kten.
 struct ReviewAdapterRequest: Encodable, Sendable {
   /// The adapter's operations.
   enum Operation: String, Sendable {
@@ -13,7 +15,7 @@ struct ReviewAdapterRequest: Encodable, Sendable {
   var plugin: String
   var component = "plugin"
   var operation: String
-  /// The operation's request, JSON as the HSR ABI carries it.
+  /// The operation's request, Kten as the HSR ABI carries it.
   var payload: Data
   var appID: String
 
@@ -21,11 +23,11 @@ struct ReviewAdapterRequest: Encodable, Sendable {
     plugin = app
     self.operation = operation.rawValue
     appID = app
-    payload = try JSONEncoder().encode(request)
+    payload = try KtenEncoder().encode(request)
   }
 
   /// The answer of a finished call: its output is the base64 of the HSR
-  /// answer, whose payload is the operation's JSON answer.
+  /// answer, whose payload is the operation's Kten answer.
   ///
   /// - Throws: ``ReviewRefusal`` with the adapter's error, or with what
   ///   could not be read.
@@ -34,12 +36,12 @@ struct ReviewAdapterRequest: Encodable, Sendable {
       throw ReviewRefusal("The computer answered something that is not an HSR answer: \(output?.prefix(200) ?? "nothing")")
     }
     let answer: HostAnswer
-    do { answer = try JSONDecoder().decode(HostAnswer.self, from: bytes) } catch {
+    do { answer = try KtenDecoder().decode(HostAnswer.self, from: bytes) } catch {
       throw ReviewRefusal("The computer's HSR answer could not be read: \(error)")
     }
     if let error = answer.error { throw ReviewRefusal(error) }
     guard let payload = answer.payload else { throw ReviewRefusal("The adapter answered nothing.") }
-    do { return try JSONDecoder().decode(Answer.self, from: payload) } catch {
+    do { return try KtenDecoder().decode(Answer.self, from: payload) } catch {
       throw ReviewRefusal("The adapter's answer could not be read as \(Answer.self): \(error)")
     }
   }

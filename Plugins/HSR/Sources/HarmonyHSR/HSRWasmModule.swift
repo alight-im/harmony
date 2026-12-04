@@ -159,7 +159,7 @@ public struct HSRWasmModule: Sendable {
   /// still end it sooner by the clock.
   public static let defaultFuel: UInt64 = fuelPerSecond * maximumComputeSeconds
   /// The instruction budget of one App plugin or Helper call. An App module
-  /// is a full Swift program (runtime and Foundation start-up, JSON); the
+  /// is a full Swift program (runtime and Foundation start-up, Kten); the
   /// call is still bounded by the script's time limit and its cancellation.
   public static let appPluginFuel: UInt64 = defaultFuel
 
@@ -184,7 +184,7 @@ public struct HSRWasmModule: Sendable {
         instance.exportsFunction("hsr_receive"), let memory = instance.memory
       else { throw HSRWasmError.invalidAppPluginABI }
 
-      let request = try JSONEncoder().encode(HSRAppPluginRequest(appID: appID, operation: operation, payload: payload))
+      let request = try HSRWire.encode(HSRAppPluginRequest(appID: appID, operation: operation, payload: payload))
       let requestPointer = try Self.allocatedMemory(in: instance, count: request.count)
       let responsePointer = try Self.allocatedMemory(in: instance, count: Self.maximumPluginResponseBytes)
       try Self.copy(request, into: memory, at: requestPointer)
@@ -232,17 +232,19 @@ public struct HSRWasmModule: Sendable {
   /// failing with a bare code. With `pending` the host kept the answer, and
   /// the error carries its size for the module to collect it
   /// (``HSRHostResponse/pending``).
-  static func oversizedAnswer(size: Int, capacity: Int, pending: Bool) -> Data {
+  ///
+  /// - Throws: The encoder's error.
+  static func oversizedAnswer(size: Int, capacity: Int, pending: Bool) throws -> Data {
     guard pending else {
       let message =
         "The answer is \(size) bytes, over the \(HSRWasmHostCall.maximumPendingBytes) bytes one HSR call can "
         + "return. Ask for less at once: a narrower folder, fewer files, or a page of the results."
-      return Data("{\"error\":\"\(message)\"}".utf8)
+      return try HSRWire.encode(HSRHostResponse(payload: nil, error: message))
     }
     let message =
       "The answer is \(size) bytes, over the \(capacity) bytes this module's buffer holds; "
       + "the host kept it to be collected."
-    return Data("{\"error\":\"\(message)\",\"pending\":\(size)}".utf8)
+    return try HSRWire.encode(HSRHostResponse(payload: nil, error: message, pending: size))
   }
 }
 #endif

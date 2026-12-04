@@ -11,9 +11,9 @@ struct HSRSwiftToolchainCodingTests {
       (.xcode("26.1"), ["xcode": "26.1"]),
     ]
     for (toolchain, expected) in cases {
-      let data = try JSONEncoder().encode(toolchain)
-      #expect(try JSONDecoder().decode([String: String].self, from: data) == expected)
-      #expect(try JSONDecoder().decode(HSRSwiftToolchain.self, from: JSONEncoder().encode(expected)) == toolchain)
+      let data = try HSRWire.encode(toolchain)
+      #expect(try HSRWire.decode([String: String].self, from: data) == expected)
+      #expect(try HSRWire.decode(HSRSwiftToolchain.self, from: HSRWire.encode(expected)) == toolchain)
     }
   }
 

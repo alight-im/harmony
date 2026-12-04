@@ -34,11 +34,11 @@ public enum HSRVersionControlPlugin {
   public static func answer(_ request: HSRAppPluginRequest, with adapter: some HSRVersionControlAdapter) throws -> Data? {
     switch request.operation {
     case "vcs.snapshot":
-      let change = try JSONDecoder().decode(HSRChangeReference.self, from: request.payload)
-      return try JSONEncoder().encode(try adapter.snapshot(of: change))
+      let change = try HSRWire.decode(HSRChangeReference.self, from: request.payload)
+      return try HSRWire.encode(try adapter.snapshot(of: change))
     case "vcs.publish":
-      let publishing = try JSONDecoder().decode(HSRReviewPublishing.self, from: request.payload)
-      return try JSONEncoder().encode(try adapter.publish(publishing))
+      let publishing = try HSRWire.decode(HSRReviewPublishing.self, from: request.payload)
+      return try HSRWire.encode(try adapter.publish(publishing))
     default:
       return nil
     }

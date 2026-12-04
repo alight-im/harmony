@@ -20,8 +20,8 @@ struct HSRToolchainOperationTests {
       ])
       return HSRCommandResult(exitCode: 0, output: "built")
     }
-    let result = try operations.handle("build", payload: JSONEncoder().encode(request))
-    #expect(try JSONDecoder().decode(HSRCommandResult.self, from: result).output == "built")
+    let result = try operations.handle("build", payload: HSRWire.encode(request))
+    #expect(try HSRWire.decode(HSRCommandResult.self, from: result).output == "built")
   }
 
   @Test("Cargo test forwards the rustup toolchain and filter")
@@ -41,7 +41,7 @@ struct HSRToolchainOperationTests {
       ])
       return HSRCommandResult(exitCode: 0, output: "passed")
     }
-    let result = try operations.handle("test", payload: JSONEncoder().encode(request))
-    #expect(try JSONDecoder().decode(HSRCommandResult.self, from: result).output == "passed")
+    let result = try operations.handle("test", payload: HSRWire.encode(request))
+    #expect(try HSRWire.decode(HSRCommandResult.self, from: result).output == "passed")
   }
 }

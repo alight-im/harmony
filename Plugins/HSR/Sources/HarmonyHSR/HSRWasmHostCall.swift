@@ -34,7 +34,8 @@ struct HSRWasmHostCall {
 
   /// Handles one call with the module's four `i32` arguments.
   ///
-  /// - Throws: ``HSRWasmError/cancelled`` when the run was stopped.
+  /// - Throws: ``HSRWasmError/cancelled`` when the run was stopped, or the
+  ///   encoder's error for the answer that replaces one too big.
   func handle(_ arguments: [UInt32], memory: HSRWasmtimeMemory?) throws -> UInt32 {
     guard !cancellation.isCancelled else { throw HSRWasmError.cancelled }
     guard arguments.count == 4, let memory else { return Self.failure }
@@ -63,7 +64,7 @@ struct HSRWasmHostCall {
     if response.count > Int(responseCapacity) {
       let keeps = response.count <= Self.maximumPendingBytes
       if keeps { pending.data = response }
-      response = HSRWasmModule.oversizedAnswer(
+      response = try HSRWasmModule.oversizedAnswer(
         size: response.count, capacity: Int(responseCapacity), pending: keeps)
       guard response.count <= Int(responseCapacity) else { return Self.failure }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import Kten
 import HarmonyCore
 import KwiftDB
 import Logging
@@ -77,7 +78,7 @@ public struct PluginRunDispatcher: Sendable {
       let attempt = run.attempts + 1
       let outcome = try await server.call(.pluginRunSend, PluginRunSend(
         owner: run.owner, run: run.run, device: device.device, call: "run-\(run.run)-\(attempt)",
-        request: try JSONEncoder().encode(try PluginHostRequest(run, attempt: attempt)), at: time),
+        request: try KtenEncoder().encode(try PluginHostRequest(run, attempt: attempt)), at: time),
         answer: PluginRunSendOutcome.self)
       if outcome == .appNotEnabled {
         Self.logger.notice("plugin run failed: its App is not enabled", metadata: metadata(run))

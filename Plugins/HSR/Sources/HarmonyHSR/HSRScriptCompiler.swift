@@ -414,6 +414,7 @@ public actor HSRScriptCompiler {
       products.appending(path: "\(module).objlib/args.resp").path(percentEncoded: false)
     }
     guard FileManager.default.fileExists(atPath: responseFile("HarmonyHSR")),
+      FileManager.default.fileExists(atPath: responseFile("Kten")),
       FileManager.default.fileExists(atPath: responseFile("HSRICUData")),
       let sdk = Self.wasmSDKRoot(),
       let swiftc = swiftExecutable?.deletingLastPathComponent().appending(path: "swiftc"),
@@ -421,7 +422,7 @@ public actor HSRScriptCompiler {
     else { return nil }
     let wasi = sdk.appending(path: "WASI.sdk").path(percentEncoded: false)
     let resources = sdk.appending(path: "swift.xctoolchain/usr/lib/swift_static").path(percentEncoded: false)
-    let objects = ["HarmonyHSR", "HSRICUData"]
+    let objects = ["HarmonyHSR", "Kten", "HSRICUData"]
     return (
       swiftc,
       { main, output in
@@ -554,6 +555,12 @@ public actor HSRScriptCompiler {
     }
   }
 
+  /// The Swift files of the module folder `root`, sorted.
+  static func swiftFiles(in root: URL) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))
+      .filter { $0.hasSuffix(".swift") }.sorted()
+  }
+
   /// Writes the script package's SDK sources and manifest where they
   /// differ; answers whether anything changed (the prebuilt modules are then
   /// stale).
@@ -568,23 +575,28 @@ public actor HSRScriptCompiler {
     // belongs to it (``scriptSDKMarker``), so a new script-facing file is
     // never left out. Apps' modules are written from their interfaces.
     let supportRoot = Self.packageRoot.appending(path: "ScriptSupport")
+    // Kten, the encoding of HSR's calls (``HSRWire``), from the same
+    // package the HSR package depends on.
+    let ktenRoot = Self.packageRoot.appending(path: "../../../../swift-packages/kten/Sources/Kten").standardizedFileURL
     let modules: [(name: String, root: URL, files: [String])] = [
       ("HarmonyHSR", sourceRoot, try Self.scriptSDKFiles(in: sourceRoot)),
+      ("Kten", ktenRoot, try Self.swiftFiles(in: ktenRoot)),
       // ICU's data, empty: scripts keep Foundation without 34 MB of locales.
       ("HSRICUData", supportRoot.appending(path: "HSRICUData"), ["HSRICUData.c", "include/HSRICUData.h"]),
     ]
-    // A file the SDK no longer has must not stay in the package.
-    let sdkFolder = sources.appending(path: "HarmonyHSR", directoryHint: .isDirectory)
-    if FileManager.default.fileExists(atPath: sdkFolder.path(percentEncoded: false)) {
-      let wanted = Set(modules[0].files)
-      for name in try FileManager.default.contentsOfDirectory(atPath: sdkFolder.path(percentEncoded: false)) where !wanted.contains(name) {
-        try FileManager.default.removeItem(at: sdkFolder.appending(path: name))
+    // A file the SDK or Kten no longer has must not stay in the package.
+    for module in modules where module.name != "HSRICUData" {
+      let folder = sources.appending(path: module.name, directoryHint: .isDirectory)
+      guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { continue }
+      let wanted = Set(module.files)
+      for name in try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) where !wanted.contains(name) {
+        try FileManager.default.removeItem(at: folder.appending(path: name))
         changed = true
       }
     }
     // Only these modules are the package's: plugin modules earlier builds
     // copied from Harmony's own sources go.
-    let targets: Set<String> = ["HarmonyHSR", "HSRICUData", "HarmonyScript"]
+    let targets: Set<String> = ["HarmonyHSR", "Kten", "HSRICUData", "HarmonyScript"]
     for name in try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false))
     where !targets.contains(name) {
       try FileManager.default.removeItem(at: sources.appending(path: name))
@@ -620,7 +632,8 @@ public actor HSRScriptCompiler {
       let package = Package(
         name: "HarmonyScript",
         targets: [
-          .target(name: "HarmonyHSR", swiftSettings: [.enableExperimentalFeature("Extern")]),
+          .target(name: "Kten"),
+          .target(name: "HarmonyHSR", dependencies: ["Kten"], swiftSettings: [.enableExperimentalFeature("Extern")]),
           .target(name: "HSRICUData"),
           .executableTarget(
             name: "HarmonyScript", dependencies: ["HarmonyHSR", "HSRICUData"],

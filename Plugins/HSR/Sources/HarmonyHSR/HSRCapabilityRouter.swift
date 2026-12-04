@@ -73,7 +73,7 @@ public struct HSRCapabilityRouter: Sendable {
     do {
       guard !cancellation.isCancelled else { throw HSRCapabilityError.cancelled }
       guard bytes.count <= 256 * 1024 else { throw HSRCapabilityError.requestTooLarge }
-      let request = try JSONDecoder().decode(HSRHostRequest.self, from: bytes)
+      let request = try HSRWire.decode(HSRHostRequest.self, from: bytes)
       // Only a local Work script can address the account's private Bot threads.
       // An App cannot inherit that privilege by omitting its appID or relaying.
       if request.plugin == "HSR", request.operation == "bots.perform" {
@@ -81,7 +81,7 @@ public struct HSRCapabilityRouter: Sendable {
           throw HSRCapabilityError.appDataUnavailable
         }
         let value = try botData(request.payload)
-        return try JSONEncoder().encode(HSRHostResponse(payload: value, error: nil))
+        return try HSRWire.encode(HSRHostResponse(payload: value, error: nil))
       }
       if let machine = request.on, machine != localMachine {
         // Another machine's: its host runs it as a script's call, so it may
@@ -90,25 +90,25 @@ public struct HSRCapabilityRouter: Sendable {
         guard let relay else { throw HSRCapabilityError.cannotForward(machine) }
         var forwarded = request
         forwarded.on = nil
-        return try relay(machine, try JSONEncoder().encode(forwarded))
+        return try relay(machine, try HSRWire.encode(forwarded))
       }
       if request.plugin == "HSR", request.operation.hasPrefix("files.") {
-        return try JSONEncoder().encode(HSRHostResponse(payload: try files.serve(request.operation, request.payload), error: nil))
+        return try HSRWire.encode(HSRHostResponse(payload: try files.serve(request.operation, request.payload), error: nil))
       }
       if request.plugin == "HSR", request.operation == "text.applyPatchV4A" {
-        let patch = try JSONDecoder().decode([String].self, from: request.payload).first ?? ""
-        return try JSONEncoder().encode(HSRHostResponse.success(try HSRApplyPatchV4A.apply(patch, in: files)))
+        let patch = try HSRWire.decode([String].self, from: request.payload).first ?? ""
+        return try HSRWire.encode(HSRHostResponse.success(try HSRApplyPatchV4A.apply(patch, in: files)))
       }
       if request.plugin == "HSR", request.operation == "text.replace" {
-        let replacements = try JSONDecoder().decode([HSRTextReplacement].self, from: request.payload)
-        return try JSONEncoder().encode(HSRHostResponse.success(try StringReplaceBatch.apply(replacements, in: files)))
+        let replacements = try HSRWire.decode([HSRTextReplacement].self, from: request.payload)
+        return try HSRWire.encode(HSRHostResponse.success(try StringReplaceBatch.apply(replacements, in: files)))
       }
       if request.plugin == "HSR", request.operation.hasPrefix("tools.") {
         // Tool discovery finds what this computer's Apps provide
         // (PLUGIN_ARCHITECTURE.md, Tool discovery).
-        let arguments = try JSONDecoder().decode([String].self, from: request.payload)
+        let arguments = try HSRWire.decode([String].self, from: request.payload)
         let catalog = HSRToolCatalog(installed: try installedApps ?? HSRInstalledApps.interfaces(in: pluginDirectories))
-        return try JSONEncoder().encode(HSRHostResponse(payload: try catalog.answer(request.operation, arguments), error: nil))
+        return try HSRWire.encode(HSRHostResponse(payload: try catalog.answer(request.operation, arguments), error: nil))
       }
       if request.plugin == "HSR",
          request.operation.hasPrefix("appData.") || request.operation.hasPrefix("pages.")
@@ -122,25 +122,25 @@ public struct HSRCapabilityRouter: Sendable {
           throw HSRCapabilityError.appDataUnavailable
         }
         let value = try appData(request.appID ?? "", request.operation, request.payload)
-        return try JSONEncoder().encode(HSRHostResponse(payload: value, error: nil))
+        return try HSRWire.encode(HSRHostResponse(payload: value, error: nil))
       }
       if request.plugin == "HSR", request.operation == "hostTools" {
         // Required host tools (PLUGIN_ARCHITECTURE.md): checked live, here.
-        let app = try JSONDecoder().decode([String].self, from: request.payload).first
+        let app = try HSRWire.decode([String].self, from: request.payload).first
         let installed = try installedApps ?? HSRInstalledApps.interfaces(in: pluginDirectories)
-        return try JSONEncoder().encode(HSRHostResponse.success(HSRHostTools.statuses(of: installed, app: app)))
+        return try HSRWire.encode(HSRHostResponse.success(HSRHostTools.statuses(of: installed, app: app)))
       }
       if request.plugin == "HSR", request.operation.hasPrefix("acs.") {
         // Only the installed ACS plugin gets this capability. The app ID
         // in a script's payload is never proof of which plugin called us.
         guard app == "acs", let appData else { throw HSRCapabilityError.pluginUnavailable("acs") }
         let value = try appData("acs", request.operation, request.payload)
-        return try JSONEncoder().encode(HSRHostResponse.success(value))
+        return try HSRWire.encode(HSRHostResponse.success(value))
       }
       if request.plugin == "HSR", request.operation == "process.run" {
         guard let app, app != "acs" else { throw HSRCapabilityError.processNotAllowed }
-        let process = try JSONDecoder().decode(HSRProcessRequest.self, from: request.payload)
-        return try JSONEncoder().encode(HSRHostResponse.success(run(process, for: app)))
+        let process = try HSRWire.decode(HSRProcessRequest.self, from: request.payload)
+        return try HSRWire.encode(HSRHostResponse.success(run(process, for: app)))
       }
       var failure: Error?
       for directory in pluginDirectories {

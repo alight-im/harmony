@@ -19,38 +19,37 @@ public struct HSRCargoToolsOperations: Sendable {
     self.run = run
   }
 
-  /// Answers `operation` for its request in `payload`, as JSON.
+  /// Answers `operation` for its request in `payload`, in HSR wire bytes (``HSRWire``).
   public func handle(_ operation: String, payload: Data) throws -> Data {
-    let decoder = JSONDecoder()
     switch operation {
     case "build":
-      let request = try decoder.decode(HSRCargo.Build.self, from: payload)
+      let request = try HSRWire.decode(HSRCargo.Build.self, from: payload)
       var arguments = try common("build", request.profile, request.triple)
       if let name = request.name { arguments += ["--bin", try HSRToolName.checked(name)] }
       return try encode(try cargo(arguments, toolchain: request.toolchain, in: request.package))
     case "test":
-      let request = try decoder.decode(HSRCargo.Test.self, from: payload)
+      let request = try HSRWire.decode(HSRCargo.Test.self, from: payload)
       var arguments = try common("test", request.profile, request.triple)
       if let name = request.name { arguments += ["--package", try HSRToolName.checked(name)] }
       if let filter = request.filter { arguments += ["--", filter] }
       return try encode(try cargo(arguments, toolchain: request.toolchain, in: request.package))
     case "run":
-      let request = try decoder.decode(HSRCargo.Run.self, from: payload)
+      let request = try HSRWire.decode(HSRCargo.Run.self, from: payload)
       var arguments = try common("run", request.profile, request.triple)
       if let name = request.name { arguments += ["--bin", try HSRToolName.checked(name)] }
       if !request.arguments.isEmpty { arguments += ["--"] + request.arguments }
       return try encode(try cargo(arguments, toolchain: request.toolchain, in: request.package))
     case "clean":
-      let request = try decoder.decode(HSRPackageRequest.self, from: payload)
+      let request = try HSRWire.decode(HSRPackageRequest.self, from: payload)
       return try encode(try cargo(["clean", "--manifest-path", "Cargo.toml"], toolchain: nil, in: request.package ?? "."))
     case "toolchains":
-      return try JSONEncoder().encode(try toolchains())
+      return try HSRWire.encode(try toolchains())
     case "targets":
-      let request = try decoder.decode(HSRPackageRequest.self, from: payload)
+      let request = try HSRWire.decode(HSRPackageRequest.self, from: payload)
       var arguments = ["target", "list", "--installed"]
       if let toolchain = request.toolchain { arguments += ["--toolchain", try HSRToolName.checked(toolchain)] }
       let list = try output(.init(executable: "rustup", arguments: arguments), doing: "listing rustup's targets")
-      return try JSONEncoder().encode(Self.lines(list))
+      return try HSRWire.encode(Self.lines(list))
     default:
       throw HSRToolError.unsupported(app: "Cargo Tools", operation: operation)
     }
@@ -108,6 +107,6 @@ public struct HSRCargoToolsOperations: Sendable {
   }
 
   private func encode(_ result: HSRCommandResult) throws -> Data {
-    try JSONEncoder().encode(result)
+    try HSRWire.encode(result)
   }
 }

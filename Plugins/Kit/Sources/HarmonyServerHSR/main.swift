@@ -2,11 +2,11 @@ import Foundation
 import HarmonyHSR
 
 HarmonyHSRPlugin.run { request in
-  let input = try JSONDecoder().decode(HSRHarmonyServerRequest.self, from: request.payload)
+  let input = try HSRWire.decode(HSRHarmonyServerRequest.self, from: request.payload)
   let invocation = try HarmonyServerInvocation.make(operation: request.operation, request: input)
   let result = try HSRProcess.run(
     "harmony", invocation.arguments, input: invocation.input, timeoutSeconds: invocation.timeoutSeconds)
-  return try JSONEncoder().encode(result)
+  return try HSRWire.encode(result)
 }
 
 private struct HarmonyServerInvocation {

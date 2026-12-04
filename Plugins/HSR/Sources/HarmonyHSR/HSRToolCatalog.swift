@@ -17,10 +17,10 @@ struct HSRToolCatalog: Sendable {
   /// Answers a `tools.*` operation for its arguments.
   func answer(_ operation: String, _ arguments: [String]) throws -> Data {
     switch operation {
-    case "tools.search": return try JSONEncoder().encode(search(arguments.first ?? ""))
-    case "tools.describe": return try JSONEncoder().encode(arguments.compactMap(describe))
-    case "tools.load": return try JSONEncoder().encode(arguments.flatMap(load))
-    case "tools.app": return try JSONEncoder().encode(try app(arguments.first ?? ""))
+    case "tools.search": return try HSRWire.encode(search(arguments.first ?? ""))
+    case "tools.describe": return try HSRWire.encode(arguments.compactMap(describe))
+    case "tools.load": return try HSRWire.encode(arguments.flatMap(load))
+    case "tools.app": return try HSRWire.encode(try app(arguments.first ?? ""))
     default: throw HSRCapabilityError.unsupportedOperation(plugin: "HSR", operation: operation)
     }
   }

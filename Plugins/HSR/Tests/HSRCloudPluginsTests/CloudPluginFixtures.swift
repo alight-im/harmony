@@ -33,7 +33,7 @@ enum CloudPluginFixtures {
 
   /// `request` as the plugin's payload.
   static func payload<Request: Encodable>(_ request: Request) throws -> Data {
-    try JSONEncoder().encode(request)
+    try HSRWire.encode(request)
   }
 
   enum FixtureError: Error { case missing(String) }

@@ -7,7 +7,7 @@ import HSRVersionControlAdapters
 HSRVersionControlPlugin.run(GitReviewAdapter(runner: HSRProcessCommandRunner())) { request in
   switch request.operation {
   case "sync":
-    return try JSONEncoder().encode(HSRProcess.run("git", ["pull", "--ff-only"]))
+    return try HSRWire.encode(HSRProcess.run("git", ["pull", "--ff-only"]))
   default:
     throw HSRToolError.unsupported(app: "Git", operation: request.operation)
   }

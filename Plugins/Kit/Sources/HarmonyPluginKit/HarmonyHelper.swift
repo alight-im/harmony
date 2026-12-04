@@ -13,13 +13,13 @@ public enum HarmonyHelper {
     _ operation: String, request: Request, as response: Response.Type
   ) throws -> Response {
     guard !appID.isEmpty else { throw HSRPluginCallError.appContextMissing }
-    let payload = try JSONEncoder().encode(request)
-    let envelope = try JSONEncoder().encode(HSRAppPluginRequest(appID: appID, operation: operation, payload: payload))
+    let payload = try HSRWire.encode(request)
+    let envelope = try HSRWire.encode(HSRAppPluginRequest(appID: appID, operation: operation, payload: payload))
     let bytes = try callHelper(envelope)
-    let result = try JSONDecoder().decode(HSRHostResponse.self, from: bytes)
+    let result = try HSRWire.decode(HSRHostResponse.self, from: bytes)
     if let error = result.error { throw HSRPluginCallError.failed(error) }
     guard let payload = result.payload else { throw HSRPluginCallError.emptyResponse }
-    return try JSONDecoder().decode(Response.self, from: payload)
+    return try HSRWire.decode(Response.self, from: payload)
   }
 
   private static func callHelper(_ request: Data) throws -> Data {

@@ -87,7 +87,9 @@ let package = Package(
     ),
     // The ACS SDK capability and the AWS CLI adapter share script records
     // with the runtime. Neither requires KiOS to run its plugin tests.
-    .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog"], plugins: errorHandling),
+    .target(
+      name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog", .product(name: "Kten", package: "kten")],
+      plugins: errorHandling),
     // The Cairn, GitHub and Git Apps' code review adapters (docs/REVIEW.md,
     // Adapters): their command lines' arguments and the reading of their
     // answers into Harmony's model. Here rather than in the Kit, like the
@@ -133,7 +135,7 @@ let package = Package(
       name: "HSRVersionControlAdaptersTests", dependencies: ["HSRVersionControlAdapters", "HarmonyHSR"],
       plugins: errorHandling),
     .testTarget(
-      name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR"],
+      name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR", .product(name: "Kten", package: "kten")],
       resources: [.copy("Fixtures")], plugins: errorHandling),
   ],
   swiftLanguageModes: [.v6]

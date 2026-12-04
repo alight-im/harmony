@@ -7,7 +7,7 @@ import HarmonyPluginWire
 // oldest first); `rooms` is the room names, most recently active first. Both
 // are Kten bytes, as Aven's UI reads and writes them.
 HarmonyHSRPlugin.run { request in
-  let input = try JSONDecoder().decode(HSRAvenRequest.self, from: request.payload)
+  let input = try HSRWire.decode(HSRAvenRequest.self, from: request.payload)
   switch request.operation {
   case "send":
     let room = try AvenRooms.checked(input.room)
@@ -24,15 +24,15 @@ HarmonyHSRPlugin.run { request in
     rooms.removeAll { $0 == room }
     rooms.insert(room, at: 0)
     try HSR.appData.saveBytes(try PluginCodec.encode(rooms), forKey: AvenRooms.index)
-    return try JSONEncoder().encode(message)
+    return try HSRWire.encode(message)
 
   case "read":
     let room = try AvenRooms.checked(input.room)
     let messages = try AvenRooms.messages(in: room).filter { message in input.after.map { message.sent > $0 } ?? true }
-    return try JSONEncoder().encode(messages)
+    return try HSRWire.encode(messages)
 
   case "rooms":
-    return try JSONEncoder().encode(try AvenRooms.names())
+    return try HSRWire.encode(try AvenRooms.names())
 
   case "direct":
     // `@a+b` with the names sorted: the same room whichever agent names it.
@@ -42,7 +42,7 @@ HarmonyHSRPlugin.run { request in
     guard let other = input.other?.trimmingCharacters(in: .whitespacesAndNewlines), !other.isEmpty else {
       throw AvenError.missing("other")
     }
-    return try JSONEncoder().encode(try AvenRooms.checked("@" + [one, other].sorted().joined(separator: "+")))
+    return try HSRWire.encode(try AvenRooms.checked("@" + [one, other].sorted().joined(separator: "+")))
 
   default:
     throw AvenError.unsupported(request.operation)

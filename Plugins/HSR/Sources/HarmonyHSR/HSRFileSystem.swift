@@ -131,32 +131,32 @@ public struct HSRFileSystem: Sendable {
   }
 
   /// Runs a file operation another machine forwarded here, against this
-  /// file system; answers the JSON of its result.
+  /// file system; answers its result's HSR wire bytes (``HSRWire``).
   func serve(_ operation: String, _ payload: Data) throws -> Data {
     try checkCancelled()
-    let request = try JSONDecoder().decode(HSRFileRequest.self, from: payload)
+    let request = try HSRWire.decode(HSRFileRequest.self, from: payload)
     switch operation {
-    case "files.read": return try JSONEncoder().encode(try read(request.path))
+    case "files.read": return try HSRWire.encode(try read(request.path))
     case "files.write":
       try write(request.text ?? "", to: request.path)
-      return try JSONEncoder().encode(true)
-    case "files.list": return try JSONEncoder().encode(try list(request.path))
+      return try HSRWire.encode(true)
+    case "files.list": return try HSRWire.encode(try list(request.path))
     case "files.delete":
       try delete(request.path)
-      return try JSONEncoder().encode(true)
+      return try HSRWire.encode(true)
     case "files.search":
       #if os(WASI)
         throw HSRFileError.unsupported(operation)
       #else
-        let search = try JSONDecoder().decode(HSRFileSearchRequest.self, from: payload)
-        return try JSONEncoder().encode(try performSearch(search))
+        let search = try HSRWire.decode(HSRFileSearchRequest.self, from: payload)
+        return try HSRWire.encode(try performSearch(search))
       #endif
     case "files.find":
       #if os(WASI)
         throw HSRFileError.unsupported(operation)
       #else
-        let search = try JSONDecoder().decode(HSRFileFindRequest.self, from: payload)
-        return try JSONEncoder().encode(try performFind(search))
+        let search = try HSRWire.decode(HSRFileFindRequest.self, from: payload)
+        return try HSRWire.encode(try performFind(search))
       #endif
     default: throw HSRFileError.unsupported(operation)
     }
@@ -216,7 +216,7 @@ public struct HSRFileSystem: Sendable {
             text: Self.clipped(text.line(index)),
             before: (start..<index).map { Self.clipped(text.line($0)) },
             after: ((index + 1)..<end).map { Self.clipped(text.line($0)) })
-          let matchSize = try JSONEncoder().encode(match).count
+          let matchSize = try HSRWire.encode(match).count
           if encodedSize + matchSize + 2 <= Self.maximumSearchResultBytes {
             matches.append(match)
             encodedSize += matchSize + 1

@@ -24,7 +24,7 @@ public enum HarmonyApp {
   {
     guard !appID.isEmpty else { throw HSRPluginCallError.appContextMissing }
     let bytes = try HSRRemoteCall.request(
-      plugin: appID, operation: operation, payload: try JSONEncoder().encode(request), appID: appID)
+      plugin: appID, operation: operation, payload: try HSRWire.encode(request), appID: appID)
     let call = UUID().uuidString.lowercased()
     HarmonyOutbox.post(.callOnMachine(call: call, machine: machine, request: bytes))
     return call
@@ -38,7 +38,7 @@ public enum HarmonyApp {
     -> Response?
   {
     guard let answer = answers[call] else { return nil }
-    return try JSONDecoder().decode(Response.self, from: try answer.get())
+    return try HSRWire.decode(Response.self, from: try answer.get())
   }
 
   /// Forgets `call`'s answer once the UI has used it.

@@ -9,14 +9,14 @@ HSRVersionControlPlugin.run(
   CairnReviewAdapter(runner: HSRProcessCommandRunner(), ledger: HSRAppDataPublishLedger())
 ) { request in
   if request.operation == "stats" {
-    let input = try JSONDecoder().decode(HSRCairnStatsRequest.self, from: request.payload)
+    let input = try HSRWire.decode(HSRCairnStatsRequest.self, from: request.payload)
     let result = try HSRProcess.run("cairn", CairnArguments.statistics(input))
-    return try JSONEncoder().encode(CairnPages.page(result, operation: "stats", page: input.page))
+    return try HSRWire.encode(CairnPages.page(result, operation: "stats", page: input.page))
   }
-  let input = try JSONDecoder().decode(HSRPackageRequest.self, from: request.payload)
+  let input = try HSRWire.decode(HSRPackageRequest.self, from: request.payload)
   let arguments = try CairnArguments.arguments(for: request.operation, input)
   let result = try HSRProcess.run("cairn", arguments)
-  return try JSONEncoder().encode(
+  return try HSRWire.encode(
     request.operation == "sync" ? result : CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
 }
 

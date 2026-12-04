@@ -27,6 +27,6 @@ public struct HSRPluginRunNotice: Codable, Sendable, Equatable {
 
   /// The notice in a plugin operation's request payload.
   public static func decode(from payload: Data) throws -> HSRPluginRunNotice {
-    try JSONDecoder().decode(HSRPluginRunNotice.self, from: payload)
+    try HSRWire.decode(HSRPluginRunNotice.self, from: payload)
   }
 }

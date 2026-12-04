@@ -24,7 +24,7 @@ public struct HSRCommandResult: Codable, Sendable, Equatable {
   }
 }
 
-/// A capability call carried over HSR's versioned JSON host ABI.
+/// A capability call carried over HSR's versioned host ABI, in ``HSRWire``'s encoding.
 struct HSRHostRequest: Codable, Sendable {
   var plugin: String
   var component: HSRPluginComponent
@@ -74,11 +74,11 @@ public struct HSRHostResponse: Codable, Sendable {
   }
 
   /// The request bytes that collect the answer the host kept for this
-  /// module (``pending``). It is not JSON, so no real request matches it.
+  /// module (``pending``). It is not a Kten document, so no real request matches it.
   public static let collectPendingRequest = Data("hsr:collect-pending-answer".utf8)
 
   static func success(_ value: some Encodable) throws -> Self {
-    Self(payload: try JSONEncoder().encode(value), error: nil)
+    Self(payload: try HSRWire.encode(value), error: nil)
   }
 
   static func failure(_ error: some Error) -> Self {
@@ -89,24 +89,15 @@ public struct HSRHostResponse: Codable, Sendable {
   /// must answer with bytes and cannot throw.
   ///
   /// Encoding two optional strings only fails when the encoder itself is
-  /// broken; the answer is then a fixed, hand-written failure that says so,
-  /// with the encoder's own error, so the host still sees what went wrong.
+  /// broken; the answer is then a hand-written failure
+  /// (``HSRWire/failureDocument(_:)``) that says so, with the encoder's own
+  /// error, so the host still sees what went wrong.
   static func encodedFailure(_ error: some Error) -> Data {
     do {
-      return try JSONEncoder().encode(failure(error))
+      return try HSRWire.encode(failure(error))
     } catch let encodingError {
-      let text = "The failure could not be encoded (\(describe(encodingError))); it was: \(describe(error))"
-      let escaped = text.unicodeScalars.map { scalar -> String in
-        switch scalar {
-        case "\"": return "\\\""
-        case "\\": return "\\\\"
-        default:
-          guard scalar.value < 0x20 else { return String(scalar) }
-          let hex = String(scalar.value, radix: 16)
-          return "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
-        }
-      }.joined()
-      return Data("{\"error\":\"\(escaped)\"}".utf8)
+      return HSRWire.failureDocument(
+        "The failure could not be encoded (\(describe(encodingError))); it was: \(describe(error))")
     }
   }
 }
@@ -243,28 +234,29 @@ public struct HSRAppDataStore: Sendable {
 
   init(appID: String?) { self.appID = appID }
 
-  /// The current App's value saved under `key`, decoded, or nil.
+  /// The current App's value saved under `key`, decoded from its Kten
+  /// bytes (docs/DATA.md, App data), or nil.
   public func read<Value: Decodable>(forKey key: String, as type: Value.Type = Value.self) throws -> Value? {
     guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
     let value: Data? = try HSRRemoteCall.call(
       plugin: "HSR", operation: "appData.read", request: HSRAppDataReadRequest(key: key),
       appID: appID, as: Data?.self)
     guard let value else { return nil }
-    return try JSONDecoder().decode(Value.self, from: value)
+    return try HSRWire.decode(Value.self, from: value)
   }
 
-  /// Saves a value for the current App under `key`, durably.
+  /// Saves a value for the current App under `key`, durably, as Kten
+  /// bytes (docs/DATA.md, App data), as the App's UI reads them.
   public func save<Value: Encodable>(_ value: Value, forKey key: String) throws {
     guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
     _ = try HSRRemoteCall.call(
       plugin: "HSR", operation: "appData.save",
-      request: HSRAppDataSaveRequest(key: key, value: try JSONEncoder().encode(value), updated: Self.now()),
+      request: HSRAppDataSaveRequest(key: key, value: try HSRWire.encode(value), updated: Self.now()),
       appID: appID, as: Bool.self)
   }
 
-  /// The current App's bytes under `key` as stored, or nil. App data is Kten
-  /// bytes (docs/DATA.md, App data); an App that shares values with its UI
-  /// encodes them with Kten and uses these.
+  /// The current App's bytes under `key` as stored, or nil, for an App
+  /// that encodes its values itself.
   public func readBytes(forKey key: String) throws -> Data? {
     guard let appID else { throw HSRPluginCallError.appDataRequiresAppPlugin }
     return try HSRRemoteCall.call(
@@ -421,9 +413,9 @@ public enum HSRRemoteCall {
     request: Request, appID: String? = nil, on machine: String? = nil, as response: Response.Type
   ) throws -> Response {
     let bytes = try Self.request(
-      plugin: plugin, component: component, operation: operation, payload: try JSONEncoder().encode(request),
+      plugin: plugin, component: component, operation: operation, payload: try HSRWire.encode(request),
       appID: appID ?? HSRPluginContext.appID, on: machine)
-    return try JSONDecoder().decode(Response.self, from: try payload(of: try send(bytes)))
+    return try HSRWire.decode(Response.self, from: try payload(of: try send(bytes)))
   }
 
   /// One HSR host request's bytes, as a host reads them.
@@ -431,16 +423,16 @@ public enum HSRRemoteCall {
     plugin: String, component: HSRPluginComponent = .plugin, operation: String, payload: Data,
     appID: String?, on machine: String? = nil
   ) throws -> Data {
-    try JSONEncoder().encode(HSRHostRequest(
+    try HSRWire.encode(HSRHostRequest(
       plugin: plugin, component: component, operation: operation, payload: payload, appID: appID, on: machine))
   }
 
-  /// The result's JSON in an HSR answer's bytes.
+  /// The result's bytes in an HSR answer's bytes.
   ///
   /// - Throws: ``HSRPluginCallError`` with the answer's error, or when it
   ///   has neither.
   public static func payload(of answer: Data) throws -> Data {
-    let hostResponse = try JSONDecoder().decode(HSRHostResponse.self, from: answer)
+    let hostResponse = try HSRWire.decode(HSRHostResponse.self, from: answer)
     if let error = hostResponse.error { throw HSRPluginCallError.failed(error) }
     guard let payload = hostResponse.payload else { throw HSRPluginCallError.emptyResponse }
     return payload
@@ -464,7 +456,7 @@ public enum HSRRemoteCall {
       guard answer.count <= Self.pendingNoticeBytes else { return answer }
       let notice: HSRHostResponse
       do {
-        notice = try JSONDecoder().decode(HSRHostResponse.self, from: answer)
+        notice = try HSRWire.decode(HSRHostResponse.self, from: answer)
       } catch {
         // Not an HSR answer at all: hand it on unchanged, and decoding it
         // for its payload (`payload(of:)`) reports this same error.

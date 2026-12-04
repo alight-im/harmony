@@ -5,12 +5,12 @@ import HarmonyHSR
 // operations for the `HSRKcode` script module, run as `kcode` host processes
 // in the package's folder.
 HarmonyHSRPlugin.run { request in
-  let input = try JSONDecoder().decode(KcodeRequest.self, from: request.payload)
+  let input = try HSRWire.decode(KcodeRequest.self, from: request.payload)
   let arguments = try KcodeArguments.arguments(for: request.operation, input)
   let folder = request.operation == "build" || request.operation == "test" || request.operation == "run"
     ? try KcodeArguments.relativePath(input.package ?? ".") : "."
   do {
-    return try JSONEncoder().encode(try HSRProcess.run("kcode", arguments, in: folder))
+    return try HSRWire.encode(try HSRProcess.run("kcode", arguments, in: folder))
   } catch where "\(error)".contains("unavailable: kcode") {
     throw KcodeError.kcodeMissing
   }

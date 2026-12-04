@@ -25,35 +25,34 @@ public struct HSRSwiftToolsOperations: Sendable {
     }
   }
 
-  /// Answers `operation` for its request in `payload`, as JSON.
+  /// Answers `operation` for its request in `payload`, in HSR wire bytes (``HSRWire``).
   public func handle(_ operation: String, payload: Data) throws -> Data {
-    let decoder = JSONDecoder()
     switch operation {
     case "resolve", "clean", "describe", "show-dependencies":
-      let request = try decoder.decode(HSRPackageRequest.self, from: payload)
+      let request = try HSRWire.decode(HSRPackageRequest.self, from: payload)
       return try encode(try run(.init(executable: "swift", arguments: ["package", operation]), request.package ?? "."))
     case "build":
-      let request = try decoder.decode(HSRSwift.Build.self, from: payload)
+      let request = try HSRWire.decode(HSRSwift.Build.self, from: payload)
       var arguments = try common("build", request.configuration, request.triple, request.sdk, request.toolchain)
       if let target = request.target { arguments += ["--target", try HSRToolName.checked(target)] }
       if let product = request.product { arguments += ["--product", try HSRToolName.checked(product)] }
       return try encode(try run(try toolchains.command(arguments, toolchain: request.toolchain), request.package))
     case "run":
-      let request = try decoder.decode(HSRSwift.Run.self, from: payload)
+      let request = try HSRWire.decode(HSRSwift.Run.self, from: payload)
       var arguments = try common("run", request.configuration, request.triple, request.sdk, request.toolchain)
       if let product = request.product { arguments.append(try HSRToolName.checked(product)) }
       if !request.arguments.isEmpty { arguments += ["--"] + request.arguments }
       return try encode(try run(try toolchains.command(arguments, toolchain: request.toolchain), request.package))
     case "test":
-      let request = try decoder.decode(HSRSwift.Test.self, from: payload)
+      let request = try HSRWire.decode(HSRSwift.Test.self, from: payload)
       var arguments = try common("test", request.configuration, request.triple, request.sdk, request.toolchain)
       if let filter = request.filter { arguments += ["--filter", filter] }
       return try encode(try run(try toolchains.command(arguments, toolchain: request.toolchain), request.package))
     case "toolchains":
-      return try JSONEncoder().encode(try toolchains.toolchains())
+      return try HSRWire.encode(try toolchains.toolchains())
     case "sdks":
-      let request = try decoder.decode(HSRSwiftSDKRequest.self, from: payload)
-      return try JSONEncoder().encode(try toolchains.sdks(toolchain: request.toolchain))
+      let request = try HSRWire.decode(HSRSwiftSDKRequest.self, from: payload)
+      return try HSRWire.encode(try toolchains.sdks(toolchain: request.toolchain))
     default:
       throw HSRToolError.unsupported(app: "Swift Tools", operation: operation)
     }
@@ -71,6 +70,6 @@ public struct HSRSwiftToolsOperations: Sendable {
   }
 
   private func encode(_ result: HSRCommandResult) throws -> Data {
-    try JSONEncoder().encode(result)
+    try HSRWire.encode(result)
   }
 }

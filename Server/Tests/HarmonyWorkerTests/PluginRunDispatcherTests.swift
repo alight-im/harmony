@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import HarmonyCore
+import Kten
 import KwiftDB
 import Testing
 
@@ -36,14 +37,15 @@ struct PluginRunDispatcherTests {
     }
   }
 
-  static func finish(_ harness: SyncHarness, call: String, answer: String) async throws {
+  /// Finishes `call` with the HSR answer `answer`, as a computer does.
+  static func finish(_ harness: SyncHarness, call: String, answer: SentAnswer) async throws {
     try await harness.server.change { run in
       let rows = HarmonyRows(run)
       guard var record = try await rows.find(TunnelCallRecord.Key(owner: owner, call: call)) else {
         throw FunctionFailure.refused("no call \(call)")
       }
       record.state = .done
-      record.output = Data(answer.utf8).base64EncodedString()
+      record.output = try KtenEncoder().encode(answer).base64EncodedString()
       try await rows.save(record)
     }
   }
@@ -62,12 +64,12 @@ struct PluginRunDispatcherTests {
     #expect(record.state == .sent && record.attempts == 1 && record.device == "mac")
     let call = try #require(try await harness.find(TunnelCallRecord.Key(owner: Self.owner, call: "run-\(run)-1")))
     #expect(call.device == "mac" && call.input.tool == TunnelTool.hostCall.rawValue)
-    let request = try JSONDecoder().decode(SentRequest.self, from: try #require(call.input.request))
+    let request = try KtenDecoder().decode(SentRequest.self, from: try #require(call.input.request))
     #expect(request.plugin == "indexer" && request.operation == "reindex" && request.appID == "indexer")
-    let notice = try JSONDecoder().decode(PluginRunNotice.self, from: request.payload)
+    let notice = try KtenDecoder().decode(PluginRunNotice.self, from: request.payload)
     #expect(notice.run == run && notice.attempt == 1 && notice.payload == Data([7]) && notice.kind == "plugin")
 
-    try await Self.finish(harness, call: "run-\(run)-1", answer: #"{"error":"index locked"}"#)
+    try await Self.finish(harness, call: "run-\(run)-1", answer: SentAnswer(error: "index locked"))
     try await dispatcher.pass()
     record = try #require(try await harness.find(ScheduledRunRecord.Key(owner: Self.owner, run: run)))
     #expect(record.state == .queued && record.error == "index locked" && record.due == Self.start + 30_000)
@@ -80,7 +82,7 @@ struct PluginRunDispatcherTests {
       try await rows.save(device)
     }
     try await dispatcher.pass()
-    try await Self.finish(harness, call: "run-\(run)-2", answer: #"{"payload":"dHJ1ZQ=="}"#)
+    try await Self.finish(harness, call: "run-\(run)-2", answer: SentAnswer(payload: try KtenEncoder().encode(true)))
     try await dispatcher.pass()
     record = try #require(try await harness.find(ScheduledRunRecord.Key(owner: Self.owner, run: run)))
     #expect(record.state == .done && record.attempts == 2 && record.ended == Self.start + 30_000)
@@ -116,5 +118,11 @@ struct PluginRunDispatcherTests {
     var operation: String
     var payload: Data
     var appID: String
+  }
+
+  /// The HSR answer as a computer sends it back.
+  struct SentAnswer: Encodable {
+    var payload: Data?
+    var error: String?
   }
 }

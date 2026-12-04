@@ -1,6 +1,6 @@
 /// A Swift type a generated member, parameter or result has.
 indirect enum AWSSwiftType: Equatable, Sendable {
-  case string, int, int64, double, bool, date, data, document
+  case string, int, int64, double, bool, date, data
   /// A type generated for the service, nested in its namespace.
   case named(String)
   case list(AWSSwiftType)
@@ -20,8 +20,9 @@ indirect enum AWSSwiftType: Equatable, Sendable {
     case .bool: "Bool"
     // The CLI prints timestamps as ISO 8601 text.
     case .date: "String"
-    case .data: "Data"
-    case .document: "HSRJSONValue"
+    // The CLI reads and prints blobs as base64 text, which crosses HSR as
+    // text: Kten keeps text and bytes apart.
+    case .data: "String"
     case .named(let name): name
     case .list(let element): "[\(element.code)]"
     case .map(let value): "[String: \(value.code)]"
