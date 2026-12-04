@@ -199,7 +199,9 @@ struct DockedComposer: View {
           .padding(.horizontal, sideInset(open: open))
           .padding(.bottom, 8)
           .transition(.move(edge: .bottom).combined(with: .opacity))
-      } else if !permanentThread, !Platform.isTouchDevice, model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
+      // Above the new-chat composer on every device, iPhone included
+      // (docs/DATA.md, Where a conversation works).
+      } else if !permanentThread, model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
         WorkContextBar()
           .readableColumn()
           .padding(.bottom, 14)

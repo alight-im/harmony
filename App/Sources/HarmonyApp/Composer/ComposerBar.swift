@@ -173,19 +173,11 @@ struct ComposerBar: View {
           }
           // At rest the trailing control is the microphone alone, as the
           // reference composer has it. Once there is something to send (or
-          // a reply to stop) it gives its place to send/stop with the same
-          // 44-point frame, so the glass never jumps.
-          ZStack {
-            if ComposerRules.stops(isReplying: model.isReplying, draft: replyingTo == nil ? text : "") || canSend {
-              actionButton
-                .transition(.scale(scale: 0.72).combined(with: .opacity))
-            } else {
-              voiceButton
-                .transition(.scale(scale: 0.72).combined(with: .opacity))
-            }
-          }
-          .frame(width: 44, height: 44)
-          .animation(.snappy(duration: 0.18), value: ComposerRules.stops(isReplying: model.isReplying, draft: replyingTo == nil ? text : "") || canSend)
+          // a reply to stop) the same button becomes send/stop: one 44-point
+          // frame whose symbol changes with SF Symbols' own replace
+          // transition, as in Messages, never two buttons faded over
+          // each other.
+          trailingButton
         }
       }
     }
@@ -207,79 +199,103 @@ struct ComposerBar: View {
     .animation(.snappy(duration: 0.25), value: notice)
   }
 
-  /// Dictation into the field (``ComposerDictation``): the microphone in
-  /// the field's color, a live waveform while it listens. The Mac has no
-  /// dictation here yet, so its microphone stays dimmed.
-  @ViewBuilder private var voiceButton: some View {
+  /// Whether the trailing button sends or stops rather than dictates.
+  private var sendsOrStops: Bool {
+    ComposerRules.stops(isReplying: model.isReplying, draft: replyingTo == nil ? text : "") || canSend
+  }
+
+  /// Whether dictation is listening; the Mac has no dictation here yet.
+  private var isListening: Bool {
     #if os(iOS)
-      Button {
-        if dictation.isListening {
-          dictation.stop()
-        } else {
-          let binding = $text
-          Task { await dictation.start(after: text) { binding.wrappedValue = $0 } }
-        }
-      } label: {
-        Image(systemName: dictation.isListening ? "waveform" : "mic")
-          .font(.title3.weight(.medium))
-          .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
-          .foregroundStyle(Color.alightLabel)
-          .frame(width: 38, height: 38)
-          .frame(width: 44, height: 44)
-          .contentShape(Circle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
-      .errorBanner(dictation.failure)
-      .onChange(of: replyingTo) { _, _ in dictation.stop() }
-      .onDisappear { dictation.stop() }
+      dictation.isListening
     #else
-      Image(systemName: "mic")
-        .font(.title3.weight(.medium))
-        .foregroundStyle(Color.alightLabel.opacity(0.35))
-        .frame(width: 38, height: 38)
-        .frame(width: 44, height: 44)
-        .accessibilityLabel("Voice input, not available on the Mac yet")
+      false
     #endif
   }
 
-  /// Send, or stop while a reply is running and nothing is typed. One view
-  /// for both, so the swap never fades one button out while the other fades
-  /// in elsewhere. Text typed while a reply runs goes into it at once; the
-  /// button's menu (a long press) holds it for the reply's next step
-  /// instead (docs/DATA.md, Steering).
-  private var actionButton: some View {
+  /// The composer's one trailing button.
+  ///
+  /// - At rest: dictation into the field (``ComposerDictation``), the
+  ///   microphone in the field's color and a live waveform while it
+  ///   listens. The Mac has no dictation here yet, so its microphone stays
+  ///   dimmed.
+  /// - With something to send: send, a filled disc.
+  /// - While a reply runs and nothing is typed: stop, a grey disc.
+  ///
+  /// Text typed while a reply runs goes into it at once; the button's menu
+  /// (a long press) holds it for the reply's next step instead
+  /// (docs/DATA.md, Steering).
+  private var trailingButton: some View {
     let stops = ComposerRules.stops(isReplying: model.isReplying, draft: replyingTo == nil ? text : "")
+    let sends = sendsOrStops
     let steers = !stops && ComposerRules.steers(isReplying: model.isReplying)
     let lit = !stops && canSend
+    let listening = isListening && !sends
+    let symbol = stops ? "stop.fill" : sends ? "paperplane.fill" : listening ? "waveform" : "mic"
+    let dictates = !sends && !Platform.isMac
     return Button {
-      if stops { onStop() } else { onSend() }
+      if stops {
+        onStop()
+      } else if sends {
+        onSend()
+      } else {
+        toggleDictation()
+      }
     } label: {
       Group {
         if model.isStopping {
           // The stop shows at once; the reply ends when the server has it.
           ProgressView().controlSize(.small)
         } else {
-          Image(systemName: stops ? "stop.fill" : "paperplane.fill")
+          Image(systemName: symbol)
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.variableColor.iterative, isActive: listening)
         }
       }
       .font(.title3.weight(.medium))
       .frame(width: 38, height: 38)
-      .foregroundStyle(lit ? Color.alightRaised : stops ? Color.alightLabel : Color.secondary)
+      .foregroundStyle(
+        lit ? Color.alightRaised : sends || dictates ? Color.alightLabel : Color.alightLabel.opacity(0.35))
       // Filled only once it does something: black to send, grey to stop;
-      // no disc at all while there is nothing to send.
+      // no disc while it dictates.
       .alightSurface(.tinted(lit ? Color.alightLabel : stops ? Color.alightRaised : Color.clear), in: Circle())
       .frame(width: 44, height: 44)
       .contentShape(Circle())
+      .animation(.snappy(duration: 0.25), value: symbol)
+      .animation(.snappy(duration: 0.2), value: lit)
     }
     .buttonStyle(.plain)
-    .disabled((!stops && !canSend) || model.isStopping)
+    .disabled(model.isStopping || (!sends && !dictates))
     .contextMenu {
       if steers, canSend {
         Button("Send Now", systemImage: "paperplane", action: onSend)
         Button("Send After This Step", systemImage: "clock.arrow.circlepath", action: onSendAtNextStep)
       }
     }
-    .accessibilityLabel(model.isStopping ? "Stopping" : stops ? "Stop" : steers ? "Send into the reply" : "Send")
+    .accessibilityLabel(
+      model.isStopping
+        ? "Stopping"
+        : stops
+          ? "Stop" : steers && sends ? "Send into the reply" : sends ? "Send" : !dictates
+            ? "Voice input, not available on the Mac yet" : listening ? "Stop dictation" : "Dictate")
+    #if os(iOS)
+      .errorBanner(dictation.failure)
+      .onChange(of: replyingTo) { _, _ in dictation.stop() }
+      // Sending takes over from dictation, as the microphone used to leave.
+      .onChange(of: sends) { _, sends in if sends { dictation.stop() } }
+      .onDisappear { dictation.stop() }
+    #endif
+  }
+
+  /// Starts dictation into the field, or stops it while it listens.
+  private func toggleDictation() {
+    #if os(iOS)
+      if dictation.isListening {
+        dictation.stop()
+      } else {
+        let binding = $text
+        Task { await dictation.start(after: text) { binding.wrappedValue = $0 } }
+      }
+    #endif
   }
 }
