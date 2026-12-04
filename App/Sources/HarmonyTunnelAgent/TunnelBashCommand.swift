@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 import Foundation
 import HarmonyCore
 import HarmonyHSR
@@ -180,3 +181,4 @@ enum TunnelBashCommand {
     }
   }
 }
+#endif

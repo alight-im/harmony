@@ -1,3 +1,4 @@
+#if os(macOS) || os(Linux)
 import Foundation
 import HarmonyClient
 import HarmonyCore
@@ -331,3 +332,4 @@ private enum HSRRunnerError: Error, Sendable, LocalizedError {
     }
   }
 }
+#endif
