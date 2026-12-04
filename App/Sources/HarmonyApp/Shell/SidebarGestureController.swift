@@ -2,14 +2,12 @@ import Foundation
 
 /// Decides where a finished sidebar drag settles.
 struct SidebarGestureController {
-  /// Progress past which a released drag opens the sidebar.
-  let openThreshold: CGFloat = 0.42
-  /// Progress below which a drag counts as closing.
-  let closeThreshold: CGFloat = 0.30
+  let openThreshold: CGFloat = 0.25
   let geometry: SidebarGeometry
 
-  /// Whether a drag that ended should leave the sidebar open, from where it
-  /// was released and where its velocity was carrying it.
+  /// An overlay travels a fraction of the screen, not a full drawer width.
+  var travel: CGFloat { SidebarMotion.dragTravel }
+
   /// Whether a drag that let go at `currentProgress` ends with the sidebar
   /// open. It goes by direction and fling: a drag that started open closes
   /// once the release (with the fling carried on) would take it a quarter of
@@ -21,7 +19,7 @@ struct SidebarGestureController {
     currentProgress: CGFloat,
     startedOpen: Bool
   ) -> Bool {
-    let predicted = currentProgress + (predictedEndTranslationWidth - translationWidth) / max(geometry.openOffset, 1)
-    return startedOpen ? predicted > 0.75 : predicted > 0.25
+    let predicted = currentProgress + (predictedEndTranslationWidth - translationWidth) / max(travel, 1)
+    return startedOpen ? predicted > 1 - openThreshold : predicted > openThreshold
   }
 }

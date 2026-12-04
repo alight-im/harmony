@@ -12,8 +12,8 @@ struct SidebarSectionTitle: View {
   var body: some View {
     HStack {
       Text(title)
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .font(Platform.isTouchDevice ? .body.weight(.medium) : .subheadline)
+        .foregroundStyle(Platform.isTouchDevice ? Color.primary : Color.secondary)
       Spacer()
       if let isExpanded {
         Image(systemName: "chevron.up")
@@ -22,9 +22,9 @@ struct SidebarSectionTitle: View {
           .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : 180))
       }
     }
-    .padding(.horizontal, 8)
-    .padding(.top, 14)
-    .padding(.bottom, 2)
+    .padding(.horizontal, Platform.isTouchDevice ? 10 : 8)
+    .padding(.top, Platform.isTouchDevice ? 36 : 14)
+    .padding(.bottom, Platform.isTouchDevice ? 12 : 2)
     .frame(minHeight: AlightMetrics.minimumTapTarget)
     .contentShape(Rectangle())
     .onTapGesture {

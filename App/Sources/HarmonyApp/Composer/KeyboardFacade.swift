@@ -77,10 +77,8 @@
       onScreenKeyboard(logsFailure: false)?.frame
     }
 
-    /// The input host's frame in its window, found by walking the app's
-    /// windows — catches a keyboard the active-keyboard path misses, which
-    /// on iOS 27 is most of them: the keyboard draws via the input system
-    /// then and `onScreenKeyboard` gives up before looking for the host.
+    /// The input host can report a frame even while the keyboard is
+    /// transitioning and the active keyboard view is detached.
     static func inputHostFrame() -> CGRect? {
       guard let host = inputHost(), let window = host.window else { return nil }
       let frame = host.convert(host.bounds, to: window)
@@ -101,10 +99,11 @@
       guard let active = classMethod(keyboardClass, "activeKeyboard", as: Getter.self),
         let usesInputSystemUI = classMethod(keyboardClass, "usesInputSystemUI", as: BoolGetter.self)
       else { return fail("missing class methods") }
-      if usesInputSystemUI(keyboardClass, NSSelectorFromString("usesInputSystemUI")) {
-        return fail("usesInputSystemUI")
-      }
-      let object = active(keyboardClass, NSSelectorFromString("activeKeyboard"))?.takeUnretainedValue()
+      // The input system presents the keyboard in a separate window.
+      // Its visible host can supply a native snapshot even when the
+      // active keyboard view is unavailable to the app.
+      let remote = usesInputSystemUI(keyboardClass, NSSelectorFromString("usesInputSystemUI"))
+      let object = remote ? nil : active(keyboardClass, NSSelectorFromString("activeKeyboard"))?.takeUnretainedValue()
       // On iOS 27 the active keyboard view is often out of any window; the
       // input host in the keyboard's window draws it then.
       let source: UIView

@@ -1,15 +1,17 @@
 import HarmonyCore
 import SwiftUI
 
-/// Presents the shell's ``ShellPresentation`` from the shell's root view, so
-/// the system draws it over the whole window: a sheet dims and recedes the
-/// sidebar and the page together, and a sheet's own pull-down works as in
-/// every system sheet.
-///
-/// It draws nothing and takes no touches; it only has to sit in the root
-/// hosting controller, where the presentations it carries are made from.
+extension EnvironmentValues {
+  /// Namespace for the springboard-like liquid-glass zoom transition from the
+  /// sidebar profile icon into full-screen Settings.
+  @Entry var settingsZoomNamespace: Namespace.ID? = nil
+}
+
+/// Anchors presentations at the window root so they cover both the sidebar
+/// and the page. On iPhone, Settings opens from the sidebar profile button.
 struct ShellPresentationHost: View {
   @Binding var presentation: ShellPresentation?
+  let settingsZoomNamespace: Namespace.ID
   /// Shows what search picked once the sidebar has closed.
   let navigate: (PendingNavigation) -> Void
 
@@ -22,13 +24,11 @@ struct ShellPresentationHost: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
-    // Settings is a page sheet, as `AlightSettings` is made to be: pulled
-    // down from its top while its list is scrolled to the top, it follows
-    // the finger and closes, as system sheets do.
-    .sheet(isPresented: Platform.isPhone ? isPresented(.settings) : .constant(false)) {
-      SettingsView { presentation = nil }
-    }
     #if os(iOS)
+      .fullScreenCover(isPresented: Platform.isPhone ? isPresented(.settings) : .constant(false)) {
+        SettingsView { presentation = nil }
+          .navigationTransition(.zoom(sourceID: "harmony.settings.profile", in: settingsZoomNamespace))
+      }
       .fullScreenCover(isPresented: isPresented(.search)) { search }
     #else
       .sheet(isPresented: isPresented(.search)) { search.frame(minWidth: 560, minHeight: 520) }

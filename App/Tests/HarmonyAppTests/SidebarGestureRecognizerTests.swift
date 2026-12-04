@@ -8,26 +8,23 @@
   /// the finger, on real UIKit recognizers.
   @MainActor
   @Suite struct SidebarGestureRecognizerTests {
-    /// A swipe on the sidebar or the page never also taps what it started
-    /// on: once a sidebar pan has the touch, only a scroll view's own pan
-    /// keeps tracking it.
-    @Test func testSidebarPanLetsOnlyScrollingRunAlongside() {
+    @Test func onlyScrollPansWaitForSidebarDirection() {
       let scrollView = UIScrollView()
-      #expect(SidebarPanCompanions.mayRecognize(alongside: scrollView.panGestureRecognizer))
+      #expect(SidebarPanCompanions.shouldWaitForSidebar(scrollView.panGestureRecognizer))
 
       let row = UIView()
       let tap = UITapGestureRecognizer()
       let press = UILongPressGestureRecognizer()
       let otherPan = UIPanGestureRecognizer()
       for recognizer in [tap, press, otherPan] { row.addGestureRecognizer(recognizer) }
-      #expect(!SidebarPanCompanions.mayRecognize(alongside: tap))
-      #expect(!SidebarPanCompanions.mayRecognize(alongside: press))
-      #expect(!SidebarPanCompanions.mayRecognize(alongside: otherPan))
+      #expect(!SidebarPanCompanions.shouldWaitForSidebar(tap))
+      #expect(!SidebarPanCompanions.shouldWaitForSidebar(press))
+      #expect(!SidebarPanCompanions.shouldWaitForSidebar(otherPan))
 
       // A tap added to a scroll view is still a tap.
       let tapOnScrollView = UITapGestureRecognizer()
       scrollView.addGestureRecognizer(tapOnScrollView)
-      #expect(!SidebarPanCompanions.mayRecognize(alongside: tapOnScrollView))
+      #expect(!SidebarPanCompanions.shouldWaitForSidebar(tapOnScrollView))
     }
 
     /// The window can receive an opening swipe from its interior. Navigation
@@ -35,11 +32,13 @@
     @Test func openPanAcceptsInteriorSwipesAndYieldsToNavigation() throws {
       let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
       let navigation = UINavigationController(rootViewController: UIViewController())
-      window.rootViewController = navigation
-      navigation.loadViewIfNeeded()
+      // A hidden test window can defer loading its root controller. Attach
+      // the navigation view so the host receives didMoveToWindow.
+      window.addSubview(navigation.view)
       navigation.pushViewController(UIViewController(), animated: false)
       let host = SidebarOpenPanHostView()
       navigation.view.addSubview(host)
+      try #require(host.window === window)
       host.update(isEnabled: true)
 
       let pans = (window.gestureRecognizers ?? []).compactMap { $0 as? UIPanGestureRecognizer }
@@ -51,8 +50,9 @@
 
       let tap = UITapGestureRecognizer()
       UIView().addGestureRecognizer(tap)
-      #expect(host.gestureRecognizer(openPan, shouldRecognizeSimultaneouslyWith: tap) == false)
-      #expect(host.gestureRecognizer(openPan, shouldRecognizeSimultaneouslyWith: UIScrollView().panGestureRecognizer))
+      #expect(!host.gestureRecognizer(openPan, shouldBeRequiredToFailBy: tap))
+      let scroll = UIScrollView()
+      #expect(host.gestureRecognizer(openPan, shouldBeRequiredToFailBy: scroll.panGestureRecognizer))
 
       host.update(isEnabled: false)
       #expect(!openPan.isEnabled)
@@ -78,7 +78,9 @@
       let closePan = try #require((window.gestureRecognizers ?? []).first { $0.delegate === host })
       let rowTap = UITapGestureRecognizer()
       UIView().addGestureRecognizer(rowTap)
-      #expect(host.gestureRecognizer(closePan, shouldRecognizeSimultaneouslyWith: rowTap) == false)
+      #expect(!host.gestureRecognizer(closePan, shouldBeRequiredToFailBy: rowTap))
+      let scroll = UIScrollView()
+      #expect(host.gestureRecognizer(closePan, shouldBeRequiredToFailBy: scroll.panGestureRecognizer))
     }
   }
 #endif

@@ -5,6 +5,7 @@
 
   /// Opens the sidebar with a rightward swipe across the conversation.
   struct SidebarOpenPanBridge: UIViewRepresentable {
+    let backdrop: SidebarBackdropCapture
     var isEnabled: Bool
     var shouldBegin: (CGSize) -> Bool
     var onChanged: (SidebarOpenPanValue) -> Void
@@ -12,6 +13,7 @@
 
     func makeUIView(context: Context) -> SidebarOpenPanHostView {
       let view = SidebarOpenPanHostView()
+      backdrop.host = view
       configure(view)
       return view
     }
@@ -78,9 +80,9 @@
 
     func gestureRecognizer(
       _ gestureRecognizer: UIGestureRecognizer,
-      shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+      shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-      SidebarPanCompanions.mayRecognize(alongside: otherGestureRecognizer)
+      SidebarPanCompanions.shouldWaitForSidebar(otherGestureRecognizer)
     }
 
     /// A pushed screen's Back swipe gets first refusal.
@@ -155,7 +157,8 @@
         predictedEndTranslation: CGSize(
           width: translation.width + velocityPoint.x * 0.20,
           height: translation.height + velocityPoint.y * 0.20
-        )
+        ),
+        velocity: CGSize(width: velocityPoint.x, height: velocityPoint.y)
       )
     }
   }

@@ -54,15 +54,12 @@
       if let recognizer { recognizer.view?.removeGestureRecognizer(recognizer) }
     }
 
-    /// Only a scroll view's pan runs alongside: a row's tap or the shield's
-    /// tap under the finger fails once the close drag begins, so the swipe
-    /// that closes the sidebar never also opens the row it started on
-    /// (``SidebarPanCompanions``).
+    /// A diagonal close must not move the list under the finger.
     func gestureRecognizer(
       _ gestureRecognizer: UIGestureRecognizer,
-      shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+      shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-      SidebarPanCompanions.mayRecognize(alongside: otherGestureRecognizer)
+      SidebarPanCompanions.shouldWaitForSidebar(otherGestureRecognizer)
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {

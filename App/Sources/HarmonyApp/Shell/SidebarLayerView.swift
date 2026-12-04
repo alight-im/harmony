@@ -7,7 +7,7 @@ import SwiftUI
   import UIKit
 #endif
 
-/// The sidebar: the four top-level destinations, the conversations in a
+/// The sidebar: the top-level destinations, the conversations in a
 /// folding Pinned group and in Chats, and the floating bottom controls for a
 /// new chat, search and settings.
 struct SidebarLayerView: View {
@@ -15,12 +15,15 @@ struct SidebarLayerView: View {
   var navigate: (PendingNavigation) -> Void
   /// Asks the shell to show something behind the sidebar, leaving it open.
   var show: (PendingNavigation) -> Void
+  var playback: SidebarPlayback?
   @Environment(BrowserStore.self) private var browser: BrowserStore?
   @Environment(AppModel.self) private var model
+  @Environment(SessionManager.self) private var session
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   /// Settings, search and the conversations' prompts are presented by the
   /// shell, over the whole window (``ShellPresentation``).
   @Environment(\.presentFromShell) private var presentFromShell
+  @Environment(\.settingsZoomNamespace) private var settingsZoomNamespace
   /// Whether the Pinned group is open.
   @State private var pinnedExpanded = true
   /// Whether every pinned conversation shows, not only the first few.
@@ -31,17 +34,18 @@ struct SidebarLayerView: View {
   @State private var recentsShown = 50
 
   var body: some View {
+    if let browser {
+      sidebar.switchesSpaces(browser)
+    } else {
+      sidebar
+    }
+  }
+
+  private var sidebar: some View {
     ScrollView {
       VStack(spacing: 10) {
-        if !Platform.isTouchDevice {
-          SidebarHeaderView(
-            // Switching between Chat and Work keeps the sidebar open, so the
-            // new mode's conversations can be picked straight away.
-            onSwitch: { show(.newConversation) })
-        }
-        // The touch sidebar leads with the same four sections as the tab
-        // bar; its first section title brings its own space above it, as it
-        // does between Pinned and Chats.
+        SidebarHeaderView(onSwitch: { show(.newConversation) })
+          .padding(.leading, Platform.isTouchDevice ? 10 : 0)
         VStack(spacing: 0) {
           pages
           conversations
@@ -49,25 +53,56 @@ struct SidebarLayerView: View {
       }
       .padding(.horizontal, 18)
       .padding(.top, topInset)
+      .modifier(TransitionLayer(playback: playback, part: .list))
     }
     .scrollIndicators(.hidden)
-    // The system's soft edge: rows blur away under the buttons, as in
-    // Apple's and Claude's sidebars. The bar also keeps the last rows
-    // scrollable clear of the buttons.
+    .scrollDisabled(playback != nil && playback?.interaction != .sidebar)
+    .scrollEdgeEffectStyle(.soft, for: .top)
     .scrollEdgeEffectStyle(.soft, for: .bottom)
-    .switchesSpaces(browser)
     .safeAreaBar(edge: .bottom) {
-      VStack(spacing: 0) {
-        if let browser { SpaceSwitcher(browser: browser) }
+      if let browser {
+        VStack(spacing: 0) {
+          SpaceSwitcher(browser: browser)
+          bottomArea
+        }
+      } else {
         bottomArea
       }
     }
-    // No outer safe area at all, the keyboard's included: the page's
-    // keyboard stays up while the sidebar is open, and neither the list's
-    // edge nor the buttons may move with it. The top and the buttons are
-    // placed by hand, from the window's own insets; the bar's own inset
-    // still applies inside.
     .ignoresSafeArea()
+    .modifier(TransitionLayer(playback: playback, part: .foreground))
+  }
+
+  private var bottomArea: some View {
+    HStack {
+      newChatButton.modifier(TransitionLayer(playback: playback, part: .newChat))
+      Spacer(minLength: 12)
+      quickControls.modifier(TransitionLayer(playback: playback, part: .controls))
+    }
+    .padding(.horizontal, bottomEdgeSpacing)
+    .padding(.top, 8)
+    .padding(.bottom, bottomEdgeSpacing + Self.bottomOverhang)
+    .frame(maxWidth: .infinity)
+  }
+
+  /// Keep the scroll view, conversation rows and glass controls out of the refresh loop.
+  private struct TransitionLayer: ViewModifier {
+    enum Part { case foreground, list, newChat, controls }
+    let playback: SidebarPlayback?
+    let part: Part
+
+    func body(content: Content) -> some View {
+      if let frame = playback?.frame {
+        switch part {
+        case .foreground: content.opacity(frame.foregroundOpacity)
+        case .list: content.offset(x: frame.offset).opacity(frame.relativeOpacity(frame.list))
+        case .newChat: content.opacity(frame.relativeOpacity(frame.newChat))
+        case .controls: content.opacity(frame.relativeOpacity(frame.controls))
+        }
+      } else {
+        content
+      }
+    }
   }
 
   // MARK: Conversations
@@ -152,7 +187,7 @@ struct SidebarLayerView: View {
 
   // MARK: Pages
 
-  /// The Bot is available from the sidebar on both Mac and touch devices.
+  /// The phone keeps Bot in the tab bar. Larger layouts also offer it here.
   private var pages: some View {
     VStack(alignment: .leading, spacing: 3) {
       if Platform.isTouchDevice {
@@ -160,7 +195,9 @@ struct SidebarLayerView: View {
           model.mode = .chat
           navigate(.newConversation)
         }
-        navButton(title: "Bot", icon: "flower") { navigate(.page(.bot)) }
+        if !Platform.isPhone {
+          navButton(title: "Bot", icon: "flower") { navigate(.page(.bot)) }
+        }
         navButton(title: "Work", icon: "chevron.left.forwardslash.chevron.right") {
           model.mode = .work
           navigate(.page(.work))
@@ -180,16 +217,16 @@ struct SidebarLayerView: View {
   private func navButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
     HStack(spacing: 16) {
       Image(systemName: icon)
-        .font(Platform.isTouchDevice ? .title3 : .body)
+        .font(Platform.isTouchDevice ? .title2.weight(.medium) : .body)
         .frame(width: 27, alignment: .leading)
       Text(title)
         .lineLimit(1)
       Spacer()
     }
-    .font(Platform.isTouchDevice ? .title3 : .body)
+    .font(Platform.isTouchDevice ? .title2.weight(.medium) : .body)
     .foregroundStyle(.primary)
-    .padding(.horizontal, 6)
-    .frame(minHeight: Platform.isTouchDevice ? 50 : AlightMetrics.minimumTapTarget)
+    .padding(.horizontal, Platform.isTouchDevice ? 10 : 6)
+    .frame(minHeight: Platform.isTouchDevice ? 53 : AlightMetrics.minimumTapTarget)
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
@@ -197,21 +234,6 @@ struct SidebarLayerView: View {
   }
 
   // MARK: Bottom bar
-
-  /// The bottom bar, over the system's soft edge, pinned to the window's
-  /// bottom: the labeled New capsule opposite search and settings.
-  private var bottomArea: some View {
-    HStack {
-      newChatButton
-      Spacer(minLength: 12)
-      quickControls
-    }
-    .padding(.horizontal, 16)
-    .padding(.top, 8)
-    // The bar hangs below the window with the list; the buttons do not.
-    .padding(.bottom, buttonsBottom + Self.bottomOverhang)
-    .frame(maxWidth: .infinity)
-  }
 
   /// How far the list and its bar reach below the window's bottom edge.
   ///
@@ -236,43 +258,57 @@ struct SidebarLayerView: View {
     #endif
   }
 
-  /// From the window's bottom to the buttons' bottom edge: on a phone, their
-  /// middle sits level with the middle of the composer's button row beside
-  /// them (``DockedComposerMetrics/rowCenter``), so both rows read as one.
-  private var buttonsBottom: CGFloat {
+  /// Equal spacing from the leading, trailing and bottom edges of the window
+  /// so the floating bottom buttons sit concentrically inside the corners.
+  private var bottomEdgeSpacing: CGFloat {
     #if os(iOS) && !targetEnvironment(macCatalyst)
-      return max(0, composerMetrics.rowCenter - 24)
+      return 34
     #else
-      return 12
+      return 16
     #endif
   }
 
-  /// Search and settings in one floating capsule, at standard 48pt liquid-glass size.
+  private var signedInUser: HarmonyUser? {
+    if case .signedIn(let user) = session.state { return user }
+    return nil
+  }
+
+  /// Search and profile/settings as separate real-sized liquid-glass circular
+  /// buttons (no wrapping capsule cap box).
   private var quickControls: some View {
-    HStack(spacing: 0) {
+    HStack(spacing: 10) {
       Button { presentFromShell(.search) } label: {
         Image(systemName: "magnifyingglass")
           .font(.title3.weight(.medium))
-          .frame(width: 50, height: 48)
-          .contentShape(Rectangle())
+          .foregroundStyle(.primary)
+          .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
+          .glassCircle()
+          .expandedTapArea(Constants.floatingButtonTapOutset)
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Search chats")
-      Button { presentFromShell(.settings) } label: {
-        Image(systemName: "gearshape")
-          .font(.title3.weight(.medium))
-          .frame(width: 50, height: 48)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Settings")
+      #if os(iOS)
+        if let settingsZoomNamespace {
+          SidebarProfileButton(user: signedInUser) {
+            presentFromShell(.settings)
+          }
+          .matchedTransitionSource(id: "harmony.settings.profile", in: settingsZoomNamespace) { config in
+            config.clipShape(RoundedRectangle(cornerRadius: AlightMetrics.floatingButtonSize / 2, style: .continuous))
+          }
+        } else {
+          SidebarProfileButton(user: signedInUser) {
+            presentFromShell(.settings)
+          }
+        }
+      #else
+        SidebarProfileButton(user: signedInUser) {
+          presentFromShell(.settings)
+        }
+      #endif
     }
-    .foregroundStyle(.primary)
-    .alightSurface(.glass(interactive: true), in: Capsule())
-    .clipShape(Capsule())
   }
 
-  /// The new-chat button: labeled and capsule-shaped at standard 48pt liquid-glass size.
+  /// The new-chat button at its natural size with liquid-glass primary capsule.
   private var newChatButton: some View {
     Button {
       model.mode = .chat
@@ -286,7 +322,7 @@ struct SidebarLayerView: View {
       }
       .foregroundStyle(Color.alightOnPrimary)
       .padding(.horizontal, 18)
-      .frame(height: 48)
+      .padding(.vertical, 12)
       .glassPrimaryCapsule()
       .contentShape(Capsule())
       .expandedTapArea(Constants.floatingButtonTapOutset)
@@ -297,10 +333,10 @@ struct SidebarLayerView: View {
 
   private var topInset: CGFloat {
     #if os(iOS) && !targetEnvironment(macCatalyst)
-      return composerMetrics.resolvedTopInset
+      return composerMetrics.resolvedTopInset + 14
     #elseif os(iOS)
       let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-      return scene?.keyWindow?.safeAreaInsets.top ?? 0
+      return (scene?.keyWindow?.safeAreaInsets.top ?? 0) + 14
     #else
       return 55
     #endif
