@@ -157,7 +157,8 @@ struct ComposerBar: View {
         } action: { frame in
           flight?.source = frame
         }
-        ComposerAddButton(attachments: attachments, composerFrame: glassFrame)
+        ComposerAddButton(attachments: attachments, composerFrame: glassFrame,
+          showsWorkContext: Platform.isTouchDevice && model.conversation == nil && model.project == nil)
         // Under the field while resting; it comes out with the row.
         ModelPickerChip(model: model, editor: editorProxy)
           .opacity(isComposing ? 1 : 0)

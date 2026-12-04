@@ -163,8 +163,7 @@ struct DockedComposer: View {
   /// The composer, with the Work controls (computer and folder) above it on
   /// the new-chat screen, Chat's home page and Work's alike: every
   /// conversation is made with its computer and folder (docs/DATA.md, Where
-  /// a conversation works). Both composer layouts show the controls, and on
-  /// iOS they move with the keyboard.
+  /// a conversation works). Touch devices offer these controls in the add menu.
   private var composerWithWorkContext: some View {
     ComposerOpenReader(proxy: editorProxy, holdsOpen: !text.isEmpty || !attachments.isEmpty) { open in
       composerStack(open: open)
@@ -182,7 +181,7 @@ struct DockedComposer: View {
           .padding(.horizontal, sideInset(open: open))
           .padding(.bottom, 8)
           .transition(.move(edge: .bottom).combined(with: .opacity))
-      } else if model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
+      } else if !Platform.isTouchDevice, model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
         WorkContextBar()
           .readableColumn()
           .padding(.bottom, 14)

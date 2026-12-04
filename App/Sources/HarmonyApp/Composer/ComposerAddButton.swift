@@ -13,6 +13,8 @@ struct ComposerAddButton: View {
   let attachments: ComposerAttachments?
   /// The composer's frame in the window; the iOS add menu lines up with it.
   var composerFrame: CGRect?
+  var showsWorkContext = false
+  @State private var showingWorkContext = false
   @State private var importingFiles = false
   @State private var pickingPhotos = false
   @State private var showingApps = false
@@ -34,6 +36,18 @@ struct ComposerAddButton: View {
       .photosPicker(isPresented: $pickingPhotos, selection: $photoItems, maxSelectionCount: nil, matching: .images)
       .sheet(isPresented: $showingApps) {
         AppsScreen(close: { showingApps = false })
+      }
+      .sheet(isPresented: $showingWorkContext) {
+        NavigationStack {
+          WorkContextBar()
+            .navigationTitle("Computer and folder")
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { showingWorkContext = false }
+              }
+            }
+        }
+        .presentationDetents([.medium])
       }
       .sheet(isPresented: $showingDeveloper) {
         NavigationStack { DeveloperSettingsView() }
@@ -63,7 +77,9 @@ struct ComposerAddButton: View {
           AddMenuItem(title: "Files", icon: "paperclip") { importingFiles = true },
           AddMenuItem(title: "Apps", icon: "square.grid.2x2") { showingApps = true },
           AddMenuItem(title: "Developer", icon: "hammer") { showingDeveloper = true },
-        ],
+        ] + (showsWorkContext ? [
+          AddMenuItem(title: "Computer and folder", icon: "folder") { showingWorkContext = true }
+        ] : []),
         attachPhoto: attachments.map { attachments in { data in attachments.addPhoto(data) } },
         allPhotos: { pickingPhotos = true },
         composerFrame: composerFrame,
@@ -82,6 +98,9 @@ struct ComposerAddButton: View {
         Button("Photos", systemImage: "photo") { pickingPhotos = true }
         Button("Files", systemImage: "paperclip") { importingFiles = true }
         Button("Apps", systemImage: "square.grid.2x2") { showingApps = true }
+        if showsWorkContext {
+          Button("Computer and folder", systemImage: "folder") { showingWorkContext = true }
+        }
         Button("Developer", systemImage: "hammer") { showingDeveloper = true }
       }
       // Large rows, not the small default most apps show: the menu's rows
