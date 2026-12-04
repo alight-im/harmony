@@ -110,7 +110,6 @@ struct MessageListView: View {
             let driver = scrollDriver
             flight?.toWindow = { _, rect in driver.windowRect(rect) }
             dock?.onMove = { top in driver.composerMoved(to: top) }
-            driver.onAttach = { [weak dock = dock] scrollView in dock?.scrollView = scrollView }
             // The driver asks only while `hasEarlier` holds.
             let window = $windowSize
             driver.onReachTop = { window.wrappedValue += Self.windowPage }

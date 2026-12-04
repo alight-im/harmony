@@ -19,11 +19,7 @@
     }
 
     func updateUIView(_ view: DockView, context: Context) {
-      if view.link !== link {
-        view.link?.stopObservingScrollView(for: view)
-        view.link = link
-        link.observeScrollView(for: view) { [weak view] scrollView in view?.edgeElements.scrollView = scrollView }
-      }
+      view.link = link
       view.metrics = metrics
       view.setHeld(context.environment.isKeyboardHeld)
       var plain = Transaction()
@@ -44,18 +40,29 @@
       }
     }
 
-    final class DockView: UIView {
+    final class DockView: UIView, ComposerBackdropHosting {
       let host = UIHostingController<AnyView>(rootView: AnyView(EmptyView()))
       weak var link: ComposerDockLink?
       var metrics: DockedComposerMetrics?
-      /// Makes the message list's soft bottom edge form behind the composer,
-      /// the way it forms behind a system bar; the edge reaches from the
-      /// composer's top down through the gap and the keyboard.
-      let edgeElements: UIScrollEdgeElementContainerInteraction = {
-        let interaction = UIScrollEdgeElementContainerInteraction()
-        interaction.edge = .bottom
-        return interaction
-      }()
+      private let backdrop = ComposerEdgeBackdrop()
+      private weak var glassMarker: UIView?
+      private var glassRadius: CGFloat = 0
+
+      func setGlassMarker(_ marker: UIView, radius: CGFloat) {
+        glassMarker = marker
+        glassRadius = radius
+        updateBackdrop()
+      }
+
+      private func updateBackdrop() {
+        guard let marker = glassMarker, marker.isDescendant(of: self), !marker.bounds.isEmpty else {
+          backdrop.isHidden = true
+          return
+        }
+        backdrop.isHidden = false
+        backdrop.layout(glass: marker.convert(marker.bounds, to: self), radius: glassRadius, viewport: bounds)
+      }
+
       private let gap: CGFloat
       private var height: NSLayoutConstraint!
       /// Where the composer rests with the keyboard down.
@@ -91,8 +98,8 @@
         host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         host.view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(backdrop)
         addSubview(host.view)
-        host.view.addInteraction(edgeElements)
         keyboardLayoutGuide.usesBottomSafeArea = false
         height = host.view.heightAnchor.constraint(equalToConstant: 0)
         resting = host.view.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -gap)
@@ -358,6 +365,7 @@
       override func layoutSubviews() {
         updateResting()
         super.layoutSubviews()
+        updateBackdrop()
         guard let window else { return }
         syncMeasured()
         reportWindow()

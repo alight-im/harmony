@@ -53,19 +53,12 @@
     /// Tells the driver when a drag or its deceleration comes to rest.
     @ObservationIgnored private lazy var settle = ScrollSettleDelegate { [weak self] in self?.scrollSettled() }
 
-    /// Called with the scroll view once the driver drives it, and at once
-    /// when it already does.
-    var onAttach: ((UIScrollView) -> Void)? {
-      didSet { if let scrollView { onAttach?(scrollView) } }
-    }
-
     func attach(_ scrollView: UIScrollView) {
       guard self.scrollView !== scrollView else { return }
       detach()
       self.scrollView = scrollView
-      onAttach?(scrollView)
-      // The system's soft edge, formed behind the composer (KeyboardDock).
-      scrollView.bottomEdgeEffect.style = .soft
+      // The dock draws the bottom edge around its measured glass cutout.
+      scrollView.bottomEdgeEffect.isHidden = true
       scrollView.topEdgeEffect.style = .soft
       applyInsets()
       scrollView.decelerationRate = .normal

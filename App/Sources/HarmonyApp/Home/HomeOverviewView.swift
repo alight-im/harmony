@@ -29,7 +29,6 @@ struct HomeOverviewView: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         askBar
           .padding(.horizontal, 24)
-          .composerEdgeBackdrop()
           .padding(.bottom, DockedComposerMetrics.tabBarSpacing)
       }
       .alightSurface(.page)
