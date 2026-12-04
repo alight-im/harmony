@@ -34,6 +34,7 @@ struct DockedComposer: View {
   /// one invites the next message.
   var placeholder: String?
 
+  @Namespace private var stackSpace
   @State private var text = ""
   @State private var editorProxy = ComposerEditorProxy()
   /// The message being sent; `.task(id:)` below runs the send for it.
@@ -73,7 +74,7 @@ struct DockedComposer: View {
       .onAppear(perform: takeDraft)
       .onChange(of: focusRequests) { editorProxy.focus() }
       .task(id: editorProxy.isFocused) { await followFocus() }
-      .onChange(of: text) { ComposerDrafts.save(text, for: draftKey) }
+      .onChange(of: text) { ComposerDrafts.save(text, for: draftKey, in: app.localStorage) }
       .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
       .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #else
@@ -82,7 +83,7 @@ struct DockedComposer: View {
         .padding(.bottom, 8)
         .modifier(sendTasks)
         .onAppear(perform: takeDraft)
-        .onChange(of: text) { ComposerDrafts.save(text, for: draftKey) }
+        .onChange(of: text) { ComposerDrafts.save(text, for: draftKey, in: app.localStorage) }
         .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
         .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #endif
@@ -103,8 +104,8 @@ struct DockedComposer: View {
   /// each; a new conversation becoming real on send has an empty field by
   /// then, which clears the new-chat draft.
   private func moveDraft(from old: String, to new: String) {
-    ComposerDrafts.save(text, for: old)
-    text = ComposerDrafts.text(for: new)
+    ComposerDrafts.save(text, for: old, in: app.localStorage)
+    text = ComposerDrafts.text(for: new, in: app.localStorage)
   }
 
   /// The pictures being sent, each from its thumbnail in the composer, to
@@ -148,7 +149,7 @@ struct DockedComposer: View {
   /// Starts with the conversation's draft, or the text "Try in chat" left
   /// for the next new chat, which the composer takes once.
   private func takeDraft() {
-    if text.isEmpty { text = ComposerDrafts.text(for: draftKey) }
+    if text.isEmpty { text = ComposerDrafts.text(for: draftKey, in: app.localStorage) }
     if !app.pendingAttachments.isEmpty {
       attachments.add(app.pendingAttachments)
       app.pendingAttachments = []
@@ -187,7 +188,11 @@ struct DockedComposer: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
       composer(open: open)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(stackSpace)).minY } action: {
+          dock.positionEditor(at: $0)
+        }
     }
+    .coordinateSpace(.named(stackSpace))
     // The Work list's controls come in and go as composing starts and ends.
     .animation(ComposerBar.morph, value: open)
     .animation(.snappy(duration: 0.2), value: mentionMatches.map(\.id))

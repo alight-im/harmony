@@ -45,9 +45,9 @@ struct DeviceAccount: Sendable {
   ///
   /// - Throws: ``SessionError/signedOut`` when the device has no account or
   ///   its sign-in ended elsewhere; ``SessionError/account(_:)`` otherwise.
-  func accessToken() async throws(SessionError) -> String {
+  func accessToken(forSubject subject: String) async throws(SessionError) -> String {
     do {
-      return try await client.accessToken()
+      return try await client.accessToken(forSubject: subject)
     } catch .signedOut {
       throw .signedOut
     } catch {

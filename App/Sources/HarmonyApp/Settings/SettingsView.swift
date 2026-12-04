@@ -44,8 +44,8 @@ struct SettingsView: View {
             Text(user.email ?? "—")
           }
           ConnectionRow()
-          AlightSettingsRow("Alight Account", systemImage: "person.crop.circle") {
-            Text(user.displayName)
+          AlightSettingsLink("Alight Accounts", systemImage: "person.crop.circle") {
+            AlightAccountSwitcher(account: DeviceAccount.device.client)
           }
           AlightSettingsLink("Passkeys", systemImage: "person.badge.key") {
             AlightSettingsPage("Passkeys") {
@@ -91,7 +91,7 @@ struct SettingsView: View {
 
       AlightSettingsAboutSection()
 
-      AlightSettingsSignOutSection("Log Out", footer: "Signs this device out of your Alight Account, in every Alight app.") {
+      AlightSettingsSignOutSection("Log Out", footer: "Signs out of the active account in every Alight app on this device.") {
         await session.signOut()
       }
     }

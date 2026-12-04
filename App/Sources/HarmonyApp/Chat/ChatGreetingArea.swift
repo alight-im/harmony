@@ -1,30 +1,20 @@
 import SwiftUI
 
-/// Centers the new-chat greeting between the header and the docked
-/// composer's top edge, following the composer as the keyboard moves it.
+/// Centers the greeting between the navigation bar and the editor itself.
+/// Work and attachment controls above the editor never define that boundary.
 struct ChatGreetingArea<Content: View>: View {
   let dock: ComposerDockLink
   @ViewBuilder var content: Content
-  /// The composer's top edge in window coordinates, once the dock reports it.
-  @State private var composerTop: CGFloat?
 
   var body: some View {
     GeometryReader { geometry in
       let frame = geometry.frame(in: .global)
-      // The area runs under the navigation bar; its safe area is the bar.
       let top = geometry.safeAreaInsets.top
-      let bottom = min((composerTop ?? frame.maxY - 120) - frame.minY, geometry.size.height)
+      let bottom = dock.editorTop.map { $0 - frame.minY } ?? geometry.size.height
+      let visibleBottom = min(max(bottom, top), geometry.size.height)
       content
-        .position(x: geometry.size.width / 2, y: (top + max(bottom, top)) / 2)
-    }
-    .onAppear {
-      dock.onMove = { top in
-        if composerTop == nil {
-          composerTop = top
-        } else {
-          withAnimation(.easeOut(duration: 0.25)) { composerTop = top }
-        }
-      }
+        .position(x: geometry.size.width / 2, y: (top + visibleBottom) / 2)
+        .animation(.easeOut(duration: 0.25), value: dock.editorTop)
     }
   }
 }

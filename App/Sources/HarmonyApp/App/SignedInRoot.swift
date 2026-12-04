@@ -39,7 +39,7 @@ struct SignedInRoot: View {
       var recoveredCorruption = false
       do {
         while !Task.isCancelled {
-          let opened = try await AppModel.open(user: user.id, endpoint: endpoint, session: session)
+          let opened = try await AppModel.open(user: user, endpoint: endpoint, session: session)
           if Task.isCancelled {
             try await opened.close()
             return

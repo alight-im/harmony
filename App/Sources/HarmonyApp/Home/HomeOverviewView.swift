@@ -50,8 +50,10 @@ struct HomeOverviewView: View {
 
   private var greeting: some View {
     VStack(alignment: .leading, spacing: 7) {
-      Text(Self.greetingText)
-        .font(.system(.largeTitle, design: .serif, weight: .bold))
+      TimelineView(.everyMinute) { context in
+        Text(HarmonyGreeting.title(at: context.date))
+          .font(.system(.largeTitle, design: .serif, weight: .bold))
+      }
       Text("Pick up where you left off.")
         .font(.title3)
         .foregroundStyle(.secondary)
@@ -114,16 +116,6 @@ struct HomeOverviewView: View {
       }
     }
     .animation(.snappy(duration: 0.24), value: conversations.map(\.conversation))
-  }
-
-  private static var greetingText: String {
-    let hour = Calendar.current.component(.hour, from: Date())
-    switch hour {
-    case 5..<12: return "Good morning"
-    case 12..<17: return "Good afternoon"
-    case 17..<22: return "Good evening"
-    default: return "Good night"
-    }
   }
 }
 

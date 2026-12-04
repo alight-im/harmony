@@ -34,16 +34,14 @@ final class SessionManager {
   private var profile: DeviceAccountProfile?
   /// The Harmony account the server linked `profile` to.
   private var linked: HarmonyUser?
-  /// The account signed in when the app last ran. Until the device's account
-  /// has been read and linked, a remembered account of the same person is
-  /// taken as signed in, so the app opens on its local data at once instead
-  /// of waiting on the network.
+  /// The last verified Harmony account, restored from the local cache only
+  /// after its Alight Account matches the device's current selection.
   private var remembered: HarmonyUser?
   /// Why the last link attempt failed, for the linking screen.
   private(set) var linkFailure: String?
 
   var state: State {
-    guard loaded else { return remembered.map(State.signedIn) ?? .restoring }
+    guard loaded else { return .restoring }
     guard let profile else { return .signedOut }
     if let linked, linked.subject == profile.subject { return .signedIn(linked) }
     if let remembered, remembered.belongs(to: profile) { return .signedIn(remembered) }
@@ -81,18 +79,21 @@ final class SessionManager {
     var delay = Duration.seconds(2)
     while !Task.isCancelled, let profile, profile.subject == request.subject {
       do {
-        let token = try await account.accessToken()
+        let token = try await account.accessToken(forSubject: request.subject)
         let owner = try await AccountOwnerLookup.owner(base: request.base, token: token)
+        guard !Task.isCancelled, self.profile?.subject == request.subject else { return }
         linked = HarmonyUser(owner: owner, profile: profile)
         linkFailure = nil
         remember()
         ClerkKeychainItems.removeOnce(defaults: defaults)
         return
       } catch let error as AccountOwnerLookupError {
+        guard !Task.isCancelled, self.profile?.subject == request.subject else { return }
         Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
         linkFailure = error.message
         if case .refused = error { return }
       } catch {
+        guard !Task.isCancelled, self.profile?.subject == request.subject else { return }
         Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
         linkFailure = "\(error)"
         if case SessionError.signedOut = error { return }
@@ -132,21 +133,23 @@ final class SessionManager {
   /// Alight app on it.
   func signOut() async {
     await account.signOut()
-    profile = nil
+    profile = await account.profile()
     linked = nil
     loaded = true
     remember()
   }
 
-  /// A fresh access token for the sync connection.
-  ///
-  /// - Throws: ``SessionError/signedOut`` when nobody is signed in.
+  /// A token for the current Harmony user, for account settings.
   func token() async throws(SessionError) -> String {
-    // A launch on the remembered account asks before the account is read.
-    if !loaded {
-      for await isLoaded in Observations({ self.loaded }) where isLoaded { break }
-    }
-    return try await account.accessToken()
+    guard case .signedIn(let user) = state else { throw .signedOut }
+    return try await token(for: user)
+  }
+
+  /// A sync connection never authenticates as an account selected later.
+  func token(for user: HarmonyUser) async throws(SessionError) -> String {
+    guard let profile, user.belongs(to: profile),
+          case .signedIn(let active) = state, active.id == user.id else { throw .signedOut }
+    return try await account.accessToken(forSubject: profile.subject)
   }
 }
 

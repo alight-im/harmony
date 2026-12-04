@@ -39,16 +39,19 @@ final class AppModel {
   let workFolders: WorkFoldersModel
   /// The computers set up to run Work's tools.
   let tunnelDevices: TunnelDevicesModel
+  /// Device preferences and drafts for the account that owns this replica.
+  let localStorage: AccountLocalStorage
+
   /// The computer every new conversation, chat or Work, works on: a tunnel
   /// device, or `nil` for the server (Cloud). Picked in the Work controls
   /// and kept on this device, so the next conversation starts where the last
   /// one was (docs/DATA.md, Where a conversation works).
-  var workDevice: String? = UserDefaults.standard.string(forKey: "work.device") {
-    didSet { UserDefaults.standard.set(workDevice, forKey: "work.device") }
+  var workDevice: String? {
+    didSet { localStorage.set(workDevice, forKey: "work.device") }
   }
   /// The Work folder last picked in the Work controls, kept on this device.
-  var workFolder: String? = UserDefaults.standard.string(forKey: "work.folder") {
-    didSet { UserDefaults.standard.set(workFolder, forKey: "work.folder") }
+  var workFolder: String? {
+    didSet { localStorage.set(workFolder, forKey: "work.folder") }
   }
   /// The folder a new conversation, chat or Work, is made with: the last
   /// picked while it is on ``workDevice``, else that computer's first
@@ -113,7 +116,13 @@ final class AppModel {
   private let preferenceEditSink: AsyncStream<PreferenceEdit>.Continuation
 
   /// Wraps an already built connection.
-  init(connection: HarmonyConnection, minter: Minter = .system, files: FileTransfer? = nil) {
+  init(
+    connection: HarmonyConnection, minter: Minter = .system, files: FileTransfer? = nil, ownerID: String? = nil
+  ) {
+    let storage = AccountLocalStorage(ownerID: ownerID)
+    localStorage = storage
+    workDevice = storage.string(forKey: "work.device")
+    workFolder = storage.string(forKey: "work.folder")
     self.connection = connection
     self.minter = minter
     self.files = files
@@ -135,8 +144,8 @@ final class AppModel {
   /// after ``run()`` returns.
   ///
   /// - Throws: When the replica's directory cannot be opened.
-  static func open(user: String, endpoint: ServerEndpoint, session: SessionManager) async throws -> AppModel {
-    let directory = replicaDirectory(user: user)
+  static func open(user: HarmonyUser, endpoint: ServerEndpoint, session: SessionManager) async throws -> AppModel {
+    let directory = replicaDirectory(user: user.id)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let replica = try await Replica.harmony(in: directory)
     let tracking: ConversationTracking
@@ -151,11 +160,11 @@ final class AppModel {
     let trust: SyncTrust = endpoint.trustRoots.map { .roots(path: $0) } ?? .systemRoots
     let transport = QUICSyncTransport(replica: replica, host: endpoint.host, port: endpoint.port, trust: trust)
     let connection = HarmonyConnection(
-      replica: replica, tracking: tracking, transport: transport, credentials: { try await session.token() })
+      replica: replica, tracking: tracking, transport: transport, credentials: { try await session.token(for: user) })
     let files = FileTransfer(
-      base: endpoint.filesBase, credentials: { try await session.token() },
-      directory: URL.cachesDirectory.appending(path: "\(localDataFolder)/\(user)/files", directoryHint: .isDirectory))
-    return AppModel(connection: connection, files: files)
+      base: endpoint.filesBase, credentials: { try await session.token(for: user) },
+      directory: URL.cachesDirectory.appending(path: "\(localDataFolder)/\(user.id)/files", directoryHint: .isDirectory))
+    return AppModel(connection: connection, files: files, ownerID: user.id)
   }
 
   private static let logger = Logger(label: "harmony.app")
