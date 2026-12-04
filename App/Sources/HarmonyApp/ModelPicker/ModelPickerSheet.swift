@@ -158,7 +158,7 @@ struct ModelPickerSheet: View {
 
   /// Chooses the kind the next conversation is, preserving Harmony's real
   /// Chat/Work separation. On the Mac the same new-chat surface changes
-  /// kind; on touch, Work belongs to Codex's list composer.
+  /// kind; on touch, Work belongs to the Work list’s composer.
   private func choose(_ kind: ConversationKind) {
     app.newChatKind = kind
     model.newKind = kind
@@ -167,7 +167,7 @@ struct ModelPickerSheet: View {
       if kind == .work {
         app.startNewConversation()
       } else {
-        app.select(.assistant)
+        app.select(.chat)
       }
     }
     dismiss()

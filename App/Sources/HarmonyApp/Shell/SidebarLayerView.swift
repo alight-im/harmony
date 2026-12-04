@@ -138,8 +138,7 @@ struct SidebarLayerView: View {
 
   // MARK: Pages
 
-  /// The top-level destinations. On touch they mirror the new four-part
-  /// navigation exactly: Home recaps existing chats, AlightBot starts the
+  /// The sidebar shortcuts on touch devices: Home recaps existing chats, AlightBot starts the
   /// assistant, Codex opens computer work and More holds every secondary
   /// surface. The Mac's sidebar remains its complete navigation.
   private var pages: some View {

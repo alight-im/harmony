@@ -158,11 +158,11 @@ private struct ChatContent: View {
       }
     }
     // Starting a chat opens its composer, not a dead field the person has
-    // to find and tap first. The assistant's screen can already exist inside
-    // the tab bar while Home or More is selected, so wait until it is the
+    // to find and tap first. The chat screen can already exist inside
+    // the tab bar while another tab is selected, so wait until it is the
     // selected surface and give its dock one beat to connect the editor.
     .task(id: app.selectedTab) {
-      guard Platform.isTouchDevice, isNew, app.selectedTab == .assistant, !focusedNewComposer else { return }
+      guard Platform.isTouchDevice, isNew, app.selectedTab == .chat, !focusedNewComposer else { return }
       focusedNewComposer = true
       if await Task.sleepUnlessCancelled(for: .milliseconds(180)) {
         initialComposerFocus += 1
