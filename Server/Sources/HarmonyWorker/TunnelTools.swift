@@ -12,6 +12,12 @@ struct TunnelTools: Sendable {
   /// How long past its own timeout a call may take before it is given up.
   static let grace: Int64 = 60
   static let offline = "The computer is offline. Open Harmony on it, or check that its tunnel is on."
+  /// How long a queued call may wait for the computer to claim it. A live
+  /// agent claims a call as soon as sync brings it; one still queued after
+  /// this went to a computer whose tunnel only looked online (its last
+  /// `seen` was recent, but its connection is gone), so it is cancelled and
+  /// answered as ``offline`` instead of waiting out its whole timeout.
+  static let claimWindow: Int64 = 15
   static let lateAnswer = "The computer did not answer in time."
 
   let owner: String
@@ -203,15 +209,32 @@ struct TunnelTools: Sendable {
       case .cancelled:
         return .ended("The call was cancelled.")
       case .queued, .running:
-        if now() > current.created + (current.input.allowedSeconds + Self.grace) * 1000 {
-          await cancel(call)
-          return .ended(Self.lateAnswer)
-        }
+        if let answer = await giveUp(current) { return .ended(answer) }
       }
       if clock.now >= end { return .running }
       if let interruption = AgentToolInterruption.current, await interruption.isRaised { return .interrupted }
       try await Task.sleep(for: Self.pollInterval)
     }
+  }
+
+  /// Cancels `current` and answers why when the computer never claimed it
+  /// within ``claimWindow`` (``offline``) or it ran past its timeout plus
+  /// ``grace`` (``lateAnswer``); nil while it may still be waited on.
+  func giveUp(_ current: TunnelCallRecord) async -> String? {
+    let at = now()
+    let answer: String
+    if current.state == .queued, at > current.created + Self.claimWindow * 1000 {
+      Self.logger.notice(
+        "tunnel call never claimed; the computer is offline",
+        metadata: ["call": "\(current.call)", "device": "\(current.device)"])
+      answer = Self.offline
+    } else if at > current.created + (current.input.allowedSeconds + Self.grace) * 1000 {
+      answer = Self.lateAnswer
+    } else {
+      return nil
+    }
+    await cancel(current.call)
+    return answer
   }
 
   /// Waits until job `job` ends or `seconds` pass (docs/DATA.md, Background jobs).

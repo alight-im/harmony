@@ -20,7 +20,8 @@ extension TunnelTools {
   }
 
   /// Polls `call` until it ends, reporting new live output as progress.
-  /// Gives up, cancelling it, once its timeout plus ``grace`` has passed.
+  /// Gives up, cancelling it, when the computer does not claim it in time or
+  /// its timeout plus ``grace`` has passed (``giveUp(_:)``).
   private func followCommand(_ call: String, progress: AgentToolProgress) async throws -> String {
     var shown = ""
     while true {
@@ -38,10 +39,7 @@ extension TunnelTools {
       case .queued:
         break
       }
-      if now() > current.created + (current.input.allowedSeconds + Self.grace) * 1000 {
-        await cancel(call)
-        return Self.lateAnswer
-      }
+      if let answer = await giveUp(current) { return answer }
       try await Task.sleep(for: Self.pollInterval)
     }
   }
