@@ -31,4 +31,27 @@ import Testing
     // Monday 28 December 2026's week has Thursday 31 December; Friday 1 January 2027's has it too.
     #expect(try version("2027-01-01T12:00:00Z").version == "26.12.5")
   }
+  @Test func xtoolMetadataPreservesSignInAndPrivacyWithoutOverridingTheExecutable() throws {
+    let workspace = HarmonyWorkspace.locate(environment: [:])
+    let source = try Data(contentsOf: workspace.app.appending(path: "iOS/Info.plist"))
+    let original = try #require(try PropertyListSerialization.propertyList(
+      from: source, options: [], format: nil) as? [String: Any])
+    let release = try version("2026-11-13T18:05:00Z")
+    let generated = try release.infoPlist(appMetadata: source)
+    let overrides = try #require(try PropertyListSerialization.propertyList(
+      from: generated, options: [], format: nil) as? [String: Any])
+    let bundled = ["CFBundleIdentifier": "im.alight.harmony", "CFBundleExecutable": "HarmonyiOS"]
+      .mapValues { $0 as Any }.merging(overrides) { _, override in override }
+    let identifier = try #require(bundled["CFBundleIdentifier"] as? String)
+    let handlers = try #require(bundled["CFBundleURLTypes"] as? [[String: Any]])
+    #expect(handlers.contains { ($0["CFBundleURLSchemes"] as? [String])?.contains("alight." + identifier) == true })
+    #expect(bundled["CFBundleExecutable"] as? String == "HarmonyiOS")
+    #expect(bundled["CFBundleVersion"] as? String == release.build)
+    #expect(bundled["CFBundleShortVersionString"] as? String == release.version)
+    let descriptions = original.keys.filter { $0.hasPrefix("NS") && $0.hasSuffix("UsageDescription") }
+    for key in descriptions {
+      #expect(bundled[key] as? String == original[key] as? String)
+    }
+  }
+
 }

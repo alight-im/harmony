@@ -68,7 +68,7 @@ enum PackageCommand {
       return try String(contentsOf: url, encoding: .utf8)
     }
 
-    let version = try manifest.version ?? (manifest.harmonyRelease == true ? HarmonyRelease.version() : nil)
+    let version = manifest.version ?? (manifest.harmonyRelease == true ? HarmonyRelease.version() : nil)
     guard let version else { throw PackageCommandError.noVersion }
     var interface: HSRScriptInterface?
     if let name = manifest.module {
@@ -148,22 +148,6 @@ enum PackageCommand {
       Date.VerbatimFormatStyle(
         format: "\(year: .defaultDigits)\(month: .twoDigits)\(day: .twoDigits)\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)",
         timeZone: .gmt, calendar: Calendar(identifier: .gregorian)))
-  }
-}
-
-/// Harmony's release version, for Harmony's own Apps: its apps'
-/// `CFBundleShortVersionString` in `App/Version-Info.plist`, which this
-/// tool reads from the source tree it was built from.
-enum HarmonyRelease {
-  static func version() throws -> String {
-    let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-      .appending(path: "App/Version-Info.plist")
-    let list = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil)
-    guard let version = (list as? [String: Any])?["CFBundleShortVersionString"] as? String else {
-      throw PackageCommandError.missingFile("\(file.path)'s CFBundleShortVersionString")
-    }
-    return version
   }
 }
 

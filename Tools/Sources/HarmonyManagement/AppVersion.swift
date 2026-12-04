@@ -1,4 +1,5 @@
 import Foundation
+import HSRAppPackage
 
 /// The apps' version, as across the ecosystem: `YY.M.W` for the weekly
 /// Thursday release a build belongs to — the two-digit year and the month of
@@ -14,35 +15,28 @@ public struct AppVersion: Equatable, Sendable {
   public var build: String
 
   public init(date: Date = .now, timeZone: TimeZone = .current) {
+    version = HarmonyRelease.version(at: date, timeZone: timeZone)
     var calendar = Calendar(identifier: .gregorian)
-    calendar.firstWeekday = 2
     calendar.timeZone = timeZone
-    // Monday is 2 in `weekday`; Thursday is three days after the week's Monday.
-    let weekday = calendar.component(.weekday, from: date)
-    let sinceMonday = (weekday + 5) % 7
-    let thursday = calendar.date(byAdding: .day, value: 3 - sinceMonday, to: date) ?? date
-    let release = calendar.dateComponents([.year, .month, .day], from: thursday)
-    let ordinal = ((release.day ?? 1) - 1) / 7 + 1
-    version = "\((release.year ?? 0) % 100).\(release.month ?? 0).\(ordinal)"
-
     let now = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
     build = String(
       format: "%04d%02d%02d%02d%02d", now.year ?? 0, now.month ?? 0, now.day ?? 0, now.hour ?? 0, now.minute ?? 0)
   }
 
-  /// The keys xtool merges into the iOS app's `Info.plist`.
-  public func infoPlist() throws -> Data {
-    let encoder = PropertyListEncoder()
-    encoder.outputFormat = .xml
-    return try encoder.encode([
-      "CFBundleShortVersionString": version, "CFBundleVersion": build,
-      // The image viewer's Download adds the picture to Photos.
-      "NSPhotoLibraryAddUsageDescription": "Harmony adds the pictures you download to your photo library.",
-      // The composer's microphone dictates into the message.
-      "NSMicrophoneUsageDescription": "Harmony listens while you dictate a message.",
-      "NSSpeechRecognitionUsageDescription": "Harmony turns what you dictate into text.",
-      // The composer's camera takes a photo to attach.
-      "NSCameraUsageDescription": "Harmony takes the photos you attach to a message.",
-    ])
+  /// Builds the metadata xtool merges before applying entitlements. Its own planner
+  /// supplies the executable and bundle identity. Both iOS build paths share URL
+  /// handlers and privacy descriptions from the app's authored property list.
+  public func infoPlist(appMetadata: Data) throws -> Data {
+    guard let source = try PropertyListSerialization.propertyList(
+      from: appMetadata, options: [], format: nil) as? [String: Any]
+    else {
+      throw ToolError.targetUnavailable(target: "ios", reason: "App metadata must be a property-list dictionary.")
+    }
+    var metadata = source.filter { key, _ in
+      key == "CFBundleURLTypes" || (key.hasPrefix("NS") && key.hasSuffix("UsageDescription"))
+    }
+    metadata["CFBundleShortVersionString"] = version
+    metadata["CFBundleVersion"] = build
+    return try PropertyListSerialization.data(fromPropertyList: metadata, format: .xml, options: 0)
   }
 }

@@ -53,5 +53,5 @@ public struct HarmonyWorkspace: Sendable, Equatable {
   /// xtool's manifest for the app.
   public var xtoolManifest: URL { app.appending(path: "xtool.yml", directoryHint: .notDirectory) }
   /// The version keys written before each iOS build; `xtool.yml` names it as `infoPath`.
-  public var versionInfoPlist: URL { app.appending(path: "Version-Info.plist", directoryHint: .notDirectory) }
+  public var versionInfoPlist: URL { app.appending(path: ".build/Version-Info.plist", directoryHint: .notDirectory) }
 }

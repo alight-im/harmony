@@ -69,7 +69,11 @@ public struct IOSTarget: DeploymentTarget {
 
   public func build() async throws {
     try prepareResourceBundles()
-    try AppVersion().infoPlist().write(to: workspace.versionInfoPlist, options: .atomic)
+    let source = try Data(contentsOf: workspace.app.appending(path: "iOS/Info.plist"))
+    let metadata = try AppVersion().infoPlist(appMetadata: source)
+    try FileManager.default.createDirectory(
+      at: workspace.versionInfoPlist.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try metadata.write(to: workspace.versionInfoPlist, options: .atomic)
     console("ios: xtool dev build --configuration \(configuration.rawValue)")
     try await ProcessRunner.stream(
       Command(
