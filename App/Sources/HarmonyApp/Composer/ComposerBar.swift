@@ -194,8 +194,7 @@ struct ComposerBar: View {
         .contentShape(Rectangle())
         .onTapGesture { editorProxy.focus() }
     }
-    .alightSurface(.glass(interactive: true), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    .reportComposerGlass(radius: cornerRadius)
+    .composerGlass(radius: cornerRadius, resting: !isComposing)
     // The glass's frame, which the add menu lines up with.
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glassFrame = $0 }
     // The change of shape rides the keyboard's own spring, so the bar grows

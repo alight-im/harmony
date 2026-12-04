@@ -14,8 +14,17 @@ private struct ComposerGlassBounds: PreferenceKey {
 }
 
 extension View {
-  func reportComposerGlass(radius: CGFloat) -> some View {
-    anchorPreference(key: ComposerGlassBounds.self, value: .bounds) {
+  /// Uses clear Liquid Glass over the opening while the touch composer is at rest.
+  func composerGlass(radius: CGFloat, resting: Bool) -> some View {
+    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+    return Group {
+      if #available(iOS 26, macOS 26, *), Platform.isTouchDevice {
+        glassEffect((resting ? Glass.clear : Glass.regular).interactive(), in: shape)
+      } else {
+        alightSurface(.glass(interactive: true), in: shape)
+      }
+    }
+    .anchorPreference(key: ComposerGlassBounds.self, value: .bounds) {
       ComposerGlassBounds.Glass(bounds: $0, radius: radius)
     }
   }
@@ -35,13 +44,13 @@ extension View {
               .overlay { Rectangle().fill(Color.alightPage.opacity(0.7)) }
               .mask {
                 LinearGradient(colors: [.clear, .white, .white], startPoint: .top, endPoint: .bottom)
-                  .overlay {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                      .frame(width: local.width, height: local.height)
-                      .position(x: local.midX, y: local.midY)
-                      .blendMode(.destinationOut)
+                  .mask {
+                    Canvas { context, size in
+                      var outsideGlass = Path(CGRect(origin: .zero, size: size))
+                      outsideGlass.addPath(RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: local))
+                      context.fill(outsideGlass, with: .color(.white), style: FillStyle(eoFill: true))
+                    }
                   }
-                  .compositingGroup()
               }
               .frame(width: proxy.size.width, height: height)
               .offset(y: top)

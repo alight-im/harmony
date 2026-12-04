@@ -82,8 +82,7 @@ struct HomeOverviewView: View {
     }
     .buttonStyle(.plain)
     .frame(minHeight: 46)
-    .alightSurface(.glass(interactive: true), in: Capsule())
-    .reportComposerGlass(radius: .greatestFiniteMagnitude)
+    .composerGlass(radius: 23, resting: true)
   }
 
   #if os(iOS)
