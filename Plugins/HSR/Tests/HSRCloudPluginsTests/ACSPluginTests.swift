@@ -68,6 +68,15 @@ struct ACSPluginTests {
     }
   }
 
+  @Test func placementPinsStayTogetherOnTheHost() throws {
+    let request = HSRACSRequest(region: "eu-west-3", id: "machine", volume: "disk", address: "::1")
+    let result = try ACSPlugin.handle("fleet.reconcile", payload: JSONEncoder().encode(request)) { operation, input in
+      #expect(operation == "fleet.reconcile" && input == request)
+      return try JSONEncoder().encode(false)
+    }
+    #expect(try !JSONDecoder().decode(Bool.self, from: result))
+  }
+
   @Test func passesCursorAndPropagatesHostRefusals() throws {
     let request = HSRACSRequest(limit: 4, stream: "instances/app", after: 26)
     let payload = try JSONEncoder().encode(request)

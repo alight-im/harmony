@@ -101,6 +101,11 @@ struct ACSOperations: Sendable {
     case "acs.rollouts.report":
       guard let component = input.name, let machine = input.id else { throw ACSHostError.invalidRequest }
       return try await encoder.encode(client.report(for: component, on: machine))
+    case "acs.fleet.reconcile":
+      guard let instance = input.id, let volume = input.volume, let address = input.address else {
+        throw ACSHostError.invalidRequest
+      }
+      return try await encoder.encode(client.reconcilePlacement(instance: instance, volume: volume, address: address))
     case "acs.rollouts.deploy":
       guard let component = input.name, let release = input.version, let machines = input.machines else {
         throw ACSHostError.invalidRequest

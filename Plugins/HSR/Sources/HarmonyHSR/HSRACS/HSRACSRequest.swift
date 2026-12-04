@@ -87,6 +87,11 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   /// A JSON body, for `call`.
   public var body: String?
 
+  /// Expected retained disk of the running controller.
+  public var volume: String?
+  /// Expected IPv6 address on the controller.
+  public var address: String?
+
   /// A request with only the fields a call needs.
   public init(
     region: String? = nil, id: String? = nil, project: String? = nil, state: String? = nil, name: String? = nil,
@@ -97,9 +102,12 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     tail: Int? = nil, filter: String? = nil, vault: String? = nil, path: String? = nil, localPath: String? = nil,
     ttlSeconds: Int? = nil, value: String? = nil, zone: String? = nil, recordType: String? = nil, ttl: Int? = nil,
     principal: String? = nil, action: String? = nil, dryRun: Bool? = nil, prune: Bool? = nil,
-    method: String? = nil, body: String? = nil, after: Int? = nil, machines: [String]? = nil
+    method: String? = nil, body: String? = nil, after: Int? = nil, machines: [String]? = nil,
+    volume: String? = nil, address: String? = nil
   ) {
     self.region = region
+    self.volume = volume
+    self.address = address
     self.id = id
     self.project = project
     self.state = state

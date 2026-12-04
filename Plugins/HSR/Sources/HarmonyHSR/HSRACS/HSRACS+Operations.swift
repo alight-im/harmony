@@ -16,6 +16,14 @@ extension HSRACS {
     try call("rollouts.report", HSRACSRequest(region: region, id: machine, name: component), on: host)
   }
 
+  /// Verifies the active controller, disk and address before updating its regional plan.
+  /// Returns false when all three already match.
+  public static func reconcilePlacement(
+    instance: String, volume: String, address: String, region: String? = nil, on host: String? = nil
+  ) throws -> Bool {
+    try call("fleet.reconcile", HSRACSRequest(region: region, id: instance, volume: volume, address: address), on: host)
+  }
+
   /// Sets a component release for an explicit, nonempty machine list.
   public static func deploy(
     release: String, component: String, machines: [String], region: String? = nil, on host: String? = nil

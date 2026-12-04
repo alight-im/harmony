@@ -17,7 +17,7 @@ public enum ACSPlugin {
 
     switch operation {
     case "whoami": return try answer(acs.decode(HSRACSIdentity.self, "GET", "v1/iam/whoami"))
-    case "status", "health", "rollouts", "logs.page", "rollouts.report", "rollouts.deploy",
+    case "status", "health", "rollouts", "logs.page", "rollouts.report", "rollouts.deploy", "fleet.reconcile",
          "certificates.list", "certificates.get", "certificates.register", "certificates.verify",
          "certificates.issue", "certificates.wildcard", "certificates.renew", "certificates.enable", "certificates.pause":
       return try send(operation, request)
