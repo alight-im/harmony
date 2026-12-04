@@ -18,7 +18,7 @@ public struct HSRAppManifest: Decodable, Sendable, Equatable {
   /// Its script module, such as `HSRCairn`; its declared script API is the
   /// folder of that name in the App folder.
   public var module: String?
-  /// Its version, `year.month.week[.patch]`; nil for one of Harmony's own
+  /// Its version, `year.month.day[.patch]`; nil for one of Harmony's own
   /// Apps (``harmonyRelease``), which takes Harmony's release version.
   public var version: String?
   /// Whether it is one of Harmony's own Apps, versioned with Harmony.

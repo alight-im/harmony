@@ -83,7 +83,7 @@ struct AppCommand: AsyncParsableCommand {
     @Argument(help: "The App's id.")
     var app: String
 
-    @Argument(help: "The kept version, such as 26.11.4.")
+    @Argument(help: "The kept version, such as 2026.12.24.")
     var version: String
 
     @OptionGroup var connection: AccountConnectionOptions

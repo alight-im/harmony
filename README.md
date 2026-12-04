@@ -68,7 +68,9 @@ It listens for sync on UDP 4433 and HTTP on TCP 3000, and keeps its data in
 
 ## Releases
 
-The version is the `version` constant in every `Package.swift`. When it names
-the current release week and `RELEASE.md` has its heading, the weekly release
+The version is the `version` constant in every `Package.swift`: the release's
+date, `year.month.day` without leading zeros. SwiftPM tags take only three
+numbers, so a second release waits for the next day. When the version is a date
+in the current release week and `RELEASE.md` has its heading, the weekly release
 builds the image and publishes the release. Harmony is developed in the
 Tessera monorepo and mirrored here by Cairn.
