@@ -25,7 +25,7 @@ struct ShellPresentationHost: View {
     // Settings is a page sheet, as `AlightSettings` is made to be: pulled
     // down from its top while its list is scrolled to the top, it follows
     // the finger and closes, as system sheets do.
-    .sheet(isPresented: isPresented(.settings)) {
+    .sheet(isPresented: Platform.isPhone ? isPresented(.settings) : .constant(false)) {
       SettingsView { presentation = nil }
     }
     #if os(iOS)

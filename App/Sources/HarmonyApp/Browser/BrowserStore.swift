@@ -1,397 +1,286 @@
 import Foundation
 import HarmonyClient
 import HarmonyCore
-import Kten
 import Logging
 import Observation
 
-/// The browser spaces, tabs and per-site engine choices of the signed-in account.
-///
-/// The store subscribes to one private app-data namespace and writes each
-/// entity as one Kten document. That keeps phase 1 independent of the schema
-/// files while they carry other in-flight work, without giving up sync: every
-/// row is durable on the replica at once and replicates through the ordinary
-/// KwiftDB mutation path. The records' fields are the browser tables' fields,
-/// so the dedicated-table migration changes only persistence.
+/// Owns the live browser for one signed-in account. Selection and renderers are local.
 @MainActor
 @Observable
 final class BrowserStore {
-  /// The spaces, sorted by their strip order.
-  private(set) var spaces: [BrowserSpaceRecord] = []
-  /// Every open tab, in no promised order; use ``tabs(in:)`` for drawing.
-  private(set) var tabs: [BrowserTabRecord] = []
-  /// Per-site engine choices by site.
-  private(set) var siteEngines: [String: BrowserSiteEngineRecord] = [:]
-  /// Whether the server has confirmed the browser state in this session.
-  private(set) var isSynced = false
-  /// The last storage failure, shown in the browser chrome.
-  private(set) var failure: String?
+  typealias Space = BrowserEntry.Space
+  typealias Tab = BrowserEntry.Tab
+  private(set) var library = BrowserIndex()
+  var selection: BrowserStripItem? {
+    didSet {
+      if case .space(let id) = selection {
+        UserDefaults.standard.set(id, forKey: lastSpaceKey)
+      }
+    }
+  }
+  let window = UUID().uuidString.lowercased()
+  var failure: String?
+  var fullAccess = false
+  var request: BrowserRequest?
+  var personalSignIn: SignInPage?
+  private var chosen: [String: String] = [:]
+  let connection: HarmonyConnection
+  let minter: Minter
+  let account: String
+  private var lastSpaceKey: String { "browser.lastSpace." + account }
+  @ObservationIgnored private var controllers: [String: any PageRenderer] = [:]
+  @ObservationIgnored private var confirmed: [String: AppDataRecord] = [:]
+  @ObservationIgnored private var pending: [String: [Edit]] = [:]
+  @ObservationIgnored private let queue = AsyncStream.makeStream(of: Edit.self)
+  private static let log = Logger(label: "harmony.browser")
 
-  @ObservationIgnored private let connection: HarmonyConnection
-  @ObservationIgnored private let minter: Minter
-  @ObservationIgnored private let writes: AsyncStream<BrowserWrite>
-  @ObservationIgnored private let writeSink: AsyncStream<BrowserWrite>.Continuation
-  @ObservationIgnored private var controllers: [String: BrowserTabController] = [:]
-  @ObservationIgnored private var ensuredDefaultSpace = false
+  private struct Edit: Sendable {
+    let token = UUID()
+    let entry: BrowserEntry
+    let change: BrowserChange
+    let closes: Bool
+  }
 
-  private static let logger = Logger(label: "harmony.browser")
-  /// The app-data namespace. It is intentionally not a plug-in id: the shell
-  /// owns these values and no App may read or write them.
-  static let app = "harmony-browser"
-
-  init(connection: HarmonyConnection, minter: Minter = .system) {
+  init(connection: HarmonyConnection, minter: Minter, account: String) {
     self.connection = connection
     self.minter = minter
-    (writes, writeSink) = AsyncStream.makeStream(of: BrowserWrite.self, bufferingPolicy: .unbounded)
+    self.account = account
   }
 
-  /// Follows synced state and applies writes in order until cancelled.
-  func run() async {
-    await withTaskGroup(of: Void.self) { group in
-      group.addTask { await self.observe() }
-      group.addTask { await self.applyWrites() }
+  var space: Space? {
+    if case .space(let id) = selection { return library.spaces[id] }
+    return nil
+  }
+
+  func current(_ space: Space) -> Tab? {
+    if let id = chosen[space.id], let tab = library.tabs[id], tab.placement.belongs(to: space) { return tab }
+    return library.visible(in: space).last
+  }
+
+  private(set) var movingForward = true
+
+  func switchSpace(_ target: BrowserStripItem, step: Int? = nil) {
+    if let step { movingForward = step > 0 }
+    else if let selection {
+      let items = BrowserStripItem.items(library)
+      if let old = items.firstIndex(of: selection), let next = items.firstIndex(of: target) {
+        movingForward = next > old
+      }
     }
+    selection = target
+    touch()
   }
 
-  /// The tabs of `space`, pinned first and then in their position.
-  func tabs(in space: String) -> [BrowserTabRecord] {
-    tabs.filter { $0.space == space }.sorted { left, right in
-      if left.pinned != right.pinned { return left.pinned && !right.pinned }
-      if left.position != right.position { return left.position < right.position }
-      return left.tab < right.tab
+  func cycle(_ step: Int) {
+    let items = BrowserStripItem.items(library)
+    guard let selection, let index = items.firstIndex(of: selection) else { return }
+    switchSpace(items[(index + step + items.count) % items.count], step: step)
+  }
+
+  /// Tracks foreground use independently from which tab another device is viewing.
+  func touch() {
+    guard let space, var tab = current(space) else { return }
+    let now = minter.now()
+    guard now > tab.active else { return }
+    tab.active = now
+    save(.tab(tab))
+  }
+
+  func select(_ tab: Tab, in space: Space) {
+    guard tab.placement.belongs(to: space) else { return }
+    chosen[space.id] = tab.id
+    selection = .space(space.id)
+    touch()
+  }
+
+  @discardableResult
+  func open(_ url: String = BrowserAddress.start, in space: Space) -> String {
+    if BrowserAddress.internalPage(url), url != BrowserAddress.start,
+       let tab = library.visible(in: space).first(where: { $0.url == url }) {
+      select(tab, in: space)
+      return tab.id
     }
+    let tab = Tab(id: minter.id(), placement: .today(space: space.id), url: url,
+      title: BrowserAddress.title(url), at: minter.now())
+    save(.tab(tab))
+    chosen[space.id] = tab.id
+    selection = .space(space.id)
+    return tab.id
   }
 
-  /// The active tab of `space`: the one most recently active, or the first.
-  func activeTab(in space: String) -> BrowserTabRecord? {
-    tabs(in: space).max { left, right in
-      if left.lastActive != right.lastActive { return left.lastActive < right.lastActive }
-      return left.position > right.position
+  func newSpace(name: String, profile: String, icon: String) {
+    let space = Space(id: minter.id(), profile: profile, name: name,
+      order: max(0, library.ordered.last?.order ?? 0) + 1, icon: icon)
+    save(.space(space))
+    open(in: space)
+  }
+
+  func navigate(_ id: String, to input: String) {
+    guard var tab = library.tabs[id] else { return }
+    guard let url = BrowserAddress.resolve(input) else {
+      failure = "Enter a web address or a search."
+      return
     }
+    tab.url = url
+    tab.title = BrowserAddress.title(url)
+    tab.active = minter.now()
+    save(.tab(tab))
+    if BrowserAddress.internalPage(url) { discard(id) }
+    else { controllers[id]?.load(url) }
   }
 
-  /// The web-view controller of `tab`, kept alive while the tab is open so
-  /// navigation history, scroll position and page state survive tab switches.
-  func controller(for tab: BrowserTabRecord) -> BrowserTabController {
-    if let controller = controllers[tab.tab] { return controller }
-    let controller = BrowserTabController(tab: tab.tab, initialURL: tab.url)
-    controller.store = self
-    controllers[tab.tab] = controller
+  func tab(_ id: String, didCommitURL url: String) {
+    guard var tab = library.tabs[id], tab.url != url, BrowserAddress.permits(url),
+      !BrowserAddress.internalPage(url) else { return }
+    tab.url = url
+    tab.title = BrowserAddress.title(url)
+    tab.active = minter.now()
+    save(.tab(tab))
+  }
+
+  func tab(_ id: String, didReceiveTitle title: String) {
+    guard var tab = library.tabs[id], !title.isEmpty, title != tab.title else { return }
+    tab.title = String(title.prefix(512))
+    save(.tab(tab))
+  }
+
+  func controller(_ tab: Tab, in space: Space) -> any PageRenderer {
+    if let cached = controllers[tab.id], cached.profile == space.profile { return cached }
+    discard(tab.id)
+    let controller = SessionStore.renderer(for: tab, profile: space.profile, owner: self)
+    controllers[tab.id] = controller
     return controller
   }
 
-  /// Makes the first browser space and its start tab. The ids are stable, so
-  /// two devices that begin while offline converge on the same rows rather
-  /// than creating duplicate homes.
-  func ensureDefaultSpace() {
-    guard spaces.isEmpty, !ensuredDefaultSpace else { return }
-    ensuredDefaultSpace = true
-    let now = minter.now()
-    let space = BrowserSpaceRecord(
-      space: "default", name: "Personal", order: 1, created: now, updated: now)
-    let tab = BrowserTabRecord(
-      tab: "default-start", space: space.space, url: BrowserInternalPage.newTab,
-      title: BrowserInternalPage.title(for: BrowserInternalPage.newTab), position: 0,
-      lastActive: now, created: now, updated: now)
-    upsert(space)
-    upsert(tab)
+  private func discard(_ id: String) {
+    guard let controller = controllers.removeValue(forKey: id) else { return }
+    controller.detach()
   }
 
-  /// Creates a browser space at the end of the strip and answers it with its
-  /// first tab already open.
-  @discardableResult
-  func createSpace() -> BrowserSpaceRecord {
-    let now = minter.now()
-    let space = BrowserSpaceRecord(
-      space: minter.id(), name: nextSpaceName(), color: nextSpaceColor(), icon: .compass,
-      order: (spaces.map(\.order).max() ?? 0) + 1, created: now, updated: now)
-    upsert(space)
-    _ = createTab(in: space.space, activate: true)
-    return space
-  }
-
-  /// Saves a space's editable identity.
-  func updateSpace(
-    _ space: String,
-    name: String? = nil,
-    color: BrowserSpaceColor? = nil,
-    icon: BrowserSpaceIcon? = nil
-  ) {
-    guard var record = spaces.first(where: { $0.space == space }) else { return }
-    if let name {
-      let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard !trimmed.isEmpty else { return }
-      record.name = trimmed
-    }
-    if let color { record.color = color }
-    if let icon { record.icon = icon }
-    record.updated = minter.now()
-    upsert(record)
-  }
-
-  /// Moves a space one world through the strip, including across the AI boundary.
-  func moveSpace(_ space: String, direction: HorizontalDirection) {
-    let reordered = BrowserStripOrdering.moving(space, in: spaces, direction: direction)
-    let now = minter.now()
-    for record in reordered where record.order != spaces.first(where: { $0.space == record.space })?.order {
-      var record = record
-      record.updated = now
-      upsert(record)
+  private func invalidateMismatchedPages() {
+    for (id, renderer) in controllers {
+      guard let tab = library.tabs[id], !BrowserAddress.internalPage(tab.url) else {
+        discard(id)
+        continue
+      }
+      let expected: String?
+      switch tab.placement {
+      case .favorite(let profile): expected = profile
+      case .pinned(let space, _), .today(let space): expected = library.spaces[space]?.profile
+      }
+      if expected != renderer.profile { discard(id) }
     }
   }
 
-  /// Deletes a browser space and every tab in it. The last browser space may
-  /// not be deleted: the shell's model is one AI space plus one or more
-  /// browser spaces.
-  func deleteSpace(_ space: String) {
-    guard spaces.count > 1 else { return }
-    for tab in tabs(in: space) {
-      tabs.removeAll { $0.tab == tab.tab }
-      controllers.removeValue(forKey: tab.tab)
-      writeSink.yield(.deleteTab(tab.tab))
-    }
-    spaces.removeAll { $0.space == space }
-    writeSink.yield(.deleteSpace(space))
-  }
-
-  /// Opens a tab in `space` and answers it. New tabs start on Harmony's start page.
-  @discardableResult
-  func createTab(in space: String, url: String = BrowserInternalPage.newTab, activate: Bool = true) -> BrowserTabRecord {
-    let now = minter.now()
-    let position = (tabs(in: space).map(\.position).max() ?? -1) + 1
-    let tab = BrowserTabRecord(
-      tab: minter.id(), space: space, url: url, title: BrowserInternalPage.title(for: url), position: position,
-      lastActive: activate ? now : 0, created: now, updated: now)
-    upsert(tab)
-    return tab
-  }
-
-  /// Opens Settings as a tab in `space`, or selects the one already open.
-  @discardableResult
-  func openSettings(in space: String) -> BrowserTabRecord {
-    if let existing = tabs(in: space).first(where: { $0.url == BrowserInternalPage.settings }) {
-      select(existing.tab)
-      return existing
-    }
-    return createTab(in: space, url: BrowserInternalPage.settings, activate: true)
-  }
-
-  /// Closes `tab`, activating its nearest neighbor when it was active.
-  func closeTab(_ tab: String) {
-    guard let closing = tabs.first(where: { $0.tab == tab }) else { return }
-    let siblings = tabs(in: closing.space)
-    let wasActive = activeTab(in: closing.space)?.tab == tab
-    tabs.removeAll { $0.tab == tab }
-    controllers.removeValue(forKey: tab)
-    writeSink.yield(.deleteTab(tab))
-    guard wasActive, let index = siblings.firstIndex(where: { $0.tab == tab }) else { return }
-    let remaining = siblings.filter { $0.tab != tab }
-    let replacement = remaining.indices.contains(index) ? remaining[index] : remaining.last
-    if let replacement { select(replacement.tab) }
-  }
-
-  /// Marks `tab` active in its space.
-  func select(_ tab: String) {
-    guard var record = tabs.first(where: { $0.tab == tab }) else { return }
-    let now = minter.now()
-    guard record.lastActive != now else { return }
-    record.lastActive = now
-    record.updated = now
-    upsert(record)
-  }
-
-  /// Navigates `tab` to `url`, immediately updating the synced location.
-  func navigate(_ tab: String, to url: URL) {
-    guard var record = tabs.first(where: { $0.tab == tab }) else { return }
-    record.url = url.absoluteString
-    record.title = BrowserInternalPage.isInternal(record.url)
-      ? BrowserInternalPage.title(for: record.url)
-      : (url.host ?? url.absoluteString)
-    record.updated = minter.now()
-    upsert(record)
-    controllers[tab]?.load(url.absoluteString)
-  }
-
-  /// A web view committed `url`; it may differ from the tab's last requested
-  /// address after redirects, reloads or back/forward navigation.
-  func tab(_ tab: String, didCommitURL url: String) {
-    guard var record = tabs.first(where: { $0.tab == tab }), record.url != url else { return }
-    record.url = url
-    record.updated = minter.now()
-    upsert(record)
-  }
-
-  /// A web view learned its page's title.
-  func tab(_ tab: String, didReceiveTitle title: String) {
-    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, var record = tabs.first(where: { $0.tab == tab }), record.title != trimmed else { return }
-    record.title = trimmed
-    record.updated = minter.now()
-    upsert(record)
-  }
-
-  /// Toggles whether `tab` is pinned.
-  func togglePinned(_ tab: String) {
-    guard var record = tabs.first(where: { $0.tab == tab }) else { return }
-    record.pinned.toggle()
-    record.updated = minter.now()
-    upsert(record)
-  }
-
-  /// Saves the engine choice for `site`; nil clears the override.
-  func setEngine(_ engine: BrowserEngine?, forSite site: String) {
-    guard !site.isEmpty else { return }
-    if let engine {
-      let record = BrowserSiteEngineRecord(site: site, engine: engine, updated: minter.now())
-      siteEngines[site] = record
-      writeSink.yield(.saveSiteEngine(record))
-    } else {
-      siteEngines.removeValue(forKey: site)
-      writeSink.yield(.deleteSiteEngine(site))
-    }
-  }
-
-  /// Clears the visible storage failure.
-  func dismissFailure() { failure = nil }
-
-  // MARK: Local application
-
-  private func upsert(_ space: BrowserSpaceRecord) {
-    spaces.removeAll { $0.space == space.space }
-    spaces.append(space)
-    spaces.sort { left, right in
-      if left.order != right.order { return left.order < right.order }
-      if left.created != right.created { return left.created < right.created }
-      return left.space < right.space
-    }
-    writeSink.yield(.saveSpace(space))
-  }
-
-  private func upsert(_ tab: BrowserTabRecord) {
-    tabs.removeAll { $0.tab == tab.tab }
-    tabs.append(tab)
-    writeSink.yield(.saveTab(tab))
-  }
-
-  private func observe() async {
+  func save(_ entry: BrowserEntry) {
     do {
-      for try await snapshot in connection.appData(app: Self.app) {
-        apply(snapshot.value)
-        isSynced = snapshot.isSynced
-        ensureDefaultSpace()
-      }
-    } catch is CancellationError {
-      Self.logger.info("browser state stopped: cancelled")
-    } catch {
-      failure = "Browser state stopped syncing: \(error.localizedDescription)"
-      Self.logger.error("browser state ended", metadata: ["error": "\(error)"])
+      let now = minter.now()
+      let value = try entry.save(at: now).value
+      let previous: Data?
+      if let last = pending[entry.id]?.last, case .put(let bytes, _, _) = last.change { previous = bytes }
+      else { previous = confirmed[entry.id]?.value }
+      guard value != previous else { return }
+      enqueue(Edit(entry: entry, change: .put(value: value, previous: previous, at: now), closes: false))
+    } catch { report(error) }
+  }
+
+  func close(_ tab: Tab, automatic: Bool = false) {
+    do {
+      let entry = BrowserEntry.tab(tab)
+      let now = minter.now()
+      let bytes = try entry.save(at: now).value
+      enqueue(Edit(entry: entry,
+        change: .archive(id: tab.id, previous: bytes, automatic: automatic, at: now), closes: true))
+    } catch { report(error) }
+  }
+
+  private func enqueue(_ edit: Edit) {
+    pending[edit.entry.id, default: []].append(edit)
+    apply(edit)
+    if case .space = edit.entry { invalidateMismatchedPages() }
+    queue.continuation.yield(edit)
+  }
+
+  private func apply(_ edit: Edit) {
+    if edit.closes, case .tab(let tab) = edit.entry {
+      library.removeTab(tab.id)
+      discard(tab.id)
+    } else { library.insert(edit.entry) }
+  }
+
+  func run() async {
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await self.watch() }
+      group.addTask { await self.write() }
     }
   }
 
-  private func apply(_ rows: [AppDataRecord]) {
-    var spaces: [BrowserSpaceRecord] = []
-    var tabs: [BrowserTabRecord] = []
-    var engines: [String: BrowserSiteEngineRecord] = [:]
-    var decodeFailures: [String] = []
-    let decoder = KtenDecoder()
-    for row in rows {
-      do {
-        if let id = row.dataKey.removingPrefix(Self.spacePrefix) {
-          spaces.append(try decoder.decode(BrowserSpaceRecord.self, from: row.value))
-          if spaces.last?.space != id { throw BrowserStoreError.keyMismatch(row.dataKey) }
-        } else if let id = row.dataKey.removingPrefix(Self.tabPrefix) {
-          tabs.append(try decoder.decode(BrowserTabRecord.self, from: row.value))
-          if tabs.last?.tab != id { throw BrowserStoreError.keyMismatch(row.dataKey) }
-        } else if let id = row.dataKey.removingPrefix(Self.sitePrefix) {
-          let record = try decoder.decode(BrowserSiteEngineRecord.self, from: row.value)
-          if record.site != id { throw BrowserStoreError.keyMismatch(row.dataKey) }
-          engines[record.site] = record
+  private func watch() async {
+    do {
+      for try await snapshot in connection.appData(app: BrowserEntry.live) {
+        var index = BrowserIndex()
+        var records: [String: AppDataRecord] = [:]
+        for row in snapshot.value {
+          do {
+            let item = try BrowserEntry(row: row)
+            records[item.id] = row
+            index.insert(item)
+          } catch { report(error) }
         }
-      } catch {
-        decodeFailures.append("\(row.dataKey): \(error)")
-      }
-    }
-    self.spaces = spaces.sorted { left, right in
-      if left.order != right.order { return left.order < right.order }
-      if left.created != right.created { return left.created < right.created }
-      return left.space < right.space
-    }
-    self.tabs = tabs
-    siteEngines = engines
-    if let first = decodeFailures.first {
-      failure = "Some browser state could not be read: \(first)"
-      Self.logger.error("browser state rows did not decode", metadata: ["errors": "\(decodeFailures.joined(separator: "; "))"])
-    }
-  }
-
-  private func applyWrites() async {
-    let encoder = KtenEncoder()
-    for await write in writes {
-      do {
-        switch write {
-        case .saveSpace(let space):
-          try await connection.saveAppData(AppDataSave(
-            app: Self.app, key: Self.spacePrefix + space.space, value: encoder.encode(space), at: space.updated))
-        case .deleteSpace(let space):
-          try await connection.deleteAppData(AppDataTarget(app: Self.app, key: Self.spacePrefix + space))
-        case .saveTab(let tab):
-          try await connection.saveAppData(AppDataSave(
-            app: Self.app, key: Self.tabPrefix + tab.tab, value: encoder.encode(tab), at: tab.updated))
-        case .deleteTab(let tab):
-          try await connection.deleteAppData(AppDataTarget(app: Self.app, key: Self.tabPrefix + tab))
-        case .saveSiteEngine(let record):
-          try await connection.saveAppData(AppDataSave(
-            app: Self.app, key: Self.sitePrefix + record.site, value: encoder.encode(record), at: record.updated))
-        case .deleteSiteEngine(let site):
-          try await connection.deleteAppData(AppDataTarget(app: Self.app, key: Self.sitePrefix + site))
+        confirmed = records
+        library = index
+        for edits in pending.values {
+          if let edit = edits.last { apply(edit) }
         }
-      } catch is CancellationError {
-        return
-      } catch {
-        failure = "Browser state could not be saved: \(error.localizedDescription)"
-        Self.logger.error("browser state write failed", metadata: ["error": "\(error)"])
+        invalidateMismatchedPages()
+        if library.spaces.isEmpty, snapshot.isSynced {
+          let profile = library.profiles["personal"] ?? BrowserEntry.Profile(id: "personal", name: "Personal")
+          if library.profiles[profile.id] == nil { save(.profile(profile)) }
+          save(.space(Space(id: "home", profile: profile.id, name: "Personal", order: 1)))
+        }
+        if selection != .ai, space == nil, let first = library.ordered.first {
+          let saved = UserDefaults.standard.string(forKey: lastSpaceKey)
+          let id = saved.flatMap { library.spaces[$0]?.id } ?? first.id
+          selection = selection == nil && UserDefaults.standard.bool(forKey: "browser.openAI") ? .ai : .space(id)
+        }
+      }
+    } catch { report(error) }
+  }
+
+  private func write() async {
+    for await edit in queue.stream {
+      let key = edit.entry.id
+      do {
+        let changed = try await connection.changeBrowser(edit.change)
+        if changed {
+          if edit.closes { confirmed.removeValue(forKey: key) }
+          else if case .put(let bytes, _, let at) = edit.change {
+            confirmed[key] = AppDataRecord(owner: account, app: BrowserEntry.live, key: key, value: bytes, updated: at)
+          }
+        }
+      } catch { report(error) }
+      pending[key]?.removeAll { $0.token == edit.token }
+      if pending[key]?.isEmpty == true {
+        pending.removeValue(forKey: key)
+        do {
+          if let row = confirmed[key] { library.insert(try BrowserEntry(row: row)) }
+          else if case .tab(let tab) = edit.entry { library.removeTab(tab.id); discard(tab.id) }
+        } catch { report(error) }
       }
     }
   }
 
-  private func nextSpaceName() -> String {
-    let names = Set(spaces.map(\.name))
-    for candidate in ["Work", "Personal", "Research", "Reading"] where !names.contains(candidate) {
-      return candidate
+  func archiveInactive() {
+    guard library.retention != .never else { return }
+    let now = minter.now()
+    let foreground = space.flatMap { current($0)?.id }
+    for tab in library.tabs.values where tab.id != foreground {
+      if let expiry = tab.expires(library.retention), expiry <= now { close(tab, automatic: true) }
     }
-    return "Space \(spaces.count + 1)"
   }
 
-  private func nextSpaceColor() -> BrowserSpaceColor {
-    let used = Set(spaces.map(\.color))
-    return BrowserSpaceColor.allCases.first { !used.contains($0) } ?? .blue
-  }
-
-  private static let spacePrefix = "space:"
-  private static let tabPrefix = "tab:"
-  private static let sitePrefix = "site:"
-}
-
-/// One durable browser write, applied in the order the interface produced it.
-private enum BrowserWrite: Sendable {
-  case saveSpace(BrowserSpaceRecord)
-  case deleteSpace(String)
-  case saveTab(BrowserTabRecord)
-  case deleteTab(String)
-  case saveSiteEngine(BrowserSiteEngineRecord)
-  case deleteSiteEngine(String)
-}
-
-/// A malformed browser row in app data.
-private enum BrowserStoreError: Error, Equatable {
-  /// The row's key and encoded id disagree, so applying it would corrupt identity.
-  case keyMismatch(String)
-}
-
-private extension String {
-  /// The remainder after `prefix`, or nil when the string does not start with it.
-  func removingPrefix(_ prefix: String) -> String? {
-    guard hasPrefix(prefix) else { return nil }
-    return String(dropFirst(prefix.count))
+  func report(_ error: any Error) {
+    Self.log.error("Browser operation ended", metadata: ["error": "\(error)"])
+    if !(error is CancellationError) { failure = "Browser operation failed. \(error)" }
   }
 }

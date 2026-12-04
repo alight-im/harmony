@@ -99,7 +99,7 @@ public struct HSRCapabilityRouter: Sendable {
       if request.plugin == "HSR",
          request.operation.hasPrefix("appData.") || request.operation.hasPrefix("pages.")
            || request.operation.hasPrefix("hooks.") || request.operation.hasPrefix("runs.")
-           || request.operation.hasPrefix("agents.") || request.operation == "models.list"
+           || request.operation == "browser.run" || request.operation.hasPrefix("agents.") || request.operation == "models.list"
            || request.operation.hasPrefix("librarian.") || request.operation.hasPrefix("settings.")
       {
         guard let appData else { throw HSRCapabilityError.appDataUnavailable }

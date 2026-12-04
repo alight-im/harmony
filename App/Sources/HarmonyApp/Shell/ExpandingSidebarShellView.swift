@@ -55,6 +55,11 @@ struct ExpandingSidebarShellView: View {
     .alightSurface(.sidebar)
     // Presented from the shell's root, never from the sidebar's own host,
     // so a sheet covers the sidebar and the page alike.
+    .overlay {
+      if presentation == .settings && !Platform.isPhone {
+        SettingsView { presentation = nil }.alightSurface(.page)
+      }
+    }
     .overlay { ShellPresentationHost(presentation: $presentation, navigate: navigate) }
     .environment(sidebarStore)
     .environment(\.openSidebar, OpenSidebarAction { openSidebar() })

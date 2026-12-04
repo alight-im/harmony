@@ -19,7 +19,8 @@ struct SignedInRoot: View {
     // container so replacing the loading view with the shell doesn't cancel it.
     ZStack {
       if let model {
-        ShellView()
+        WorkspaceView(model: model, account: user.id)
+          .id(ObjectIdentifier(model))
           #if os(iOS)
             .shakeToSendFeedback()
           #endif

@@ -15,6 +15,7 @@ struct SidebarLayerView: View {
   var navigate: (PendingNavigation) -> Void
   /// Asks the shell to show something behind the sidebar, leaving it open.
   var show: (PendingNavigation) -> Void
+  @Environment(BrowserStore.self) private var browser: BrowserStore?
   @Environment(AppModel.self) private var model
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   /// Settings, search and the conversations' prompts are presented by the
@@ -54,7 +55,13 @@ struct SidebarLayerView: View {
     // Apple's and Claude's sidebars. The bar also keeps the last rows
     // scrollable clear of the buttons.
     .scrollEdgeEffectStyle(.soft, for: .bottom)
-    .safeAreaBar(edge: .bottom) { bottomArea }
+    .switchesSpaces(browser)
+    .safeAreaBar(edge: .bottom) {
+      VStack(spacing: 0) {
+        if let browser { SpaceSwitcher(browser: browser) }
+        bottomArea
+      }
+    }
     // No outer safe area at all, the keyboard's included: the page's
     // keyboard stays up while the sidebar is open, and neither the list's
     // edge nor the buttons may move with it. The top and the buttons are

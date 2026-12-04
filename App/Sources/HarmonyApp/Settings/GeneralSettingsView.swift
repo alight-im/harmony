@@ -8,6 +8,9 @@ struct GeneralSettingsView: View {
   @Environment(DeviceSettings.self) private var settings
   @Environment(AppModel.self) private var app
   @Environment(\.showBanner) private var showBanner
+  @Environment(BrowserStore.self) private var browser: BrowserStore?
+  @State private var confirmingAccess = false
+  @AppStorage("browser.openAI") private var openAI = false
   @State private var edit: PreferenceEdit?
   @State private var pendingSyncChoice: Bool?
   @State private var saving = false
@@ -15,6 +18,29 @@ struct GeneralSettingsView: View {
   var body: some View {
     @Bindable var settings = settings
     AlightSettingsPage {
+      if !Platform.isPhone {
+        if let browser {
+          AlightSettingsSection(footer: "Guard asks before every browser action. Full Access allows scripts to read and change web pages until this window leaves the foreground.") {
+            AlightSettingsRow("Window ID", systemImage: "macwindow") {
+              Text(browser.window).textSelection(.enabled)
+            }
+            Toggle("Full Access", isOn: Binding(
+              get: { browser.fullAccess },
+              set: { if $0 { confirmingAccess = true } else { browser.fullAccess = false } }
+            ))
+            .confirmationDialog("Allow agents to control this browser?", isPresented: $confirmingAccess) {
+              Button("Allow Full Access", role: .destructive) { browser.fullAccess = true }
+              Button("Cancel", role: .cancel) { confirmingAccess = false }
+            }
+          }
+        }
+        AlightSettingsSection {
+          Picker("Open in", selection: $openAI) {
+            Text("Browser").tag(false)
+            Text("HarmonyAI").tag(true)
+          }
+        }
+      }
       AlightSettingsSection(
         footer: "Taps when the sidebar opens, a temporary chat starts or ends, and a reply finishes, wherever you are in the app."
       ) {

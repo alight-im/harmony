@@ -32,6 +32,13 @@ struct HSRConnectionBridge: Sendable {
             .perform(operation, payload: payload)))
           return
         }
+        if operation == "browser.run" {
+          let arguments = try JSONDecoder().decode([String].self, from: payload)
+          guard let window = arguments.first, let conversation else { throw SubagentError.noConversation }
+          let value = try await connection.browser(window: window, arguments: Array(arguments.dropFirst()), conversation: conversation)
+          reply.complete(.success(try JSONEncoder().encode(value)))
+          return
+        }
         if operation.hasPrefix("agents.") || operation == "models.list" {
           reply.complete(.success(try await SubagentOperations(connection: connection, conversation: conversation)
             .perform(operation, payload: payload)))
