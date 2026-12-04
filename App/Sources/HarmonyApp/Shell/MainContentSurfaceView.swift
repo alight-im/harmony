@@ -54,6 +54,10 @@ struct RoutedSurfaceContent: View {
         ChatScreen(conversation: id, project: project)
       }
       .id(id)
+    case .bot:
+      Color.clear.alightSurface(.page)
+    case .customize:
+      SettingsView { model.select(.more) }
     case .overview:
       HomeOverviewView()
     case .home:

@@ -324,7 +324,7 @@ final class AppModel {
     temporaryConversation = nil
     newChatKind = mode == .work ? .work : .chat
     homeVisit += 1
-    if Platform.isTouchDevice { sectionTab = .chat }
+    if Platform.isTouchDevice { sectionTab = .home }
     route = .home
   }
 
@@ -346,7 +346,7 @@ final class AppModel {
       return
     }
     if let kind {
-      sectionTab = kind == .work ? .work : .chat
+      sectionTab = kind == .work ? .work : .home
       if Platform.isTouchDevice { mode = sectionTab == .work ? .work : .chat }
     }
     route = .conversation(id: id, project: project)
@@ -377,24 +377,43 @@ final class AppModel {
   // MARK: Tabs
 
   /// The last selected section, used while the conversation kind is unknown.
-  private(set) var sectionTab: HarmonyTab = .chat
+  private(set) var sectionTab: HarmonyTab = .home
+
+  /// The optional fifth tab, persisted on this device.
+  private(set) var pinnedDestination = UserDefaults.standard.string(forKey: "harmony.more.pinned")
+    .flatMap(MoreDestination.init(rawValue:))
+
+  var visibleTabs: [HarmonyTab] {
+    var tabs: [HarmonyTab] = [.home, .bot, .work]
+    if let pinnedDestination { tabs.append(.pinned(pinnedDestination)) }
+    tabs.append(.more)
+    return tabs
+  }
+
+  func pin(_ destination: MoreDestination?) {
+    if let previous = pinnedDestination { tabRoutes.removeValue(forKey: .pinned(previous)) }
+    pinnedDestination = destination
+    UserDefaults.standard.set(destination?.rawValue, forKey: "harmony.more.pinned")
+  }
 
   /// The tab that owns the current route. Secondary pages stay reachable
   /// through the sidebar, with the related primary destination selected.
   var selectedTab: HarmonyTab {
     switch route {
-    case .overview: return .chat
-    case .projects: return .projects
+    case .overview: return .home
+    case .bot: return .bot
     case .work: return .work
-    case .apps: return .apps
-    case .library, .images, .paper, .memory, .more: return .library
-    case .home: return Platform.isTouchDevice || newChatKind != .work ? .chat : .work
+    case .more: return .more
+    case .projects, .library, .apps, .images, .paper, .memory, .customize:
+      if let card = pinnedDestination, card.route == route { return .pinned(card) }
+      return .more
+    case .home: return Platform.isTouchDevice || newChatKind != .work ? .home : .work
     case .conversation(let id, _):
       let record =
         list.conversations.first { $0.conversation == id }
         ?? (temporaryConversation?.conversation == id ? temporaryConversation : nil)
-      guard let record else { return sectionTab }
-      return record.kind == .work ? .work : .chat
+      guard let record else { return sectionTab == .work ? .work : .home }
+      return record.kind == .work ? .work : .home
     case nil:
       return sectionTab
     }
@@ -412,17 +431,14 @@ final class AppModel {
     let last = tab == selectedTab ? nil : tabRoutes[tab]
     sectionTab = tab
     switch tab {
-    case .chat: mode = .chat
+    case .home: mode = .chat
     case .work: mode = .work
-    case .projects, .apps, .library: break
+    case .bot, .more, .pinned: break
     }
-    if let last {
-      if last == .home { temporaryConversation = nil }
-      route = last
-    } else if tab == .chat {
-      if route != .home { startNewConversation() }
+    if tab == .more {
+      route = .more
     } else {
-      route = tab.root
+      route = last ?? tab.root
     }
   }
 }

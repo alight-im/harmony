@@ -13,7 +13,7 @@ struct MoreCard: View {
     Button(action: action) {
       VStack(alignment: .leading, spacing: 0) {
         Text(title)
-          .font(.title3)
+          .font(.headline)
           .foregroundStyle(.primary)
           .lineLimit(1)
         Spacer(minLength: 0)
@@ -31,10 +31,6 @@ struct MoreCard: View {
     }
     .buttonStyle(MoreCardButtonStyle())
     .alightSurface(.raised, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-    .overlay {
-      RoundedRectangle(cornerRadius: 25, style: .continuous)
-        .strokeBorder(.white.opacity(0.34), lineWidth: 0.6)
-    }
     .accessibilityLabel(title)
   }
 }

@@ -9,6 +9,10 @@ struct MoreScreen: View {
   @Environment(\.openSidebar) private var openSidebar
   @Environment(\.presentFromShell) private var presentFromShell
 
+  @AppStorage("harmony.more.cardOrder") private var savedOrder = ""
+  @State private var reordering = false
+  private var cards: [MoreDestination] { MoreDestination.ordered(savedOrder) }
+
   private let columns = [
     GridItem(.flexible(), spacing: 14),
     GridItem(.flexible(), spacing: 14),
@@ -18,26 +22,17 @@ struct MoreScreen: View {
     ZStack(alignment: .top) {
       ScrollView {
         LazyVGrid(columns: columns, spacing: 14) {
-          MoreCard(title: "Space", systemImage: "doc.richtext", color: .yellow) {
-            app.route = .paper
-          }
-          MoreCard(title: "Projects", systemImage: "folder.fill", color: .blue) {
-            app.route = .projects
-          }
-          MoreCard(title: "Images", systemImage: "photo.stack.fill", color: .cyan) {
-            app.route = .images
-          }
-          MoreCard(title: "Plugins", systemImage: "puzzlepiece.extension.fill", color: .mint) {
-            app.route = .apps
-          }
-          MoreCard(title: "Customize", systemImage: "slider.horizontal.3", color: .purple) {
-            presentFromShell(.settings)
-          }
-          MoreCard(title: "Library", systemImage: "books.vertical.fill", color: .blue) {
-            app.route = .library
-          }
-          MoreCard(title: "Memory", systemImage: "brain.head.profile", color: .pink) {
-            app.route = .memory
+          ForEach(cards, id: \.self) { card in
+            MoreCard(title: card.title, systemImage: card.symbol, color: card.color) {
+              if card == .customize { presentFromShell(.settings) } else { app.route = card.route }
+            }
+            .contextMenu {
+              Button("Reorder", systemImage: "arrow.up.arrow.down") { reordering = true }
+              let pinned = app.pinnedDestination == card
+              Button(pinned ? "Unpin from tab bar" : "Pin to tab bar", systemImage: pinned ? "pin.slash" : "pin") {
+                app.pin(pinned ? nil : card)
+              }
+            }
           }
         }
         .padding(.horizontal, 22)
@@ -49,6 +44,29 @@ struct MoreScreen: View {
       .safeAreaInset(edge: .bottom, spacing: 0) { searchSurface }
 
       header
+    }
+    .sheet(isPresented: $reordering) {
+      NavigationStack {
+        SheetList {
+          ForEach(cards, id: \.self) { card in
+            Label(card.title, systemImage: card.symbol)
+          }
+          .onMove { offsets, destination in
+            var order = cards
+            order.move(fromOffsets: offsets, toOffset: destination)
+            savedOrder = order.map(\.rawValue).joined(separator: ",")
+          }
+        }
+        #if os(iOS)
+          .environment(\.editMode, .constant(.active))
+        #endif
+        .navigationTitle("Reorder")
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { reordering = false }
+          }
+        }
+      }
     }
   }
 

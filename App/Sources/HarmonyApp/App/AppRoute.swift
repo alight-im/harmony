@@ -2,6 +2,10 @@
 enum AppRoute: Hashable {
   /// The touch Home tab: recent conversations and quick ways back in.
   case overview
+  /// The Bot tab’s reserved page.
+  case bot
+  /// Settings when Customize is opened as a pinned tab.
+  case customize
   /// The new-chat screen: the greeting and the composer.
   case home
   /// A conversation, and the project a new one is made in (nil for none).

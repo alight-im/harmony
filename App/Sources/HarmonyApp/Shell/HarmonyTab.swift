@@ -1,41 +1,36 @@
-/// Harmony's primary destinations in the touch tab bar.
-enum HarmonyTab: String, CaseIterable, Hashable {
-  case chat
-  case projects
-  case work
-  case apps
-  case library
+/// The touch tab bar's permanent destinations and optional shortcut.
+enum HarmonyTab: Hashable {
+  case home, bot, work, more
+  case pinned(MoreDestination)
 
   /// The page a fresh tab opens, or returns to when reselected.
   var root: AppRoute {
     switch self {
-    case .chat: .home
-    case .projects: .projects
+    case .home: .overview
+    case .bot: .bot
     case .work: .work
-    case .apps: .apps
-    case .library: .library
+    case .more: .more
+    case .pinned(let card): card.route
     }
   }
 
-  /// The destination's visible and spoken name.
   var title: String {
     switch self {
-    case .chat: "Chat"
-    case .projects: "Projects"
+    case .home: "Home"
+    case .bot: "Bot"
     case .work: "Work"
-    case .apps: "Apps"
-    case .library: "Library"
+    case .more: "More"
+    case .pinned(let card): card.title
     }
   }
 
-  /// The tab’s outline SF Symbol.
   var systemImage: String {
     switch self {
-    case .chat: "bubble.left.and.bubble.right"
-    case .projects: "folder"
+    case .home: "house"
+    case .bot: "cloud"
     case .work: "hammer"
-    case .apps: "square.grid.2x2"
-    case .library: "books.vertical"
+    case .more: "circle.grid.2x2.fill"
+    case .pinned(let card): card.symbol
     }
   }
 }

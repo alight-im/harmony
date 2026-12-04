@@ -162,7 +162,7 @@ private struct ChatContent: View {
     // the tab bar while another tab is selected, so wait until it is the
     // selected surface and give its dock one beat to connect the editor.
     .task(id: app.selectedTab) {
-      guard Platform.isTouchDevice, isNew, app.selectedTab == .chat, !focusedNewComposer else { return }
+      guard Platform.isTouchDevice, isNew, app.selectedTab == .home, !focusedNewComposer else { return }
       focusedNewComposer = true
       if await Task.sleepUnlessCancelled(for: .milliseconds(180)) {
         initialComposerFocus += 1

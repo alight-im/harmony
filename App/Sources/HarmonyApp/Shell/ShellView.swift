@@ -12,9 +12,10 @@ struct ShellView: View {
 
   var body: some View {
     ExpandingSidebarShellView()
-      // With no route yet, the shell opens on a new chat.
+      // Touch navigation opens on Home; desktop opens its conversation surface.
       .task {
-        if model.route == nil { model.startNewConversation() }
+        guard model.route == nil else { return }
+        if Platform.isTouchDevice { model.select(.home) } else { model.startNewConversation() }
       }
       #if os(iOS)
         .task { await KeyboardSchemeRepair.follow() }
