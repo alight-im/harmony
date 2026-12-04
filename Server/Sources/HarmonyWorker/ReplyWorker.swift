@@ -156,6 +156,10 @@ public actor ReplyWorker {
         )
       }
     } catch {
+      // Nothing starts while the queue cannot be read; the next pass retries.
+      if !Task.isCancelled {
+        configuration.logger.error("reply queue unreadable", metadata: ["error": "\(error)"])
+      }
       return []
     }
     let members = await configuration.liveMembers()
