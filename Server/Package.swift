@@ -56,6 +56,8 @@ let package = Package(
     .package(path: "../Tools/ErrorHandling"),
     .package(path: "../../../swift-packages/alight-delegation"),
     .package(path: "../../../swift-packages/alight-account"),
+    // The live config client: settings that change while the server runs.
+    .package(path: "../../../swift-packages/acs-external"),
   ],
   targets: [
     // Verifies Alight Account sign-in tokens and outside providers' ID tokens, on swift-crypto so it runs everywhere.
@@ -86,6 +88,7 @@ let package = Package(
         .product(name: "Crypto", package: "swift-crypto"),
         // The HSR functions a Work reply's prompt names (PLUGIN_ARCHITECTURE.md, Tool discovery).
         .product(name: "HSRToolList", package: "hsr"),
+        .product(name: "ACSConfiguration", package: "acs-external"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -112,6 +115,7 @@ let package = Package(
       dependencies: [
         .product(name: "KwiftLog", package: "kwift-log"),
         .product(name: "KwiftLogSwiftLog", package: "kwift-log"),
+        .product(name: "ACSConfiguration", package: "acs-external"),
         "HarmonyWorker",
         "HarmonyAuth",
         .product(name: "AlightDelegation", package: "alight-delegation"),
@@ -140,6 +144,7 @@ let package = Package(
       name: "HarmonyWorkerTests",
       dependencies: [
         "HarmonyWorker",
+        .product(name: "ACSConfiguration", package: "acs-external"),
         .product(name: "HarmonyClient", package: "core"),
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "SwiftASN1", package: "swift-asn1"),

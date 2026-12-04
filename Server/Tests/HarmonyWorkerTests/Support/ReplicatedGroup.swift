@@ -74,15 +74,21 @@ enum ReplicatedGroup {
 
   /// Finds a free UDP port by binding one and letting it go.
   private static func reserveUDPPort() throws -> Int {
+    #if canImport(Glibc)
+    let descriptor = socket(AF_INET6, Int32(SOCK_DGRAM.rawValue), 0)
+    #else
     let descriptor = socket(AF_INET6, SOCK_DGRAM, 0)
+    #endif
     guard descriptor >= 0 else { throw PortUnavailable() }
     defer { close(descriptor) }
     var address = sockaddr_in6()
+    #if canImport(Darwin)
     address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+    #endif
     address.sin6_family = sa_family_t(AF_INET6)
     address.sin6_addr = in6addr_any
     let bound = withUnsafePointer(to: &address) {
-      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) }
     }
     var length = socklen_t(MemoryLayout<sockaddr_in6>.size)
     let named = withUnsafeMutablePointer(to: &address) {

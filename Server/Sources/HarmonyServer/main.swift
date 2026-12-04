@@ -1,3 +1,4 @@
+import ACSConfiguration
 import AI
 import AISubscriptions
 import Foundation
@@ -17,6 +18,7 @@ import UnixSignals
 enum HarmonyServerMain {
   static func main() async throws {
     ServerLogging.bootstrap(ProcessInfo.processInfo.environment)
+    try ServerSettings.requireNoMovedVariables(in: ProcessInfo.processInfo.environment)
     // AsyncHTTPClient streams on Linux, where URLSession cannot.
     let network = HTTPClientTransport()
     // API keys and tokens come from ACS Secrets, not from the env file; the
@@ -26,6 +28,15 @@ enum HarmonyServerMain {
     let environment = secrets.environment
     let configuration = try ServerConfiguration.load(from: environment)
     try FileManager.default.createDirectory(at: configuration.dataDirectory, withIntermediateDirectories: true)
+
+    // Settings that change while the server runs. Subscribed before the first
+    // read, so no change between the two is missed.
+    let settingsClient = ConfigClient(
+      try ServerSettings.declaration(),
+      cacheDirectory: configuration.dataDirectory.appending(path: "live-config", directoryHint: .isDirectory))
+    let settingsChanges = await settingsClient.changes()
+    let settings = ServerSettings(await settingsClient.start())
+    ServerLogging.apply(settings)
 
     let database = try await openDatabase(configuration)
     // Store attachments in ACS Storage Vault when configured so local EBS
@@ -40,7 +51,7 @@ enum HarmonyServerMain {
       AlightAccountSignIn(
         verifier: AlightAccountTokenVerifier(pool: pool),
         logger: Logger(label: "harmony.sign-in"),
-        createsAccounts: configuration.alightNewAccounts
+        createsAccounts: { settings.allowsNewAccounts }
       )
     }
     let signIn = SignIn(
@@ -104,7 +115,7 @@ enum HarmonyServerMain {
       promptLibrary: prompts,
       usage: usageLedger
     )
-    let resolver = ModelResolver(gateway: gateway, fallback: GatewayFactory.defaultRoute())
+    let resolver = ModelResolver(gateway: gateway, fallback: { settings.defaultRoute })
     let librarian = MemoryLibrarian(
       server: server,
       database: database,
@@ -140,7 +151,7 @@ enum HarmonyServerMain {
         resolveModel: { route in try resolver.model(for: route) },
         exportsDirectory: configuration.exportsDirectory,
         archiver: archiver,
-        coldAfterMs: configuration.coldAfterMs,
+        coldAfterMs: { settings.archiveAfterMs },
         // Replies on Cloud start the account's sandbox when this server
         // makes Cloud computers (docs/DATA.md, Where a conversation works).
         cloudStartWait: configuration.cloud.map { _ in .seconds(90) }
@@ -214,7 +225,8 @@ enum HarmonyServerMain {
           if let cloud = configuration.cloud {
             let cloudWorker = CloudComputerWorker(
               server: server, database: database,
-              sandboxes: ACSCloudSandboxes(configuration: cloud, transport: network),
+              sandboxes: ACSCloudSandboxes(
+                configuration: cloud, transport: network, template: { settings.cloudTemplate }),
               alightIssuer: configuration.alightAccount?.issuer.absoluteString,
               // One member acts, so two never make the same person's sandbox.
               isResponsible: {
@@ -238,6 +250,13 @@ enum HarmonyServerMain {
       ShutdownOnCancel("memory-librarian") { await librarian.run() },
       ShutdownOnCancel("device-logs") { await DeviceLogPrinter(server: server, database: database).run() },
     ]
+    services.append(ShutdownOnCancel("settings") {
+      for await change in settingsChanges {
+        settings.apply(change.new)
+        ServerLogging.apply(settings)
+      }
+      await settingsClient.stop()
+    })
     if let reload = secrets.reload {
       // Keys added or removed in ACS take effect without a restart.
       services.append(ShutdownOnCancel("secrets-reload") { await reload.run() })

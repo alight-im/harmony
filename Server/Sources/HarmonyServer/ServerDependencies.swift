@@ -43,15 +43,4 @@ enum GatewayFactory {
     if MockModels.isEnabled() { backends.append(MockModels.backend) }
     return Gateway(backends: backends, transport: transport)
   }
-
-  /// The server's default model, from `HARMONY_DEFAULT_MODEL` as
-  /// `service/model`.
-  static func defaultRoute(from environment: [String: String] = ProcessInfo.processInfo.environment)
-    -> ModelRoute?
-  {
-    guard let text = environment["HARMONY_DEFAULT_MODEL"] else { return nil }
-    let parts = text.split(separator: "/", maxSplits: 1).map(String.init)
-    guard parts.count == 2 else { return nil }
-    return ModelRoute(provider: parts[0], model: parts[1])
-  }
 }

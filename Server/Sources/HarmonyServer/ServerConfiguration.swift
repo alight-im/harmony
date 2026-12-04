@@ -5,7 +5,8 @@ import HarmonyWorker
 /// The server's settings, read from the environment once `ServerSecrets` has
 /// put the newest key of each ACS secret into it (`ServerSecret.all`). Only
 /// whether a secret is set is read from here; what sends or checks a key asks
-/// `ServerKeys`, which the reload keeps current.
+/// `ServerKeys`, which the reload keeps current. Settings that change while the
+/// server runs are in its live config instead (`ServerSettings`).
 struct ServerConfiguration: Sendable {
   /// Where the database of record lives.
   var dataDirectory: URL
@@ -36,10 +37,6 @@ struct ServerConfiguration: Sendable {
   /// The operator's links of Alight Accounts to existing accounts
   /// (`HARMONY_ACCOUNT_LINKS`, `subject=owner` pairs), written once at start.
   var accountLinks: AlightAccountOperatorLinks? = nil
-  /// Whether an Alight Account with no link gets a new account
-  /// (`HARMONY_ALIGHT_NEW_ACCOUNTS`, `on` by default; `off` refuses it and
-  /// logs its subject, so the operator can link it first).
-  var alightNewAccounts = true
   /// The newest line of fixed account tokens (`AccountTokens`), for
   /// development and service clients; set when any are.
   var accountTokens: String?
@@ -57,17 +54,13 @@ struct ServerConfiguration: Sendable {
   /// with their callback origins (`HARMONY_HOOK_CALLERS`,
   /// `cairn=https://cairn.example`); nil turns hooks off.
   var hooks: HookConfiguration? = nil
-  /// Inactivity period in milliseconds before an idle conversation's messages
-  /// are archived out of KwiftDB into immutable cold blob storage
-  /// (`HARMONY_COLD_AFTER_SECONDS`, default 7 days; `0` disables archival).
-  var coldAfterMs: Int64 = 7 * 86_400 * 1_000
   /// Optional ACS Storage Vault target for cold conversation blobs
   /// (`ACS_VAULT_URL`, `ACS_VAULT_ID`, `ACS_VAULT_TOKEN`, optional `ACS_VAULT_TIER`).
   /// When nil, cold blobs are stored in the server's local `FileStore`.
   var acsVault: ACSVaultConfiguration? = nil
   /// Where accounts' Cloud computers are made (`HARMONY_CLOUD_ACS_URL`,
-  /// `HARMONY_CLOUD_ACS_PROJECT`, `HARMONY_CLOUD_ACS_TOKEN`, optional
-  /// `HARMONY_CLOUD_TEMPLATE`); nil when this server makes none.
+  /// `HARMONY_CLOUD_ACS_PROJECT`, `HARMONY_CLOUD_ACS_TOKEN`); nil when this
+  /// server makes none.
   var cloud: CloudSandboxConfiguration? = nil
 
   /// Reads the configuration, failing on a missing required setting.
@@ -116,12 +109,10 @@ struct ServerConfiguration: Sendable {
       replication: replication,
       alightAccount: alightAccount,
       accountLinks: accountLinks,
-      alightNewAccounts: try alightNewAccountsSetting(environment),
       accountTokens: accountTokens,
       parallelKey: environment["PARALLEL_API_KEY"].flatMap { $0.isEmpty ? nil : $0 },
       harmonyOpenRouterKey: environment["HARMONY_OPENROUTER_KEY"].flatMap { $0.isEmpty ? nil : $0 },
       hooks: try hookConfiguration(environment),
-      coldAfterMs: try coldAfterSetting(environment),
       acsVault: try acsVaultConfiguration(environment),
       cloud: try cloudConfiguration(environment)
     )
@@ -151,27 +142,6 @@ extension ServerConfiguration {
     return pool
   }
 
-  /// `HARMONY_ALIGHT_NEW_ACCOUNTS`: `on` (the default) or `off`.
-  static func alightNewAccountsSetting(_ environment: [String: String]) throws -> Bool {
-    switch environment["HARMONY_ALIGHT_NEW_ACCOUNTS"] ?? "" {
-    case "", "on": true
-    case "off": false
-    default: throw ConfigurationError.invalid("HARMONY_ALIGHT_NEW_ACCOUNTS (on or off)")
-    }
-  }
-
-  /// `HARMONY_COLD_AFTER_SECONDS`: idle duration before archiving a conversation
-  /// into cold blob storage (default 7 days; `0` disables automatic archival).
-  static func coldAfterSetting(_ environment: [String: String]) throws -> Int64 {
-    guard let text = environment["HARMONY_COLD_AFTER_SECONDS"], !text.isEmpty else {
-      return 7 * 86_400 * 1_000
-    }
-    guard let seconds = Int64(text), seconds >= 0 else {
-      throw ConfigurationError.invalid("HARMONY_COLD_AFTER_SECONDS")
-    }
-    return seconds * 1_000
-  }
-
   /// Cloud computer configuration: all of `HARMONY_CLOUD_ACS_URL`,
   /// `HARMONY_CLOUD_ACS_PROJECT` and `HARMONY_CLOUD_ACS_TOKEN`, or none of them.
   static func cloudConfiguration(_ environment: [String: String]) throws -> CloudSandboxConfiguration? {
@@ -184,8 +154,7 @@ extension ServerConfiguration {
     else { throw ConfigurationError.invalid("HARMONY_CLOUD_ACS_URL") }
     guard let project else { throw ConfigurationError.missing("HARMONY_CLOUD_ACS_PROJECT") }
     guard let token else { throw ConfigurationError.missing("HARMONY_CLOUD_ACS_TOKEN") }
-    return CloudSandboxConfiguration(
-      baseURL: baseURL, project: project, token: token, template: value("HARMONY_CLOUD_TEMPLATE") ?? "harmony-cloud")
+    return CloudSandboxConfiguration(baseURL: baseURL, project: project, token: token)
   }
 
   /// ACS Storage Vault configuration (`ACS_VAULT_URL`, `ACS_VAULT_ID`,

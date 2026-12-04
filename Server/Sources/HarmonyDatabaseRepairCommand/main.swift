@@ -20,8 +20,13 @@ enum HarmonyDatabaseRepairCommand {
            harmony-database-repair salvage <data directory> <table number>
     """
 
+  /// Writes one line to standard output at once, so a long run shows its
+  /// progress even through a pipe.
+  static func say(_ line: String) {
+    FileHandle.standardOutput.write(Data((line + "\n").utf8))
+  }
+
   static func main() async {
-    setbuf(stdout, nil)
     let arguments = Array(CommandLine.arguments.dropFirst())
     let valid = (arguments.count == 2 && arguments.first == "damage")
       || (arguments.count == 3 && arguments.first == "salvage" && arguments[2].allSatisfy(\.isNumber) && !arguments[2].isEmpty)
@@ -47,7 +52,7 @@ enum HarmonyDatabaseRepairCommand {
 
   static func report(_ directory: URL) throws {
     let damaged = try Store.damagedTables(in: directory)
-    if damaged.isEmpty { print("every table reads cleanly") }
+    if damaged.isEmpty { say("every table reads cleanly") }
     for table in damaged { describe(table) }
   }
 
@@ -57,10 +62,10 @@ enum HarmonyDatabaseRepairCommand {
     let milliseconds = Int64((Date().timeIntervalSince1970 * 1000).rounded())
     let checkpoint = checkpoints.appending(path: "\(milliseconds)-before-salvage-\(number)", directoryHint: .isDirectory)
     try Store.checkpoint(closedDirectory: directory, into: checkpoint)
-    print("checkpoint taken: \(checkpoint.path)")
+    say("checkpoint taken: \(checkpoint.path)")
     let salvaged = try Store.salvageTable(number: number, in: directory)
     describe(salvaged)
-    print("salvaged table \(number); the damaged file is \(number).table.corrupt")
+    say("salvaged table \(number); the damaged file is \(number).table.corrupt")
     let database = try Database(directory: directory)
     do {
       try await database.verify()
@@ -69,16 +74,16 @@ enum HarmonyDatabaseRepairCommand {
       throw error
     }
     try await database.close()
-    print("every table reads cleanly")
+    say("every table reads cleanly")
   }
 
   static func describe(_ table: DamagedTable) {
-    print("table \(table.number) (level \(table.level)): \(table.lost.count) of \(table.blocks) data blocks unreadable")
-    if let indexFailure = table.indexFailure { print("  index unreadable (blocks recovered by walking the file): \(indexFailure)") }
-    if let filterFailure = table.filterFailure { print("  filter unreadable (rebuilt by salvage, nothing lost): \(filterFailure)") }
+    say("table \(table.number) (level \(table.level)): \(table.lost.count) of \(table.blocks) data blocks unreadable")
+    if let indexFailure = table.indexFailure { say("  index unreadable (blocks recovered by walking the file): \(indexFailure)") }
+    if let filterFailure = table.filterFailure { say("  filter unreadable (rebuilt by salvage, nothing lost): \(filterFailure)") }
     for block in table.lost {
       let opening = block.firstIsInclusive ? "from" : "after"
-      print("  block \(block.block): keys \(opening) \(hex(block.keysAfter)) through \(hex(block.lastKey)): \(block.reason)")
+      say("  block \(block.block): keys \(opening) \(hex(block.keysAfter)) through \(hex(block.lastKey)): \(block.reason)")
     }
   }
 

@@ -59,8 +59,9 @@ public struct WorkerConfiguration: Sendable {
   /// Archives idle conversations out of KwiftDB into cold blob storage; nil disables archival.
   public var archiver: ConversationArchiver?
   /// Inactivity period in milliseconds before an idle conversation is archived
-  /// to cold storage (`0` disables automatic background archival).
-  public var coldAfterMs: Int64
+  /// to cold storage (`0` disables automatic background archival), asked at
+  /// every pass.
+  public var coldAfterMs: @Sendable () -> Int64
 
   public init(
     instance: String,
@@ -81,7 +82,7 @@ public struct WorkerConfiguration: Sendable {
     resolveModel: (@Sendable (ModelRoute) throws -> ModelBoard.Model)? = nil,
     exportsDirectory: URL? = nil,
     archiver: ConversationArchiver? = nil,
-    coldAfterMs: Int64 = 0,
+    coldAfterMs: @escaping @Sendable () -> Int64 = { 0 },
     cloudStartWait: Duration? = nil
   ) {
     self.cloudStartWait = cloudStartWait

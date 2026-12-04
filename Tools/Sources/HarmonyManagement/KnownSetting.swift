@@ -13,7 +13,6 @@ public struct KnownSetting: Sendable, Equatable {
     KnownSetting(key: "HARMONY_SYNC_PORT", defaultValue: "4433"),
     KnownSetting(key: "HARMONY_DATA_DIRECTORY", defaultValue: ".harmony-data"),
     KnownSetting(key: "HARMONY_FILES_DIRECTORY", defaultValue: "<HARMONY_DATA_DIRECTORY>/files"),
-    KnownSetting(key: "HARMONY_LOG_LEVEL", defaultValue: "info"),
     // Where API keys and tokens come from: ACS Secrets, or `environment`
     // for local development only (`ServerSecrets`).
     KnownSetting(key: "HARMONY_SECRETS_FROM", defaultValue: "acs"),

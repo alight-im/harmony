@@ -16,7 +16,7 @@ public actor AlightAccountSignIn {
   private let newOwner: @Sendable () -> String
   /// Whether a person with no link gets a new account; when not, their
   /// sign-in is refused and their subject logged, for the operator to link.
-  private let createsAccounts: Bool
+  private let createsAccounts: @Sendable () -> Bool
   /// Set once the database can be written; sign-ins before that are refused.
   private var store: (any AlightAccountLinkStore)?
   /// Subjects already linked, so a known person signs in without a read.
@@ -27,12 +27,13 @@ public actor AlightAccountSignIn {
   private var recordedPrograms: [String: [String]] = [:]
 
   /// - Parameters:
-  ///   - createsAccounts: Whether a person with no link gets a new account.
+  ///   - createsAccounts: Whether a person with no link gets a new account,
+  ///     asked at each such sign-in.
   ///   - newOwner: Makes a new account's id.
   public init(
     verifier: AlightAccountTokenVerifier,
     logger: Logger,
-    createsAccounts: Bool = true,
+    createsAccounts: @escaping @Sendable () -> Bool = { true },
     now: @escaping @Sendable () -> Date = Date.init,
     newOwner: @escaping @Sendable () -> String = AlightAccountSignIn.makeOwner
   ) {
@@ -104,7 +105,7 @@ public actor AlightAccountSignIn {
       logger.error("alight account link read failed", metadata: ["subject": "\(subject)", "error": "\(error)"])
       throw .unavailable("link read failed: \(error)")
     }
-    guard createsAccounts else {
+    guard createsAccounts() else {
       logger.notice("alight account sign-in refused: not linked and new accounts are off", metadata: ["subject": "\(subject)"])
       throw .unlinked
     }

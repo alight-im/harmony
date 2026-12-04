@@ -47,8 +47,13 @@ enum HarmonyMigrationsCommand {
   /// The exit status of a survey that finds the real run would refuse.
   static let wouldRefuseStatus: Int32 = 3
 
+  /// Writes one line to standard output at once, so a long run shows its
+  /// progress even through a pipe.
+  static func report(_ line: String) {
+    FileHandle.standardOutput.write(Data((line + "\n").utf8))
+  }
+
   static func main() async {
-    setbuf(stdout, nil)
     let arguments = Array(CommandLine.arguments.dropFirst())
     guard let name = arguments.first, let command = Command(rawValue: name),
           arguments.count == command.argumentCount + 1
@@ -91,36 +96,36 @@ enum HarmonyMigrationsCommand {
       case .status:
         let status = try await migrator.status()
         for record in status.applied {
-          print("applied \(record.id) \(record.name) at \(record.applied.formatted(.iso8601)): \(record.summary)")
+          HarmonyMigrationsCommand.report("applied \(record.id) \(record.name) at \(record.applied.formatted(.iso8601)): \(record.summary)")
         }
-        for pending in status.pending { print("pending \(pending.id) \(pending.name)") }
-        if status.pending.isEmpty { print("up to date") }
+        for pending in status.pending { HarmonyMigrationsCommand.report("pending \(pending.id) \(pending.name)") }
+        if status.pending.isEmpty { HarmonyMigrationsCommand.report("up to date") }
       case .rehearse:
-        let applied = try await migrator.rehearse { print($0) }
-        if applied.isEmpty { print("nothing pending") }
-        for record in applied { print("would apply \(record.id) \(record.name): \(record.summary)") }
+        let applied = try await migrator.rehearse { HarmonyMigrationsCommand.report($0) }
+        if applied.isEmpty { HarmonyMigrationsCommand.report("nothing pending") }
+        for record in applied { HarmonyMigrationsCommand.report("would apply \(record.id) \(record.name): \(record.summary)") }
       case .apply:
-        let database = try await migrator.open { print($0) }
+        let database = try await migrator.open { HarmonyMigrationsCommand.report($0) }
         try await database.close()
-        print("up to date")
+        HarmonyMigrationsCommand.report("up to date")
       case .abandon:
-        if try migrator.abandonInterruptedRun(log: { print($0) }) == nil { print("no run was interrupted") }
+        if try migrator.abandonInterruptedRun(log: { HarmonyMigrationsCommand.report($0) }) == nil { HarmonyMigrationsCommand.report("no run was interrupted") }
       case .checkpoint:
         guard let destination else { throw KwiftDBError.io("checkpoint needs a destination") }
         try migrator.checkpoint(into: destination)
-        print("checkpoint written to \(destination.path)")
+        HarmonyMigrationsCommand.report("checkpoint written to \(destination.path)")
       case .survey:
-        guard let survey = try await HarmonyMigrations.surveyKeyspaceEncoding(directory: directory, log: { print($0) }) else {
-          print("migration 1 is already applied")
+        guard let survey = try await HarmonyMigrations.surveyKeyspaceEncoding(directory: directory, log: { HarmonyMigrationsCommand.report($0) }) else {
+          HarmonyMigrationsCommand.report("migration 1 is already applied")
           return true
         }
-        for line in survey.lines { print(line) }
+        for line in survey.lines { HarmonyMigrationsCommand.report(line) }
         return !survey.wouldRefuse
       case .restore:
         guard let destination else { throw KwiftDBError.io("restore needs a checkpoint") }
-        try await migrator.restore(destination, log: { print($0) })
+        try await migrator.restore(destination, log: { HarmonyMigrationsCommand.report($0) })
       case .placement:
-        for line in try await KeyspaceRowPlacement.report(directory: directory, log: { print($0) }) { print(line) }
+        for line in try await KeyspaceRowPlacement.report(directory: directory, log: { HarmonyMigrationsCommand.report($0) }) { HarmonyMigrationsCommand.report(line) }
       }
       return true
     }

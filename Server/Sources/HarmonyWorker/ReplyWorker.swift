@@ -116,9 +116,10 @@ public actor ReplyWorker {
         } catch {
           Self.tunnelLogger.error("model login prune failed", metadata: ["error": "\(error)"])
         }
-        if let archiver = configuration.archiver, configuration.coldAfterMs > 0 {
+        let coldAfterMs = configuration.coldAfterMs()
+        if let archiver = configuration.archiver, coldAfterMs > 0 {
           do {
-            let archived = try await archiver.archiveIdle(now: now, idleAfterMs: configuration.coldAfterMs)
+            let archived = try await archiver.archiveIdle(now: now, idleAfterMs: coldAfterMs)
             if archived > 0 {
               configuration.logger.notice("archived idle conversations to cold storage", metadata: ["count": "\(archived)"])
             }

@@ -1,4 +1,6 @@
+import ACSConfiguration
 import Foundation
+import HarmonyWorker
 import KwiftLog
 import KwiftLogSwiftLog
 import Logging
@@ -10,23 +12,11 @@ import Logging
 /// records a crash there, with the Swift runtime's fatal message, as the
 /// process dies.
 ///
-/// `HARMONY_LOG_LEVEL` sets the lowest level kept (default `info`; `debug`
-/// also logs every sync message, not just slow ones), and
-/// `HARMONY_LOG_LEVELS` sets it per subsystem
-/// (`harmony.sync=debug,harmony.model=warning`).
+/// It starts at `info`; the live config's `logging.level` and
+/// `logging.subsystemLevels` set the levels from then on (`apply`). `debug`
+/// also logs every sync message, not just slow ones.
 enum ServerLogging {
   static func bootstrap(_ environment: [String: String]) {
-    var problems: [String] = []
-    let defaultLevel = level(environment["HARMONY_LOG_LEVEL"], problems: &problems) ?? .info
-    var subsystems: [LogSubsystem: KwiftLog.LogLevel] = [:]
-    for setting in (environment["HARMONY_LOG_LEVELS"] ?? "").split(separator: ",") {
-      let parts = setting.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-      if parts.count == 2, let named = level(parts[1], problems: &problems) {
-        subsystems[LogSubsystem(parts[0])] = named
-      } else {
-        problems.append("HARMONY_LOG_LEVELS: \(setting)")
-      }
-    }
     var backends: [any LogBackend] = [TextLogBackend()]
     var spoolProblem: (any Error)?
     let source = LogSource(
@@ -41,16 +31,12 @@ enum ServerLogging {
     }
     LogRuntime.configure { configuration in
       configuration.backends = backends
-      configuration.defaultMinimumLevel = defaultLevel
-      configuration.subsystemMinimumLevels = subsystems
+      configuration.defaultMinimumLevel = .info
     }
     LoggingSystem.bootstrap(KwiftLogHandler.init)
     #log(.notice, "the process started", in: "harmony.server") {
       "pid" => Int(source.processID)
       "machine" => source.machine
-    }
-    for problem in problems {
-      #log(.warning, "a log level setting was ignored", in: "harmony.server") { "setting" => problem }
     }
     if let spoolProblem {
       #log(.error, "the log spool could not be opened; crashes will not be recorded", in: "harmony.server") {
@@ -60,12 +46,29 @@ enum ServerLogging {
     }
   }
 
-  /// The level `name` spells, or nil (noting the problem) when it spells
-  /// none; nil without a problem when there is no setting.
-  private static func level(_ name: String?, problems: inout [String]) -> KwiftLog.LogLevel? {
-    guard let name else { return nil }
-    if let level = KwiftLog.LogLevel.allCases.first(where: { $0.name == name.lowercased() }) { return level }
-    problems.append("level \(name)")
-    return nil
+  /// Sets the levels `settings` names, from the next event on.
+  static func apply(_ settings: ServerSettings) {
+    let levels = settings.logLevels
+    var subsystems: [LogSubsystem: KwiftLog.LogLevel] = [:]
+    for (name, level) in levels.subsystems { subsystems[LogSubsystem(name)] = kwiftLog(level) }
+    LogRuntime.configure { configuration in
+      configuration.defaultMinimumLevel = kwiftLog(levels.level)
+      configuration.subsystemMinimumLevels = subsystems
+    }
+    for entry in levels.ignored {
+      #log(.warning, "a log level setting was ignored", in: "harmony.server") { "setting" => entry }
+    }
+  }
+
+  private static func kwiftLog(_ level: ConfigLogLevel) -> KwiftLog.LogLevel {
+    switch level {
+    case .trace: .trace
+    case .debug: .debug
+    case .info: .info
+    case .notice: .notice
+    case .warning: .warning
+    case .error: .error
+    case .critical: .critical
+    }
   }
 }

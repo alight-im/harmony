@@ -32,7 +32,7 @@ struct ServerEnvCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
       abstract: "Set a variable to the first line of standard input; restart to apply.")
 
-    @Argument(help: "The variable name, such as HARMONY_COLD_AFTER_SECONDS.")
+    @Argument(help: "The variable name, such as HARMONY_HTTP_PORT.")
     var name: String
 
     func run() async throws {

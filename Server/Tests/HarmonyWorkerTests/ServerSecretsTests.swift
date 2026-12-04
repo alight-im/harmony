@@ -1,5 +1,8 @@
 import AI
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 
 @testable import HarmonyWorker

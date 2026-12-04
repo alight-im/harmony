@@ -5,7 +5,7 @@ public enum AlightAccountSignInError: Error, Sendable, Equatable, CustomStringCo
   /// The server is still starting.
   case starting
   /// The person has no link and new accounts are off
-  /// (`HARMONY_ALIGHT_NEW_ACCOUNTS=off`), so the operator can link them first.
+  /// (`accounts.allowNew` in the live config), so the operator can link them first.
   case unlinked
   /// The links could not be read or written.
   case unavailable(String)

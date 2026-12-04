@@ -12,7 +12,8 @@ import ModelBoard
 /// V1 is read through `ModelRoute.v2` first.
 struct ModelResolver: Sendable {
   let gateway: Gateway
-  let fallback: ModelRoute?
+  /// The server's default model now (`ServerSettings.defaultRoute`).
+  let fallback: @Sendable () -> ModelRoute?
   private let logger = Logger(label: "harmony.models")
 
   /// The catalog model a route names, with the route's own endpoint first so
@@ -74,7 +75,7 @@ struct ModelResolver: Sendable {
   /// The profile for a command: its route, else its conversation's, else the
   /// server's default.
   func profile(for command: CommandRecord, in conversation: ConversationRecord?) throws -> AgentProfile {
-    guard let route = command.modelRoute ?? conversation?.modelRoute ?? fallback else { throw ResolverError.noModel }
+    guard let route = command.modelRoute ?? conversation?.modelRoute ?? fallback() else { throw ResolverError.noModel }
     var profile = AgentProfile(model: try model(for: route))
     profile.reasoningEffort = (command.thinking ?? conversation?.thinking).flatMap(ReasoningEffort.init(thinking:))
     // One key per person and model: their replies share the instructions and

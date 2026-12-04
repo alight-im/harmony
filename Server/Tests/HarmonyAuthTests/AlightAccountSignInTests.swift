@@ -111,7 +111,7 @@ private struct Rig {
   init(createsAccounts: Bool = true, newOwner: @escaping @Sendable () -> String = { "account_new" }) throws {
     signer = try AccessTokenSigner()
     linker = AlightAccountSignIn(
-      verifier: signer.verifier(), logger: Logger(label: "test"), createsAccounts: createsAccounts,
+      verifier: signer.verifier(), logger: Logger(label: "test"), createsAccounts: { createsAccounts },
       now: { AlightAccountTokenVerifierTests.now }, newOwner: newOwner)
   }
 

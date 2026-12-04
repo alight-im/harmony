@@ -43,21 +43,18 @@ public protocol CloudSandboxes: Sendable {
 }
 
 /// Where Harmony's Cloud sandboxes live (`HARMONY_CLOUD_ACS_URL`,
-/// `HARMONY_CLOUD_ACS_PROJECT`, `HARMONY_CLOUD_ACS_TOKEN`,
-/// `HARMONY_CLOUD_TEMPLATE`).
+/// `HARMONY_CLOUD_ACS_PROJECT`, `HARMONY_CLOUD_ACS_TOKEN`).
 public struct CloudSandboxConfiguration: Sendable, Equatable {
   public var baseURL: URL
   public var project: String
   /// Harmony's least-privilege ACS key: `sandbox:*` on its project and
   /// `organizations:Delegate` as the registered `harmony` service.
   public var token: String
-  public var template: String
 
-  public init(baseURL: URL, project: String, token: String, template: String = "harmony-cloud") {
+  public init(baseURL: URL, project: String, token: String) {
     self.baseURL = baseURL
     self.project = project
     self.token = token
-    self.template = template
   }
 }
 
@@ -68,9 +65,14 @@ public struct ACSCloudSandboxes: CloudSandboxes {
 
   let configuration: CloudSandboxConfiguration
   let transport: any HTTPTransport
+  /// The template a new sandbox is made from, asked each time.
+  let template: @Sendable () -> String
 
-  public init(configuration: CloudSandboxConfiguration, transport: any HTTPTransport) {
+  public init(
+    configuration: CloudSandboxConfiguration, transport: any HTTPTransport, template: @escaping @Sendable () -> String
+  ) {
     self.configuration = configuration
+    self.template = template
     self.transport = transport
   }
 
@@ -82,7 +84,7 @@ public struct ACSCloudSandboxes: CloudSandboxes {
   }
 
   public func create(subject: String, delegation: String?) async throws -> CloudSandbox {
-    var body: [String: String] = ["template": configuration.template, "subject": subject]
+    var body: [String: String] = ["template": template(), "subject": subject]
     if let delegation { body["delegation"] = delegation }
     return try await call("POST", "v1/sandbox/sandboxes", body: body, as: CloudSandbox.self)
   }

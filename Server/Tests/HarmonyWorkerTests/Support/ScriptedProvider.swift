@@ -1,5 +1,8 @@
 import AI
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// A gate a scripted response or tool waits at until a test opens it.
 ///
