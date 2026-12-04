@@ -53,6 +53,8 @@ struct AppsDestinationView: View {
       } else {
         unavailable
       }
+    case .cairnRepositories:
+      CairnRepositoriesView()
     }
   }
 

@@ -44,6 +44,7 @@ let package = Package(
     .package(path: "../../../swift-packages/model-board"),
     .package(path: "../../../swift-packages/alight-ui"),
     .package(path: "../../../swift-packages/alight-account"),
+    .package(path: "../../../infrastructure/cairn-external"),
     .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", from: "2.4.1"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
     .package(path: "../Tools/ErrorHandling"),
@@ -69,6 +70,7 @@ let package = Package(
         // The device's Alight Account, shared by every Alight app.
         .product(name: "AlightAccount", package: "alight-account"),
         .product(name: "AlightAccountUI", package: "alight-account"),
+        .product(name: "CairnAPIExternalFramework", package: "cairn-external"),
         .target(name: "HarmonyTunnelAgent", condition: .when(platforms: [.macOS])),
       ],
       resources: [.process("Resources")],

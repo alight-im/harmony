@@ -1,3 +1,5 @@
-HSRCairn: Cairn version control in the Work folder: sync, status, diff, push, review, approve. Load `HSRCairn.status` or `HSRCairn.push`, then `import HSRCairn`.
+HSRCairn: Cairn version control in the Work folder: sync, status, diff, push, review, approve and indexed repository statistics. Load `HSRCairn.status`, `HSRCairn.stats` or `HSRCairn.push`, then `import HSRCairn`.
 
 Check `HSRCairn.status` and `HSRCairn.diff` before pushing. `HSRCairn.push` sends the named paths as a changeset request with a title saying what it holds. Review a request with `HSRCairn.review` before approving it with `HSRCairn.approve`. Each call returns an `HSRCommandResult` whose `output` is the command's answer. Status, diff, changesets and review answer 40 lines a page; the last line names the call for the next page (`HSRCairn.status(page: 2)`). Read only the pages you need.
+
+`HSRCairn.stats(HSRCairnStatsRequest().workspace("tessera").path("swift-packages").language("swift"))` reads indexed counts without scanning files. Supply `changeset` and optionally `revision` for signed request deltas; `includeBlank` and `includeComments` control the displayed line total. An indexing answer is not a zero count.

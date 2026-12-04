@@ -8,6 +8,11 @@ import HSRVersionControlAdapters
 HSRVersionControlPlugin.run(
   CairnReviewAdapter(runner: HSRProcessCommandRunner(), ledger: HSRAppDataPublishLedger())
 ) { request in
+  if request.operation == "stats" {
+    let input = try JSONDecoder().decode(HSRCairnStatsRequest.self, from: request.payload)
+    let result = try HSRProcess.run("cairn", CairnArguments.statistics(input))
+    return try JSONEncoder().encode(CairnPages.page(result, operation: "stats", page: input.page))
+  }
   let input = try JSONDecoder().decode(HSRPackageRequest.self, from: request.payload)
   let arguments = try CairnArguments.arguments(for: request.operation, input)
   let result = try HSRProcess.run("cairn", arguments)
@@ -58,5 +63,17 @@ enum CairnArguments {
     default:
       throw HSRToolError.unsupported(app: "Cairn", operation: operation)
     }
+  }
+
+  static func statistics(_ request: HSRCairnStatsRequest) throws -> [String] {
+    var arguments = ["stats", try HSRToolName.checked(request.workspace)]
+    if let language = request.language { arguments += ["--lang", language] }
+    if !request.includeBlank { arguments.append("--no-blank") }
+    if !request.includeComments { arguments.append("--no-comments") }
+    if let sequence = request.sequence { arguments += ["--at", String(sequence)] }
+    if let changeset = request.changeset { arguments += ["--request", String(changeset)] }
+    if let revision = request.revision { arguments += ["--revision", String(revision)] }
+    if let path = request.path { arguments += ["--", path] }
+    return arguments
   }
 }

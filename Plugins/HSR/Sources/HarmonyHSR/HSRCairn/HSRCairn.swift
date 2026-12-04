@@ -28,6 +28,13 @@ public enum HSRCairn {
     try call("changesets", HSRPackageRequest(package: workspace, page: page), on: machine)
   }
 
+  /// Indexed language counts for a repository path, or a request's signed delta.
+  /// Blank and comment lines can be excluded from the displayed totals. An
+  /// indexing response means counts are not ready, rather than zero.
+  public static func stats(_ request: HSRCairnStatsRequest, on machine: String? = nil) throws -> HSRCommandResult {
+    try HSRRemoteCall.call(plugin: "cairn", operation: "stats", request: request, on: machine, as: HSRCommandResult.self)
+  }
+
   /// One changeset request's files and approval state, to read before
   /// approving it, 40 lines a page.
   public static func review(workspace: String, id: String, page: Int = 1, on machine: String? = nil) throws
@@ -57,4 +64,28 @@ public enum HSRCairn {
   private static func call(_ operation: String, _ request: HSRPackageRequest, on machine: String?) throws -> HSRCommandResult {
     try HSRRemoteCall.call(plugin: "cairn", operation: operation, request: request, on: machine, as: HSRCommandResult.self)
   }
+}
+
+/// A repository statistics lookup; request deltas and snapshots are distinct selections.
+public struct HSRCairnStatsRequest: HSRRequest {
+  /// Repository identifier.
+  public var workspace: String = ""
+  /// Optional repository-relative path.
+  public var path: String? = nil
+  /// Optional stable language identifier.
+  public var language: String? = nil
+  /// Include blank lines in the displayed total.
+  public var includeBlank: Bool = true
+  /// Include comment lines in the displayed total.
+  public var includeComments: Bool = true
+  /// A landed sequence for a historical snapshot.
+  public var sequence: UInt64? = nil
+  /// A changeset request whose signed delta is requested.
+  public var changeset: UInt64? = nil
+  /// An optional revision of that changeset request.
+  public var revision: UInt64? = nil
+  /// The page of the command's answer, starting at one.
+  public var page: Int = 1
+  /// Creates a request with default filters and no repository selected.
+  public init() {}
 }

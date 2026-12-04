@@ -21,4 +21,6 @@ enum AppsDestination: Hashable {
   case installedSkills
   /// A Wasm app, running.
   case wasmApp(WasmApp.ID)
+  /// The configured Cairn server's repository browser.
+  case cairnRepositories
 }

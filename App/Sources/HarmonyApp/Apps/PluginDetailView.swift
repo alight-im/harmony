@@ -34,6 +34,12 @@ struct PluginDetailView: View {
         ExpandableText(text: plugin.summary)
           .padding(.top, 30)
 
+        if plugin.id == "cairn" {
+          section("Repositories") {
+            Button("Browse Cairn", systemImage: "folder") { open(.cairnRepositories) }
+          }
+        }
+
         if plugin.hasUI || plugin.hasPlugin {
           section("Components") {
             HStack(alignment: .top, spacing: 16) {

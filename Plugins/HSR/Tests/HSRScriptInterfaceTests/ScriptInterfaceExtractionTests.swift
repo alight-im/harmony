@@ -28,7 +28,10 @@ struct ScriptInterfaceExtractionTests {
     #expect(push.machine == "machine")
     #expect(push.returns == "HSRCommandResult")
     #expect(push.header == "static func push(title: String, paths: [String] = [], onto changeset: String? = nil) throws -> HSRCommandResult")
-    #expect(result.interface.functions.count == 7)
+    let stats = try #require(result.interface.functions.first { $0.name == "stats" })
+    #expect(stats.operation == "stats")
+    #expect(stats.request == "request")
+    #expect(result.interface.types.contains { $0.name == "HSRCairnStatsRequest" })
     #expect(result.interface.groups.isEmpty)
   }
 
