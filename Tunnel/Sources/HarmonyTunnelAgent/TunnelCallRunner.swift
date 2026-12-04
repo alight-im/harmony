@@ -85,6 +85,10 @@ struct TunnelCallRunner: Sendable {
 
       case .syncWorkspace:
         return try await syncWorkspace(timeout: input.allowedSeconds)
+
+      case .modelRelay:
+        // The agent serves these itself: they need its connection.
+        throw HSRRunnerError.requestMissing
       }
     } catch is CancellationError {
       throw CancellationError()

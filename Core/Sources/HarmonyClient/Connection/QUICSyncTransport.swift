@@ -49,4 +49,15 @@ public actor QUICSyncTransport: SyncTransport {
   }
 
   public func flush() async { await link?.send() }
+
+  /// Opens a stream beside sync on the current signed-in connection. It
+  /// closes when `operation` returns; its bytes never enter the replica.
+  ///
+  /// - Throws: `SyncTransportError.notAuthenticated` while disconnected.
+  public func withTransientStream<Result: Sendable>(
+    _ operation: @escaping @Sendable (TransientStream) async throws -> Result
+  ) async throws -> Result {
+    guard let link else { throw SyncTransportError.notAuthenticated }
+    return try await link.withTransientStream(operation)
+  }
 }

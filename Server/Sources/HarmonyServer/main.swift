@@ -81,14 +81,17 @@ enum HarmonyServerMain {
     let loginRows = ModelLoginRows(server: server, database: database)
     // Requests to the mock model's host are answered here (docs/DATA.md,
     // Mock model); every other one goes to the network.
+    // Requests made with a person's login leave from one of their computers.
+    let relay = ModelRelay(server: server, database: database)
     let modelTransport = ModelLoginTransport(
-      base: HarmonyOpenRouterKeyTransport(base: MockModelTransport(base: network), keys: secrets.keys), rows: loginRows,
-      sessions: ModelLoginSessions(rows: loginRows, transport: network),
-      harmonyOpenRouterKey: configuration.harmonyOpenRouterKey.map { _ in HarmonyOpenRouterKeyTransport.placeholder })
+      base: HarmonyOpenRouterKeyTransport(base: MockModelTransport(base: network), keys: secrets.keys), relay: relay,
+      rows: loginRows, sessions: ModelLoginSessions(rows: loginRows),
+      harmonyOpenRouterKey: configuration.harmonyOpenRouterKey.map { _ in HarmonyOpenRouterKeyTransport.placeholder },
+      offersCloud: configuration.cloud != nil)
     let gateway = GatewayFactory.make(transport: modelTransport)
     let prices = ModelPrices(transport: network)
     let signIns = ModelSignInWorker(
-      rows: loginRows, transport: network, hostID: try OpenAIHostID.load(in: configuration.dataDirectory),
+      rows: loginRows, relay: relay, hostID: try OpenAIHostID.load(in: configuration.dataDirectory),
       openAITokens: IDTokenVerifier(issuer: OpenAISignIn.issuer, keySet: OpenAISignIn.keySetURL))
     let providers = CatalogPublisher.providers(for: gateway, harmonyServes: configuration.harmonyOpenRouterKey != nil)
     let prompts = try AgentPromptLibrary.loadBundled()
@@ -143,7 +146,10 @@ enum HarmonyServerMain {
         cloudStartWait: configuration.cloud.map { _ in .seconds(90) }
       )
     )
-    let host = try await SyncHost.bind(server: server, port: configuration.syncPort, certificate: certificate)
+    let host = try await SyncHost.bind(
+      server: server, port: configuration.syncPort, certificate: certificate,
+      transientStreams: { caller, stream in try await relay.accept(caller: caller, stream: stream) },
+      transientStreamLimit: ModelRelay.streamsPerComputer)
 
     let router = Hummingbird.Router()
     router.get("health") { _, _ in "ok" }

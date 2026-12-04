@@ -54,19 +54,27 @@ public struct ModelLoginRows: Sendable {
     }
   }
 
-  /// The computer the requests of `scope` go through: its conversation's
-  /// computer, Cloud when that is nil; nil for a scope with no conversation
-  /// (docs/DATA.md, Model logins).
-  public func computer(for scope: ModelLoginScope) async throws -> ModelLoginComputer? {
-    guard let id = scope.conversation else { return nil }
+  /// The computer whose logins serve `provider`'s requests for `scope`, and
+  /// whose tunnel they leave through (docs/DATA.md, Model logins; Model
+  /// requests through the tunnel): the conversation's machine; Cloud when it
+  /// holds a login of the provider and this server makes Cloud computers;
+  /// else the machine ``ModelLoginSender`` chooses among those that hold
+  /// one. A scope with no conversation goes through each login's holder.
+  public func route(
+    for scope: ModelLoginScope, provider: ModelLoginProvider, logins: [ModelLoginRecord], offersCloud: Bool,
+    now: Int64
+  ) async throws -> ModelLoginRoute {
+    guard let id = scope.conversation else { return .through(nil) }
     let owner = scope.owner
-    return try await WorkerReads.read(database) { rows in
+    let read: (ConversationRecord, [TunnelDeviceRecord])? = try await WorkerReads.read(database) { rows in
       guard let conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: id)) else {
         return nil
       }
-      let devices = try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)])
-      return ModelLoginComputer.of(conversation, devices: devices)
+      return (conversation, try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)]))
     }
+    guard let (conversation, devices) = read else { return .through(nil) }
+    return ModelLoginRoute.of(
+      conversation, provider: provider, logins: logins, devices: devices, offersCloud: offersCloud, now: now)
   }
 
   /// Creates or replaces a login.

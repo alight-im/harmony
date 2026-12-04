@@ -30,7 +30,7 @@ struct TunnelCommand: AsyncParsableCommand {
         Signs in with this computer's Alight Account (run `harmony login` first), registers the \
         computer with the server, installs `harmony-tunnel` for this user and runs it as a service \
         that starts at sign-in. On a Mac it stands the Harmony app's own tunnel agent down, so this \
-        is the Mac's only tunnel. Running it again updates the program and keeps the computer.
+        is the Mac's only tunnel, and keeps the computer that agent registered. Running it again updates the program and keeps the computer.
         """
     )
 
@@ -59,9 +59,7 @@ struct TunnelCommand: AsyncParsableCommand {
       let roots = connection.trustRoots ?? environment["HARMONY_TLS_TRUST"] ?? previous?.trustRoots
       // The same computer keeps its device while it signs in as the same
       // account on the same server.
-      let device = previous.flatMap { $0.account == account.id && $0.host == host ? $0.device : nil }
-        ?? UUID().uuidString.lowercased()
-      let settings = TunnelSettings(device: device, account: account.id, host: host, port: port, trustRoots: roots)
+      let kept = previous.flatMap { $0.account == account.id && $0.host == host ? $0.device : nil }
 
       let built: URL
       if let program {
@@ -76,7 +74,17 @@ struct TunnelCommand: AsyncParsableCommand {
       let id = account.id
       let server = AccountServer(
         host: host, port: port, signIn: { try await sessions.accessToken(account: id) }, trustRoots: roots)
-      let computer = name ?? ProcessInfo.processInfo.hostName
+      // Replacing the Mac app's agent keeps the computer it registered: its
+      // model logins, conversations and folders name that device.
+      let replaced: TunnelDevice?
+      if kept == nil, let app = try TunnelCredentials.stored(), app.host == host {
+        replaced = try await server.connect { try await $0.tunnelDevices().synced() }.first { $0.device == app.device }
+      } else {
+        replaced = nil
+      }
+      let device = kept ?? replaced?.device ?? UUID().uuidString.lowercased()
+      let settings = TunnelSettings(device: device, account: account.id, host: host, port: port, trustRoots: roots)
+      let computer = name ?? replaced?.name ?? ProcessInfo.processInfo.hostName
       // A standalone tunnel signs in with the Alight Account, never with a
       // device key: the device's key is random and kept nowhere.
       var generator = SystemRandomNumberGenerator()

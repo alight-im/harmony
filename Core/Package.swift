@@ -66,6 +66,8 @@ let package = Package(
         "HarmonyCore",
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "KwiftDBQUIC", package: "kwift-db"),
+        .product(name: "AI", package: "ai-core"),
+        .product(name: "Kten", package: "kten"),
         .product(name: "Logging", package: "swift-log"),
         .product(name: "Crypto", package: "swift-crypto"),
       ],
@@ -78,6 +80,8 @@ let package = Package(
         "HarmonyClient", "HarmonyCore",
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "KwiftDBQUIC", package: "kwift-db"),
+        .product(name: "AI", package: "ai-core"),
+        .product(name: "Kten", package: "kten"),
       ],
       resources: [.copy("Fixtures")],
       swiftSettings: quicSettings,
@@ -85,7 +89,7 @@ let package = Package(
     ),
     .testTarget(
       name: "HarmonyCoreTests",
-      dependencies: ["HarmonyCore", .product(name: "KwiftDB", package: "kwift-db"), .product(name: "AI", package: "ai-core")],
+      dependencies: ["HarmonyCore", .product(name: "KwiftDB", package: "kwift-db"), .product(name: "AI", package: "ai-core"), .product(name: "Kten", package: "kten")],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),

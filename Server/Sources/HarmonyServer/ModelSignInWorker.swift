@@ -9,7 +9,8 @@ import Logging
 
 /// Runs the server's half of model sign-ins (docs/DATA.md, Model logins):
 /// writes the authorize address of each new request, and trades the code of
-/// each request the browser came back to for a saved login.
+/// each request the browser came back to for a saved login. The code is
+/// traded through the tunnel of the computer the login is for.
 struct ModelSignInWorker: Sendable {
   /// How often waiting requests are read.
   static let interval: Duration = .milliseconds(250)
@@ -17,7 +18,7 @@ struct ModelSignInWorker: Sendable {
   private static let logger = Logger(label: "harmony.model-sign-in")
 
   let rows: ModelLoginRows
-  let transport: any HTTPTransport
+  let relay: ModelRelay
   /// This host's `urn:uuid:` id for OpenAI.
   let hostID: String
   let openAITokens: IDTokenVerifier
@@ -92,6 +93,7 @@ struct ModelSignInWorker: Sendable {
     exchanging.state = .exchanging
     try await rows.update(exchanging)
 
+    let transport = relay.transport(owner: request.owner, device: request.device)
     let grant: OAuthTokenGrant
     let email: String
     switch request.provider {

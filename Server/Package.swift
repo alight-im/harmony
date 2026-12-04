@@ -35,6 +35,9 @@ let package = Package(
     .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", from: "2.13.0"),
     .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.24.0"),
     .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
+    // The certificate the loopback QUIC tests make.
+    .package(url: "https://github.com/apple/swift-certificates.git", from: "1.21.1"),
+    .package(url: "https://github.com/apple/swift-asn1.git", from: "1.7.4"),
     .package(path: "../Core"),
     .package(path: "../../../swift-packages/kwift-db"),
     .package(path: "../../../swift-packages/ai-sdk/ai-core"),
@@ -74,6 +77,7 @@ let package = Package(
       dependencies: [
         .product(name: "HarmonyCore", package: "core"),
         .product(name: "KwiftDB", package: "kwift-db"),
+        .product(name: "KwiftDBQUIC", package: "kwift-db"),
         .product(name: "AI", package: "ai-core"),
         .product(name: "ModelBoard", package: "model-board"),
         .product(name: "Kten", package: "kten"),
@@ -136,6 +140,10 @@ let package = Package(
       name: "HarmonyWorkerTests",
       dependencies: [
         "HarmonyWorker",
+        .product(name: "HarmonyClient", package: "core"),
+        .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "SwiftASN1", package: "swift-asn1"),
+        .product(name: "X509", package: "swift-certificates"),
         .product(name: "HarmonyCore", package: "core"),
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "AI", package: "ai-core"),

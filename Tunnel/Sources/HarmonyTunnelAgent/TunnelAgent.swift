@@ -6,13 +6,16 @@ import HarmonyHSR
 import HarmonyTunnelConfiguration
 import KwiftDB
 import KwiftDBQUIC
+import Kten
 import Logging
 
 /// The `harmony-tunnel` agent: a replica of the person's data that takes the
 /// tool calls sent to this computer, runs them and writes their answers back
 /// (docs/DATA.md, Tunnel).
 ///
-/// It talks to the server only through sync, like the apps. The Mac app's
+/// It talks to the server through sync, like the apps, and opens a stream
+/// beside it for each model request the server sends through this computer
+/// (docs/apps Data, Model requests through the tunnel). The Mac app's
 /// agent signs in with the device's key from ``TunnelCredentials``; a
 /// standalone tunnel with the computer's Alight Account (``TunnelIdentity``).
 public struct TunnelAgent: Sendable {
@@ -44,6 +47,7 @@ public struct TunnelAgent: Sendable {
     let connection = HarmonyConnection(
       replica: replica, tracking: try ConversationTracking(directory: directory), transport: transport,
       credentials: signIn)
+    let providers = ProviderTransport()
     // The computer keeps every enabled App's `.hsr` in `~/.harmony/plugins`,
     // where Work's HSR runtime loads them (PLUGIN_ARCHITECTURE.md, Every
     // device has every App).
@@ -65,11 +69,12 @@ public struct TunnelAgent: Sendable {
     await withDiscardingTaskGroup { group in
       group.addTask { await connection.run() }
       group.addTask { await beat(connection, device: endpoint.device) }
-      group.addTask { await serve(connection, device: endpoint.device) }
+      group.addTask { await serve(connection, device: endpoint.device, over: transport, providers: providers) }
       group.addTask { await apps.follow(connection) }
       group.addTask { await warmUpScripts() }
     }
     try await connection.close()
+    try await providers.close()
   }
 
   /// Prepares the script package at start, so the first Work script does not
@@ -133,7 +138,9 @@ public struct TunnelAgent: Sendable {
   /// Follows the device's calls: runs each queued one, stops each one the
   /// server cancelled, and answers calls a previous run of the agent left
   /// running.
-  private func serve(_ connection: HarmonyConnection, device: String) async {
+  private func serve(
+    _ connection: HarmonyConnection, device: String, over transport: QUICSyncTransport, providers: ProviderTransport
+  ) async {
     await withDiscardingTaskGroup { group in
       var running: [String: AsyncStream<Void>.Continuation] = [:]
       do {
@@ -152,7 +159,7 @@ public struct TunnelAgent: Sendable {
             case .queued where running[call.call] == nil:
               let (stop, signal) = AsyncStream.makeStream(of: Void.self)
               running[call.call] = signal
-              group.addTask { await execute(call, until: stop, on: connection) }
+              group.addTask { await execute(call, until: stop, on: connection, over: transport, providers: providers) }
             case .running where running[call.call] == nil:
               running[call.call] = AsyncStream.makeStream(of: Void.self).continuation
               let finish = TunnelCallFinish(
@@ -186,7 +193,10 @@ public struct TunnelAgent: Sendable {
   }
 
   /// Claims `call`, runs it until it ends or `stop` yields, and answers it.
-  private func execute(_ call: TunnelCallRecord, until stop: AsyncStream<Void>, on connection: HarmonyConnection) async {
+  private func execute(
+    _ call: TunnelCallRecord, until stop: AsyncStream<Void>, on connection: HarmonyConnection,
+    over transport: QUICSyncTransport, providers: ProviderTransport
+  ) async {
     let claimed: TunnelCallRecord?
     do {
       claimed = try await connection.claimTunnelCall(TunnelCallClaim(call: call.call, at: Self.now()))
@@ -204,6 +214,10 @@ public struct TunnelAgent: Sendable {
     let result: TunnelExecution? = await withTaskGroup(of: TunnelExecution?.self) { group in
       group.addTask {
         do {
+          if claimed.input.tool == TunnelTool.modelRelay.rawValue {
+            try await relay(claimed.input, over: transport, providers: providers)
+            return TunnelExecution(output: "")
+          }
           return TunnelExecution(output: try await runner.run(claimed.input), failed: isSync ? false : nil)
         } catch is CancellationError {
           // Stopped by the server's cancel: no answer to write.
@@ -258,6 +272,17 @@ public struct TunnelAgent: Sendable {
     } catch {
       logger.warning("finish failed", metadata: ["call": "\(call.call)", "error": "\(error)"])
     }
+  }
+
+  /// Sends the model request a call names to its provider and streams the
+  /// answer back to the server.
+  private func relay(
+    _ input: TunnelCallInput, over transport: QUICSyncTransport, providers: ProviderTransport
+  ) async throws {
+    guard let encoded = input.request,
+      let reservation = UUID(uuidString: try KtenDecoder().decode(ModelRelayHello.self, from: encoded).reservation)
+    else { throw ModelRelayAnswer.Failure.invalidRequest }
+    try await ModelRelayAnswer.serve(reservation, on: transport, through: providers)
   }
 
   static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }

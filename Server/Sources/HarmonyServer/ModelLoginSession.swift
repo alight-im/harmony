@@ -18,18 +18,15 @@ actor ModelLoginSession {
 
   private(set) var record: ModelLoginRecord
   private let rows: ModelLoginRows
-  private let transport: any HTTPTransport
   private let now: @Sendable () -> Date
   /// Callers waiting on the refresh in flight; nil when none runs.
   private var waiting: [CheckedContinuation<ModelLoginRecord, any Error>]?
 
   init(
-    record: ModelLoginRecord, rows: ModelLoginRows, transport: any HTTPTransport,
-    now: @escaping @Sendable () -> Date
+    record: ModelLoginRecord, rows: ModelLoginRows, now: @escaping @Sendable () -> Date
   ) {
     self.record = record
     self.rows = rows
-    self.transport = transport
     self.now = now
   }
 
@@ -38,29 +35,31 @@ actor ModelLoginSession {
     if newer.updated > record.updated { record = newer }
   }
 
-  /// A token good for at least ``refreshMargin``, refreshing first when needed.
-  func accessToken() async throws -> String {
+  /// A token good for at least ``refreshMargin``, refreshing first when
+  /// needed, through `transport`: the tunnel of the computer the request
+  /// leaves from.
+  func accessToken(through transport: any HTTPTransport) async throws -> String {
     // A Devin login keeping only a `cog_` key mints its first session token.
     if record.provider == .devin, record.access.isEmpty, DevinSessionMint.isAPIKey(record.refresh) {
-      return try await refresh(replacing: record.access).access
+      return try await refresh(replacing: record.access, through: transport).access
     }
     if record.provider.usesAPIKey { return record.access }
     if !record.access.isEmpty, record.expires - milliseconds() > Self.refreshMargin {
       return record.access
     }
-    return try await refresh(replacing: record.access).access
+    return try await refresh(replacing: record.access, through: transport).access
   }
 
   /// Replaces `rejected` with a fresh token; when it was already replaced,
   /// answers the newer one without refreshing again.
-  func refresh(replacing rejected: String) async throws -> ModelLoginRecord {
+  func refresh(replacing rejected: String, through transport: any HTTPTransport) async throws -> ModelLoginRecord {
     if record.access != rejected { return record }
     if waiting != nil {
       return try await withCheckedThrowingContinuation { waiting?.append($0) }
     }
     waiting = []
     do {
-      let fresh = try await exchange()
+      let fresh = try await exchange(through: transport)
       record = fresh
       finish(.success(fresh))
       return fresh
@@ -70,7 +69,7 @@ actor ModelLoginSession {
     }
   }
 
-  private func exchange() async throws -> ModelLoginRecord {
+  private func exchange(through transport: any HTTPTransport) async throws -> ModelLoginRecord {
     let grant: OAuthTokenGrant
     switch record.provider {
     case .nvidiaNIM, .openRouter:

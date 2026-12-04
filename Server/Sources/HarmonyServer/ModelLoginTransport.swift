@@ -18,6 +18,10 @@ import Logging
 /// Claude requests are the ones ``ClaudeSubscriptionBackend`` sends: the
 /// OAuth beta without a token. OpenAI and NVIDIA NIM requests carry a sentinel
 /// as their API key. Every other request passes through untouched.
+///
+/// A request signed with a login never leaves from this server: it goes
+/// through the tunnel of one of the account's computers (``ModelRelay``), as
+/// does refreshing the login's token.
 struct ModelLoginTransport: HTTPTransport {
   /// The API key the OpenAI backend is built with; replaced by a login's token.
   static let openAIKey = "harmony-model-login"
@@ -28,13 +32,18 @@ struct ModelLoginTransport: HTTPTransport {
 
   private static let logger = Logger(label: "harmony.model-logins")
 
+  /// Carries only requests made with no login of a person's.
   let base: any HTTPTransport
+  let relay: ModelRelay
   let rows: ModelLoginRows
   let sessions: ModelLoginSessions
   /// Harmony's own OpenRouter key, which serves OpenRouter's free models to
   /// accounts with no OpenRouter login (docs/DATA.md, Accounts:
   /// Harmony-served models); nil when the server has none.
   var harmonyOpenRouterKey: String? = nil
+  /// Whether this server makes Cloud computers. When it does not, no request
+  /// goes through Cloud.
+  var offersCloud = false
   var now: @Sendable () -> Date = Date.init
 
   func open(_ request: URLRequest) async throws -> HTTPResponse {
@@ -51,17 +60,32 @@ struct ModelLoginTransport: HTTPTransport {
     }
     let linked = try await rows.logins(of: scope.owner, with: provider)
     // A login is held by one computer and used only there: a conversation's
-    // requests use the logins its computer holds (docs/DATA.md, Model
-    // logins). A pinned login (listing what it serves) is asked alone.
-    let computer = scope.login == nil ? try await rows.computer(for: scope) : nil
+    // requests use the logins of the computer that sends them, its own or,
+    // for a conversation on Cloud that Cloud cannot serve, the machine that
+    // holds one (docs/DATA.md, Model logins). A pinned login (listing what
+    // it serves) is asked alone, through its holder.
+    let computer: ModelLoginComputer?
+    if scope.login != nil {
+      computer = nil
+    } else {
+      switch try await rows.route(
+        for: scope, provider: provider, logins: linked, offersCloud: offersCloud, now: milliseconds())
+      {
+      case .through(let through): computer = through
+      case .holdersOffline(let names):
+        Self.logger.notice(
+          "no computer holding a login is online",
+          metadata: ["provider": "\(provider.rawValue)", "conversation": "\(scope.conversation ?? "")"])
+        throw Self.failure(424, ModelLoginSender.holdersOffline(provider, names: names))
+      case .noHolder(let cloud):
+        if let served = try await harmonyServed(request, provider: provider) { return served }
+        guard !linked.isEmpty else { throw Self.failure(401, "Link a \(provider.title) login in Settings first.") }
+        throw Self.failure(401, ModelLoginSender.noHolder(provider, cloudOffered: cloud))
+      }
+    }
     let all = ModelLoginHolding.eligible(linked, on: computer)
     guard !all.isEmpty else {
-      // Harmony serves free OpenRouter models from the server itself.
-      if provider == .openRouter, let key = harmonyOpenRouterKey, let model = try Self.model(of: request),
-        HarmonyServedModels.serves(model)
-      {
-        return try await base.open(Self.signed(request, with: key))
-      }
+      if let served = try await harmonyServed(request, provider: provider) { return served }
       if let computer, !linked.isEmpty {
         throw Self.failure(401, ModelLoginHolding.noLogin(provider, on: computer))
       }
@@ -90,7 +114,17 @@ struct ModelLoginTransport: HTTPTransport {
     }
     for (index, login) in candidates.enumerated() {
       let session = await sessions.session(for: login)
-      var response = try await send(request, provider: provider, session: session)
+      let tunnel = relay.transport(owner: scope.owner, device: computer?.deviceID ?? login.holder)
+      var response: HTTPResponse
+      do {
+        response = try await send(request, provider: provider, session: session, through: tunnel)
+      } catch AIError.service(let failure) where failure.kind == ModelRelay.unreachable && index + 1 < candidates.count {
+        // Another login may be held by a computer that is online.
+        Self.logger.notice(
+          "login's computer not reached; trying the next login",
+          metadata: ["login": "\(login.login)", "error": "\(failure.message)"])
+        continue
+      }
       let windows = Self.windows(in: response.head, provider: provider, now: now())
       let limited: Bool
       (response, limited) = try await Self.checkLimit(response, provider: provider)
@@ -118,6 +152,16 @@ struct ModelLoginTransport: HTTPTransport {
       return response
     }
     throw Self.failure(429, "Every \(provider.title) login is out of usage.")
+  }
+
+  /// Harmony serves free OpenRouter models from the server itself, with its
+  /// own key and no login (docs/DATA.md, Accounts: Harmony-served models);
+  /// nil for any other request.
+  private func harmonyServed(_ request: URLRequest, provider: ModelLoginProvider) async throws -> HTTPResponse? {
+    guard provider == .openRouter, let key = harmonyOpenRouterKey, let model = try Self.model(of: request),
+      HarmonyServedModels.serves(model)
+    else { return nil }
+    return try await base.open(Self.signed(request, with: key))
   }
 
   // MARK: Choosing
@@ -151,18 +195,17 @@ struct ModelLoginTransport: HTTPTransport {
 
   // MARK: Sending
 
-  /// Sends `request` signed with the session's token, once more with a fresh
-  /// token when the provider answers 401.
-  private func send(_ request: URLRequest, provider: ModelLoginProvider, session: ModelLoginSession)
-    async throws
-    -> HTTPResponse
-  {
-    let token = try await session.accessToken()
-    let response = try await base.open(try Self.signed(request, with: token, provider: provider))
+  /// Sends `request` through `tunnel`, signed with the session's token, once
+  /// more with a fresh token when the provider answers 401.
+  private func send(
+    _ request: URLRequest, provider: ModelLoginProvider, session: ModelLoginSession, through tunnel: any HTTPTransport
+  ) async throws -> HTTPResponse {
+    let token = try await session.accessToken(through: tunnel)
+    let response = try await tunnel.open(try Self.signed(request, with: token, provider: provider))
     // Keys do not refresh; a Devin login refreshes when it can mint.
     guard response.head.status == 401, !provider.usesAPIKey || provider == .devin else { return response }
-    let fresh = try await session.refresh(replacing: token)
-    return try await base.open(try Self.signed(request, with: fresh.access, provider: provider))
+    let fresh = try await session.refresh(replacing: token, through: tunnel)
+    return try await tunnel.open(try Self.signed(request, with: fresh.access, provider: provider))
   }
 
   /// Whether `response` says the login is out of usage, and the response to

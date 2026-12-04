@@ -22,6 +22,10 @@ public enum TunnelTool: String, Codable, Sendable {
   case patchAndRunMonitorScript = "patch_and_run_monitor_script"
   /// Syncs an idle Work folder using its installed version-control App.
   case syncWorkspace = "sync_workspace"
+  /// Opens a stream for a model request the server signed, sends it to the
+  /// provider and streams the answer back (docs/apps Data, Model requests
+  /// through the tunnel).
+  case modelRelay = "model_relay"
 
   /// Whether the tool runs a monitor.
   public var isMonitor: Bool { self == .runMonitorScript || self == .patchAndRunMonitorScript }

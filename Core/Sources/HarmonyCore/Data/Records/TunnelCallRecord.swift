@@ -36,7 +36,7 @@ public struct TunnelCallRecord: Codable, Sendable, Equatable, Identifiable {
   /// (docs/DATA.md, Background jobs; BASH_MODE.md).
   public var isScriptCall: Bool {
     input.tool != TunnelTool.hostCall.rawValue && input.tool != TunnelTool.bash.rawValue
-      && input.tool != TunnelTool.syncWorkspace.rawValue
+      && input.tool != TunnelTool.syncWorkspace.rawValue && input.tool != TunnelTool.modelRelay.rawValue
   }
 
   public init(

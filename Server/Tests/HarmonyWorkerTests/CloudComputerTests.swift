@@ -60,26 +60,32 @@ struct CloudComputerTests {
     try await Self.conversation(harness, id: "c1")
     let rows = ModelLoginRows(server: harness.server, database: harness.database)
 
-    let computer = try await rows.computer(for: ModelLoginScope(owner: Self.owner, conversation: "c1"))
-    #expect(computer == .cloud(device: Self.cloud))
+    let computer = ModelLoginComputer.cloud(device: Self.cloud)
     let logins = [Self.login("on-cloud", holder: Self.cloud), Self.login("on-mac", holder: Self.mac),
                   Self.login("before-holders", holder: nil)]
+    let route = try await rows.route(
+      for: ModelLoginScope(owner: Self.owner, conversation: "c1"), provider: .claude, logins: logins,
+      offersCloud: true, now: Self.now())
+    #expect(route == .through(computer))
     #expect(ModelLoginHolding.eligible(logins, on: computer).map(\.login) == ["on-cloud"])
     // Cloud never takes a login it did not sign in to.
     #expect(ModelLoginHolding.taken(Self.login("before-holders", holder: nil), by: computer) == nil)
     await harness.close()
   }
 
-  @Test("Cloud holding no login of a provider leaves a request no login to use")
+  @Test("Cloud holding no login of a provider sends through the machine that holds one")
   func cloudWithoutLogins() async throws {
     let harness = try await SyncHarness()
     try await Self.computers(harness)
     try await Self.conversation(harness, id: "c1")
     let rows = ModelLoginRows(server: harness.server, database: harness.database)
-    let computer = try await rows.computer(for: ModelLoginScope(owner: Self.owner, conversation: "c1"))
 
     let elsewhere = [Self.login("on-mac", holder: Self.mac), Self.login("before-holders", holder: nil)]
-    #expect(ModelLoginHolding.eligible(elsewhere, on: computer).isEmpty)
+    #expect(ModelLoginHolding.eligible(elsewhere, on: .cloud(device: Self.cloud)).isEmpty)
+    let route = try await rows.route(
+      for: ModelLoginScope(owner: Self.owner, conversation: "c1"), provider: .claude, logins: elsewhere,
+      offersCloud: true, now: Self.now())
+    #expect(route == .through(.device(Self.mac, name: "Studio")))
     // Before the account's Cloud ever registered, Cloud holds nothing.
     #expect(ModelLoginHolding.eligible([Self.login("x", holder: Self.cloud)], on: .cloud(device: nil)).isEmpty)
     await harness.close()
@@ -92,10 +98,13 @@ struct CloudComputerTests {
     try await Self.conversation(harness, id: "c2", device: Self.mac)
     let rows = ModelLoginRows(server: harness.server, database: harness.database)
 
-    let computer = try await rows.computer(for: ModelLoginScope(owner: Self.owner, conversation: "c2"))
-    #expect(computer == .device(Self.mac, name: "Studio"))
+    let computer = ModelLoginComputer.device(Self.mac, name: "Studio")
     let logins = [Self.login("on-cloud", holder: Self.cloud), Self.login("on-mac", holder: Self.mac),
                   Self.login("before-holders", holder: nil)]
+    let route = try await rows.route(
+      for: ModelLoginScope(owner: Self.owner, conversation: "c2"), provider: .claude, logins: logins,
+      offersCloud: true, now: Self.now())
+    #expect(route == .through(computer))
     #expect(Set(ModelLoginHolding.eligible(logins, on: computer).map(\.login)) == ["on-mac", "before-holders"])
     // A login from before holders becomes the machine's once it served it.
     #expect(ModelLoginHolding.taken(Self.login("before-holders", holder: nil), by: computer)?.holder == Self.mac)
@@ -107,8 +116,10 @@ struct CloudComputerTests {
   func accountJob() async throws {
     let harness = try await SyncHarness()
     let rows = ModelLoginRows(server: harness.server, database: harness.database)
-    #expect(try await rows.computer(for: ModelLoginScope(owner: Self.owner)) == nil)
     let logins = [Self.login("a", holder: Self.cloud), Self.login("b", holder: Self.mac)]
+    let route = try await rows.route(
+      for: ModelLoginScope(owner: Self.owner), provider: .claude, logins: logins, offersCloud: true, now: Self.now())
+    #expect(route == .through(nil))
     #expect(ModelLoginHolding.eligible(logins, on: nil).count == 2)
     await harness.close()
   }
