@@ -10,6 +10,7 @@ struct HarmonyUser: Equatable, Identifiable {
   let request: LinkRequest
   let displayName: String
   let email: String?
+  let organization: String?
   let avatarURL: URL?
 
   init(owner: String, request: LinkRequest, profile: DeviceAccountProfile) {
@@ -17,6 +18,7 @@ struct HarmonyUser: Equatable, Identifiable {
     self.request = request
     self.displayName = profile.displayName
     self.email = profile.email
+    self.organization = profile.organization
     self.avatarURL = nil
   }
 }

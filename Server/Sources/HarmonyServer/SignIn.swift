@@ -44,11 +44,11 @@ struct SignIn: Sendable {
       return .text(account)
     }
     let issuer: String?
-    do { issuer = try UnverifiedTokenIssuer.issuer(of: token) } catch {
+    do { issuer = token.hasPrefix("alt1.") ? nil : try UnverifiedTokenIssuer.issuer(of: token) } catch {
       logger.notice("sign in refused", metadata: ["error": "\(error)"])
       throw FunctionFailure.refused("sign in required: \(error)")
     }
-    if let alight, issuer == alight.verifier.pool.issuer.absoluteString {
+    if let alight, token.hasPrefix("alt1.") || issuer == alight.verifier.pool.issuer.absoluteString {
       let account: String
       do { account = try await alight.signIn(token).owner } catch {
         logger.notice("sign in refused", metadata: ["error": "\(error)", "by": "alight"])

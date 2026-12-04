@@ -1,3 +1,4 @@
+import AlightAccount
 import Foundation
 import Testing
 
@@ -13,17 +14,80 @@ struct AccountIsolationTests {
   private final class Account: SessionAccount {
     var subject = "same-person"
     var token = UUID().uuidString
+    var failure: SessionError?
+    var activeProfile: DeviceAccountProfile?
+
+    func profile() async -> DeviceAccountProfile? { activeProfile }
 
     func changes() -> AsyncStream<DeviceAccountProfile?> {
       AsyncStream { $0.finish() }
     }
 
     func accessToken(forSubject expected: String) async throws(SessionError) -> String {
+      if let failure { throw failure }
       guard expected == subject else { throw .signedOut }
       return token
     }
 
     func signOut() async { subject = "" }
+  }
+
+  @Test func aRejectedWorkGrantKeepsTheReplicaClosedAndOffersAnotherAccount() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    let work = DeviceAccountProfile(subject: "work", email: person.email, name: "Team", organization: "org")
+    account.subject = work.subject
+    let session = SessionManager(account: account, defaults: defaults) { _, _ in
+      throw AccountOwnerLookupError.refused("malformed")
+    }
+    session.select(work)
+    await session.link(try #require(session.linkRequest(base: base)))
+    #expect(session.userId == nil)
+    #expect(session.state == .linking(work))
+    let message = try #require(session.linkFailure)
+    #expect(message.contains("Team"))
+    #expect(!message.contains("malformed"))
+    #expect(!message.contains("Sign in again"))
+    session.select(person)
+    #expect(session.linkFailure == nil)
+  }
+
+  @Test func renewalFailureClosesTheReplicaAndResumePicksUpAnUnannouncedSwitch() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    account.activeProfile = person
+    let personalToken = account.token
+    let session = SessionManager(account: account, defaults: defaults) { _, token in
+      token == personalToken ? "personal" : "work"
+    }
+    session.select(person)
+    await session.link(try #require(session.linkRequest(base: base)))
+    guard case .signedIn(let old) = session.state else {
+      Issue.record("Personal session could not open")
+      return
+    }
+    account.failure = .account(.unavailable)
+    await session.resume()
+    #expect(session.state == .linking(person))
+    #expect(session.linkFailure != nil)
+    account.failure = nil
+    session.retryLink()
+    await session.link(try #require(session.linkRequest(base: base)))
+    #expect(session.userId == "personal")
+    await #expect(throws: SessionError.signedOut) { _ = try await session.token(for: old) }
+
+    let work = DeviceAccountProfile(subject: "other", email: nil, name: "Team", organization: "org")
+    account.activeProfile = work
+    account.subject = work.subject
+    account.token = UUID().uuidString
+    await session.resume()
+    #expect(session.state == .linking(work))
+    await session.link(try #require(session.linkRequest(base: base)))
+    #expect(session.userId == "work")
   }
 
   @Test func offlineRestoreRequiresTheVerifiedCredentialAndServer() async throws {

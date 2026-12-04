@@ -4,6 +4,7 @@ import Foundation
 /// What a Harmony session needs from the active device account.
 @MainActor
 protocol SessionAccount {
+  func profile() async -> DeviceAccountProfile?
   func changes() -> AsyncStream<DeviceAccountProfile?>
   func accessToken(forSubject subject: String) async throws(SessionError) -> String
   func signOut() async
@@ -54,15 +55,15 @@ struct DeviceAccount: Sendable, SessionAccount {
   ///   its sign-in ended elsewhere; ``SessionError/account(_:)`` otherwise.
   func accessToken(forSubject subject: String) async throws(SessionError) -> String {
     do {
-      return try await client.accessToken(forSubject: subject)
+      return try await client.accessToken(forSubject: subject, application: .harmony)
     } catch .signedOut {
       throw .signedOut
     } catch {
-      throw .account("\(error)")
+      throw .account(error)
     }
   }
 
-  /// Signs the device out of its Alight Account: every Alight app with it.
+  /// Leaves the selected work account or ends the active personal sign-in.
   func signOut() async {
     await client.signOut()
   }
@@ -75,14 +76,17 @@ struct DeviceAccountProfile: Sendable, Equatable {
   let email: String?
   let name: String?
 
-  init(subject: String, email: String?, name: String?) {
+  let organization: String?
+
+  init(subject: String, email: String?, name: String?, organization: String? = nil) {
     self.subject = subject
     self.email = email
     self.name = name
+    self.organization = organization
   }
 
   fileprivate init(_ profile: AlightAccountProfile) {
-    self.init(subject: profile.subject, email: profile.email, name: profile.name)
+    self.init(subject: profile.subject, email: profile.email, name: profile.name, organization: profile.organization)
   }
 
   /// What Harmony shows for the person.

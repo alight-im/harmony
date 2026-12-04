@@ -49,12 +49,14 @@ let package = Package(
     .package(path: "../Plugins/HSR"),
     .package(path: "../Tools/ErrorHandling"),
     .package(path: "../../../swift-packages/alight-delegation"),
+    .package(path: "../../../swift-packages/alight-account"),
   ],
   targets: [
     // Verifies Alight Account and Clerk tokens, on swift-crypto so it runs everywhere.
     .target(
       name: "HarmonyAuth",
       dependencies: [
+        .product(name: "AlightTokens", package: "alight-account"),
         .product(name: "AlightDelegation", package: "alight-delegation"),
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "CryptoExtras", package: "swift-crypto"),
@@ -142,6 +144,7 @@ let package = Package(
       name: "HarmonyAuthTests",
       dependencies: [
         "HarmonyAuth",
+        .product(name: "AlightTokens", package: "alight-account"),
         .product(name: "Logging", package: "swift-log"),
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "CryptoExtras", package: "swift-crypto"),

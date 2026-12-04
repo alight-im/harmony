@@ -37,11 +37,16 @@ enum AccountOwnerLookupError: Error, Equatable {
   /// The server could not be reached; trying again may work.
   case unavailable(String)
 
-  /// What to tell the person.
-  var message: String {
+  /// The server may send internal verifier diagnostics in a rejection.
+  /// Never expose that response as interface copy.
+  func message(for profile: DeviceAccountProfile) -> String {
     switch self {
-    case .refused(let reason): reason
-    case .unavailable(let reason): "Harmony can’t be reached. \(reason)"
+    case .refused where profile.organization != nil:
+      "Harmony couldn’t verify \(profile.displayName). Tap it to retry or choose another account."
+    case .refused:
+      "Harmony couldn’t verify your sign-in. Sign in again or choose another account."
+    case .unavailable:
+      "Harmony can’t connect. Check your connection and tap your account to retry."
     }
   }
 }

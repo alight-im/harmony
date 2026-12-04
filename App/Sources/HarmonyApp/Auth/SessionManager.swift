@@ -1,3 +1,4 @@
+import AlightAccount
 import Foundation
 import Logging
 import Observation
@@ -79,6 +80,34 @@ final class SessionManager {
     if profile == nil { remembered.clear() }
   }
 
+  /// Darwin notifications can be missed while the app is suspended. Never
+  /// let an older read replace a selection made while it was in flight.
+  func resume() async {
+    let before = selection
+    let current = await account.profile()
+    guard !Task.isCancelled, before == selection else { return }
+    if current != profile || linkFailure != nil {
+      select(current)
+    } else if let linked {
+      do { _ = try await token(for: linked) }
+      catch {
+        Self.logger.notice("Could not resume the verified Harmony account", metadata: ["reason": "\(error.localizedDescription)"])
+      }
+    }
+  }
+
+  func retryLink() {
+    select(profile)
+  }
+
+  private func recoverSelection(after request: LinkRequest) async {
+    let current = await account.profile()
+    guard selection == request.selection else { return }
+    // A vanished or expired credential needs a fresh sign-in. A switch
+    // in another app already supplied a different credential to verify.
+    select(current?.subject == request.subject ? nil : current)
+  }
+
   /// Links the current selection, retrying while the server is unreachable.
   func link(_ request: LinkRequest) async {
     var delay = Duration.seconds(2)
@@ -108,9 +137,12 @@ final class SessionManager {
       } catch {
         guard !Task.isCancelled, request == linkRequest(base: request.base) else { return }
         Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
-        linkFailure = (error as? AccountOwnerLookupError)?.message ?? "\(error)"
+        if case SessionError.signedOut = error {
+          await recoverSelection(after: request)
+          return
+        }
+        linkFailure = (error as? AccountOwnerLookupError)?.message(for: profile) ?? error.localizedDescription
         if case AccountOwnerLookupError.refused = error { return }
-        if case SessionError.signedOut = error { return }
       }
       do { try await Task.sleep(for: delay) } catch {
         Self.logger.debug("account link stopped", metadata: ["reason": "\(error)"])
@@ -135,7 +167,16 @@ final class SessionManager {
     do {
       token = try await account.accessToken(forSubject: request.subject)
     } catch {
-      if case .signedOut = error, linked == user { select(nil) }
+      guard linked == user else { throw SessionError.signedOut }
+      switch error {
+      case .signedOut:
+        await recoverSelection(after: request)
+      case .account:
+        // The sync transport cannot renew the device sign-in. Give the
+        // link task ownership of recovery and close the previous replica.
+        select(profile)
+        linkFailure = error.localizedDescription
+      }
       throw error
     }
     guard linked == user else { throw SessionError.signedOut }
@@ -166,7 +207,26 @@ struct LinkRequest: Hashable {
 }
 
 /// Why a device account could not return a token.
-enum SessionError: Error, Equatable {
+enum SessionError: LocalizedError, Equatable {
   case signedOut
-  case account(String)
+  case account(AlightAccountError)
+
+  var errorDescription: String? {
+    switch self {
+    case .signedOut, .account(.signedOut), .account(.rejected):
+      "Your Alight session ended. Sign in again to continue."
+    case .account(.unavailable):
+      "Harmony couldn’t reach Alight Accounts to renew your sign-in."
+    case .account(.keychain(let status)):
+      "Harmony couldn’t read the saved sign-in. Unlock your device and try again (\(status))."
+    case .account(.rateLimited):
+      "Alight Accounts is limiting sign-in attempts. Try again in a moment."
+    case .account(.sessionFailed(let status, _)):
+      "Alight Accounts couldn’t renew this session (HTTP \(status))."
+    case .account(.cancelled):
+      "Sign-in was cancelled."
+    case .account:
+      "Alight Accounts couldn’t confirm this sign-in. Try again or choose another account."
+    }
+  }
 }

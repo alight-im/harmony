@@ -32,9 +32,9 @@ let hasSDK = FileManager.default.fileExists(
   atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent(sdkPath).appendingPathComponent("Package.swift").path)
 let sdkDependency: [Target.Dependency] = hasSDK ? [
-  .product(name: "ACSSDK", package: "acs-external"),
-  .product(name: "AlightAccountSessions", package: "alight-account"),
-  .product(name: "AlightAccountOutsiderFramework", package: "alight-account"),
+  .product(name: "ACSSDK", package: "acs-external", condition: .when(platforms: [.macOS, .linux])),
+  .product(name: "AlightAccountSessions", package: "alight-account", condition: .when(platforms: [.macOS, .linux])),
+  .product(name: "AlightAccountOutsiderFramework", package: "alight-account", condition: .when(platforms: [.macOS, .linux])),
 ] : []
 
 let package = Package(
@@ -132,6 +132,7 @@ let package = Package(
       name: "HarmonyAppTests",
       dependencies: [
         "HarmonyApp",
+        .product(name: "AlightAccount", package: "alight-account"),
         .target(name: "HarmonyTunnelAgent", condition: .when(platforms: [.macOS])),
         .product(name: "HarmonyClient", package: "Core"),
         .product(name: "HarmonyCore", package: "Core"),

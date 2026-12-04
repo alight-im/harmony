@@ -10,6 +10,7 @@ import SwiftUI
 struct RootView: View {
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
+  @Environment(\.scenePhase) private var phase
 
   var body: some View {
     let base = ServerEndpoint(settings).filesBase
@@ -32,6 +33,9 @@ struct RootView: View {
       if case .signedIn = session.state { ClerkKeychainItems.removeOnce(defaults: .standard) }
     }
     .task { await session.followAccount() }
+    .onChange(of: phase) { _, phase in
+      if phase == .active { Task { await session.resume() } }
+    }
     .task(id: request) {
       guard let request else { return }
       await session.link(request)

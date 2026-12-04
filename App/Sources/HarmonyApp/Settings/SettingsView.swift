@@ -45,12 +45,14 @@ struct SettingsView: View {
             Text(user.email ?? "—")
           }
           ConnectionRow()
-          AlightSettingsRow("Alight Account", systemImage: "person.crop.circle") {
-            Text(user.displayName)
+          AlightSettingsLink("Alight Accounts", systemImage: "person.2", subtitle: user.displayName) {
+            AlightAccountSwitcher(account: DeviceAccount.device.client)
           }
-          AlightSettingsLink("Passkeys", systemImage: "person.badge.key") {
-            AlightSettingsPage("Passkeys") {
-              AlightAccountPasskeysSection(account: DeviceAccount.device.client)
+          if user.organization == nil {
+            AlightSettingsLink("Passkeys", systemImage: "person.badge.key") {
+              AlightSettingsPage("Passkeys") {
+                AlightAccountPasskeysSection(account: DeviceAccount.device.client)
+              }
             }
           }
         }
