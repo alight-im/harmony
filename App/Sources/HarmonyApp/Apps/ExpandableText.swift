@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Body text cut to a few lines, with a blue "More" at the end of the last

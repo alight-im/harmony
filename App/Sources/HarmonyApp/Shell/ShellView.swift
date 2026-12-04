@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The signed-in app: the sidebar and the main surface.

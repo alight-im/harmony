@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// One project: its title and description, and its conversations, with
@@ -50,17 +51,11 @@ struct ProjectDetailView: View {
     #if os(iOS)
       .navigationBarTitleDisplayMode(.large)
     #endif
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button {
-          // A conversation that does not exist yet is the new-chat screen: it
-          // becomes real with its first message.
-          presentedChat = ProjectChat(conversation: app.minter.id(), project: project.project, isNew: true)
-        } label: {
-          Label("New Chat", systemImage: "square.and.pencil")
-        }
-      }
-    }
+    .alightToolbar(primary: AlightPrimaryAction("New Chat", systemImage: "square.and.pencil") {
+      // A conversation that does not exist yet is the new-chat screen: it
+      // becomes real with its first message.
+      presentedChat = ProjectChat(conversation: app.minter.id(), project: project.project, isNew: true)
+    })
     .harmonyPageSearchable(text: $searchText, prompt: "Search project chats")
     .navigationDestination(item: $presentedChat) { chat in
       ProjectChatDestination(chat: chat)

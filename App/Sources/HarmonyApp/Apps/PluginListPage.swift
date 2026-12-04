@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Every plugin of one shelf, pushed from its "›" title.

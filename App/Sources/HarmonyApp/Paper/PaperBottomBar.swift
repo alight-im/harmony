@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The actions floating over Home and a page in a compact width (PAPER.md,
@@ -25,7 +25,7 @@ struct PaperBottomBar: View {
           }
           .buttonStyle(.plain)
           .foregroundStyle(.primary)
-          .glassEffect(.regular.interactive(), in: Capsule())
+          .alightSurface(.glass(interactive: true), in: Capsule())
         }
         Button(action: onNewPage) {
           Label("New page", systemImage: "plus")

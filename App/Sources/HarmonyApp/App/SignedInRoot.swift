@@ -1,6 +1,6 @@
 import HarmonyCore
 import HarmonyClient
-import AlightUI
+import AlightUIOutsiderUI
 import KwiftDB
 import SwiftUI
 

@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The installed plugins as a row of tiles: the first few, then a "+N" tile

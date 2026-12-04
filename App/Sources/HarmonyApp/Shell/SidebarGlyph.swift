@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The open-sidebar mark every page shows: two rounded lines, the lower one
@@ -37,7 +38,7 @@ struct SidebarGlyph: View {
     .overlay(alignment: .topTrailing) {
       if showsActivity {
         Circle()
-          .fill(Color.accentColor)
+          .fill(Color.alightAccent)
           .frame(width: 8, height: 8)
           .offset(x: 5, y: -3)
           .transition(.scale.combined(with: .opacity))

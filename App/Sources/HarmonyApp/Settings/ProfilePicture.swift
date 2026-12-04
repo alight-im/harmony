@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIInternalUI
 import HarmonyCore
 import HarmonyClient
 import SwiftUI

@@ -1,7 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// A page attached to a message or the composer, shown as a link to it

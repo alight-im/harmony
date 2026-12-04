@@ -62,7 +62,8 @@ let package = Package(
         .product(name: "HSRAppPackage", package: "HSR"),
         .product(name: "Kten", package: "kten"),
         .product(name: "Logging", package: "swift-log"),
-        .product(name: "AlightUI", package: "alight-ui"),
+        .product(name: "AlightUIOutsiderUI", package: "alight-ui"),
+        .product(name: "AlightUIInternalUI", package: "alight-ui"),
         // Model and effort names (ReasoningEffortName).
         .product(name: "ModelBoard", package: "model-board"),
         // The device's Alight Account, shared by every Alight app.
@@ -122,7 +123,7 @@ let package = Package(
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "Logging", package: "swift-log"),
         // ThemeMode, which DeviceSettings exposes and the settings tests use.
-        .product(name: "AlightUI", package: "alight-ui"),
+        .product(name: "AlightUIOutsiderUI", package: "alight-ui"),
       ],
       swiftSettings: quicSettings,
       plugins: errorHandling

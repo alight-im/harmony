@@ -1,3 +1,4 @@
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// A person's message, with long text softly clamped until it is expanded.
@@ -47,7 +48,7 @@ struct UserMessageText: View {
     Text(verbatim: text.isEmpty ? " " : text)
       .font(.system(size: ChatTypography.bodySize))
       .lineSpacing(ChatTypography.lineSpacing)
-      .foregroundStyle(Color.accentColor)
+      .foregroundStyle(Color.alightAccent)
       .fixedSize(horizontal: false, vertical: true)
   }
 }

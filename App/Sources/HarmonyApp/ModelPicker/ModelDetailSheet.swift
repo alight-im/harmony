@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Adds a model to the favorites or edits its favorite: a subtitle and the

@@ -1,5 +1,5 @@
 #if os(iOS)
-  import AlightUI
+  import AlightUIOutsiderUI
   import HarmonyClient
   import HarmonyCore
   import PhotosUI

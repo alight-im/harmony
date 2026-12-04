@@ -1,3 +1,4 @@
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The sidebar's search field; it filters the loaded conversations by title.
@@ -14,7 +15,7 @@ struct SidebarSearchView: View {
         .foregroundStyle(.secondary)
     }
     .padding(.horizontal, 12)
-    .frame(minHeight: Constants.minimumTapTarget)
-    .glassEffect(.clear.interactive(), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .frame(minHeight: AlightMetrics.minimumTapTarget)
+    .alightSurface(.glass(interactive: true), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 }

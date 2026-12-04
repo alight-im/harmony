@@ -1,5 +1,6 @@
 import HarmonyCore
 import HarmonyClient
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The round profile button at the sidebar's bottom: a glass button with the
@@ -14,8 +15,8 @@ struct SidebarProfileButton: View {
       picture
         .frame(width: Self.pictureSize, height: Self.pictureSize)
         .clipShape(Circle())
-        .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
-        .glassEffect(.regular.interactive(), in: Circle())
+        .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
+        .glassCircle()
         .expandedTapArea(Constants.floatingButtonTapOutset)
     }
     .buttonStyle(.plain)
@@ -23,7 +24,7 @@ struct SidebarProfileButton: View {
   }
 
   /// The picture's side: inset in the glass so a ring of it shows around.
-  static let pictureSize: CGFloat = Constants.floatingButtonSize - 10
+  static let pictureSize: CGFloat = AlightMetrics.floatingButtonSize - 10
 
   /// The account's picture: the photo it chose, or its initials.
   @ViewBuilder private var picture: some View {

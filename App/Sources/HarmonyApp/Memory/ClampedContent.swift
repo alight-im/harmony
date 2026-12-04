@@ -1,3 +1,4 @@
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Content cut to `limit` points tall when it runs longer, with a
@@ -37,7 +38,7 @@ struct ClampedContent<Content: View>: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .glassEffect(.regular.interactive(), in: Capsule())
+                .alightSurface(.glass(interactive: true), in: Capsule())
             }
             .padding(.horizontal, insets.trailing - 6)
             .padding(.bottom, insets.bottom)

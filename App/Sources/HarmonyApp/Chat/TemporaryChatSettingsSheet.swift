@@ -1,5 +1,5 @@
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Picks whether a temporary chat's replies read memory.

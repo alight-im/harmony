@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import StoreKit
 import SwiftUI
 

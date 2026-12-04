@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Sizes, type and colours of the Apps pages, measured from the reference.

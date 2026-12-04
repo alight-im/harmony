@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// One conversation in the Work list: its title with a pin, spinner,

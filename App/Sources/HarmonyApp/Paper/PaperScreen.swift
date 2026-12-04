@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import Foundation
 import HarmonyClient
 import HarmonyCore

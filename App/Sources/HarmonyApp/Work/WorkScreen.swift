@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The Work page: every work conversation, newest first, with search. It is
@@ -30,6 +30,16 @@ struct WorkScreen: View {
   /// Whether the person is writing the next Work chat: the list steps aside.
   @State private var composing = false
 
+  private var newWorkChat: AlightPrimaryAction? {
+    #if os(macOS)
+      AlightPrimaryAction("New Work Chat", systemImage: "square.and.pencil") {
+        presentedChat = PushedChat(conversation: app.minter.id(), isNew: true)
+      }
+    #else
+      nil
+    #endif
+  }
+
   var body: some View {
     NavigationStack {
       List { rows }
@@ -49,24 +59,11 @@ struct WorkScreen: View {
         .navigationBarTitleDisplayMode(.large)
       #endif
       .pageSidebarToolbar()
-      #if os(macOS)
-        .toolbar {
-          ToolbarItem(placement: .primaryAction) {
-            Button {
-              presentedChat = PushedChat(conversation: app.minter.id(), isNew: true)
-            } label: {
-              Label("New Work Chat", systemImage: "square.and.pencil")
-            }
-          }
-        }
-      #endif
       .harmonyPageSearchable(text: $searchText, isPresented: $isSearching, prompt: "Search work conversations")
-      .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          WorkFilterMenu(filter: preferences.binding, machines: machines, folders: folders)
-            .equatable()
-        }
-      }
+      .alightToolbar(primary: newWorkChat, isFiltered: preferences.filter.narrowsList, filterAndSort: {
+        WorkFilterMenu(filter: preferences.binding, machines: machines, folders: folders)
+          .equatable()
+      })
       .navigationDestination(item: $presentedChat) { chat in
         PushedChatDestination(chat: chat)
       }

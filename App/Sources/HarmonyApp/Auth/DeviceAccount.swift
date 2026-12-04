@@ -1,5 +1,5 @@
 import AlightAccount
-import AlightUI
+import AlightUIOutsiderUI
 import Foundation
 
 /// The device's Alight Account, the one account every Alight app shares

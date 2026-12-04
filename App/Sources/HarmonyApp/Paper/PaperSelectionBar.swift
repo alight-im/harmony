@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The glass bar while blocks are selected (PAPER.md, Selecting and moving
@@ -37,7 +37,7 @@ struct PaperSelectionBar: View {
       .padding(.horizontal, 8)
       .frame(height: 52)
       .buttonStyle(.plain)
-      .glassEffect(.regular, in: Capsule())
+      .alightSurface(.glass, in: Capsule())
     }
     .padding(.bottom, 8)
   }

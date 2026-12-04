@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The catalog's vendors this account can use, searchable; a vendor opens a

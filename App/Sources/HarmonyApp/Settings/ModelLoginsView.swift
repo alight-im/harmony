@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import AuthenticationServices
 import HarmonyClient
 import HarmonyCore
@@ -14,8 +14,7 @@ struct ModelLoginsView: View {
   @Environment(\.webAuthenticationSession) private var webAuthenticationSession
   @State private var logins: [ModelLogin] = []
   @State private var signingIn: ModelLoginProvider?
-  @State private var failure: String?
-  @State private var loadFailure: String?
+  @Environment(\.showBanner) private var showBanner
   @State private var change: ModelLoginChange?
   @State private var showAddLogin = false
   @State private var queuedSignIn: ModelLoginProvider?
@@ -43,25 +42,15 @@ struct ModelLoginsView: View {
         onSignIn: { queuedSignIn = $0 },
         onSaveKey: { key in try await app.connection.addModelLoginKey(key) })
     }
-    .alert(
-      "Couldn't link the login",
-      isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
-      presenting: failure
-    ) { _ in
-      Button("OK", role: .cancel) {}
-    } message: { message in
-      Text(message)
-    }
     .task {
       do {
         for try await records in app.connection.modelLogins().values {
           logins = records
-          loadFailure = nil
         }
       } catch is CancellationError {
         return  // The page closed.
       } catch {
-        loadFailure = "\(error)"
+        showBanner(.error("Couldn't load the logins: \(error)"))
       }
     }
     .task(id: signingIn) {
@@ -76,7 +65,7 @@ struct ModelLoginsView: View {
         signingIn = nil
         return
       } catch {
-        failure = error.localizedDescription
+        showBanner(.error("Couldn't link the login: \(error.localizedDescription)"))
       }
       signingIn = nil
     }
@@ -94,7 +83,7 @@ struct ModelLoginsView: View {
       } catch is CancellationError {
         return  // The change was replaced by another, which runs in its own task.
       } catch {
-        failure = error.localizedDescription
+        showBanner(.error("Couldn't update the logins: \(error.localizedDescription)"))
       }
     }
   }
@@ -145,7 +134,6 @@ struct ModelLoginsView: View {
 
   /// Said once for the whole page, not under every provider.
   private var pageFooter: String {
-    if let loadFailure { return "Couldn't load the logins: \(loadFailure)" }
     if logins.isEmpty { return "Use + to connect a provider and enable its models." }
     return "Requests use a provider's first login and move to the next when it runs out of usage "
       + "or is rate limited. Link more with +; tap Edit to reorder."

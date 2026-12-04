@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// One large More-grid card: its name in the top-left and a single colored

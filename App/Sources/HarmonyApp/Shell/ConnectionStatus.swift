@@ -1,5 +1,5 @@
 import HarmonyClient
-import AlightUI
+import AlightUIOutsiderUI
 
 extension ConnectionStatus {
   /// What the connection banner says for `state`, or `nil` when the

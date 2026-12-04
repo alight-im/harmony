@@ -1,6 +1,7 @@
 import Foundation
 import HarmonyClient
 import HarmonyCore
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Settings, Code Review: the one to five reviewer models, the final review
@@ -18,7 +19,7 @@ struct CodeReviewSettingsView: View {
   var body: some View {
     let groups = SettingsModelOptions.groups(
       providers: app.catalog.providers, saved: reviewers.map(\.model) + [judge?.model])
-    Form {
+    AlightSettingsPage {
       Section {
         ForEach(reviewers.indices, id: \.self) { index in
           ReviewerChoiceRow(title: "Reviewer \(index + 1)", choice: reviewerBinding(index), groups: groups)
@@ -68,7 +69,6 @@ struct CodeReviewSettingsView: View {
         }
       }
     }
-    .formStyle(.grouped)
     .navigationTitle("Code Review")
     .task {
       let model = ReviewSettingsModel(connection: app.connection)

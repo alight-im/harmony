@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -117,12 +117,12 @@ private struct LibraryPickerContent: View {
           .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
               .strokeBorder(
-                isSelected ? Color.accentColor : Color.secondary.opacity(0.15), lineWidth: isSelected ? 3 : 1))
+                isSelected ? Color.alightAccent : Color.secondary.opacity(0.15), lineWidth: isSelected ? 3 : 1))
         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
           .font(.title3)
           .symbolRenderingMode(.palette)
           .foregroundStyle(
-            isSelected ? Color.white : Color.white.opacity(0.9), isSelected ? Color.accentColor : Color.black.opacity(0.25))
+            isSelected ? Color.white : Color.white.opacity(0.9), isSelected ? Color.alightAccent : Color.black.opacity(0.25))
           .padding(8)
       }
     }

@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// A unified Git-style view of one tool call's edit instructions. It sits in

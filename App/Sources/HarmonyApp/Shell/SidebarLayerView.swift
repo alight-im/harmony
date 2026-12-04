@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 #if os(iOS)
@@ -89,7 +89,7 @@ struct SidebarLayerView: View {
               .font(.subheadline)
               .foregroundStyle(.secondary)
               .padding(.horizontal, 8)
-              .frame(maxWidth: .infinity, minHeight: Constants.minimumTapTarget, alignment: .leading)
+              .frame(maxWidth: .infinity, minHeight: AlightMetrics.minimumTapTarget, alignment: .leading)
               .contentShape(Rectangle())
               .onTapGesture { withAnimation(.snappy(duration: 0.25)) { showsAllPinned.toggle() } }
               .accessibilityAddTraits(.isButton)
@@ -177,7 +177,7 @@ struct SidebarLayerView: View {
     .font(Platform.isTouchDevice ? .title3 : .body)
     .foregroundStyle(.primary)
     .padding(.horizontal, 6)
-    .frame(minHeight: Platform.isTouchDevice ? 50 : Constants.minimumTapTarget)
+    .frame(minHeight: Platform.isTouchDevice ? 50 : AlightMetrics.minimumTapTarget)
     .contentShape(Rectangle())
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
@@ -229,7 +229,7 @@ struct SidebarLayerView: View {
   /// them (``DockedComposerMetrics/rowCenter``), so both rows read as one.
   private var buttonsBottom: CGFloat {
     #if os(iOS) && !targetEnvironment(macCatalyst)
-      return max(0, composerMetrics.rowCenter - Constants.floatingButtonSize / 2)
+      return max(0, composerMetrics.rowCenter - AlightMetrics.floatingButtonSize / 2)
     #else
       return 12
     #endif
@@ -242,7 +242,7 @@ struct SidebarLayerView: View {
       Button { presentFromShell(.search) } label: {
         Image(systemName: "magnifyingglass")
           .font(.body.weight(.medium))
-          .frame(width: 48, height: Constants.floatingButtonSize)
+          .frame(width: 48, height: AlightMetrics.floatingButtonSize)
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -250,18 +250,18 @@ struct SidebarLayerView: View {
       Button { presentFromShell(.settings) } label: {
         Image(systemName: "gearshape")
           .font(.body.weight(.medium))
-          .frame(width: 48, height: Constants.floatingButtonSize)
+          .frame(width: 48, height: AlightMetrics.floatingButtonSize)
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Settings")
     }
     .foregroundStyle(.primary)
-    .glassEffect(.regular.interactive(), in: Capsule())
+    .alightSurface(.glass(interactive: true), in: Capsule())
     .clipShape(Capsule())
   }
 
-  /// The new-chat button: blue, labeled and capsule-shaped, large enough to
+  /// The new-chat button: labeled and capsule-shaped, large enough to
   /// read as the sidebar's primary action rather than a bare circular icon.
   private var newChatButton: some View {
     Button {
@@ -274,10 +274,10 @@ struct SidebarLayerView: View {
         Text("New")
           .font(.body.weight(.semibold))
       }
-      .foregroundStyle(.white)
+      .foregroundStyle(Color.alightOnPrimary)
       .padding(.horizontal, 18)
-      .frame(height: Constants.floatingButtonSize)
-      .glassEffect(.regular.tint(Color.accentColor).interactive(), in: Capsule())
+      .frame(height: AlightMetrics.floatingButtonSize)
+      .glassPrimaryCapsule()
       .contentShape(Capsule())
       .expandedTapArea(Constants.floatingButtonTapOutset)
     }

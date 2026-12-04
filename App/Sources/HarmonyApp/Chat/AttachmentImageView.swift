@@ -1,5 +1,5 @@
 import HarmonyClient
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// A stored picture, loaded through the app's ``FileTransfer`` and decoded

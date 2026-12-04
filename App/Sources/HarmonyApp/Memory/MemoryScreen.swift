@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -47,7 +47,7 @@ struct MemoryContent: View {
   private var loading: Bool { !model.isSynced && model.profile == nil && model.memories.isEmpty }
 
   var body: some View {
-    Form {
+    SheetForm {
 
       documentSection
       if !loading {

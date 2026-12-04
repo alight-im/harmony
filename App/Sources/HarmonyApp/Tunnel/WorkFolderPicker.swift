@@ -1,5 +1,5 @@
 import HarmonyClient
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 import UniformTypeIdentifiers
 

@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The app's window, for the `@main` app of the `Harmony` executable.

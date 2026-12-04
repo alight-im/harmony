@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Asks before a chat is deleted, in a small popover pointing at the chat.

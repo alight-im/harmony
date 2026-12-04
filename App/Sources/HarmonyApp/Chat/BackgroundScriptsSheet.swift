@@ -1,3 +1,4 @@
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -17,10 +18,7 @@ struct BackgroundScriptsSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
-        if let failure {
-          Text(failure).foregroundStyle(.red)
-        }
+      SheetList {
         Section("Running") {
           if running.isEmpty {
             Text("No script is running.").foregroundStyle(.secondary)
@@ -35,6 +33,7 @@ struct BackgroundScriptsSheet: View {
           }
         }
       }
+      .errorBanner(failure)
       .navigationTitle("Background scripts")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

@@ -1,6 +1,6 @@
 import HarmonyCore
 import HarmonyClient
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// An App mentioned in the composer: its icon and name, inline before the

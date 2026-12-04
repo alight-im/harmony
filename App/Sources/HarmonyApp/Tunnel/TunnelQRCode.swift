@@ -3,7 +3,7 @@ import KCoreImage
 #else
 import CoreImage.CIFilterBuiltins
 #endif
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 struct TunnelQRCode: View {

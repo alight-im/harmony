@@ -1,5 +1,6 @@
 #if os(iOS)
   import Photos
+  import AlightUIOutsiderUI
   import SwiftUI
   import UIKit
 
@@ -43,7 +44,7 @@
                 .buttonStyle(.plain)
               }
             }
-            .padding(.bottom, Constants.floatingButtonSize + 40)
+            .padding(.bottom, AlightMetrics.floatingButtonSize + 40)
           }
           .scrollIndicators(.hidden)
         }
@@ -56,10 +57,10 @@
               .foregroundStyle(.white)
               .contentTransition(.numericText())
               .padding(.horizontal, 16)
-              .frame(height: Constants.floatingButtonSize)
+              .frame(height: AlightMetrics.floatingButtonSize)
           }
           .buttonStyle(.plain)
-          .glassEffect(PanelRoundButton.glass, in: Capsule())
+          .alightSurface(PanelRoundButton.surface, in: Capsule())
         }
         .padding(20)
       }

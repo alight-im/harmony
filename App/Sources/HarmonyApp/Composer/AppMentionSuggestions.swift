@@ -1,5 +1,6 @@
 import HarmonyCore
 import HarmonyClient
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The Apps matching an `@` being typed, listed over the composer as
@@ -30,6 +31,6 @@ struct AppMentionSuggestions: View {
       }
     }
     .padding(.vertical, 6)
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    .alightSurface(.glass, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
   }
 }

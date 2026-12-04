@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -75,7 +75,7 @@ struct MessageBubbleView: View {
           .alightSurface(level: .raised) {
             let hidden = flight?.hides(message.id) == true
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-              .fill(colorScheme == .dark ? Color.accentColor.opacity(0.28) : Color.accentColor.opacity(0.12))
+              .fill(colorScheme == .dark ? Color.alightAccent.opacity(0.28) : Color.alightAccent.opacity(0.12))
               .opacity(hidden ? 0 : 1)
               .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
           }

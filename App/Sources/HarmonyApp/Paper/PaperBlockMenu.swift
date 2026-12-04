@@ -1,7 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The block menu (PAPER.md, Editing): "Basic blocks" as a two-column grid
@@ -24,7 +24,7 @@ struct PaperBlockMenu: View {
       content
         .frame(height: Self.panelHeight, alignment: .top)
         .padding(16)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .alightSurface(.glass, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
     }
@@ -66,7 +66,7 @@ struct PaperBlockMenu: View {
               }
               .padding(10)
               .alightSurface(
-                .tinted(isCurrent(kind) ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.05)),
+                .tinted(isCurrent(kind) ? Color.alightAccent.opacity(0.18) : Color.primary.opacity(0.05)),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
               .contentShape(Rectangle())
             }

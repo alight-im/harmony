@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyCore
 import HarmonyClient
 import SwiftUI
@@ -193,7 +193,7 @@ struct ComposerBar: View {
         .contentShape(Rectangle())
         .onTapGesture { editorProxy.focus() }
     }
-    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    .alightSurface(.glass(interactive: true), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     // The glass's frame, which the add menu lines up with.
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glassFrame = $0 }
     // The change of shape rides the keyboard's own spring, so the bar grows

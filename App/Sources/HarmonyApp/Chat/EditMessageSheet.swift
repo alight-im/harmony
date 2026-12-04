@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Full-screen editor for a sent user message, shaped like the main composer.
@@ -89,7 +89,7 @@ struct EditMessageSheet: View {
       .foregroundStyle(.primary)
     }
     .padding(10)
-    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    .alightSurface(.glass, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
   }
 
   private func save() {

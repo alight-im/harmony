@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Picks a page from the account's tree, searchable by title: where to

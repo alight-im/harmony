@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// An App's HSR plugin (PLUGIN_ARCHITECTURE.md, The Plugins page): what it

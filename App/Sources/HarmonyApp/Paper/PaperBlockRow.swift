@@ -1,7 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// One block of a page (PAPER.md, Blocks): its handle (the Mac's pointer
@@ -44,12 +44,12 @@ struct PaperBlockRow: View {
     .frame(minHeight: document.isSelecting ? 44 : nil, alignment: .leading)
     .padding(.horizontal, document.isSelecting ? 6 : 0)
     .alightSurface(
-      .tinted(isSelected ? Color.accentColor.opacity(0.12) : Color.clear),
+      .tinted(isSelected ? Color.alightAccent.opacity(0.12) : Color.clear),
       in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay(alignment: .bottomLeading) {
       if isTargeted {
         Capsule()
-          .fill(Color.accentColor)
+          .fill(Color.alightAccent)
           .frame(height: 3)
           .padding(.leading, CGFloat(line.depth + (line.kind.holdsChildren ? 1 : 0)) * 24 + 26)
       }
@@ -100,7 +100,7 @@ struct PaperBlockRow: View {
     Button(action: toggleSelected) {
       Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
         .font(.title3)
-        .foregroundStyle(isSelected ? Color.accentColor : .secondary)
+        .foregroundStyle(isSelected ? Color.alightAccent : .secondary)
         .frame(width: 30, height: max(firstLineHeight, 30))
     }
     .buttonStyle(.plain)
@@ -147,7 +147,7 @@ struct PaperBlockRow: View {
       } label: {
         Image(systemName: line.checked == true ? "checkmark.square.fill" : "square")
           .font(.title3)
-          .foregroundStyle(line.checked == true ? Color.accentColor : .secondary)
+          .foregroundStyle(line.checked == true ? Color.alightAccent : .secondary)
           .frame(width: 22, height: firstLineHeight)
           .contentShape(Rectangle())
       }

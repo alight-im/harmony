@@ -1,4 +1,5 @@
-import AlightUI
+import AlightUIInternalUI
+import AlightUIOutsiderUI
 import AlightAccountUI
 import SwiftUI
 

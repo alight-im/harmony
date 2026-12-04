@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyCore
 import HarmonyClient
 import Foundation
@@ -75,42 +75,35 @@ struct PluginDetailView: View {
       // An enabled App only offers Try; enabling is the one-time step.
       AppsActionButton(title: plugin.isEnabled ? "Try" : "Enable and try", action: tryIt)
     }
-    .toolbar {
-      ToolbarItem(placement: .primaryAction) { settings }
-    }
+    .alightToolbar(more: { settings })
     .errorBanner(app.apps.failure)
   }
 
   /// Versions, disable and remove.
-  private var settings: some View {
-    Menu {
-      if plugin.isInstalled {
-        if plugin.versions.count > 1 {
-          Picker("Version", selection: Binding(
-            get: { plugin.version },
-            set: { app.apps.setVersion($0, for: plugin.id) }
-          )) {
-            ForEach(plugin.versions, id: \.self) { Text($0).tag($0) }
-          }
+  @ViewBuilder private var settings: some View {
+    if plugin.isInstalled {
+      if plugin.versions.count > 1 {
+        Picker("Version", selection: Binding(
+          get: { plugin.version },
+          set: { app.apps.setVersion($0, for: plugin.id) }
+        )) {
+          ForEach(plugin.versions, id: \.self) { Text($0).tag($0) }
         }
-        if plugin.isAlwaysEnabled {
-          EmptyView()
-        } else if plugin.isEnabled {
-          Button("Disable", systemImage: "pause.circle") { app.apps.setEnabled(false, for: plugin.id) }
-        } else {
-          Button("Enable", systemImage: "play.circle") { app.apps.setEnabled(true, for: plugin.id) }
-        }
-        if !plugin.isBuiltIn {
-          Divider()
-          Button("Remove", systemImage: "trash", role: .destructive) { app.apps.uninstall(plugin.id) }
-        }
-      } else {
-        Button("Add", systemImage: "plus") { app.apps.install(plugin.id) }
       }
-    } label: {
-      Label("Settings", systemImage: "gearshape")
+      if plugin.isAlwaysEnabled {
+        EmptyView()
+      } else if plugin.isEnabled {
+        Button("Disable", systemImage: "pause.circle") { app.apps.setEnabled(false, for: plugin.id) }
+      } else {
+        Button("Enable", systemImage: "play.circle") { app.apps.setEnabled(true, for: plugin.id) }
+      }
+      if !plugin.isBuiltIn {
+        Divider()
+        Button("Remove", systemImage: "trash", role: .destructive) { app.apps.uninstall(plugin.id) }
+      }
+    } else {
+      Button("Add", systemImage: "plus") { app.apps.install(plugin.id) }
     }
-    .labelStyle(.iconOnly)
   }
 
   private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {

@@ -1,5 +1,5 @@
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The card an edit tool call leaves in the reply: the file it changed, how

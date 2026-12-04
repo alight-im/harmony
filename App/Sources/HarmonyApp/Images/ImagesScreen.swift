@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -141,7 +141,7 @@ private struct ImagesContent: View {
               .frame(width: 44, height: 44)
           }
           .buttonStyle(.plain)
-          .glassEffect(.clear.interactive(), in: Circle())
+          .glassCircle()
           .accessibilityLabel("Open sidebar")
         }
         Spacer()

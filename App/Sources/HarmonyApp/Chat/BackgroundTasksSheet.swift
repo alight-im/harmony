@@ -1,3 +1,4 @@
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -21,10 +22,7 @@ struct BackgroundTasksSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
-        if let failure {
-          Text(failure).foregroundStyle(.red)
-        }
+      SheetList {
         Section("Running") {
           if runningAgents.isEmpty && runningJobs.isEmpty {
             Text("Nothing is running.").foregroundStyle(.secondary)
@@ -42,6 +40,7 @@ struct BackgroundTasksSheet: View {
           }
         }
       }
+      .errorBanner(failure)
       .navigationTitle("Background tasks")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

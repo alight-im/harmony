@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -34,13 +34,10 @@ struct HomeOverviewView: View {
           Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
             .accessibilityLabel("Open sidebar")
         }
-        ToolbarItem(placement: .primaryAction) {
-          Button { app.startNewConversation() } label: {
-            Image(systemName: "square.and.pencil")
-          }
-          .accessibilityLabel("New chat")
-        }
       }
+      .alightToolbar(primary: AlightPrimaryAction("New chat", systemImage: "square.and.pencil") {
+        app.startNewConversation()
+      })
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
@@ -76,7 +73,7 @@ struct HomeOverviewView: View {
       .foregroundStyle(.primary)
       .padding(.horizontal, 18)
       .frame(height: 48)
-      .glassEffect(.regular.interactive(), in: Capsule())
+      .alightSurface(.glass(interactive: true), in: Capsule())
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
@@ -150,7 +147,7 @@ private struct HomeConversationRow: View {
             .controlSize(.mini)
         } else if conversation.unread {
           Circle()
-            .fill(Color.accentColor)
+            .fill(Color.alightAccent)
             .frame(width: 8, height: 8)
         }
       }

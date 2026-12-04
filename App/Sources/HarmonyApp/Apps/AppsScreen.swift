@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyCore
 import HarmonyClient
 import SwiftUI
@@ -34,17 +34,8 @@ struct AppsScreen: View {
       .alightSurface(.page)
       .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
       .navigationTitle(kind.title)
-      // A native large title, as Work and every page has; Apps or Skills is
-      // picked from the top-right button, where Work keeps its filter, and
-      // only there.
       .toolbar { toolbar }
-      .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Menu { kindPicker } label: {
-            Label("Show Apps or Skills", systemImage: kind == .apps ? "square.grid.2x2" : "sparkles")
-          }
-        }
-      }
+      .alightToolbar(titleMenu: { kindPicker })
       #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
       #endif

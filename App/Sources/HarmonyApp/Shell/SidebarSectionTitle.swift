@@ -1,3 +1,4 @@
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// A small gray caption above a group of sidebar rows, such as Pinned; with
@@ -24,7 +25,7 @@ struct SidebarSectionTitle: View {
     .padding(.horizontal, 8)
     .padding(.top, 14)
     .padding(.bottom, 2)
-    .frame(minHeight: Constants.minimumTapTarget)
+    .frame(minHeight: AlightMetrics.minimumTapTarget)
     .contentShape(Rectangle())
     .onTapGesture {
       guard let isExpanded else { return }

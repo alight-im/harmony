@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The add menu card, measured off ChatGPT's (a 428-point iPhone at 3 px a
@@ -9,7 +9,6 @@ struct AddMenuCard: View {
   let items: [AddMenuItem]
   let select: (AddMenuItem) -> Void
 
-  static let glass = Glass.regular
   static let cornerRadius: CGFloat = 38
   static let width: CGFloat = 282
   static let disc: CGFloat = 42.33

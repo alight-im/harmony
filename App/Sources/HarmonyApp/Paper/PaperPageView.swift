@@ -1,7 +1,7 @@
 import Foundation
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// A page in Paper (PAPER.md, A page): waits for the page to sync, says so

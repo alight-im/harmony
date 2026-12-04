@@ -1,3 +1,4 @@
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The round button that jumps back to the newest message: a Liquid Glass
@@ -14,7 +15,7 @@ struct ScrollToBottomButton: View {
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
-    .glassEffect(.regular.interactive(), in: Circle())
+    .glassCircle()
     .accessibilityLabel("Scroll to bottom")
   }
 }

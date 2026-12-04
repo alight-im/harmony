@@ -1,5 +1,5 @@
 #if os(iOS)
-  import AlightUI
+  import AlightUIOutsiderUI
   import SwiftUI
   import UIKit
 
@@ -100,7 +100,7 @@
         y: target.height > 0 ? (anchor.midY - target.minY) / target.height : 0.5)
       return ZStack(alignment: .topLeading) {
         Color.clear
-          .glassEffect(AddMenuCard.glass, in: shape)
+          .alightSurface(.glass, in: shape)
           .shadow(color: .black.opacity(0.08), radius: 40, y: 12)
         shape.fill(.black).opacity(panel == .camera ? 1 : 0)
         shape.fill(Color.alightPage).opacity(panel == .photos ? 1 : 0)

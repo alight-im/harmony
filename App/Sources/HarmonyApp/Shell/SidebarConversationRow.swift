@@ -1,6 +1,6 @@
 import HarmonyClient
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// One conversation in the sidebar: in Pinned, its kind's icon before the
@@ -53,7 +53,7 @@ struct SidebarConversationRow: View {
           .tint(Color.alightLabel)
       } else if conversation.unread {
         Circle()
-          .fill(Color.accentColor)
+          .fill(Color.alightAccent)
           .frame(width: 7, height: 7)
       }
     }
@@ -61,10 +61,10 @@ struct SidebarConversationRow: View {
     .foregroundStyle(.primary)
     .padding(.vertical, 7)
     .padding(.horizontal, 10)
-    .frame(minHeight: Constants.minimumTapTarget)
-    .background(
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .fill(isSelected ? Color.primary.opacity(0.2) : Color.clear)
+    .frame(minHeight: AlightMetrics.minimumTapTarget)
+    .alightSurface(
+      .tinted(isSelected ? Color.primary.opacity(0.2) : .clear),
+      in: RoundedRectangle(cornerRadius: 14, style: .continuous)
     )
     .animation(.snappy(duration: 0.18), value: isSelected)
     .sidebarTap(onSelect)

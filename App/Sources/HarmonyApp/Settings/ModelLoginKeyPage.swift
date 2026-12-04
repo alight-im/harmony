@@ -1,6 +1,6 @@
 import Foundation
 import HarmonyCore
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Adds an API key for an API-key provider (NVIDIA NIM, OpenRouter): an
@@ -13,7 +13,7 @@ struct ModelLoginKeyPage: View {
 
   @State private var apiKey = ""
   @State private var label = ""
-  @State private var failure: String?
+  @Environment(\.showBanner) private var showBanner
   @State private var isSaving = false
 
   var body: some View {
@@ -65,15 +65,6 @@ struct ModelLoginKeyPage: View {
         .disabled(isSaving || apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
     }
-    .alert(
-      "Couldn't add \(provider.title)",
-      isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
-      presenting: failure
-    ) { _ in
-      Button("OK", role: .cancel) {}
-    } message: { message in
-      Text(message)
-    }
     .onAppear { detent = .large }
   }
 
@@ -116,7 +107,7 @@ struct ModelLoginKeyPage: View {
             at: Int64(Date().timeIntervalSince1970 * 1000)))
         onSaved()
       } catch {
-        failure = error.localizedDescription
+        showBanner(.error("Couldn't add \(provider.title): \(error.localizedDescription)"))
       }
       isSaving = false
     }

@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The Projects page: every project, newest first, with search and a toolbar
@@ -24,15 +25,9 @@ struct ProjectsScreen: View {
         .navigationBarTitleDisplayMode(.large)
       #endif
       .pageSidebarToolbar()
-      .toolbar {
-        ToolbarItem(placement: .primaryAction) {
-          Button {
-            isNewProjectSheetPresented = true
-          } label: {
-            Label("New Project", systemImage: "plus")
-          }
-        }
-      }
+      .alightToolbar(primary: AlightPrimaryAction("New Project", systemImage: "plus") {
+        isNewProjectSheetPresented = true
+      })
       .harmonyPageSearchable(text: $searchText, prompt: "Search projects")
     }
     .sheet(isPresented: $isNewProjectSheetPresented) {

@@ -1,6 +1,6 @@
 import HarmonyCore
 import HarmonyClient
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Shown on top of the whole page while an existing conversation has

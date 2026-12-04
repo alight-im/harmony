@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -10,7 +10,7 @@ struct MemoryHistoryView: View {
   @State private var opened: MemoryHistoryRecord?
 
   var body: some View {
-    Form {
+    SheetForm {
       // The app keeps the history synced, so there is nothing to wait for:
       // the list shows as it is, and "no edits" only once the server agrees.
       if model.history.isEmpty {

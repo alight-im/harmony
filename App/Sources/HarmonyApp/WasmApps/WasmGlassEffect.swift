@@ -1,4 +1,5 @@
 import HarmonyPluginWire
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Draws a node over a pane of the platform's Liquid Glass (PLUGINS.md, Host
@@ -7,19 +8,12 @@ struct WasmGlassEffect: ViewModifier {
   let glass: PluginGlass
 
   func body(content: Content) -> some View {
-    let style = Self.style(glass)
+    let surface = AlightSurface.glass(interactive: glass.isInteractive, tint: glass.tint?.swiftUI)
     switch glass.shape {
-    case .capsule: content.glassEffect(style, in: Capsule())
-    case .circle: content.glassEffect(style, in: Circle())
+    case .capsule: content.alightSurface(surface, in: Capsule())
+    case .circle: content.alightSurface(surface, in: Circle())
     case .roundedRectangle:
-      content.glassEffect(style, in: RoundedRectangle(cornerRadius: glass.cornerRadius, style: .continuous))
+      content.alightSurface(surface, in: RoundedRectangle(cornerRadius: glass.cornerRadius, style: .continuous))
     }
-  }
-
-  private static func style(_ glass: PluginGlass) -> Glass {
-    var style = Glass.regular
-    if let tint = glass.tint { style = style.tint(tint.swiftUI) }
-    if glass.isInteractive { style = style.interactive() }
-    return style
   }
 }

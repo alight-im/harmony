@@ -1,5 +1,6 @@
 import HarmonyClient
 import HarmonyCore
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// One document in the Library's Files list, as the Files app lists them:
@@ -15,7 +16,7 @@ struct LibraryFileRow: View {
       HStack(spacing: 12) {
         Image(systemName: item.libraryIcon)
           .font(.title2)
-          .foregroundStyle(item.isPDF ? Color.red : Color.accentColor)
+          .foregroundStyle(item.isPDF ? Color.red : Color.alightAccent)
           .frame(width: 36)
         VStack(alignment: .leading, spacing: 2) {
           Text(item.filename)

@@ -1,5 +1,5 @@
 import AlightAccountUI
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// Harmony's sign-in: the default Alight sign-in page, with the Alight

@@ -1,4 +1,4 @@
-import AlightUI
+import AlightUIOutsiderUI
 import HarmonyCore
 import SwiftUI
 
@@ -71,7 +71,7 @@ struct MoreScreen: View {
       .foregroundStyle(.primary)
       .padding(.horizontal, 20)
       .frame(height: 48)
-      .glassEffect(.regular.interactive(), in: Capsule())
+      .alightSurface(.glass(interactive: true), in: Capsule())
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
@@ -86,8 +86,8 @@ struct MoreScreen: View {
     HStack {
       Button { openSidebar() } label: {
         SidebarGlyph()
-          .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
-          .glassEffect(.regular.interactive(), in: Circle())
+          .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
+          .glassCircle()
           .contentShape(Circle())
       }
       .buttonStyle(.plain)
@@ -96,8 +96,8 @@ struct MoreScreen: View {
       Button { presentFromShell(.settings) } label: {
         Image(systemName: "gearshape")
           .font(.body.weight(.medium))
-          .frame(width: Constants.floatingButtonSize, height: Constants.floatingButtonSize)
-          .glassEffect(.regular.interactive(), in: Circle())
+          .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
+          .glassCircle()
           .contentShape(Circle())
       }
       .buttonStyle(.plain)

@@ -1,5 +1,5 @@
 import HarmonyClient
-import AlightUI
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// The form that creates a project: a title and a description the model reads

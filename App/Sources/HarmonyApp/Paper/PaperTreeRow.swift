@@ -1,6 +1,7 @@
 import HarmonyClient
 import Foundation
 import HarmonyCore
+import AlightUIOutsiderUI
 import SwiftUI
 
 /// One page in Home's tree, favorites or recents: its icon (when it has
@@ -88,9 +89,9 @@ struct PaperTreeRow: View {
   @ViewBuilder
   private var rowBackground: some View {
     if isTargeted {
-      Color.accentColor.opacity(0.2)
+      Color.alightAccent.opacity(0.2)
     } else if !navigation.isCompact, navigation.selection == page.page {
-      Color.accentColor.opacity(0.12)
+      Color.alightAccent.opacity(0.12)
     }
   }
 
