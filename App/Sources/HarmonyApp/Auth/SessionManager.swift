@@ -249,7 +249,12 @@ final class SessionManager {
       do {
         let owner = try await lookup(request.base, token)
         let current = try await account.accessToken(forSubject: request.subject)
-        guard linked?.request == user.request && linked?.id == user.id, current == token, owner == user.id else { throw SessionError.signedOut }
+        guard linked?.request == user.request && linked?.id == user.id, owner == user.id else {
+          throw SessionError.signedOut
+        }
+        // A concurrent refresh supersedes this lookup. Never hand the caller
+        // a stale token or revoke a still-verified local sign-in for a race.
+        guard current == token else { throw SessionError.account(.cancelled) }
       } catch {
         // A different credential with no verified owner cannot leave the
         // previous account on screen while the linking task retries.

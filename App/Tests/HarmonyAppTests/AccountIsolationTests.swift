@@ -247,6 +247,27 @@ struct AccountIsolationTests {
     #expect(session.state == .signedOut)
   }
 
+  @Test func renewalDuringLookupKeepsTheVerifiedSelectionAndRejectsTheStaleToken() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    account.activeProfile = person
+    account.signIn = UUID().uuidString
+    let rotating = UUID().uuidString
+    let session = SessionManager(account: account, defaults: defaults) { _, token in
+      if token == rotating { account.token = UUID().uuidString }
+      return "owner"
+    }
+    session.select(person)
+    await session.link(try #require(session.linkRequest(base: base)))
+    guard case .signedIn(let user) = session.state else { Issue.record("Expected an open account"); return }
+    account.token = rotating
+    await #expect(throws: SessionError.account(.cancelled)) { try await session.token(for: user) }
+    #expect(session.state == .signedIn(user))
+    #expect(try await session.token(for: user) == account.token)
+  }
+
   @Test func unverifiedReplacementTokenLocksThePreviousAccount() async throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
