@@ -30,18 +30,24 @@
       #expect(!SidebarPanCompanions.mayRecognize(alongside: tapOnScrollView))
     }
 
-    /// The sidebar opens from the window's left screen edge only, and the
-    /// opening swipe fails a tap under the finger rather than sharing it.
-    @Test func testOpenPanIsALeftScreenEdgeSwipeThatFailsTaps() throws {
+    /// The window can receive an opening swipe from its interior. Navigation
+    /// keeps its Back gesture, and a tap cannot fire while the drawer opens.
+    @Test func openPanAcceptsInteriorSwipesAndYieldsToNavigation() throws {
       let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+      let navigation = UINavigationController(rootViewController: UIViewController())
+      window.rootViewController = navigation
+      navigation.loadViewIfNeeded()
+      navigation.pushViewController(UIViewController(), animated: false)
       let host = SidebarOpenPanHostView()
-      window.addSubview(host)
+      navigation.view.addSubview(host)
       host.update(isEnabled: true)
 
-      let edgePans = (window.gestureRecognizers ?? []).compactMap { $0 as? UIScreenEdgePanGestureRecognizer }
-      let openPan = try #require(edgePans.first { $0.delegate === host })
-      #expect(openPan.edges == .left)
+      let pans = (window.gestureRecognizers ?? []).compactMap { $0 as? UIPanGestureRecognizer }
+      let openPan = try #require(pans.first { $0.delegate === host })
+      #expect(!(openPan is UIScreenEdgePanGestureRecognizer))
       #expect(openPan.isEnabled)
+      let back = try #require(navigation.interactivePopGestureRecognizer)
+      #expect(host.gestureRecognizer(openPan, shouldRequireFailureOf: back))
 
       let tap = UITapGestureRecognizer()
       UIView().addGestureRecognizer(tap)
@@ -50,6 +56,17 @@
 
       host.update(isEnabled: false)
       #expect(!openPan.isEnabled)
+    }
+
+    @Test func selectedReadOnlyTextKeepsItsDrag() {
+      let text = UITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+      text.isEditable = false
+      text.isSelectable = true
+      text.text = "Select this word"
+      let point = CGPoint(x: 80, y: 30)
+      #expect(!SidebarTouchClassifier.touchStartsInTextInput(in: text, at: point))
+      text.selectedRange = NSRange(location: 0, length: 6)
+      #expect(SidebarTouchClassifier.touchStartsInTextInput(in: text, at: point))
     }
 
     /// The close pan fails a sidebar row's tap under the finger.

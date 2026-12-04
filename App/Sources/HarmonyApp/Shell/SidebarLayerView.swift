@@ -65,18 +65,15 @@ struct SidebarLayerView: View {
 
   // MARK: Conversations
 
-  /// On touch devices the sidebar lists the regular chats only, whatever the
-  /// tab: Work conversations have their own list on the Work tab. The Mac's
-  /// sidebar is its navigation, so it lists both, marking the work ones.
-  private var chatsOnly: Bool { Platform.isTouchDevice }
-
   @ViewBuilder
   private var conversations: some View {
     let sections = model.list.sections
-    let pinned = chatsOnly ? sections.pinned.filter { $0.kind != .work } : sections.pinned
-    let recent = chatsOnly ? sections.recent.filter { $0.kind != .work } : sections.recent
+    // Every conversation the account has, chats and work alike, on every
+    // device: the list model already pages them all in, newest first.
+    let pinned = sections.pinned
+    let recent = sections.recent
     LazyVStack(alignment: .leading, spacing: 4) {
-      if let temporary = model.temporaryConversation, !chatsOnly || temporary.kind != .work {
+      if let temporary = model.temporaryConversation {
         SidebarSectionTitle(title: "Temporary")
         row(temporary)
       }
@@ -127,7 +124,6 @@ struct SidebarLayerView: View {
     SidebarConversationRow(
       conversation: conversation,
       isSelected: model.route == .conversation(id: conversation.conversation, project: conversation.project),
-      marksWork: !chatsOnly,
       showsKindIcon: pinned,
       onSelect: {
         navigate(.conversation(id: conversation.conversation, project: conversation.project, kind: conversation.kind))

@@ -106,6 +106,27 @@ struct ModelTests {
     }
   }
 
+  @Test("the sidebar's Recents hold every conversation, chats and work alike", .timeLimit(.minutes(1)))
+  func recentsHoldChatsAndWork() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let model = ConversationListModel(connection: harness.connection)
+    try await harness.running(alongside: [{ await model.run() }]) {
+      let saved: [(String, ConversationKind)] = [
+        ("chat-1", .chat), ("work-1", .work), ("chat-2", .chat), ("work-2", .work), ("work-3", .work),
+      ]
+      for (index, (id, kind)) in saved.enumerated() {
+        try await harness.connection.saveConversation(
+          ConversationSave(
+            conversation: id, title: id, kind: kind, folder: kind == .work ? "/w/tessera" : nil,
+            at: ClientHarness.at + Int64(index)))
+      }
+      try await until { model.sections.recent.count == saved.count }
+      #expect(model.sections.recent.map(\.conversation) == saved.reversed().map(\.0))
+      #expect(Set(model.sections.recent.map(\.kind)) == [.chat, .work])
+    }
+  }
+
   @Test("tracked conversations survive a new tracking instance")
   func trackedConversationsPersist() async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: "harmony-tracked-\(UUID().uuidString)")
