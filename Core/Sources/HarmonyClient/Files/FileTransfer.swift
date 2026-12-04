@@ -36,18 +36,19 @@ public actor FileTransfer {
   }
 
   /// The HTTP root that moves bytes for the server whose sync host is `host`
-  /// (docs/DATA.md, Moving bytes): the box's sync host is served as
-  /// `harmony.sunday-cloud.com`; any other server answers on its HTTP port.
+  /// (docs/DATA.md, Moving bytes): a `sync.<domain>` host is served over HTTPS
+  /// at `https://<domain>`; any other server answers on its HTTP port.
   public static func base(forSyncHost host: String) -> URL {
-    if host.hasPrefix("sync.") {
-      let webHost = String(host.dropFirst("sync.".count))
+    let normalized = host.trimmingCharacters(in: .whitespaces).lowercased()
+    if normalized.hasPrefix("sync.") {
+      let webHost = String(normalized.dropFirst("sync.".count))
       if !webHost.isEmpty, let url = URL(string: "https://\(webHost)") {
         return url
       }
     }
     var components = URLComponents()
     components.scheme = "http"
-    components.host = host
+    components.host = normalized.isEmpty ? host : normalized
     components.port = 3000
     return components.url ?? URL(string: "http://localhost:3000")!
   }

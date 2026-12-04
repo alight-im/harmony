@@ -42,13 +42,13 @@ public actor AppFolder {
   }
 
   /// `~/.harmony/plugins`, which the tunnel's HSR runtime reads; on iOS, the
-  /// app container's `plugins` folder.
+  /// app's Application Support `plugins` folder (the container root is read-only).
   public static var defaultDirectory: URL {
-    let home = URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
     #if os(iOS)
-      return home.appending(path: "plugins", directoryHint: .isDirectory)
+      return URL.applicationSupportDirectory.appending(path: "plugins", directoryHint: .isDirectory)
     #else
-      return home.appending(path: ".harmony/plugins", directoryHint: .isDirectory)
+      return URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
+        .appending(path: ".harmony/plugins", directoryHint: .isDirectory)
     #endif
   }
 

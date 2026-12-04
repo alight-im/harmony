@@ -1,6 +1,7 @@
 import Foundation
 import HarmonyClient
 import HarmonyCore
+import Logging
 import Observation
 
 /// The files waiting in one composer. Each new file is converted and
@@ -21,6 +22,7 @@ final class ComposerAttachments {
   private static let photoPixels: CGFloat = 2048
   /// Picture types models take as they are.
   private static let modelImageTypes: Set<String> = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+  private static let logger = Logger(label: "harmony.composer.uploads")
 
   var isEmpty: Bool { items.isEmpty }
 
@@ -62,6 +64,9 @@ final class ComposerAttachments {
       // Removed, or the composer went away: it starts again if it comes back.
       uploads[id] = nil
     } catch {
+      Self.logger.warning(
+        "attachment upload failed",
+        metadata: ["file": "\(id)", "filename": "\(item.filename)", "error": "\(error)"])
       uploads[id] = .failed("\(error)")
     }
   }

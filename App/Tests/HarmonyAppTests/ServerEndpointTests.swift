@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import HarmonyApp
@@ -14,5 +15,21 @@ struct ServerEndpointTests {
     #expect(!ServerEndpoint(host: "", port: 4433, trustRoots: nil).isValid)
     #expect(!ServerEndpoint(host: "harmony.example", port: 0, trustRoots: nil).isValid)
     #expect(!ServerEndpoint(host: "harmony.example", port: 70000, trustRoots: nil).isValid)
+  }
+
+  @Test("sync.<domain> maps to HTTPS regardless of case or whitespace")
+  func filesBaseForSyncHosts() {
+    #expect(
+      ServerEndpoint(host: "sync.harmony.alight.im", port: 4433, trustRoots: nil).filesBase
+        == URL(string: "https://harmony.alight.im")!)
+    #expect(
+      ServerEndpoint(host: " Sync.Harmony.Alight.im ", port: 4433, trustRoots: nil).filesBase
+        == URL(string: "https://harmony.alight.im")!)
+    #expect(
+      ServerEndpoint(host: "sync.harmony.sunday-cloud.com", port: 4433, trustRoots: nil).filesBase
+        == URL(string: "https://harmony.sunday-cloud.com")!)
+    #expect(
+      ServerEndpoint(host: "localhost", port: 4433, trustRoots: nil).filesBase
+        == URL(string: "http://localhost:3000")!)
   }
 }

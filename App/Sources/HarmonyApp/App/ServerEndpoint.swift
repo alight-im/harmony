@@ -9,8 +9,8 @@ struct ServerEndpoint: Hashable {
   var trustRoots: String?
 
   /// The HTTP root that moves attachment bytes (docs/DATA.md, Moving bytes):
-  /// the box's sync host is served as `harmony.sunday-cloud.com` through its
-  /// tunnel; any other server answers on its own HTTP port.
+  /// a `sync.<domain>` host is served over HTTPS at `https://<domain>`; any
+  /// other server answers on its own HTTP port.
   var filesBase: URL { FileTransfer.base(forSyncHost: host) }
 
   /// Whether the host and port can be dialed.
