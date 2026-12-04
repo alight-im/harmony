@@ -65,6 +65,17 @@ public struct HarmonyRows: Sendable {
     }
   }
 
+  /// Reads a bounded range of one account's archive without subscribing to older entries.
+  func archivePage(owner: String, after: String?) async throws -> [AppDataRecord] {
+    var conditions: [Condition] = [.equals("owner", owner), .equals("app", BrowserEntry.archive)]
+    if let after {
+      conditions.append(.compare(Comparison(column: "key", relation: .greater, value: .text(after))))
+    }
+    let query = Query(table: try await table(.appData), conditions: conditions,
+      orders: [Order(column: "key")], limit: 50)
+    return try await run.tables().queryPage(query).map { try $0.decode(AppDataRecord.self) }
+  }
+
   /// The newest conversations inside a project without reading other projects.
   public func projectConversationPage(owner: String, project: String, size: Int) async throws -> [ConversationRecord] {
     let query = Query(table: try await table(.projectConversationIndex),

@@ -120,6 +120,19 @@ extension HarmonyConnection {
     _ = try await perform(.artifactDelete, target)
   }
 
+  /// Applies a browser change in a single replica transaction.
+  @discardableResult
+  public func changeBrowser(_ change: BrowserChange) async throws -> Bool {
+    guard let answer = try await perform(.browserChange, change) else { return true }
+    guard case .bool(let changed) = answer else { throw HarmonyError.unexpectedAnswer }
+    return changed
+  }
+
+  /// The live archive page following the given cursor.
+  public nonisolated func browserArchive(after: String? = nil) -> LiveQuery<[AppDataRecord]> {
+    LiveQuery(connection: self, name: .browserArchive, arguments: ArchiveCursor(after: after))
+  }
+
   /// Stores one durable value in the app's private KwiftDB namespace.
   public func saveAppData(_ value: AppDataSave) async throws {
     _ = try await perform(.appDataSave, value)

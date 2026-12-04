@@ -10,6 +10,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case preferences = "harmony-preferences"
   case models = "harmony-models"
   case artifacts = "harmony-artifacts"
+  /// One page of the signed-in user's archived tabs.
+  case browserArchive = "harmony-browser-archive"
   case appData = "harmony-app-data"
   case pages = "harmony-pages"
   case files = "harmony-files"
@@ -80,6 +82,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case preferencesSave = "harmony-preferences-save"
   case artifactSave = "harmony-artifact-save"
   case artifactDelete = "harmony-artifact-delete"
+  /// Conditional browser edits and atomic archive transfers.
+  case browserChange = "harmony-browser-change"
   case appDataSave = "harmony-app-data-save"
   case appDataDelete = "harmony-app-data-delete"
   case pageSave = "harmony-page-save"

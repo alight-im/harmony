@@ -6,7 +6,7 @@ enum HarmonyQueries {
   static var all: [QueryFunction] {
     [
       projects, conversations, conversationPage, conversation, projectItems, messages, command, preferences, models,
-      artifacts, appData, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
+      artifacts, appData, BrowserFunctions.page, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
       modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
       pluginHooks, timers, librarianAsk,
     ] + ReviewQueries.all + InspectionQueries.all + AppFunctionQueries.all + BotQueries.all

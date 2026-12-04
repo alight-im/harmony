@@ -21,6 +21,7 @@ public enum HarmonyFunctions {
         PreferencesMutations.save,
         ArtifactMutations.save,
         ArtifactMutations.delete,
+        BrowserFunctions.change,
         AppDataMutations.save,
         AppDataMutations.delete,
         PageMutations.save,
