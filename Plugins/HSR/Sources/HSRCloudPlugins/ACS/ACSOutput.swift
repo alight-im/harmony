@@ -1,3 +1,4 @@
+import ACSResponses
 import Foundation
 
 enum ACSOutput {
@@ -5,7 +6,8 @@ enum ACSOutput {
     do {
       return try JSONDecoder().decode(type, from: Data(text.utf8))
     } catch {
-      throw CloudCommandError.unexpectedOutput(tool: "ACS", command: command, reason: "it is not a \(Value.self): \(error)")
+      throw CloudCommandError.unexpectedOutput(
+        tool: "ACS", command: command, reason: ACSProblem.undecodable("\(Value.self)", error, status: 200).reason)
     }
   }
 

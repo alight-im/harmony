@@ -127,6 +127,21 @@ struct ControlPlaneTests {
     }
   }
 
+  @Test func aDenialCarriesTheControlPlanesReason() async throws {
+    let body = Data(#"{"error":{"code":"forbidden","message":"arn:p may not perform iam:GetUser on arn:u (no policy allows iam:GetUser on arn:u)"}}"#.utf8)
+    let host = ACSOperations(endpoint: endpoint, workFolder: .temporaryDirectory) { _ in
+      ACS { _, _, _, _ in (403, body) }
+    }
+    let payload = try HSRWire.encode(HSRACSRequest(path: "v1/iam/whoami", method: "GET"))
+    do {
+      _ = try await host.perform("acs.raw", payload: payload)
+      Issue.record("ACS denial was treated as successful")
+    } catch {
+      #expect(error.localizedDescription.hasPrefix("Access denied: arn:p may not perform iam:GetUser on arn:u"))
+      #expect(error.localizedDescription.hasSuffix("(HTTP 403 forbidden)"))
+    }
+  }
+
   @Test func applyingAPlanReadsTheWorkFolderWithoutWritingToACS() async throws {
     let root = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

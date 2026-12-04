@@ -48,6 +48,7 @@ let package = Package(
     .package(path: "../../../swift-packages/kten"),
     .package(path: "../../../swift-packages/alight-account"),
     .package(path: "../../../swift-packages/acs-external"),
+    .package(path: "../../../swift-packages/kwift-log"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
     .package(path: "../Tools/ErrorHandling"),
   ],
@@ -70,6 +71,10 @@ let package = Package(
         .product(name: "Logging", package: "swift-log"),
         .product(name: "HarmonyHSR", package: "HSR"),
         .product(name: "ACSSDK", package: "acs-external"),
+        // ACS's answers and string catalog: every ACS failure the plugin
+        // meets reaches the script as its own localized message.
+        .product(name: "ACSResponses", package: "acs-external"),
+        .product(name: "KwiftLog", package: "kwift-log"),
         // A standalone tunnel signs in with the computer's Alight Account in
         // `~/.alight`, as every Alight command-line tool does.
         .product(name: "AlightAccountSessions", package: "alight-account"),

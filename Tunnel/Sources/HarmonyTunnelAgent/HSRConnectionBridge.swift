@@ -28,7 +28,7 @@ struct HSRConnectionBridge: Sendable {
             guard let standing = try await connection.account().first(where: { $0.isSynced }),
                   let owner = standing.value.owner else { throw HSRCapabilityError.pluginUnavailable("acs") }
             try Task.checkCancellation()
-            let host = try ACSOperations(workFolder: workFolder, owner: owner)
+            let host = try ACSOperations.host(workFolder: workFolder, owner: owner)
             reply.complete(.success(try await host.perform(operation, payload: payload)))
             return
           }

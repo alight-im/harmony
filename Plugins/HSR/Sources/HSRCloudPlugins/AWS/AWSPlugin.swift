@@ -1,3 +1,4 @@
+import ACSResponses
 import Foundation
 import HSRAWSCatalog
 import HarmonyHSR
@@ -78,7 +79,7 @@ public enum AWSPlugin {
         return try KtenDecoder().decode(type, from: value)
       } catch {
         throw CloudCommandError.invalidArgument(
-          name: setting.key, value: "", reason: "it is not a \(Value.self): \(error)")
+          name: setting.key, value: "", reason: ACSProblem.undecodable("\(Value.self)", error, status: 0).reason)
       }
     }
     let settings = Settings(

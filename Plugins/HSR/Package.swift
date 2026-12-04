@@ -34,6 +34,8 @@ let package = Package(
     .package(path: "../../Tools/ErrorHandling"),
     .package(path: "../../../../swift-packages/kten"),
     .package(path: "../../../../swift-packages/klist"),
+    // ACS's answers and string catalog (the cloud plugins' messages).
+    .package(path: "../../../../swift-packages/acs-external"),
   ],
   targets: [
     // The `.hsr` format alone, without the WebAssembly runtime, for the
@@ -88,7 +90,11 @@ let package = Package(
     // The ACS SDK capability and the AWS CLI adapter share script records
     // with the runtime. Neither requires KiOS to run its plugin tests.
     .target(
-      name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog", .product(name: "Kten", package: "kten")],
+      name: "HSRCloudPlugins",
+      dependencies: [
+        "HarmonyHSR", "HSRAWSCatalog", .product(name: "Kten", package: "kten"),
+        .product(name: "ACSResponses", package: "acs-external"),
+      ],
       plugins: errorHandling),
     // The Cairn, GitHub and Git Apps' code review adapters (docs/REVIEW.md,
     // Adapters): their command lines' arguments and the reading of their
@@ -135,7 +141,7 @@ let package = Package(
       name: "HSRVersionControlAdaptersTests", dependencies: ["HSRVersionControlAdapters", "HarmonyHSR"],
       plugins: errorHandling),
     .testTarget(
-      name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR", .product(name: "Kten", package: "kten")],
+      name: "HSRCloudPluginsTests", dependencies: ["HSRCloudPlugins", "HarmonyHSR", .product(name: "Kten", package: "kten"), .product(name: "ACSResponses", package: "acs-external")],
       resources: [.copy("Fixtures")], plugins: errorHandling),
   ],
   swiftLanguageModes: [.v6]
