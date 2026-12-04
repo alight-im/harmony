@@ -21,11 +21,21 @@ public struct TunnelService: Sendable, Equatable {
   /// in with ``TunnelSettings`` instead of the app's ``TunnelCredentials``.
   public static let standaloneFlag = "--standalone"
 
+  /// What an installed tunnel signs in with.
+  public enum SignIn: Sendable, Equatable {
+    /// The computer's Alight Account (``TunnelSettings``).
+    case alightAccount
+    /// The device key the Mac app's tunnel had (``TunnelCredentials``).
+    case deviceKey
+  }
+
   /// The installed `harmony-tunnel`.
   public var program: URL
+  public var signIn: SignIn
 
-  public init(program: URL = Self.installedProgram) {
+  public init(program: URL = Self.installedProgram, signIn: SignIn = .alightAccount) {
     self.program = program
+    self.signIn = signIn
   }
 
   /// `bin/harmony-tunnel` (`.exe` on Windows) in ``HarmonySupport/harmony``.
@@ -40,7 +50,9 @@ public struct TunnelService: Sendable, Equatable {
   }
 
   /// The command line the service manager runs.
-  public var arguments: [String] { [program.path(percentEncoded: false), Self.standaloneFlag] }
+  public var arguments: [String] {
+    [program.path(percentEncoded: false)] + (signIn == .alightAccount ? [Self.standaloneFlag] : [])
+  }
 
   // MARK: - launchd
 
@@ -63,7 +75,9 @@ public struct TunnelService: Sendable, Equatable {
     var programArguments: [String]
     var runAtLoad = true
     var keepAlive = true
-    var processType = "Background"
+    /// The person waits for what goes through the tunnel: every model reply
+    /// does. As `Background`, macOS would hold it back on a busy Mac.
+    var processType = "Interactive"
 
     enum CodingKeys: String, CodingKey {
       case label = "Label"
@@ -117,6 +131,6 @@ public struct TunnelService: Sendable, Equatable {
 
   /// The command line of the scheduled task, as `schtasks /TR` takes it.
   public var windowsTaskCommand: String {
-    "\"\(program.path(percentEncoded: false))\" \(Self.standaloneFlag)"
+    (["\"\(program.path(percentEncoded: false))\""] + arguments.dropFirst()).joined(separator: " ")
   }
 }

@@ -30,7 +30,9 @@ struct TunnelCommand: AsyncParsableCommand {
         Signs in with this computer's Alight Account (run `harmony login` first), registers the \
         computer with the server, installs `harmony-tunnel` for this user and runs it as a service \
         that starts at sign-in. On a Mac it stands the Harmony app's own tunnel agent down, so this \
-        is the Mac's only tunnel, and keeps the computer that agent registered. Running it again updates the program and keeps the computer.
+        is the Mac's only tunnel, and keeps the computer that agent registered. A Mac with that \
+        agent's key and no Alight Account signed in keeps signing in with the key. Running it again \
+        updates the program and keeps the computer.
         """
     )
 
@@ -48,7 +50,9 @@ struct TunnelCommand: AsyncParsableCommand {
     func run() async throws {
       let deployment = try connection.deployment
       guard let account = try HarmonyAlightAccount.select(connection.namedAlightAccount, deployment: deployment) else {
-        throw TunnelAgentFailure.notSignedIn(deployment)
+        guard let app = try TunnelCredentials.stored() else { throw TunnelAgentFailure.notSignedIn(deployment) }
+        try await install(keeping: app)
+        return
       }
       let environment = ProcessInfo.processInfo.environment
       let previous = try TunnelSettings.stored()
@@ -61,15 +65,7 @@ struct TunnelCommand: AsyncParsableCommand {
       // account on the same server.
       let kept = previous.flatMap { $0.account == account.id && $0.host == host ? $0.device : nil }
 
-      let built: URL
-      if let program {
-        built = URL(filePath: program)
-      } else {
-        built = try await TunnelBuild(scratchPath: scratchPath.map { URL(filePath: $0, directoryHint: .isDirectory) }).build()
-      }
-      guard FileManager.default.isExecutableFile(atPath: built.path(percentEncoded: false)) else {
-        throw ValidationError("\(built.path(percentEncoded: false)) is not an executable")
-      }
+      let built = try await builtProgram()
       let sessions = HarmonyAlightAccount.sessions()
       let id = account.id
       let server = AccountServer(
@@ -101,7 +97,36 @@ struct TunnelCommand: AsyncParsableCommand {
       try settings.save()
       Console.standard("registered \(computer) (device \(device)) as Alight account \(account.id) on \(host)")
 
-      let control = TunnelServiceControl()
+      try await Self.start(TunnelServiceControl())
+    }
+
+    /// Installs the program for a computer that only has the Mac app
+    /// tunnel's key: the same device, already registered, with that key.
+    private func install(keeping app: TunnelCredentials) async throws {
+      let built = try await builtProgram()
+      let service = TunnelService(signIn: .deviceKey)
+      try Self.place(built, at: service.program)
+      Console.standard("installed \(service.program.path(percentEncoded: false))")
+      Console.standard("keeps device \(app.device) and its key on \(app.host)")
+      try await Self.start(TunnelServiceControl(service: service))
+    }
+
+    /// The program to install: the one named, or one built from here.
+    private func builtProgram() async throws -> URL {
+      let built: URL
+      if let program {
+        built = URL(filePath: program)
+      } else {
+        built = try await TunnelBuild(scratchPath: scratchPath.map { URL(filePath: $0, directoryHint: .isDirectory) }).build()
+      }
+      guard FileManager.default.isExecutableFile(atPath: built.path(percentEncoded: false)) else {
+        throw ValidationError("\(built.path(percentEncoded: false)) is not an executable")
+      }
+      return built
+    }
+
+    /// Makes the service this computer's only tunnel and starts it.
+    private static func start(_ control: TunnelServiceControl) async throws {
       #if os(macOS)
         if try await control.standDownAppAgent() {
           Console.standard("stopped the Harmony app's tunnel agent; this standalone tunnel replaces it")
@@ -211,12 +236,13 @@ struct TunnelCommand: AsyncParsableCommand {
     func run() async throws {
       let cache = try HSRCache.current()
       let report: TunnelStatus
-      if let settings = try TunnelSettings.stored() {
-        let state = try await TunnelServiceControl().state()
+      let settings = try TunnelSettings.stored()
+      let state = try await TunnelServiceControl().state()
+      if settings != nil || state.installed {
         report = TunnelStatus(
           kind: "standalone", running: state.running, pid: state.pid,
           program: TunnelService.installedProgram.path(percentEncoded: false), version: state.detail,
-          device: settings.device, account: settings.account, cache: cache)
+          device: try settings?.device ?? TunnelCredentials.stored()?.device, account: settings?.account, cache: cache)
       } else {
         let local = try await TunnelAgentProcess.current()
         report = TunnelStatus(
@@ -245,7 +271,7 @@ struct TunnelCommand: AsyncParsableCommand {
     )
 
     func run() async throws {
-      if try TunnelSettings.stored() != nil {
+      if try await TunnelServiceControl().state().installed {
         try await TunnelServiceControl().restart()
         Console.standard("restarted the standalone tunnel")
         return

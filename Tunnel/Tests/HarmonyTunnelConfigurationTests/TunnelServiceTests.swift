@@ -12,7 +12,17 @@ struct TunnelServiceTests {
     #expect(plist?["ProgramArguments"] as? [String] == service.arguments)
     #expect(plist?["Label"] as? String == TunnelService.launchdLabel)
     #expect(plist?["KeepAlive"] as? Bool == true)
+    #expect(plist?["ProcessType"] as? String == "Interactive")
     #expect(service.arguments.last == TunnelService.standaloneFlag)
+  }
+
+  @Test func aTunnelWithADeviceKeyRunsWithoutTheStandaloneFlag() throws {
+    let keyed = TunnelService(program: service.program, signIn: .deviceKey)
+    let plist = try PropertyListSerialization.propertyList(from: keyed.launchAgent(), format: nil) as? [String: Any]
+    #expect(plist?["ProgramArguments"] as? [String] == [service.program.path(percentEncoded: false)])
+    #expect(!keyed.systemdUnitText.contains(TunnelService.standaloneFlag))
+    #expect(!keyed.windowsTaskCommand.contains(TunnelService.standaloneFlag))
+    #expect(service.windowsTaskCommand.hasSuffix(" " + TunnelService.standaloneFlag))
   }
 
   @Test func systemdUnitQuotesTheProgramAsOneWord() throws {
