@@ -1,5 +1,16 @@
 import SwiftUI
 
+extension ToolbarItemPlacement {
+  /// Keep the sidebar affordance anchored even as Back and menus change.
+  static var sidebarButton: Self {
+    #if os(iOS)
+      .topBarLeading
+    #else
+      .navigation
+    #endif
+  }
+}
+
 /// Pops a destination opened inside ``MoreScreen`` back to the More grid.
 struct MoreDestinationDismissAction: Sendable {
   private let action: @MainActor @Sendable () -> Void
@@ -35,7 +46,7 @@ private struct PageSidebarToolbar: ViewModifier {
   func body(content: Content) -> some View {
     content.toolbar {
       if Platform.isTouchDevice, popMoreDestination == nil {
-        ToolbarItem(placement: .navigation) {
+        ToolbarItem(placement: .sidebarButton) {
           Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
             .accessibilityLabel("Open sidebar")
         }

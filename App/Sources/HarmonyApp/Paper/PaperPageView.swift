@@ -32,6 +32,7 @@ private struct PaperPageEditor: View {
   let library: PaperLibrary
   let onAskAI: (PageRecord?) -> Void
   @State private var document: PaperDocument
+  @State private var accessoryHeight: CGFloat = 0
   @State private var menu: PaperBlockMenuRequest?
   @State private var action: PaperPageAction?
   @State private var linkURL = ""
@@ -96,7 +97,19 @@ private struct PaperPageEditor: View {
         proxy.scrollTo(block, anchor: .center)
       }
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        Color.clear.frame(height: accessoryHeight).allowsHitTesting(false)
+      }
+      .overlay {
+        EditorAccessory(content: bottomAccessory.onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+          accessoryHeight = $0
+        })
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+      }
+    #else
+      .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
+    #endif
     .overlay { PaperPageStatusBanner(document: document) }
     #if os(iOS)
       .modifier(PaperPickers(document: document, picker: picker))
@@ -259,12 +272,6 @@ private struct PaperPageEditor: View {
 
   @ToolbarContentBuilder
   private var toolbar: some ToolbarContent {
-    if document.canUndo {
-      ToolbarItem(placement: .topBarLeading) {
-        Button("Undo", systemImage: "arrow.uturn.backward", action: document.undo)
-          .keyboardShortcut("z", modifiers: .command)
-      }
-    }
     ToolbarItem(placement: .primaryAction) {
       Menu {
         pageMenu
@@ -273,16 +280,18 @@ private struct PaperPageEditor: View {
           SidebarProfileButton.picture(for: user)
             .frame(width: 32, height: 32)
             .clipShape(Circle())
-            .frame(width: 44, height: 44)
         } else {
           Image(systemName: "person.crop.circle")
         }
       }
       .menuIndicator(.hidden)
-      .buttonBorderShape(.circle)
+      .buttonStyle(.plain)
+      .frame(width: 44, height: 44)
+      .glassCircle()
       .contentShape(Circle())
       .accessibilityLabel("Page options")
     }
+    .sharedBackgroundVisibility(.hidden)
   }
 
   /// Puts the keyboard away, from a block or the title.

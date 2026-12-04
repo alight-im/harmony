@@ -16,27 +16,46 @@ struct AppsScreen: View {
   @State private var kind = AppsKind.apps
   @State private var query = ""
 
+  @State private var path: [AppsDestination] = []
+
   var body: some View {
-    PageStack {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 0) {
-          switch kind {
-          case .apps: PluginsHome(query: query)
-          case .skills: SkillsHome(query: query)
+    if returnToMore != nil {
+      catalog
+    } else {
+      NavigationStack(path: $path) {
+        catalog
+          .environment(\.openAppsPage, OpenAppsPage { page in
+            if path.isEmpty { path.append(page) }
+          })
+          .navigationDestination(for: AppsDestination.self) { page in
+            AppsDestinationView(destination: page)
+              .environment(\.openAppsPage, OpenAppsPage { next in
+                if path.last == page { path.append(next) }
+              })
           }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
       }
-      .alightSurface(.page)
-      .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
-      .navigationTitle(kind.title)
-      .toolbar { toolbar }
-      .alightToolbar(titleMenu: { kindPicker })
-      #if os(iOS)
-        .navigationBarTitleDisplayMode(.large)
-      #endif
     }
+  }
+
+  private var catalog: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        switch kind {
+        case .apps: PluginsHome(query: query)
+        case .skills: SkillsHome(query: query)
+        }
+      }
+      .padding(.horizontal, 20)
+      .padding(.vertical, 12)
+    }
+    .alightSurface(.page)
+    .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
+    .navigationTitle(kind.title)
+    .toolbar { toolbar }
+    .alightToolbar(titleMenu: { kindPicker })
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.large)
+    #endif
     .onChange(of: kind) { query = "" }
   }
 
@@ -54,7 +73,7 @@ struct AppsScreen: View {
           .accessibilityLabel("Close")
       }
     } else if returnToMore == nil, Platform.isTouchDevice {
-      ToolbarItem(placement: .navigation) {
+      ToolbarItem(placement: .sidebarButton) {
         Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
           .accessibilityLabel("Open sidebar")
       }

@@ -1,17 +1,37 @@
 import HarmonyCore
 import SwiftUI
 
+/// Routes catalog actions through the stack that owns the Apps screen.
+struct OpenAppsPage: Sendable {
+  let open: @MainActor @Sendable (AppsDestination) -> Void
+  @MainActor func callAsFunction(_ page: AppsDestination) { open(page) }
+}
+
+extension EnvironmentValues {
+  @Entry var openAppsPage: OpenAppsPage? = nil
+}
+
+struct AppsLink<Label: View>: View {
+  let destination: AppsDestination
+  @ViewBuilder let label: Label
+  @Environment(\.openAppsPage) private var open
+
+  var body: some View {
+    Button { open?(destination) } label: { label }
+  }
+}
+
 /// The page for a pushed ``AppsDestination``.
 struct AppsDestinationView: View {
   let destination: AppsDestination
-  @State private var next: AppsDestination?
+  @Environment(\.openAppsPage) private var show
   @Environment(AppModel.self) private var app
 
   var body: some View {
-    page.navigationDestination(item: $next) { AppsDestinationView(destination: $0) }
+    page
   }
 
-  private func open(_ destination: AppsDestination) { next = destination }
+  private func open(_ destination: AppsDestination) { show?(destination) }
 
   @ViewBuilder private var page: some View {
     switch destination {

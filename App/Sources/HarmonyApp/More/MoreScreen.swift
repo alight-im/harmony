@@ -11,8 +11,7 @@ struct MoreScreen: View {
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var cardZoom
-  @State private var showingCustomize = false
-  @State private var openedDestination: Item?
+  @State private var stack: [Step] = []
   @State private var editing: [String]?
   @State private var hidden = Set<String>()
   #if os(iOS)
@@ -70,31 +69,34 @@ struct MoreScreen: View {
   private enum Step: Hashable {
     case shortcut(Item)
     case paperPage(String)
+    case catalog(AppsDestination)
+    case customize
   }
 
   /// Paper can navigate by breadcrumb or search. Project its existing path
   /// into the same stack so Back and the interactive pop gesture agree.
   private var stackPath: Binding<[Step]> {
     Binding {
-      guard let openedDestination else { return [] }
-      var steps = [Step.shortcut(openedDestination)]
-      if case .page(.paper) = openedDestination, app.paperNavigation.isCompact {
-        steps += app.paperNavigation.path.map(Step.paperPage)
-      }
-      return steps
+      guard case .shortcut(.page(.paper))? = stack.first, app.paperNavigation.isCompact else { return stack }
+      return Array(stack.prefix(1)) + app.paperNavigation.path.map(Step.paperPage)
     } set: { steps in
-      guard case .shortcut(let item)? = steps.first else {
-        openedDestination = nil
-        return
-      }
-      openedDestination = item
-      if case .page(.paper) = item, app.paperNavigation.isCompact {
+      if case .shortcut(.page(.paper))? = steps.first, app.paperNavigation.isCompact {
         app.paperNavigation.path = steps.dropFirst().compactMap {
           guard case .paperPage(let id) = $0 else { return nil }
           return id
         }
+        stack = Array(steps.prefix(1))
+      } else {
+        stack = steps
       }
     }
+  }
+
+  /// Each action belongs to the page that issued it. A disappearing menu
+  /// can't append a detail after Back, or after a different push won.
+  private func openCatalog(_ destination: AppsDestination, from source: Step) {
+    guard stack.last == source, app.selectedTab == .more else { return }
+    stack.append(.catalog(destination))
   }
 
   var body: some View {
@@ -121,15 +123,19 @@ struct MoreScreen: View {
       }
       .onAppear { app.paper.prepare() }
       .contentShape(Rectangle())
-      .onTapGesture { finishEditing() }
+      .gesture(TapGesture().onEnded { finishEditing() }, isEnabled: editing != nil)
       .scrollIndicators(.hidden)
       .alightSurface(.page)
       .safeAreaInset(edge: .bottom, spacing: 0) { searchSurface }
+      #if os(iOS)
+        .toolbar(.hidden, for: .bottomBar)
+        .toolbar(.visible, for: .tabBar)
+      #endif
       .toolbar {
-        ToolbarItem(placement: .navigation) {
+        ToolbarItem(placement: .sidebarButton) {
           if editing != nil {
             Menu {
-              Button { showingCustomize = true } label: { Label("Customize Tab Bar", systemImage: "slider.horizontal.3") }
+              Button { stack = [.customize] } label: { Label("Customize Tab Bar", systemImage: "slider.horizontal.3") }
               ForEach(shortcuts.filter { hidden.contains($0.id) }) { item in
                 Button { withAnimation(.snappy) { _ = hidden.remove(item.id) } } label: {
                   Label("Show \(item.title)", systemImage: "plus")
@@ -152,7 +158,7 @@ struct MoreScreen: View {
             .accessibilityLabel("Done")
           } else {
             Button {
-              if items.isEmpty { beginEditing() } else { showingCustomize = true }
+              if items.isEmpty { beginEditing() } else { stack = [.customize] }
             } label: { Image(systemName: "gearshape") }
               .accessibilityLabel("Customize More & Tab Bar")
           }
@@ -162,9 +168,6 @@ struct MoreScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
       #endif
-      .navigationDestination(isPresented: $showingCustomize) {
-        MoreCustomizeScreen()
-      }
       .navigationDestination(for: Step.self) { step in
         Group {
           switch step {
@@ -181,25 +184,23 @@ struct MoreScreen: View {
               destinationView(item)
             #endif
           case .paperPage(let id): PaperScreen(navigation: app.paperNavigation, pushedPage: id)
+          case .catalog(let page): AppsDestinationView(destination: page)
+          case .customize: MoreCustomizeScreen()
           }
         }
-        .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
+        .environment(\.openAppsPage, OpenAppsPage { openCatalog($0, from: step) })
+        .environment(\.popMoreDestination, MoreDestinationDismissAction { stack.removeAll() })
+        #if os(iOS)
+          .toolbar(.hidden, for: .tabBar)
+        #endif
       }
     }
-    #if os(iOS)
-      // One owner for both sides of a zoom. A cancelled pop keeps the
-      // shortcut path, and a completed pop restores the grid's tab bar.
-      .toolbar(openedDestination == nil ? .visible : .hidden, for: .tabBar)
-    #endif
   }
 
   @ViewBuilder private func cardView(_ item: Item) -> some View {
     let label = MoreCard(title: item.title, systemImage: item.symbol, color: item.color, icon: item.icon) {
-      guard editing == nil, openedDestination == nil, !showingCustomize else { return }
-      #if os(iOS)
-        guard !SidebarPanTouchFilter.navigationOwnsGesture(from: zoomSources.source(for: item.id)) else { return }
-      #endif
-      openedDestination = item
+      guard editing == nil, stack.isEmpty, app.selectedTab == .more else { return }
+      stack = [.shortcut(item)]
     }
     #if os(iOS)
       .background(MoreZoomSource(sources: zoomSources, id: item.id))
@@ -272,7 +273,7 @@ struct MoreScreen: View {
     case .plugins:
       AppsScreen()
     case .customize:
-      SettingsView { openedDestination = nil }
+      SettingsView { stack.removeAll() }
     case .space:
       LibraryScreen()
     case .work:

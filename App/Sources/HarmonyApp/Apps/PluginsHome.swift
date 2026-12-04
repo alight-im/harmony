@@ -42,17 +42,13 @@ struct PluginsHome: View {
     let rest = plugins.count - shown.count
     return HStack(spacing: 12) {
       ForEach(shown) { plugin in
-        NavigationLink {
-          AppsDestinationView(destination: .plugin(plugin.id))
-        } label: {
+        AppsLink(destination: .plugin(plugin.id)) {
           PluginIconView(icon: plugin.icon, size: AppsStyle.rowIcon)
         }
         .accessibilityLabel(plugin.name)
       }
       if rest > 0 {
-        NavigationLink {
-          AppsDestinationView(destination: .installedPlugins)
-        } label: {
+        AppsLink(destination: .installedPlugins) {
           Text("+\(rest)").font(.headline).minimumScaleFactor(0.7)
             .frame(width: AppsStyle.rowIcon, height: AppsStyle.rowIcon)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
@@ -70,9 +66,7 @@ private struct CatalogHeading: View {
   let destination: AppsDestination
 
   var body: some View {
-    NavigationLink {
-      AppsDestinationView(destination: destination)
-    } label: {
+    AppsLink(destination: destination) {
       HStack(spacing: 6) {
         Text(title)
         Image(systemName: "chevron.right").font(.subheadline.bold())

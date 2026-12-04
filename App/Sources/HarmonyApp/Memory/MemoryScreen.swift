@@ -19,7 +19,7 @@ struct MemoryScreen: View {
         #endif
         .toolbar {
           if Platform.isTouchDevice {
-            ToolbarItem(placement: .navigation) {
+            ToolbarItem(placement: .sidebarButton) {
               Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
                 .accessibilityLabel("Open sidebar")
             }

@@ -184,8 +184,10 @@ import HarmonyCore
         keyboardReplacement = nil
         inputView = nil
       }
-      reloadInputViews()
-      if !isFirstResponder { becomeFirstResponder() }
+      // Clearing a replacement in didEndEditing must not reclaim focus
+      // from the next block or an interactive Back transition.
+      if isFirstResponder { reloadInputViews() }
+      else if content != nil, window != nil { becomeFirstResponder() }
       return true
     }
 

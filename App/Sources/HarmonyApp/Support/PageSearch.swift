@@ -30,6 +30,7 @@ extension View {
     func body(content: Content) -> some View {
       if popMore != nil {
         content.searchable(text: $text, prompt: prompt)
+          .toolbar(.visible, for: .bottomBar)
           .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
       } else {
         // UIKit owns placement above an existing tab bar.

@@ -83,7 +83,7 @@ private struct ChatContent: View {
     // scroll edge under them.
     .toolbar {
       if Platform.isTouchDevice, model.project == nil, !isPushed, bot?.isProfile != false, bot?.reply == nil {
-        ToolbarItem(placement: .navigation) {
+        ToolbarItem(placement: .sidebarButton) {
           Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
             .accessibilityLabel("Open sidebar")
         }

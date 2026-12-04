@@ -72,6 +72,11 @@ struct PaperHomeView: View {
       if !library.isSynced, library.pages.isEmpty { ProgressView() }
     }
     .navigationTitle("Paper")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.large)
+      .toolbar(.visible, for: .bottomBar)
+      .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
+    #endif
     .toolbar { homeMenu }
     .modifier(SidebarButtonUnlessInSheet(isInSheet: isInSheet))
     .safeAreaInset(edge: .bottom, spacing: 0) {

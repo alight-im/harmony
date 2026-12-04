@@ -6,9 +6,7 @@ struct PluginRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      NavigationLink {
-        AppsDestinationView(destination: .plugin(plugin.id))
-      } label: {
+      AppsLink(destination: .plugin(plugin.id)) {
         HStack(spacing: 14) {
           PluginIconView(icon: plugin.icon, size: AppsStyle.rowIcon)
           VStack(alignment: .leading, spacing: 3) {
@@ -23,13 +21,9 @@ struct PluginRow: View {
       .buttonStyle(.plain)
       if plugin.isInstalled {
         Menu {
-          NavigationLink {
-            AppsDestinationView(destination: .plugin(plugin.id))
-          } label: { Label("Details", systemImage: "info.circle") }
+          AppsLink(destination: .plugin(plugin.id)) { Label("Details", systemImage: "info.circle") }
           if plugin.hasPlugin {
-            NavigationLink {
-              AppsDestinationView(destination: .pluginHSR(plugin.id))
-            } label: { Label("HSR", systemImage: "curlybraces") }
+            AppsLink(destination: .pluginHSR(plugin.id)) { Label("HSR", systemImage: "curlybraces") }
           }
           actions
         } label: {

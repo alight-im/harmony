@@ -33,7 +33,7 @@ struct HomeOverviewView: View {
       }
       .alightSurface(.page)
       .toolbar {
-        ToolbarItem(placement: .navigation) {
+        ToolbarItem(placement: .sidebarButton) {
           Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
             .accessibilityLabel("Open sidebar")
         }
