@@ -192,8 +192,30 @@ extension HarmonyConnection {
   }
 
   /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
-  public func saveBot(_ bot: BotSave) async throws {
-    _ = try await perform(.botSave, bot)
+  @discardableResult
+  public func saveBot(_ bot: BotSave) async throws -> BotRecord {
+    guard let value = try await perform(.botSave, bot) else { throw HarmonyError(refusal: "Bot save skipped") }
+    return try ValueDecoder().decode(BotRecord.self, from: value)
+  }
+
+  /// Edits specific fields or creates the Chat Bot profile before its first message.
+  @discardableResult
+  public func editBot(_ edit: BotEdit) async throws -> BotRecord {
+    guard let value = try await perform(.botEdit, edit) else { throw HarmonyError(refusal: "Bot edit skipped") }
+    return try ValueDecoder().decode(BotRecord.self, from: value)
+  }
+
+  /// Saves an Agent Bot and queues its assignment on the reply worker atomically.
+  @discardableResult
+  public func startBot(_ bot: BotSave, schedule: TimerSchedule? = nil) async throws -> BotRecord {
+    let launch = BotLaunch(bot, command: Minter.system.id(), schedule: schedule)
+    guard let value = try await perform(.botStart, launch) else { throw HarmonyError(refusal: "Bot launch skipped") }
+    return try ValueDecoder().decode(BotRecord.self, from: value)
+  }
+
+  /// Changes an Agent Bot’s timer, or clears it when the schedule is nil.
+  public func scheduleBot(_ id: String, on schedule: TimerSchedule?, at: Int64) async throws {
+    _ = try await perform(.botSchedule, BotSchedule(bot: id, schedule: schedule, at: at))
   }
 
   /// Replaces the account's code review settings (docs/REVIEW.md, Settings).

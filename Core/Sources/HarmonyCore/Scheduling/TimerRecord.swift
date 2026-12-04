@@ -2,12 +2,14 @@ import Foundation
 
 /// One row of `timers`: something Harmony's scheduler fires later, once or on
 /// a schedule (docs/SCHEDULER.md, Timers). A delayed plugin run is a `once`
-/// timer; bot timers will be timers with another ``Target``.
+/// timer. A Bot timer points at its private conversation.
 public struct TimerRecord: Codable, Sendable, Equatable, Identifiable {
   /// What a timer runs when it fires.
   public enum Target: String, Codable, Sendable {
     /// An operation of an App's HSR plugin.
     case plugin
+    /// Wakes the Agent Bot identified by the timer’s conversation id.
+    case bot
   }
 
   public enum State: String, Codable, Sendable {
@@ -28,7 +30,7 @@ public struct TimerRecord: Codable, Sendable, Equatable, Identifiable {
   public var state: State
   /// When it fires next, in milliseconds since 1970; 0 when finished.
   public var nextRun: Int64
-  /// The App whose plugin created it.
+  /// The App or Agent Bot that created the timer.
   public var createdBy: String
   public var created: Int64
   public var updated: Int64

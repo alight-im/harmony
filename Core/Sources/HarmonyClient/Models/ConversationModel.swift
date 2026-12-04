@@ -7,7 +7,7 @@ import Observation
 /// replies included) and the actions of the composer and message menus.
 ///
 /// A conversation that does not exist yet becomes real with its first
-/// ``send(_:attachments:)``, which creates it in `project` (or in no project).
+/// ``send(_:attachments:replyingTo:)``, which creates it in `project` (or in no project).
 ///
 /// ```swift
 /// .task { await conversation.run() }
@@ -80,7 +80,7 @@ public final class ConversationModel {
     (modelChoices, modelChoiceSink) = AsyncStream.makeStream(of: ConversationSave.self, bufferingPolicy: .unbounded)
     // A warm conversation shows at once; the subscription takes over when
     // its first snapshot arrives.
-    if let warm = WarmConversations.entry(id) {
+    if let warm = connection.warmConversations.entry(id) {
       conversation = warm.record
       if let tree = warm.tree {
         self.tree = tree
@@ -201,7 +201,7 @@ public final class ConversationModel {
       let built = await MessageTree.building(snapshot.value)
       isSynced = snapshot.isSynced
       tree = built
-      WarmConversations.store(built, isSynced: snapshot.isSynced, for: id)
+      connection.warmConversations.store(built, isSynced: snapshot.isSynced, for: id)
       rebuild()
       Self.logger.debug("messages", metadata: [
         "conversation": "\(id)", "rows": "\(snapshot.value.count)", "shown": "\(messages.count)",
@@ -216,7 +216,7 @@ public final class ConversationModel {
         "conversation": "\(id)", "found": "\(record != nil)", "run": "\(record.map { "\($0.runState)" } ?? "-")",
       ])
       conversation = record
-      if let record { WarmConversations.store(record) }
+      if let record { connection.warmConversations.store(record) }
       if let coldBlob = record?.coldBlob {
         if loadedColdSHA256 != coldBlob.sha256 {
           await loadColdSnapshot(coldBlob)
@@ -242,7 +242,7 @@ public final class ConversationModel {
       coldTree = built
       tree = built
       isSynced = true
-      WarmConversations.store(built, isSynced: true, for: id)
+      connection.warmConversations.store(built, isSynced: true, for: id)
       rebuild()
     } catch {
       Self.logger.error("cold snapshot load failed", metadata: ["conversation": "\(id)", "error": "\(error)"])
@@ -277,7 +277,7 @@ public final class ConversationModel {
   }
 
   /// The message whose reply failed, taken out of the conversation: every
-  /// device puts it back in the composer, to send again.
+  /// device can retry it independently of the current draft.
   public var unsent: UnsentMessage? {
     guard !isReplying else { return nil }
     return conversation?.unsent
@@ -293,31 +293,41 @@ public final class ConversationModel {
     }
   }
 
-  /// Answers the last message again after its reply failed.
+  /// Resends the failed turn with its own attachments and quote. If the
+  /// original remains in history, ask for a new answer to that message.
   @discardableResult
   public func retryFailedReply() async -> Bool {
+    guard !isReplying, replyFailure != nil else { return false }
+    if let unsent {
+      var request = SendMessage(
+        command: minter.id(), conversation: id, message: minter.id(),
+        parent: messages.last?.id ?? conversation?.activeLeaf, text: unsent.text, attachments: unsent.attachments,
+        replyTo: unsent.replyTo, modelRoute: modelRoute, thinking: thinking, at: minter.now())
+      request.restoringUnsent = true
+      return await submit(request)
+    }
     guard let last = messages.last(where: { $0.role == .user }) else { return false }
     return await retry(last)
   }
 
   // MARK: Actions
 
-  /// Sends `text` after the last message of the branch on screen.
+  /// Appends a turn to the active branch. `replyingTo` quotes a message without branching.
   ///
   /// Suspends until the server accepts the request (see
   /// ``HarmonyConnection/send(_:)``); the message shows at once.
   ///
   /// - Returns: Whether the request was accepted.
   @discardableResult
-  public func send(_ text: String, attachments: [AttachmentRecord] = []) async -> Bool {
-    await send(text, after: messages.last?.id, attachments: attachments)
+  public func send(_ text: String, attachments: [AttachmentRecord] = [], replyingTo: String? = nil) async -> Bool {
+    await send(text, after: messages.last?.id, attachments: attachments, replyingTo: replyingTo)
   }
 
   /// Sends `text` as an edited version of `message`: a sibling that follows
   /// `message`'s parent. The conversation then shows the new branch.
   @discardableResult
   public func edit(_ message: ChatMessage, to text: String) async -> Bool {
-    await send(text, after: message.record.parent, attachments: message.attachments)
+    await send(text, after: message.record.parent, attachments: message.attachments, replyingTo: message.record.quote?.message)
   }
 
   /// Answers again the user message `message` is, or answers: a reply that
@@ -395,10 +405,10 @@ public final class ConversationModel {
     do { try await connection.markConversationRead(ConversationTarget(conversation: id, at: minter.now())) } catch { record(error) }
   }
 
-  private func send(_ text: String, after parent: String?, attachments: [AttachmentRecord]) async -> Bool {
+  private func send(_ text: String, after parent: String?, attachments: [AttachmentRecord], replyingTo: String?) async -> Bool {
     await submit(SendMessage(
       command: minter.id(), conversation: id, newConversation: newConversation(titled: text),
-      message: minter.id(), parent: parent, text: text, attachments: attachments,
+      message: minter.id(), parent: parent, text: text, attachments: attachments, replyTo: replyingTo,
       modelRoute: modelRoute, thinking: thinking, at: minter.now()
     ))
   }

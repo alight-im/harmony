@@ -49,13 +49,13 @@ public struct PluginRunDispatcher: Sendable {
   func pass() async throws {
     let time = now()
     let timers = try await WorkerReads.read(database) { rows in
-      try await rows.all(TimerRecord.self, where: [.equals("state", TimerRecord.State.active)])
+      try await rows.dueTimers(at: time)
     }
-    for timer in timers where timer.nextRun <= time {
+    for timer in timers {
       let outcome = try await server.call(
         .timerFire, TimerFire(owner: timer.owner, timer: timer.timer, at: time), answer: TimerFireOutcome.self)
       if outcome == .skipped {
-        Self.logger.notice("timer time skipped: its last run has not ended", metadata: [
+        Self.logger.notice("timer occurrence skipped because the target is busy or unavailable", metadata: [
           "owner": "\(timer.owner)", "timer": "\(timer.timer)", "app": "\(timer.app ?? "")",
         ])
       }

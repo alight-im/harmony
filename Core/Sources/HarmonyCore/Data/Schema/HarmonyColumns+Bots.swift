@@ -1,6 +1,14 @@
 import KwiftDB
 
 extension HarmonyColumns {
+  static var botTasks: TableSchema {
+    get throws {
+      try TableSchema(name: HarmonyTable.botTasks.name,
+        columns: [text("owner"), text("filter"), text("position"), text("bot")],
+        primaryKey: ["owner", "filter", "position"])
+    }
+  }
+
   static var botWakes: TableSchema {
     get throws {
       try TableSchema(

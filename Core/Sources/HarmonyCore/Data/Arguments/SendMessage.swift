@@ -15,6 +15,10 @@ public struct SendMessage: Codable, Sendable, Equatable {
   public var parent: String?
   public var text: String
   public var attachments: [AttachmentRecord]
+  /// An earlier message in this conversation to quote. This does not select a branch.
+  public var replyTo: String?
+  /// Submit only if the failed turn still matches this text, quote and attachments.
+  public var restoringUnsent: Bool?
   /// For a retry: the existing user message to answer again.
   public var retry: String?
   public var modelRoute: ModelRoute?
@@ -29,6 +33,7 @@ public struct SendMessage: Codable, Sendable, Equatable {
     parent: String?,
     text: String,
     attachments: [AttachmentRecord] = [],
+    replyTo: String? = nil,
     retry: String? = nil,
     modelRoute: ModelRoute? = nil,
     thinking: String? = nil,
@@ -41,6 +46,7 @@ public struct SendMessage: Codable, Sendable, Equatable {
     self.parent = parent
     self.text = text
     self.attachments = attachments
+    self.replyTo = replyTo
     self.retry = retry
     self.modelRoute = modelRoute
     self.thinking = thinking

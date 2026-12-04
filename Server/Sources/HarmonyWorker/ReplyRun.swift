@@ -163,7 +163,7 @@ struct ReplyRun: Sendable {
           configuration.logger.error("prompt cache pin touch failed", metadata: ["error": "\(error)"])
         }
       }
-      if let conversation, let answer, !answer.isEmpty {
+      if let conversation, conversation.botID == nil, let answer, !answer.isEmpty {
         let asked: [String]
         do { asked = try await userMessages(of: conversation) } catch {
           configuration.logger.error(
@@ -240,6 +240,9 @@ struct ReplyRun: Sendable {
     if let conversation, ModelListTool.offered(to: conversation) {
       profile.tools.append(ModelListTool(owner: conversation.owner, database: database).tool)
     }
+    if let conversation, conversation.botID == BotRecord.chatID {
+      profile.tools.append(Delegation.tool(start: start, server: server, now: configuration.now))
+    }
     if let conversation, WorkSwitchTool.offered(to: conversation) {
       let workSwitch = WorkSwitchTool(
         owner: conversation.owner, conversation: conversation.conversation, reply: start.reply,
@@ -307,17 +310,17 @@ struct ReplyRun: Sendable {
       logger: configuration.logger, now: configuration.now)
     var pin: PromptCacheRecord?
     // The person's pages, as XML (docs/PAGES.md, Operations).
-    if let conversation {
+    if let conversation, conversation.botID == nil {
       profile.tools += PageTools(owner: conversation.owner, database: database, server: server, now: configuration.now).tools
     }
     // A temporary conversation never changes memory; an unpersonalized one
     // does not see it either.
     if let conversation, conversation.temporary != .unpersonalized {
-      let saved = conversation.temporary == nil
+      let saved = conversation.temporary == nil && conversation.botID == nil
       let memory = MemoryTools(
         owner: conversation.owner, database: database, server: saved ? server : nil,
         librarian: saved ? configuration.librarian : nil,
-        conversation: conversation.conversation, work: isWork, now: configuration.now)
+        conversation: conversation.conversation, work: isWork && conversation.botID == nil, now: configuration.now)
       profile.tools += memory.tools
       if saved {
         pin = try await PromptCachePins.pin(
@@ -329,6 +332,17 @@ struct ReplyRun: Sendable {
         let current = try await memory.memory()
         profile.memory = current.isEmpty ? nil : current
       }
+    }
+    if let bot = conversation?.botID {
+      let key = BotRecord.Key(owner: start.command.owner, bot: bot)
+      guard let definition = try await WorkerReads.read(database, { try await $0.find(key) }) else {
+        throw FunctionFailure.refused("the Bot no longer exists")
+      }
+      let section = definition.kind == .chat ? "agent.chat-bot" : "agent.task-bot"
+      let purpose = try harness.prompt(section: section)
+      let base = try harness.instructions(section: profile.promptSection, memory: profile.memory)
+      profile.instructions = base + "\n\n" + purpose
+      profile.projectDescription = [definition.name, definition.instructions].filter { !$0.isEmpty }.joined(separator: "\n")
     }
     return PreparedReply(profile: profile, pin: pin)
   }

@@ -14,6 +14,8 @@ public struct HSRCapabilityRouter: Sendable {
   /// (``HSRScriptCompiler/installedInterfaces()`` keeps them); nil to read
   /// them from ``pluginDirectories`` for each discovery call.
   private let installedApps: [HSRInstalledApps.Interface]?
+  /// Present only on the router that runs an authenticated local Work script.
+  private let botData: (@Sendable (Data) throws -> Data)?
   private let appData: (@Sendable (String, String, Data) throws -> Data)?
   /// Sends a request to another machine and answers its HSR answer
   /// (PLUGIN_ARCHITECTURE.md, Calls on another machine); nil where calls
@@ -27,8 +29,10 @@ public struct HSRCapabilityRouter: Sendable {
   public let liveOutput: (@Sendable (Data) -> Void)?
   public let cancellation: HSRCancellationToken
 
+  /// Creates a host. Forwarded calls and App-only hosts must omit `botData`.
   public init(
     workFolder: URL, timeoutSeconds: Int64, pluginDirectory: URL? = nil,
+    botData: (@Sendable (Data) throws -> Data)? = nil,
     appData: (@Sendable (String, String, Data) throws -> Data)? = nil,
     relay: (@Sendable (_ machine: String, _ request: Data) throws -> Data)? = nil,
     localMachine: String? = nil,
@@ -44,6 +48,7 @@ public struct HSRCapabilityRouter: Sendable {
     self.timeoutSeconds = max(1, timeoutSeconds)
     files = HSRFileSystem(root: workFolder) { cancellation.isCancelled }
     pluginDirectories = pluginDirectory.map { [$0] } ?? HSRInstalledApps.directories
+    self.botData = botData
     self.appData = appData
     self.cancellation = cancellation
   }
@@ -69,6 +74,15 @@ public struct HSRCapabilityRouter: Sendable {
       guard !cancellation.isCancelled else { throw HSRCapabilityError.cancelled }
       guard bytes.count <= 256 * 1024 else { throw HSRCapabilityError.requestTooLarge }
       let request = try JSONDecoder().decode(HSRHostRequest.self, from: bytes)
+      // Only a local Work script can address the account's private Bot threads.
+      // An App cannot inherit that privilege by omitting its appID or relaying.
+      if request.plugin == "HSR", request.operation == "bots.perform" {
+        guard app == nil, request.appID == nil, request.on == nil, let botData else {
+          throw HSRCapabilityError.appDataUnavailable
+        }
+        let value = try botData(request.payload)
+        return try JSONEncoder().encode(HSRHostResponse(payload: value, error: nil))
+      }
       if let machine = request.on, machine != localMachine {
         // Another machine's: its host runs it as a script's call, so it may
         // never run host processes (PLUGIN_ARCHITECTURE.md, Calls on another

@@ -7,6 +7,9 @@ enum ConversationMutations {
     let owner = try caller.owner
     let save = try Check.arguments(ConversationSave.self, from: arguments)
     try Check.id(save.conversation, "conversation")
+    guard BotRecord.id(forConversation: save.conversation) == nil else {
+      throw FunctionFailure.refused("change a Bot through its definition")
+    }
     let rows = HarmonyRows(run)
     var record: ConversationRecord
     if let existing = try await rows.find(ConversationRecord.Key(owner: owner, conversation: save.conversation)) {
@@ -58,6 +61,9 @@ enum ConversationMutations {
     let owner = try caller.owner
     let target = try Check.arguments(ConversationTarget.self, from: arguments)
     let rows = HarmonyRows(run)
+    guard BotRecord.id(forConversation: target.conversation) == nil else {
+      throw FunctionFailure.refused("a Bot thread belongs to its definition")
+    }
     let messages = try await rows.all(MessageRecord.self,
       where: [.equals("owner", owner), .equals("conversation", target.conversation)]
     )

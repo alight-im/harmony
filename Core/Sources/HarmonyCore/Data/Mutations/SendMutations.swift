@@ -23,9 +23,36 @@ public enum SendMutations {
     guard conversation.coldBlob == nil else {
       throw FunctionFailure.refused("conversation is archived in cold storage; hydrate first")
     }
-    guard conversation.runState == .idle else { throw FunctionFailure.refused("a reply is already running") }
     guard try await rows.find(CommandRecord.Key(owner: owner, command: send.command)) == nil else {
       throw FunctionFailure.refused("request already exists")
+    }
+
+    if send.restoringUnsent == true {
+      guard conversation.runState == .idle, send.retry == nil,
+            let failed = conversation.unsent, failed.text == send.text,
+            failed.attachments == send.attachments, failed.replyTo == send.replyTo else {
+        throw FunctionFailure.refused("failed message changed before retry")
+      }
+    }
+
+    // Resolve the send/steer choice on the leader. A client reading first
+    // could race a turn finishing or another device beginning one.
+    if conversation.runState != .idle {
+      guard conversation.botID != nil, let id = send.message, send.retry == nil,
+            send.replyTo == nil, send.attachments.isEmpty, send.modelRoute == nil, send.thinking == nil else {
+        throw FunctionFailure.refused("a reply is already running")
+      }
+      try Check.id(id, "message")
+      guard !send.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        throw FunctionFailure.refused("message must not be empty")
+      }
+      guard conversation.events?.contains(where: { $0.event == id }) != true,
+            try await rows.find(MessageRecord.Key(owner: owner, conversation: send.conversation, message: id)) == nil else {
+        throw FunctionFailure.refused("message already exists")
+      }
+      let event = ConversationEvent(event: id, kind: .message, text: send.text, interrupts: true, at: send.at)
+      try await ConversationEventDelivery.deliver(event, to: send.conversation, owner: owner, rows: rows)
+      return id
     }
 
     let answered: String
@@ -41,7 +68,22 @@ public enum SendMutations {
       guard !send.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !send.attachments.isEmpty else {
         throw FunctionFailure.refused("message must not be empty")
       }
-      if let parent = send.parent {
+      var blocks: [MessageBlock] = []
+      if let source = send.replyTo {
+        try Check.id(source, "quoted message")
+        guard let original = try await rows.find(MessageRecord.Key(
+          owner: owner, conversation: send.conversation, message: source)),
+          original.role != .system, original.state == .sent else {
+          throw FunctionFailure.refused("no such sent message to quote")
+        }
+        var block = MessageBlock(kind: .text, text: send.text)
+        block.quote = MessageQuote(original)
+        blocks.append(block)
+      }
+      // Bot replies quote a specific message without forking the private thread.
+      // Another device may already have advanced the leaf since the client read it.
+      let parent = conversation.botID == nil ? send.parent : conversation.activeLeaf
+      if let parent {
         guard try await rows.find(MessageRecord.Key(owner: owner, conversation: send.conversation, message: parent)) != nil else {
           throw FunctionFailure.refused("no such parent message")
         }
@@ -51,8 +93,8 @@ public enum SendMutations {
       }
       try await rows.save(
         MessageRecord(
-          owner: owner, conversation: send.conversation, message: message, parent: send.parent,
-          role: .user, text: send.text, attachments: send.attachments, state: .sent,
+          owner: owner, conversation: send.conversation, message: message, parent: parent,
+          role: .user, text: send.text, blocks: blocks, attachments: send.attachments, state: .sent,
           created: send.at, updated: send.at
         ))
       try await saveFiles(
@@ -92,6 +134,9 @@ public enum SendMutations {
     let rows = HarmonyRows(run)
     guard let conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: steer.conversation)) else {
       throw FunctionFailure.refused("no such conversation")
+    }
+    if let bot = conversation.botID, try await rows.find(BotRecord.Key(owner: owner, bot: bot))?.enabled != true {
+      throw FunctionFailure.refused("the Bot is paused or unavailable")
     }
     guard conversation.runState != .idle else { return .bool(false) }
     let event = ConversationEvent(
@@ -156,6 +201,18 @@ public enum SendMutations {
 
   /// The conversation `send` goes to, made from `newConversation` when it is new.
   private static func conversation(_ send: SendMessage, owner: String, rows: HarmonyRows) async throws -> ConversationRecord {
+    if let id = BotRecord.id(forConversation: send.conversation) {
+      let key = BotRecord.Key(owner: owner, bot: id)
+      if id == BotRecord.chatID, try await rows.find(key) == nil {
+        _ = try await BotMutations.store(BotSave(bot: id, kind: .chat, name: BotRecord.defaultName, instructions: "", at: send.at),
+          owner: owner, rows: rows)
+      }
+      guard let bot = try await rows.find(key), bot.enabled,
+            let thread = try await rows.find(ConversationRecord.Key(owner: owner, conversation: bot.conversationID)) else {
+        throw FunctionFailure.refused("the Bot is paused or unavailable")
+      }
+      return thread
+    }
     if let existing = try await rows.find(ConversationRecord.Key(owner: owner, conversation: send.conversation)) {
       return existing
     }

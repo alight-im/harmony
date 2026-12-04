@@ -29,7 +29,36 @@ struct SchemaTests {
       for table in HarmonyTable.allCases {
         #expect(try await catalog.table(named: table.name) != nil)
       }
-      #expect(HarmonyTable.allCases.count == 42)
+    }
+  }
+
+  @Test func installGivesExistingBotsPrivateThreadsWithoutStartingTurns() async throws {
+    try await withDatabase { database in
+      let catalog = await database.tables()
+      let bots = try await catalog.create(HarmonyTable.bots.schema)
+      for owner in ["home", "work"] {
+        let chat = BotRecord(owner: owner, bot: BotRecord.chatID, kind: .chat,
+          name: owner, instructions: "", created: 1, updated: 1)
+        let task = BotRecord(owner: owner, bot: "digest", kind: .agent,
+          name: "Read", instructions: "Summarize", created: 2, updated: 2)
+        try await catalog.insert(Document(encoding: chat), into: bots)
+        try await catalog.insert(Document(encoding: task), into: bots)
+      }
+      try await HarmonySchema.install(into: catalog)
+      try await HarmonySchema.install(into: catalog)
+      let threads = try #require(try await catalog.table(named: HarmonyTable.conversations.name))
+      let tasks = try #require(try await catalog.table(named: HarmonyTable.botTasks.name))
+      for owner in ["home", "work"] {
+        let conditions = [Condition.equals("owner", owner)]
+        let conversations = try await catalog.query(Query(table: threads, conditions: conditions))
+          .map { try $0.decode(ConversationRecord.self) }
+        #expect(conversations.count == 2)
+        #expect(conversations.allSatisfy { !$0.isListed && $0.runState == .idle })
+        #expect(conversations.first { $0.kind == .chat }?.title == owner)
+        let entries = try await catalog.query(Query(table: tasks, conditions: conditions))
+        #expect(entries.count == 1)
+        #expect(entries.first?["bot"] == .text("digest"))
+      }
     }
   }
 

@@ -40,7 +40,8 @@ extension HarmonyRows {
   /// The terms a message is found by: its text, for what a person or the
   /// assistant wrote. Thinking and tool output are not searched.
   static func indexed(_ message: MessageRecord) -> Set<String> {
-    guard message.role == .user || message.role == .assistant else { return [] }
+    guard BotRecord.id(forConversation: message.conversation) == nil,
+          message.role == .user || message.role == .assistant else { return [] }
     return Set(SearchTerms.terms(in: message.text))
   }
 }

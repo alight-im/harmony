@@ -9,6 +9,9 @@ enum RetitleMutations {
     let retitle = try Check.arguments(RetitleConversation.self, from: arguments)
     try Check.id(retitle.command, "command")
     try Check.id(retitle.conversation, "conversation")
+    guard BotRecord.id(forConversation: retitle.conversation) == nil else {
+      throw FunctionFailure.refused("a Bot keeps its chosen name")
+    }
     let rows = HarmonyRows(run)
     guard try await rows.find(ConversationRecord.Key(owner: owner, conversation: retitle.conversation)) != nil else {
       throw FunctionFailure.refused("no such conversation")

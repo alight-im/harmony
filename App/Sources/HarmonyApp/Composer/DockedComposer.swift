@@ -75,7 +75,6 @@ struct DockedComposer: View {
       .task(id: editorProxy.isFocused) { await followFocus() }
       .onChange(of: text) { app.drafts.save(text, for: draftKey) }
       .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
-      .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #else
       composerWithWorkContext
         .padding(.horizontal, 16)
@@ -84,7 +83,6 @@ struct DockedComposer: View {
         .onAppear(perform: takeDraft)
         .onChange(of: text) { app.drafts.save(text, for: draftKey) }
         .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
-        .onChange(of: model.unsent?.text, initial: true) { _, unsent in takeUnsent(unsent) }
     #endif
   }
 
@@ -263,22 +261,10 @@ struct DockedComposer: View {
     return { retryNotice() }
   }
 
-  /// A failed message goes again from the composer, where it was put back;
-  /// a failed retry of a message that stayed is retried in place.
+  /// Retry always acts on the failed turn. New text and uploads belong to the draft.
   private func retryNotice() {
-    if model.unsent != nil {
-      if text.isEmpty, let unsent = model.unsent?.text { text = unsent }
-      submit()
-    } else {
-      replyRequests.retries += 1
-    }
-  }
-
-  /// Puts the message whose reply failed back in the composer, on whichever
-  /// device opens the conversation, unless the person is already typing.
-  private func takeUnsent(_ unsent: String?) {
-    guard let unsent, text.isEmpty else { return }
-    text = unsent
+    guard !model.isReplying, sending == nil else { return }
+    replyRequests.retries += 1
   }
 
   private func dismissNotice() {
@@ -368,7 +354,7 @@ private struct SendTasks: ViewModifier {
           sending = nil
           return
         }
-        let accepted = await model.send(outgoing.text, attachments: (model.unsent?.attachments ?? []) + uploaded)
+        let accepted = await model.send(outgoing.text, attachments: uploaded)
         guard !Task.isCancelled else { return }
         if accepted { onAccepted() }
         if !accepted {

@@ -14,7 +14,7 @@ enum WorkSwitchWorkerMutations {
     let key = ConversationRecord.Key(owner: arguments.owner, conversation: arguments.conversation)
     guard var record = try await rows.find(key) else { throw FunctionFailure.refused("no such conversation") }
     if record.kind == .work, record.upgrade?.after == arguments.reply { return record }
-    guard record.kind == .chat, record.parent == nil else {
+    guard record.kind == .chat, record.parent == nil, record.botID == nil else {
       throw FunctionFailure.refused("only a chat can switch to Work")
     }
     record.kind = .work

@@ -8,7 +8,7 @@ public enum MessageBlockKind: String, Codable, Sendable {
   case call
 }
 
-/// One block of an assistant message, in the order the model produced it.
+/// One block of a message, in the order the model produced it.
 ///
 /// `text` and `thinking` on the message are the display copies (the text
 /// blocks, and the reasoning blocks, each joined with a blank line); the
@@ -17,6 +17,8 @@ public enum MessageBlockKind: String, Codable, Sendable {
 /// the text phase, and the interleaving of text, reasoning and tool calls.
 public struct MessageBlock: Codable, Sendable, Equatable {
   public var kind: MessageBlockKind
+  /// The original turn referenced by a user text block, resolved by the server.
+  public var quote: MessageQuote?
   /// The block's text, for `text` and `reasoning`.
   public var text: String?
   /// The Responses API phase of a `text` block, such as `commentary` or `final_answer`.

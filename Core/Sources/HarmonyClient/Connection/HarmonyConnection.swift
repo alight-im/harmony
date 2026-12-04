@@ -23,6 +23,8 @@ public actor HarmonyConnection {
   /// Gives the sign-in token for one session; throws when there is none.
   public typealias Credentials = @Sendable () async throws -> String
 
+  /// Conversation IDs can repeat across owners and servers. Never share a warm tree across connections.
+  nonisolated let warmConversations = WarmConversations()
   let replica: Replica
   let tracking: ConversationTracking
   private let transport: any SyncTransport
@@ -142,7 +144,11 @@ public actor HarmonyConnection {
   }
 
   /// Follows a chat across view closures and app restarts.
-  public func trackConversation(_ id: String) async throws { try await tracking.track(id) }
+  public func trackConversation(_ id: String) async throws {
+    // Bots are subscribed by their task timeline, never by the Chat sidebar.
+    guard BotRecord.id(forConversation: id) == nil else { return }
+    try await tracking.track(id)
+  }
 
   /// The ids this device follows, initially replaying persisted ids.
   public func trackedConversations() async -> AsyncStream<String> { await tracking.additions() }

@@ -41,7 +41,7 @@ struct WorkSwitchTool: Sendable {
   /// Whether a reply in `conversation` is offered the tool: a chat that is
   /// not a sub-agent.
   static func offered(to conversation: ConversationRecord?) -> Bool {
-    conversation?.kind == .chat && conversation?.parent == nil
+    conversation?.kind == .chat && conversation?.parent == nil && conversation?.botID == nil
   }
 
   var tool: AgentTool<Input, String> {

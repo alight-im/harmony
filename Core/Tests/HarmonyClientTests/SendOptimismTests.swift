@@ -9,6 +9,67 @@ import Testing
 @MainActor
 @Suite("Optimistic sending")
 struct SendOptimismTests {
+  @Test("retry restores the removed turn with its own quote and files", .timeLimit(.minutes(1)))
+  func retryRemovedTurn() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let model = ConversationModel(id: "c1", connection: harness.connection)
+    try await harness.running(alongside: [{ await model.run() }]) {
+      try await until { model.isSynced }
+      #expect(await model.send("Original"))
+      try await until { model.messages.first?.text == "Original" }
+      let original = try #require(model.messages.first?.id)
+      try await harness.finishReply(message: "a1", parent: original, text: "Later", at: ClientHarness.at + 1)
+      try await until { model.messages.last?.id == "a1" && !model.isReplying }
+      let file = AttachmentRecord(attachment: "image", kind: .image, filename: "image.png", mimeType: "image/png", size: 12)
+      let failed = UnsentMessage(text: "About the picture", attachments: [file], replyTo: original)
+      try await harness.server.change { run in
+        let rows = HarmonyRows(run)
+        var record = try #require(try await rows.find(ConversationRecord.Key(owner: ClientHarness.account, conversation: "c1")))
+        record.unsent = failed
+        record.failure = "Offline"
+        try await rows.save(record)
+      }
+      try await until { model.unsent == failed }
+      #expect(await model.retryFailedReply())
+      try await until { model.messages.last?.text == failed.text && model.isSynced }
+      let sent = try #require(model.messages.last)
+      #expect(sent.attachments == [file])
+      #expect(sent.record.quote?.message == original)
+      #expect(sent.record.parent == "a1")
+      #expect(model.conversation?.unsent == nil)
+      #expect(!(await model.retryFailedReply()))
+    }
+  }
+
+  @Test("a quote does not fork the conversation or cross a sign-in", .timeLimit(.minutes(1)))
+  func quotedReply() async throws {
+    let first = try await ClientHarness()
+    defer { first.cleanUp() }
+    let other = try await ClientHarness()
+    defer { other.cleanUp() }
+    let model = ConversationModel(id: "c1", connection: first.connection)
+    try await first.running(alongside: [{ await model.run() }]) {
+      try await until { model.isSynced }
+      #expect(await model.send("Original"))
+      try await until { model.messages.first?.text == "Original" }
+      let source = try #require(model.messages.first?.id)
+      try await first.finishReply(message: "a1", parent: source, text: "Later", at: ClientHarness.at + 1)
+      try await until { model.messages.last?.id == "a1" && !model.isReplying }
+      #expect(await model.send("Follow-up", replyingTo: source))
+      try await until { model.messages.last?.record.quote?.message == source && model.isSynced }
+      let row = try #require(model.messages.last?.record)
+      #expect(row.parent == "a1")
+      #expect(row.text == "Follow-up")
+      #expect(row.textForReply.contains("Original"))
+      let same = ConversationModel(id: "c1", connection: first.connection)
+      #expect(!same.messages.isEmpty)
+      let separate = ConversationModel(id: "c1", connection: other.connection)
+      #expect(separate.messages.isEmpty)
+      #expect(separate.conversation == nil)
+    }
+  }
+
   @Test("a new chat's first message and its waiting reply show before the server answers", .timeLimit(.minutes(1)))
   func newChatShowsAtOnce() async throws {
     let harness = try await ClientHarness()

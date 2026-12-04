@@ -33,6 +33,12 @@ struct HSRConnectionBridge: Sendable {
             return
           }
         #endif
+        if operation == "bots.perform" {
+          guard appID.isEmpty, let conversation, !conversation.isEmpty else { throw HSRCapabilityError.appDataUnavailable }
+          let host = BotOperations(connection: connection)
+          reply.complete(.success(try await host.perform(payload, from: conversation)))
+          return
+        }
         if HSRSchedulerOperations.handles(operation) {
           reply.complete(.success(try await HSRSchedulerOperations(connection: connection, appID: appID)
             .perform(operation, payload: payload)))

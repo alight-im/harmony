@@ -93,10 +93,26 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .workFolders, arguments: NoArguments())
   }
 
-  /// The caller's bots, oldest first.
-  public nonisolated func bots() -> LiveQuery<[BotRecord]> {
-    LiveQuery(connection: self, name: .bots, arguments: NoArguments())
+  /// A single definition, or nil before its first save.
+  public nonisolated func bot(_ id: String) -> LiveQuery<BotRecord?> {
+    LiveQuery(connection: self, name: .bot, arguments: BotTarget(id))
   }
+
+  /// Current activity, definition, and schedule for one Bot.
+  public nonisolated func botStatus(_ id: String) -> LiveQuery<BotTask?> {
+    LiveQuery(connection: self, name: .botStatus, arguments: BotTarget(id))
+  }
+
+  /// One text page of a private Bot conversation, without hidden reasoning or tools.
+  public nonisolated func botHistory(_ id: String, after: String? = nil) -> LiveQuery<BotHistoryPage> {
+    LiveQuery(connection: self, name: .botHistory, arguments: BotHistoryQuery(id, after: after))
+  }
+
+  /// One live page of the account’s private Agent Bot conversations.
+  public nonisolated func botTasks(after: String? = nil, filter: BotTaskFilter = .all) -> LiveQuery<BotTaskPage> {
+    LiveQuery(connection: self, name: .botTasks, arguments: BotTaskQuery(after: after, filter: filter))
+  }
+
 
   /// The facts kept about the caller, newest first.
   public nonisolated func memories() -> LiveQuery<[MemoryRecord]> {

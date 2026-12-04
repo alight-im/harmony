@@ -152,9 +152,7 @@ struct SidebarLayerView: View {
 
   // MARK: Pages
 
-  /// The sidebar shortcuts on touch devices: Home recaps existing chats, AlightBot starts the
-  /// assistant, Codex opens computer work and More holds every secondary
-  /// surface. The Mac's sidebar remains its complete navigation.
+  /// The Bot is available from the sidebar on both Mac and touch devices.
   private var pages: some View {
     VStack(alignment: .leading, spacing: 3) {
       if Platform.isTouchDevice {
@@ -162,12 +160,14 @@ struct SidebarLayerView: View {
           model.mode = .chat
           navigate(.newConversation)
         }
+        navButton(title: "Bot", icon: "flower") { navigate(.page(.bot)) }
         navButton(title: "Work", icon: "chevron.left.forwardslash.chevron.right") {
           model.mode = .work
           navigate(.page(.work))
         }
         navButton(title: "More", icon: "circle.grid.2x2") { navigate(.page(.more)) }
       } else {
+        navButton(title: "Bot", icon: "flower") { navigate(.page(.bot)) }
         navButton(title: "Projects", icon: "folder") { navigate(.page(.projects)) }
         navButton(title: "Library", icon: "books.vertical") { navigate(.page(.library)) }
         navButton(title: "Apps", icon: "square.grid.2x2") { navigate(.page(.apps)) }

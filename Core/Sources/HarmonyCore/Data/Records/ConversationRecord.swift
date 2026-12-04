@@ -83,7 +83,10 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// Whether it is in the person's lists (sidebar, Chat, Work, projects,
   /// search): not a temporary chat, and not a sub-agent, which shows only
   /// inside its parent's Tasks (docs/DATA.md, Sub-agents).
-  public var isListed: Bool { temporary == nil && parent == nil }
+  public var isListed: Bool { temporary == nil && parent == nil && botID == nil }
+
+  /// The Bot whose timeline owns this private conversation, if any.
+  public var botID: String? { BotRecord.id(forConversation: conversation) }
   /// Messages waiting for a working reply's next step, oldest first; nil
   /// when none (docs/DATA.md, Sub-agents, Steering).
   public var steering: [String]?

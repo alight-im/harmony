@@ -59,6 +59,8 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case timers
   /// Owner-scoped bot definitions (BOTS.md).
   case bots
+  /// Ordered, owner-scoped activity references, independent of Chat history.
+  case botTasks = "bot_tasks"
   /// Durable, server-written Agent Bot wake requests, separate from plugin runs.
   case botWakes = "bot_wakes"
   /// The scheduler's runs: timers' plugin runs and hook runs (SCHEDULER.md).
@@ -137,6 +139,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .pluginHooks: try HarmonyColumns.pluginHooks
       case .timers: try HarmonyColumns.timers
       case .bots: try HarmonyColumns.bots
+      case .botTasks: try HarmonyColumns.botTasks
       case .botWakes: try HarmonyColumns.botWakes
       case .scheduledRuns: try HarmonyColumns.scheduledRuns
       case .librarianAsks: try HarmonyColumns.librarianAsks
@@ -169,6 +172,7 @@ public enum HarmonySchema {
     for obsolete in ["provider_logins", "subscription_quotas"] {
       if let table = try await catalog.table(named: obsolete) { try await catalog.drop(table) }
     }
+    let needsBotThreads = try await catalog.table(named: HarmonyTable.botTasks.name) == nil
     let needsIndexBackfill = try await catalog.table(named: HarmonyTable.conversationIndex.name) == nil
     let needsProjectBackfill = try await catalog.table(named: HarmonyTable.projectConversationIndex.name) == nil
     for table in HarmonyTable.allCases {
@@ -193,6 +197,7 @@ public enum HarmonySchema {
         _ = try await catalog.create(schema)
       }
     }
+    if needsBotThreads { try await installBotThreads(in: catalog) }
     // Once per upgrade: populate the ordered index using server-side rows.
     // Subsequent writes maintain entries transactionally through HarmonyRows.
     if needsIndexBackfill || needsProjectBackfill,
@@ -209,6 +214,46 @@ public enum HarmonySchema {
           try await catalog.replace(Document(encoding: entry), in: projectIndex)
         }
       }
+    }
+  }
+
+  /// Existing definitions predate private threads. Walk one owner and a bounded
+  /// primary key page at a time, keeping any existing conversation intact.
+  private static func installBotThreads(in catalog: TableCatalog) async throws {
+    guard let bots = try await catalog.table(named: HarmonyTable.bots.name),
+          let threads = try await catalog.table(named: HarmonyTable.conversations.name),
+          let tasks = try await catalog.table(named: HarmonyTable.botTasks.name) else {
+      throw KwiftDBError.invalidSchema("Bot tables are missing")
+    }
+    var owners: [Condition] = []
+    while let row = try await catalog.query(Query(table: bots, conditions: owners,
+      orders: [Order(column: "owner")], limit: 1)).first {
+      let owner = try row.decode(BotRecord.self).owner
+      let matching = Condition.equals("owner", owner)
+      var conditions = [matching]
+      while true {
+        let page = try await catalog.queryPage(Query(table: bots, conditions: conditions,
+          orders: [Order(column: "bot")], limit: 128))
+        guard let last = page.last else { break }
+        for item in page {
+          let bot = try item.decode(BotRecord.self)
+          let existing = try await catalog.query(Query(table: threads, conditions: [
+            matching, .equals("conversation", bot.conversationID)
+          ], limit: 1)).first
+          let thread = try existing?.decode(ConversationRecord.self) ?? bot.newThread
+          if existing == nil { try await catalog.insert(Document(encoding: thread), into: threads) }
+          if bot.kind == .agent {
+            let filters: [BotTaskFilter] = thread.runState == .idle ? [.all] : [.all, .running]
+            for filter in filters {
+              let entry = TaskPosition(thread, bot: bot.bot, filter: filter)
+              try await catalog.replace(Document(encoding: entry), in: tasks)
+            }
+          }
+        }
+        let cursor = try last.decode(BotRecord.self).bot
+        conditions = [matching, .compare(Comparison(column: "bot", relation: .greater, value: .text(cursor)))]
+      }
+      owners = [.compare(Comparison(column: "owner", relation: .greater, value: .text(owner)))]
     }
   }
 

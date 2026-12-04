@@ -308,13 +308,17 @@ struct TunnelCallRunner: Sendable {
       connection: connection, timeoutSeconds: timeout, cancellation: cancellation, conversation: conversation,
       workFolder: folder, hasFolder: hasFolder)
     var relay: (@Sendable (String, Data) throws -> Data)?
+    var botData: (@Sendable (Data) throws -> Data)?
     if forwards {
+      // Only a local script receives this capability. A forwarded request
+      // has already lost its “on” field when it reaches the receiving host.
+      botData = { bytes in try bridge.call(appID: "", operation: "bots.perform", payload: bytes) }
       relay = { target, request in
         try bridge.relay(machine: target, request: request, conversation: conversation)
       }
     }
     return HSRCapabilityRouter(
-      workFolder: folder, timeoutSeconds: timeout, appData: bridge.call, relay: relay,
+      workFolder: folder, timeoutSeconds: timeout, botData: botData, appData: bridge.call, relay: relay,
       localMachine: machine, liveOutput: liveOutput, cancellation: cancellation, installedApps: installed)
   }
 }

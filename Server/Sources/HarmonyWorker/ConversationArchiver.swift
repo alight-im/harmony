@@ -37,7 +37,7 @@ public actor ConversationArchiver {
         where: [.equals("runState", RunState.idle)]
       ).filter { conversation in
         conversation.coldBlob == nil
-          && conversation.temporary == nil
+          && conversation.temporary == nil && conversation.botID == nil
           && conversation.updated <= cutoff
       }
       .sorted { $0.updated < $1.updated }
@@ -70,7 +70,7 @@ public actor ConversationArchiver {
   private func archive(_ conversation: ConversationRecord, now: Int64) async throws -> Bool {
     guard conversation.coldBlob == nil,
           conversation.runState == .idle,
-          conversation.temporary == nil
+          conversation.temporary == nil && conversation.botID == nil
     else {
       return false
     }

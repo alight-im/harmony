@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyCore
+import KwiftDB
 
 /// The worker's mutations for Harmony's scheduler (docs/SCHEDULER.md). Each
 /// re-checks the rows on the leader and is safe to run twice.
@@ -10,6 +11,18 @@ enum SchedulerWorkerMutations {
     guard var timer = try await rows.find(TimerRecord.Key(owner: fire.owner, timer: fire.timer)),
       timer.state == .active, timer.nextRun <= fire.at
     else { return .notDue }
+    if timer.target == .bot {
+      guard let bot = BotRecord.id(forConversation: timer.timer) else { throw FunctionFailure.refused("invalid Bot timer") }
+      let wake = BotWakeRecord(owner: fire.owner, bot: bot, timer: timer.timer, due: timer.nextRun, created: fire.at)
+      let queued = try await BotWakeQueue.enqueue(rows, owner: fire.owner, bot: bot,
+        timer: timer.timer, due: timer.nextRun, at: fire.at)
+      try await advance(&timer, at: fire.at, rows: rows)
+      if queued != .unavailable, try await BotMutations.consume(wake, at: fire.at, rows: rows) { return .fired }
+      if let thread = try await rows.find(ConversationRecord.Key(owner: fire.owner, conversation: timer.timer)) {
+        try await rows.updateTimeline(for: thread, bot: bot, previous: thread, timer: timer)
+      }
+      return .skipped
+    }
     let open = try await rows.all(ScheduledRunRecord.self, where: [
       .equals("owner", fire.owner), .equals("timer", fire.timer),
     ]).filter { $0.state == .queued || $0.state == .sent }
@@ -22,15 +35,19 @@ enum SchedulerWorkerMutations {
     } else {
       outcome = .skipped
     }
-    if let next = timer.schedule.next(after: fire.at), timer.schedule.kind != .once {
+    try await advance(&timer, at: fire.at, rows: rows)
+    return outcome
+  }
+
+  private static func advance(_ timer: inout TimerRecord, at: Int64, rows: HarmonyRows) async throws {
+    if let next = timer.schedule.next(after: at), timer.schedule.kind != .once {
       timer.nextRun = next
     } else {
       timer.state = .finished
       timer.nextRun = 0
     }
-    timer.updated = fire.at
+    timer.updated = at
     try await rows.save(timer)
-    return outcome
   }
 
   /// Sends a due queued run to `send.device` as a forwarded call.

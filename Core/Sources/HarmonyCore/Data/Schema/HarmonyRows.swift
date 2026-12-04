@@ -45,7 +45,12 @@ public struct HarmonyRows: Sendable {
   /// conversation that is not listed (temporary, or a sub-agent) has no
   /// entry, so it stays out of history.
   public func save(_ record: ConversationRecord) async throws {
-    if let previous = try await find(record.key), previous.isListed {
+    let prior = try await find(record.key)
+    if let bot = record.botID, bot != BotRecord.chatID {
+      let timer = try await find(TimerRecord.Key(owner: record.owner, timer: record.conversation))
+      try await updateTimeline(for: record, bot: bot, previous: prior, timer: timer)
+    }
+    if let previous = prior, previous.isListed {
       let unlisted = !record.isListed
       if unlisted || ConversationIndexRecord.position(for: previous) != ConversationIndexRecord.position(for: record) {
         try await remove(ConversationIndexRecord(previous).key)
@@ -97,9 +102,51 @@ public struct HarmonyRows: Sendable {
     return try await run.tables().queryPage(query).map { try $0.decode(ConversationIndexRecord.self) }
   }
 
+  /// Only the earliest due times, using the scheduler’s state and time index.
+  public func dueTimers(at time: Int64) async throws -> [TimerRecord] {
+    let query = Query(table: try await table(.timers),
+      conditions: [.equals("state", TimerRecord.State.active),
+        .compare(Comparison(column: "nextRun", relation: .lessOrEqual, value: .number(Number(time))))],
+      orders: [Order(column: "nextRun")], limit: 128)
+    return try await run.tables().query(query).map { try $0.decode(TimerRecord.self) }
+  }
+
+  /// Reads a cursor range from exactly one account and task filter.
+  func taskPositions(owner: String, request: BotTaskQuery, size: Int) async throws -> [TaskPosition] {
+    var conditions: [Condition] = [.equals("owner", owner), .equals("filter", request.filter.rawValue)]
+    if let cursor = request.after {
+      conditions.append(.compare(Comparison(column: "position", relation: .greater, value: .text(cursor))))
+    }
+    let query = Query(table: try await table(.botTasks), conditions: conditions,
+      orders: [Order(column: "position")], limit: size)
+    return try await run.tables().queryPage(query).map { try $0.decode(TaskPosition.self) }
+  }
+
+  /// State and position always move in the same transaction. Timer changes
+  /// call this too, since the latest message can stay put across a reschedule.
+  public func updateTimeline(for thread: ConversationRecord, bot: String,
+                             previous: ConversationRecord?, timer: TimerRecord?) async throws {
+    for filter in BotTaskFilter.allCases {
+      let entry = TaskPosition(thread, bot: bot, filter: filter)
+      let needed = switch filter {
+      case .all: true
+      case .running: thread.runState != .idle
+      case .scheduled: timer?.target == .bot && timer?.state == .active
+      }
+      if let previous {
+        let prior = TaskPosition(previous, bot: bot, filter: filter)
+        if prior.key != entry.key || !needed { try await remove(prior.key) }
+      }
+      if needed { try await save(entry) }
+    }
+  }
+
   /// Deletes a conversation and its navigation index entry together.
   public func remove(_ key: ConversationRecord.Key) async throws {
-    if let existing = try await find(key), existing.isListed {
+    let prior = try await find(key)
+    if let existing = prior, let bot = existing.botID, bot != BotRecord.chatID {
+      for filter in BotTaskFilter.allCases { try await remove(TaskPosition(existing, bot: bot, filter: filter).key) }
+    } else if let existing = prior, existing.isListed {
       try await remove(ConversationIndexRecord(existing).key)
       if let project = ProjectConversationIndexRecord(existing) { try await remove(project.key) }
     }

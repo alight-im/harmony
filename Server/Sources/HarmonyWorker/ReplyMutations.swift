@@ -61,6 +61,7 @@ public enum ServerFunctions {
       function(.pageWrite, PageWorkerMutations.write),
       function(.pageRemove, PageWorkerMutations.remove),
       function(.timerFire, SchedulerWorkerMutations.fire),
+      function(.delegateBot, Delegation.commit),
       function(.pluginRunSend, SchedulerWorkerMutations.send),
       function(.pluginRunSettle, SchedulerWorkerMutations.settle),
       function(.scheduledRunsPrune, SchedulerWorkerMutations.prune),
@@ -155,7 +156,7 @@ enum ReplyMutations {
     }
     let events = message.role == .system ? message.parts.compactMap(\.event) : nil
     return ReplyStart(
-      command: current, reply: claim.reply, userText: events == nil ? message.text : "",
+      command: current, reply: claim.reply, userText: events == nil ? message.textForReply : "",
       attachments: message.attachments, base: base, events: events,
       textStream: textStream, thinkingStream: thinkingStream
     )
@@ -304,7 +305,8 @@ enum ReplyMutations {
     ])
     guard replies.isEmpty else { return nil }
     try await rows.remove(key)
-    return (UnsentMessage(text: message.text, attachments: message.attachments), message.parent)
+    return (UnsentMessage(text: message.text, attachments: message.attachments,
+                          replyTo: message.quote?.message), message.parent)
   }
 
   /// Completes a stop command that is still queued.

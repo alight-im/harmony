@@ -19,6 +19,32 @@ public struct BotRecord: Codable, Sendable, Equatable, Identifiable {
   /// Chat Bots use a fixed ID under the owner key; Agent Bots use generated IDs.
   public static let chatID = "chat"
 
+  /// The name displayed before the owner gives the Chat Bot a name.
+  public static let defaultName = "Harmony"
+
+  /// The single Chat Bot thread within the authenticated owner’s partition.
+  public static let chatConversationID = prefix + chatID
+
+  /// Stable across renames, pauses and devices. Only a Bot can create this thread.
+  public var conversationID: String { Self.conversationID(for: bot) }
+
+  /// The private thread for an owner-relative Bot id.
+  public static func conversationID(for bot: String) -> String { prefix + bot }
+
+  static let prefix = "bot."
+
+  /// The reserved conversation for a freshly saved definition.
+  var newThread: ConversationRecord {
+    ConversationRecord(owner: owner, conversation: conversationID, title: name,
+      kind: kind == .chat ? .chat : .work, created: created, updated: updated)
+  }
+
+  /// Returns the Bot whose private thread uses this reserved identifier.
+  public static func id(forConversation id: String) -> String? {
+    guard id.hasPrefix(prefix) else { return nil }
+    return String(id.dropFirst(prefix.count))
+  }
+
   public init(owner: String, bot: String, kind: Kind, name: String, instructions: String, enabled: Bool = true,
               created: Int64, updated: Int64) {
     self.owner = owner

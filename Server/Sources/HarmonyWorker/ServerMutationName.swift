@@ -91,6 +91,8 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case pageRemove = "harmony-page-remove"
   /// Fires a due timer of the scheduler (docs/SCHEDULER.md).
   case timerFire = "harmony-timer-fire"
+  /// Delegates one assignment from an active Chat Bot reply.
+  case delegateBot = "harmony-delegate-bot"
   /// Sends a due scheduled run to a computer.
   case pluginRunSend = "harmony-plugin-run-send"
   /// Ends a sent run's attempt.

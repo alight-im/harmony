@@ -55,10 +55,8 @@ struct RoutedSurfaceContent: View {
       }
       .id(id)
     case .bot:
-      NavigationStack {
-        HomeView()
-      }
-      .id(model.homeVisit)
+      BotScreen(app: model)
+        .id(model.user.id)
     case .customize:
       SettingsView { model.select(.more) }
     case .overview:

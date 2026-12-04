@@ -25,7 +25,7 @@ enum HarmonyQueries {
     let owner = try caller.owner
     let target = try Check.arguments(PluginHookTarget.self, from: arguments)
     let timers = try await HarmonyRows(run).all(
-      TimerRecord.self, where: [.equals("owner", owner), .equals("createdBy", target.app)])
+      TimerRecord.self, where: [.equals("owner", owner), .equals("target", TimerRecord.Target.plugin), .equals("createdBy", target.app)])
     return try Check.answer(timers.sorted { ($0.nextRun, $0.timer) < ($1.nextRun, $1.timer) })
   }
 

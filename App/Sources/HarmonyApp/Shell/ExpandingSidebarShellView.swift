@@ -386,7 +386,8 @@ struct ExpandingSidebarShellView: View {
 
   /// Touches on a presented sheet never reach the pan (SidebarPanTouchFilter).
   private func shouldBeginSidebarOpenPan(velocity: CGSize) -> Bool {
-    SidebarInteractionPolicy.shouldBeginOpenPan(
+    // The Bot timeline reserves a rightward drag for quoting a message.
+    model.selectedTab != .bot && SidebarInteractionPolicy.shouldBeginOpenPan(
       isGestureEnabled: sidebarStore.isHorizontalGestureEnabled,
       progress: clampedRenderedSidebarProgress,
       velocity: velocity

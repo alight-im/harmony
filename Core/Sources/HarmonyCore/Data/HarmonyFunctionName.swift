@@ -62,8 +62,14 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case rows = "harmony-rows"
   /// The caller's model requests over a time, oldest first (docs/USAGE.md).
   case modelUsage = "harmony-model-usage"
-  /// The caller's bots, oldest first (docs/BOTS.md, Definitions).
-  case bots = "harmony-bots"
+  /// A single definition for this owner.
+  case bot = "harmony-bot"
+  /// One page of this owner’s task timeline.
+  case botTasks = "harmony-bot-tasks"
+  /// One Bot definition with its activity and next run.
+  case botStatus = "harmony-bot-status"
+  /// A bounded page on a private Bot thread's active branch.
+  case botHistory = "harmony-bot-history"
 }
 
 /// The names of Harmony's mutations.
@@ -154,4 +160,10 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case hookReview = "harmony-hook-review"
   /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
   case botSave = "harmony-bot-save"
+  /// Edit the supplied fields on the latest saved Bot.
+  case botEdit = "harmony-bot-edit"
+  /// Save an assignment and start it atomically.
+  case botStart = "harmony-bot-start"
+  /// Change an Agent Bot's timer.
+  case botSchedule = "harmony-bot-schedule"
 }

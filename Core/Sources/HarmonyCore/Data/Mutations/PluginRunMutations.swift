@@ -15,6 +15,7 @@ enum PluginRunMutations {
     let owner = try caller.owner
     let request = try Check.arguments(PluginRunSchedule.self, from: arguments)
     try Check.id(request.timer, "timer")
+    guard BotRecord.id(forConversation: request.timer) == nil else { throw FunctionFailure.refused("reserved timer id") }
     try Check.id(request.app, "App")
     guard !request.operation.isEmpty, request.operation.count <= 128 else { throw FunctionFailure.refused("invalid operation") }
     guard (0...longestDelay).contains(request.delay) else {
@@ -25,7 +26,7 @@ enum PluginRunMutations {
     }
     let rows = HarmonyRows(run)
     let active = try await rows.all(TimerRecord.self, where: [
-      .equals("owner", owner), .equals("createdBy", request.app), .equals("state", TimerRecord.State.active),
+      .equals("owner", owner), .equals("target", TimerRecord.Target.plugin), .equals("createdBy", request.app), .equals("state", TimerRecord.State.active),
     ])
     guard active.count < maximumTimers else {
       throw FunctionFailure.refused("an App has at most \(maximumTimers) delayed runs waiting")
@@ -44,7 +45,7 @@ enum PluginRunMutations {
     let target = try Check.arguments(PluginRunCancel.self, from: arguments)
     let rows = HarmonyRows(run)
     let key = TimerRecord.Key(owner: owner, timer: target.timer)
-    guard let timer = try await rows.find(key), timer.createdBy == target.app, timer.state == .active else {
+    guard let timer = try await rows.find(key), timer.target == .plugin, timer.createdBy == target.app, timer.state == .active else {
       return .bool(false)
     }
     try await rows.remove(key)
