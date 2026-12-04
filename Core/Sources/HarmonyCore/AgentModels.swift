@@ -319,8 +319,12 @@ public struct AgentRunResult: Codable, Sendable {
   /// User-facing text from the final assistant response.
   public var text: String
 
-  /// The canonical model identity selected for the run.
+  /// The canonical identity of the model that completed the final round.
   public var model: ModelBoard.ModelIdentity
+
+  /// The index in `AgentProfile.fallbackModels` that answered, or nil for
+  /// the primary. Different endpoints can serve the same canonical model.
+  public var fallbackIndex: Int?
 
   /// The number of model responses completed during the turn.
   public var rounds: Int
@@ -339,8 +343,10 @@ public struct AgentRunResult: Codable, Sendable {
     model: ModelBoard.ModelIdentity,
     rounds: Int,
     usage: [AI.Usage],
-    handedOff: Bool = false
+    handedOff: Bool = false,
+    fallbackIndex: Int? = nil
   ) {
+    self.fallbackIndex = fallbackIndex
     self.sessionID = sessionID
     self.text = text
     self.model = model

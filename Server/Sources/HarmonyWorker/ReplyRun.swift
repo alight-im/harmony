@@ -151,9 +151,13 @@ struct ReplyRun: Sendable {
       }
       let profile = prepared.profile
       let answer = run.answer
+      let fallback = run.fallbackIndex.map { profile.fallbackModels[$0] }
+      let answered = fallback ?? profile.model
+      let route = fallback?.remoteIDs.first.map { ModelRoute(provider: $0.service.rawValue, model: $0.id) }
+        ?? start.command.modelRoute ?? conversation?.modelRoute
       let charge = await accounting.charge(for: writer.rounds, prices: configuration.prices)
       var outcome = ReplyOutcome(
-        ending: .completed(text: answer, usage: writer.usage, model: start.command.modelRoute, charge: charge),
+        ending: .completed(text: answer, usage: writer.usage, model: route, charge: charge),
         writer: writer)
       // Every request reads or writes the cache, so its lifetime starts over.
       for pin in pins {
@@ -176,7 +180,7 @@ struct ReplyRun: Sendable {
         {
           outcome.naming = ConversationTitler.Job(
             owner: conversation.owner, conversation: conversation.conversation, replacing: conversation.title,
-            user: asked.joined(separator: "\n\n"), answer: answer, replyModel: profile.model,
+            user: asked.joined(separator: "\n\n"), answer: answer, replyModel: answered,
             reply: start.reply, timing: timing)
         }
         // A reply started by events has no exchange with the person to learn from.
@@ -602,6 +606,7 @@ struct ReplyRun: Sendable {
     }
     let interval = configuration.flushInterval
     var answer: String?
+    var fallbackIndex: Int?
     var handedOff = false
     let began = configuration.now()
     var requested: Int64?
@@ -646,6 +651,7 @@ struct ReplyRun: Sendable {
           try await writer.record(event)
           if case .completed(let result) = event {
             answer = result.text
+            fallbackIndex = result.fallbackIndex
             handedOff = result.handedOff
           }
         case .flush:
@@ -656,13 +662,14 @@ struct ReplyRun: Sendable {
       try Task.checkCancellation()
       try await writer.flush()
     }
-    return StreamedRun(answer: answer, handedOff: handedOff)
+    return StreamedRun(answer: answer, fallbackIndex: fallbackIndex, handedOff: handedOff)
   }
 
   /// How one harness run of the reply ended: the model's final answer, and
   /// whether it handed the reply off instead (``AgentRunResult/handedOff``).
   private struct StreamedRun {
     var answer: String?
+    var fallbackIndex: Int?
     var handedOff: Bool
   }
 

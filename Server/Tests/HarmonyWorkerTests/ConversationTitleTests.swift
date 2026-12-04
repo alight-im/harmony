@@ -1,5 +1,7 @@
 import Foundation
 import HarmonyCore
+import KwiftDB
+import ModelBoard
 @testable import HarmonyWorker
 import Testing
 
@@ -7,6 +9,61 @@ import Testing
 /// (docs/DATA.md, Titles).
 @Suite("Conversation titles")
 struct ConversationTitleTests {
+  @Test func duplicateTitleEndpointsDoNotDisplaceTheReplyModel() {
+    let primary = WorkerRig.model
+    let secondary = BackgroundModelFallbackTests.model(for: BackgroundModelFallbackTests.background)
+    let selected = ConversationTitler.distinctModels([primary, primary, secondary])
+    #expect(selected == [primary, secondary])
+    let elapsed = ContinuousClock().measure {
+      for _ in 0..<10_000 {
+        let routes = ConversationTitler.distinctModels([primary, secondary, primary])
+        precondition(routes.first == primary && routes.last == secondary)
+      }
+    }
+    print("Title endpoint selection", elapsed)
+  }
+
+  @Test("automatic and requested titles reuse the endpoint that answered after failover")
+  func usesAnsweringEndpoint() async throws {
+    let rig = try await WorkerRig(responses: [
+      .status(403, body: #"{"type":"error","error":{"type":"permission_error","message":"unavailable"}}"#),
+      .stream(AnthropicWire.answer("Answer on another endpoint")),
+      .stream(AnthropicWire.answer("Automatic title")),
+      .stream(AnthropicWire.answer("Requested title")),
+    ])
+    let route = BackgroundModelFallbackTests.background
+    try await rig.harness.server.change { run in
+      try await HarmonyRows(run).save(PreferencesRecord(
+        owner: Chat.owner, backgroundModel: route, updated: Chat.now()))
+    }
+    let titler = ConversationTitler(
+      server: rig.harness.server, database: rig.harness.database, harness: rig.agent,
+      prompts: try AgentPromptLibrary(markdown: WorkerRig.titleSections),
+      model: { BackgroundModelFallbackTests.model(for: $0) })
+    let worker = ReplyWorker(
+      server: rig.harness.server, database: rig.harness.database, harness: rig.agent,
+      configuration: WorkerConfiguration(
+        instance: "a", liveMembers: { ["a"] },
+        profile: { _, _ in AgentProfile(model: WorkerRig.model) },
+        titler: titler, resolveModel: { BackgroundModelFallbackTests.model(for: $0) }))
+    let chat = try await rig.chat("c1")
+    let key = ConversationRecord.Key(owner: Chat.owner, conversation: "c1")
+    try await withWorkers([worker]) {
+      try await chat.send(command: "k1", message: "m1", text: "How do routes work?")
+      try await Eventually.until("the automatic title") {
+        try await rig.harness.find(key)?.generatedTitle == "Automatic title"
+      }
+      try await chat.retitle(command: "t1")
+      try await Eventually.until("the requested title") {
+        try await rig.harness.find(key)?.generatedTitle == "Requested title"
+      }
+    }
+    let bodies = await rig.provider.bodies
+    #expect(bodies.count == 4)
+    #expect(bodies.dropFirst().allSatisfy { $0.contains(route.model) })
+    await rig.harness.close()
+  }
+
   @Test("a second reply completes while the first reply's title request is stalled, and its newer title wins")
   func nextReplyWhileNaming() async throws {
     let title = Latch()

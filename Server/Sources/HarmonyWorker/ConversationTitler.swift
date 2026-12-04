@@ -1,3 +1,4 @@
+import AI
 import Foundation
 import HarmonyCore
 import KwiftDB
@@ -71,6 +72,7 @@ public struct ConversationTitler: Sendable {
       return
     }
     for attempt in 0..<Self.attempts {
+      guard !Task.isCancelled else { return }
       let model = models[min(attempt, models.count - 1)]
       do {
         let instructions = try prompts.render(section: "title")
@@ -95,6 +97,12 @@ public struct ConversationTitler: Sendable {
         logger.notice("title attempt failed", metadata: [
           "conversation": "\(job.conversation)", "attempt": "\(attempt + 1)", "error": "\(error)",
         ])
+        // A known exhausted login cannot recover in this job. Still allow
+        // another configured endpoint and retries of unusable title text.
+        if attempt + 1 >= models.count, let failure = error as? AIError,
+           case .service(let service) = failure, service.status == 429, service.kind == "model_login" {
+          return
+        }
       }
     }
   }
@@ -131,7 +139,19 @@ public struct ConversationTitler: Sendable {
         logger.notice("title model unavailable; skipping it", metadata: ["route": "\(route)", "error": "\(error)"])
       }
     }
-    return chosen + (job.replyModel.map { [$0] } ?? [])
+    if let reply = job.replyModel { chosen.append(reply) }
+    return Self.distinctModels(chosen)
+  }
+
+  /// The preferred endpoint distinguishes two routes for the same model.
+  static func distinctModels(_ models: [ModelBoard.Model]) -> [ModelBoard.Model] {
+    var candidates: [ModelBoard.Model] = []
+    for model in models where !candidates.contains(where: {
+      $0.identity == model.identity && $0.remoteIDs.first == model.remoteIDs.first
+    }) {
+      candidates.append(model)
+    }
+    return candidates
   }
 
   /// Names `conversation` again because the person asked (docs/DATA.md,
@@ -162,7 +182,8 @@ public struct ConversationTitler: Sendable {
     let asked = branch.filter { $0.role == .user }.map(\.text)
     guard !asked.isEmpty else { return }
     var replyModel: ModelBoard.Model?
-    if let route = conversation.modelRoute {
+    let lastReply = branch.last(where: { $0.role == .assistant })
+    if let route = lastReply?.model ?? conversation.modelRoute {
       do { replyModel = try resolve(route) } catch {
         logger.notice("conversation model unavailable for titling", metadata: ["route": "\(route)", "error": "\(error)"])
       }
@@ -170,7 +191,7 @@ public struct ConversationTitler: Sendable {
     await name(Job(
       owner: conversation.owner, conversation: conversation.conversation, replacing: conversation.title,
       user: asked.joined(separator: "\n\n"),
-      answer: branch.last(where: { $0.role == .assistant })?.text ?? "",
+      answer: lastReply?.text ?? "",
       replyModel: replyModel, reply: branch.last?.message ?? "", timing: .now))
   }
 }

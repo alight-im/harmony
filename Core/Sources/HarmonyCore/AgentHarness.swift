@@ -260,9 +260,14 @@ public actor AgentHarness {
       if let observer = profile.requestObserver { await observer(request, round) }
       let response = try await streamWithFailover(
         request, profile: profile, modelIndex: &modelIndex, round: round, continuation: continuation)
+      // streamWithFailover can switch providers inside a round. Report
+      // the endpoint that answered, including on a handoff to Work.
+      let fallbackIndex = modelIndex == 0 ? nil : modelIndex - 1
+      let answered = fallbackIndex.map { profile.fallbackModels[$0] } ?? profile.model
       usage.append(response.usage)
+      conversation.lastModel = answered.identity
       conversation.contextTokens = AgentContextPolicy.contextTokens(
-        response.usage, provider: profile.model.identity.provider)
+        response.usage, provider: answered.identity.provider)
       if let tokens = conversation.contextTokens {
         continuation.yield(.contextUsed(
           tokens: tokens,
@@ -295,9 +300,10 @@ public actor AgentHarness {
             AgentRunResult(
               sessionID: sessionID,
               text: answer,
-              model: profile.model.identity,
+              model: answered.identity,
               rounds: round,
-              usage: usage
+              usage: usage,
+              fallbackIndex: fallbackIndex
             )
           )
         )
@@ -342,8 +348,8 @@ public actor AgentHarness {
         continuation.yield(
           .completed(
             AgentRunResult(
-              sessionID: sessionID, text: "", model: profile.model.identity, rounds: round, usage: usage,
-              handedOff: true)))
+              sessionID: sessionID, text: "", model: answered.identity, rounds: round, usage: usage,
+              handedOff: true, fallbackIndex: fallbackIndex)))
         return
       }
       // The next step reads what was sent while the tools ran.
