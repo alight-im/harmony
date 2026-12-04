@@ -1,4 +1,4 @@
-#if os(iOS) && DEBUG
+#if os(iOS) && DEBUG && !KIOS
   import Logging
   import ObjectiveC.runtime
   import UIKit
@@ -59,5 +59,13 @@
       }
       logger.info("navigation bar lost its leading margin", metadata: ["leading": "\(leading)", "chain": "\(chain.joined(separator: " | "))"])
     }
+  }
+#elseif os(iOS) && DEBUG
+  /// The replacement-platform margin log. Method replacement is specific to the platform object
+  /// runtime; KiOS owns the navigation-bar implementation directly, so there is no platform hook to
+  /// install here.
+  @MainActor
+  enum NavigationBarMarginLog {
+    static func install() {}
   }
 #endif
