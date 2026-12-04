@@ -1,5 +1,8 @@
 #if os(iOS) && DEBUG
   import Logging
+  #if !KIOS
+    import Darwin
+  #endif
   import QuartzCore
   import UIKit
 
@@ -73,6 +76,26 @@
       if now - start > Self.window { finish() }
     }
 
+    /// Sample the app once per interaction, never on a display tick.
+    private var footprint: String {
+      #if !KIOS
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.stride)
+        let slots = Int(count)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+          pointer.withMemoryRebound(to: integer_t.self, capacity: slots) {
+            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+          }
+        }
+        if status == KERN_SUCCESS { return String(info.phys_footprint) }
+      #endif
+      return "unavailable"
+    }
+
+    func memoryWarning() {
+      logger.warning("Device memory pressure", metadata: ["footprintBytes": "\(footprint)"])
+    }
+
     private func finish() {
       link?.invalidate()
       link = nil
@@ -83,6 +106,7 @@
         "\(label) frames",
         metadata: [
           "frames": "\(frames)",
+          "footprintBytes": "\(footprint)",
           "events": "\(entries.joined(separator: " "))",
           "measurements": "\(totals)",
         ])

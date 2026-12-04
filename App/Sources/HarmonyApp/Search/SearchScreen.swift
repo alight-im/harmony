@@ -16,16 +16,19 @@ struct SearchScreen: View {
   @State private var scope = SearchScope.all
   /// The server's message matches for `query`, once they arrive.
   @State private var messageHits: [MessageSearchHit] = []
-  @State private var searching = false
+  @State private var searchedText = ""
+  @State private var synced = false
+  private var searchText: String { scope.includes(.chat) ? query : "" }
   @FocusState private var fieldFocused: Bool
 
   /// How long typing must pause before the server is asked.
   private static let pause: Duration = .milliseconds(150)
 
   var body: some View {
-    NavigationStack {
+    let matches = results
+    return NavigationStack {
       List {
-        ForEach(results) { result in
+        ForEach(matches) { result in
           Button {
             onOpen(result.destination)
           } label: {
@@ -37,8 +40,8 @@ struct SearchScreen: View {
         }
       }
       .listStyle(.plain)
-      .warmConversationOrder(results.compactMap(\.conversation))
-      .overlay { emptyState }
+      .warmConversationOrder(matches.compactMap(\.conversation))
+      .overlay { if matches.isEmpty { emptyState } }
       .safeAreaInset(edge: .top, spacing: 0) { scopes }
       .searchable(text: $query, prompt: "Search")
       .searchFocused($fieldFocused)
@@ -60,7 +63,7 @@ struct SearchScreen: View {
       #endif
     }
     .onAppear { fieldFocused = true }
-    .task(id: query) { await searchMessages() }
+    .task(id: searchText) { await searchMessages(searchText) }
     .errorBanner(failure.map { "Search failed: \($0)" })
   }
 
@@ -111,6 +114,7 @@ struct SearchScreen: View {
     let words = SearchTerms.words(in: trimmed)
     func matches(_ text: String) -> Bool {
       let folded = SearchTerms.fold(text)
+      if words.isEmpty { return folded.contains(SearchTerms.fold(trimmed)) }
       return words.allSatisfy { folded.contains($0) }
     }
     var found: [SearchResult] = []
@@ -119,7 +123,7 @@ struct SearchScreen: View {
       found += titled.map(SearchResult.init(conversation:))
       let titledIDs = Set(titled.map(\.conversation))
       var seen = Set<String>()
-      found += messageHits
+      found += (searchedText == query ? messageHits : [])
         .filter { !titledIDs.contains($0.conversation) && seen.insert($0.conversation).inserted }
         .map(SearchResult.init(hit:))
     }
@@ -132,38 +136,34 @@ struct SearchScreen: View {
 
   @ViewBuilder
   private var emptyState: some View {
-    if results.isEmpty {
-      if trimmed.isEmpty {
-        ContentUnavailableView("Search chats and files", systemImage: "magnifyingglass")
-      } else if searching {
-        ProgressView().controlSize(.large)
-      } else {
-        ContentUnavailableView.search(text: trimmed)
-      }
+    if trimmed.isEmpty {
+      ContentUnavailableView("Search chats and files", systemImage: "magnifyingglass")
+    } else if scope.includes(.chat), !synced, failure == nil {
+      ContentUnavailableView(app.connectionState == .connected ? "No local matches" : "No offline matches", systemImage: "magnifyingglass")
+    } else {
+      ContentUnavailableView.search(text: trimmed)
     }
   }
 
   /// Follows the server's matches for the current text until it changes.
-  private func searchMessages() async {
-    let text = query
-    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      messageHits = []
-      searching = false
-      return
-    }
-    searching = true
+  private func searchMessages(_ text: String) async {
+    guard !Task.isCancelled else { return }
+    searchedText = text
+    messageHits = []
     failure = nil
+    synced = false
+    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
     do {
       try await Task.sleep(for: Self.pause)
       for try await snapshot in app.connection.search(text) {
+        guard !Task.isCancelled, searchText == text else { return }
         messageHits = snapshot.value.hits
-        if snapshot.isSynced { searching = false }
+        synced = snapshot.isSynced
       }
     } catch is CancellationError {
-      // The text changed or the screen closed: the next search takes over.
       return
     } catch {
-      searching = false
+      guard !Task.isCancelled, searchText == text else { return }
       failure = error.localizedDescription
       Self.logger.error("search failed", metadata: ["error": "\(error)"])
     }

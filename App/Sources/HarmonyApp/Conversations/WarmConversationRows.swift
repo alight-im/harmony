@@ -30,12 +30,13 @@ private struct WarmConversationRow: ViewModifier {
   @State private var held: [String] = []
 
   /// How many rows on either side of one on screen stay warm.
-  static let buffer = 6
+  static let buffer = 2
 
   func body(content: Content) -> some View {
     content
       .onAppear {
         guard let conversation else { return }
+        guard held.isEmpty else { return }
         held = neighbors(of: conversation)
         app.list.hold(held)
       }

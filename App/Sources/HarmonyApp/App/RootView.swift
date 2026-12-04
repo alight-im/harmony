@@ -11,6 +11,14 @@ struct RootView: View {
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
   @Environment(\.scenePhase) private var phase
+  @State private var accounts = AlightAccountMenu(account: DeviceAccount.device.client)
+  @State private var pictures = SavedAccountPictures()
+
+  private struct PictureSelection: Equatable {
+    let base: URL
+    let subjects: [String]
+    let owner: String?
+  }
 
   var body: some View {
     let base = ServerEndpoint(settings).filesBase
@@ -31,6 +39,14 @@ struct RootView: View {
     .alightAccountPasskeyOffer(account: DeviceAccount.device.client)
     .onChange(of: session.state, initial: true) {
       if case .signedIn = session.state { ClerkKeychainItems.removeOnce(defaults: .standard) }
+    }
+    .environment(accounts)
+    .environment(pictures)
+    .task(id: phase == .background) {
+      if phase != .background { await accounts.follow() }
+    }
+    .task(id: PictureSelection(base: base, subjects: accounts.subjects, owner: session.userId)) {
+      await pictures.prepare(subjects: accounts.subjects, base: base)
     }
     .task { await session.followAccount() }
     .onChange(of: phase) { _, phase in

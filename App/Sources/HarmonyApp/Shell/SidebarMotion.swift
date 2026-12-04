@@ -108,7 +108,7 @@ struct SidebarMotion {
     }
   }
 
-  static let openDuration = 410.0
+  static let openDuration = 540.0
   static let closeDuration = 290.0
 
   private var openingPath = true
@@ -136,9 +136,9 @@ struct SidebarMotion {
     guard let releaseVelocity else { return distance * duration }
     let rate = 1 + min(0.45, releaseVelocity / 16)
     guard destination == 1, let anchor else { return (85 + 130 * sqrt(distance)) / rate }
-    let travel = (85 + 130 * cbrt(distance)) / rate
+    let travel = (105 + 175 * cbrt(distance)) / rate
     // A full-width flick may still have a few frames of reveal left.
-    return max(travel, 125 * sqrt(1 - anchor.frame.list))
+    return max(travel, 165 * sqrt(1 - anchor.frame.list))
   }
 
   /// The remaining path, measured from the release rather than from the next layout.
@@ -304,7 +304,7 @@ struct SidebarMotion {
     if opening {
       // Ease a tap into the recorded glide with zero initial velocity.
       // The correction and its first two derivatives vanish at the join.
-      let ramp = 0.17
+      let ramp = 0.21
       let correction = (3.8 * ramp / 3) * pow(max(0, 1 - phase / ramp), 3)
       let travel = dragTravel * (remainder(phase, decay: 3.1, speed: 3.8) - correction)
       // The toolbar and composer move together around the page center.
@@ -315,8 +315,8 @@ struct SidebarMotion {
       return Frame(
         time, -travel,
         1 - coast(9.25, from: swiping ? 8 : 30),
-        1 - coast(7.4, from: swiping ? 16 : 40, until: 245),
-        1 - coast(8.2, from: swiping ? 16 : 40, until: 300),
+        1 - coast(7.4, from: swiping ? 16 : 40, until: duration * 0.60),
+        1 - coast(8.2, from: swiping ? 16 : 40, until: duration * 0.73),
         leading, trailing, 0.951 + 0.049 * scale, 0.64 + 0.36 * coast(9.2, from: 15)
       )
     }

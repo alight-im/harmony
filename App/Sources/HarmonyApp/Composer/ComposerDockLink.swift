@@ -1,4 +1,7 @@
 import Foundation
+#if os(iOS)
+  import UIKit
+#endif
 
 /// Joins the docked composer and the message list behind it.
 ///
@@ -14,6 +17,23 @@ final class ComposerDockLink {
     didSet { if let top { onMove?(top) } }
   }
 
+  #if os(iOS)
+    weak var composer: UIView?
+
+    /// The actual animated position, including interactive keyboard dismissal.
+    var presentedTop: CGFloat? {
+      guard let composer, let window = composer.window,
+            let layer = composer.layer.presentation(), let screen = window.layer.presentation()
+      else { return top }
+      return layer.convert(.zero as CGPoint, to: screen).y
+    }
+  #endif
+
+  /// The greeting can overlap the message list during navigation.
+  var onGreetingMove: ((CGFloat) -> Void)? {
+    didSet { if let top { onGreetingMove?(top) } }
+  }
+
   /// End frame in screen coordinates and UIKit's keyboard animation parameters.
   var onKeyboardFrame: ((CGRect?, TimeInterval, UInt) -> Void)?
 
@@ -22,5 +42,6 @@ final class ComposerDockLink {
     guard self.top.map({ abs($0 - top) > 0.25 }) ?? true else { return }
     self.top = top
     onMove?(top)
+    onGreetingMove?(top)
   }
 }

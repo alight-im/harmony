@@ -12,7 +12,8 @@ import _AuthenticationServices_SwiftUI
 struct ModelLoginsView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.webAuthenticationSession) private var webAuthenticationSession
-  @State private var logins: [ModelLogin] = []
+  @State private var orderedLogins: [ModelLogin]?
+  private var logins: [ModelLogin] { orderedLogins ?? app.modelLogins }
   @State private var signingIn: ModelLoginProvider?
   @Environment(\.showBanner) private var showBanner
   @State private var change: ModelLoginChange?
@@ -42,17 +43,8 @@ struct ModelLoginsView: View {
         onSignIn: { queuedSignIn = $0 },
         onSaveKey: { key in try await app.connection.addModelLoginKey(key) })
     }
-    .task {
-      do {
-        for try await records in app.connection.modelLogins().values {
-          logins = records
-        }
-      } catch is CancellationError {
-        return  // The page closed.
-      } catch {
-        showBanner(.error("Couldn't load the logins: \(error)"))
-      }
-    }
+    .onChange(of: app.modelLogins) { orderedLogins = nil }
+    .errorBanner(app.modelLoginsFailure)
     .task(id: signingIn) {
       guard let provider = signingIn else { return }
       do {
@@ -83,6 +75,7 @@ struct ModelLoginsView: View {
       } catch is CancellationError {
         return  // The change was replaced by another, which runs in its own task.
       } catch {
+        orderedLogins = nil
         showBanner(.error("Couldn't update the logins: \(error.localizedDescription)"))
       }
     }
@@ -122,7 +115,7 @@ struct ModelLoginsView: View {
   /// Shows the new order at once, then saves it.
   private func reorder(_ provider: ModelLoginProvider, to ids: [String]) {
     let moved = ids.compactMap { id in logins.first { $0.login == id } }
-    logins = logins.filter { $0.provider != provider } + moved
+    orderedLogins = logins.filter { $0.provider != provider } + moved
     change = ModelLoginChange(.order(ids))
   }
 

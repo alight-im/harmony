@@ -1,3 +1,4 @@
+import AlightAccountUI
 import Foundation
 import HarmonyClient
 import HarmonyCore
@@ -28,6 +29,11 @@ final class AppModel {
   /// The account's preferences.
   let preferences: PreferencesModel
   /// The models the server offers.
+  let reviewSettings: ReviewSettingsModel
+  let planStore = PlanStore()
+  let passkeys = AlightAccountPasskeysModel(account: DeviceAccount.device.client)
+  private(set) var modelLogins: [ModelLogin] = []
+  private(set) var modelLoginsFailure: String?
   let catalog: ModelCatalogModel
   /// The plugins and skills the Apps page lists.
   let apps = AppsLibrary()
@@ -134,6 +140,7 @@ final class AppModel {
     (preferenceEdits, preferenceEditSink) = AsyncStream.makeStream(of: PreferenceEdit.self, bufferingPolicy: .unbounded)
     list = ConversationListModel(connection: connection, minter: minter)
     preferences = PreferencesModel(connection: connection, minter: minter)
+    reviewSettings = ReviewSettingsModel(connection: connection)
     catalog = ModelCatalogModel(connection: connection)
     workFolders = WorkFoldersModel(connection: connection, minter: minter)
     tunnelDevices = TunnelDevicesModel(connection: connection)
@@ -211,6 +218,8 @@ final class AppModel {
       group.addTask { await self.catalog.run(); return nil }
       group.addTask { await self.workFolders.run(); return nil }
       group.addTask { await self.tunnelDevices.run(); return nil }
+      group.addTask { await self.reviewSettings.run(); return nil }
+      group.addTask { await self.paper.run(); return nil }
       group.addTask { await self.library.run(); return nil }
       group.addTask { await self.memory.run(); return nil }
       group.addTask { await self.observeConnection(); return nil }
@@ -270,9 +279,12 @@ final class AppModel {
   private func observeModelLogins() async {
     do {
       for try await logins in connection.modelLogins().values {
+        modelLogins = logins
+        modelLoginsFailure = nil
         linkedLoginProviders = Set(logins.map(\.provider))
       }
     } catch {
+      if !Task.isCancelled { modelLoginsFailure = error.localizedDescription }
       Self.logger.warning("model logins ended", metadata: ["error": "\(error)"])
     }
   }
@@ -413,7 +425,8 @@ final class AppModel {
 
   func reorderMore(_ order: [String], hidden: Set<String>? = nil) {
     let cards = MoreOrder(visible: order, hidden: hidden ?? hiddenShortcuts)
-    saveLayout(NavigationLayout(order: cards.saved, pins: pinnedDestinations.map(\.rawValue)))
+    let missing = layout.pins.filter { !cards.saved.contains($0) }
+    saveLayout(NavigationLayout(order: cards.saved + missing, pins: layout.pins))
   }
 
   private func saveLayout(_ value: NavigationLayout) {
@@ -433,36 +446,43 @@ final class AppModel {
 
   static let maxPinnedTabs = 2
 
+  func pinnedPlugin(_ id: String) -> Plugin? {
+    apps.installedPlugins.first { $0.id == id && $0.isEnabled && $0.hasUI }
+  }
+
+  private func shortcutTab(_ key: String) -> HarmonyTab? {
+    if let card = MoreDestination(rawValue: key), card.isVisible { return .pinned(card) }
+    guard key.hasPrefix("app/") else { return nil }
+    let id = String(key.dropFirst(4))
+    return pinnedPlugin(id) == nil ? nil : .plugin(id)
+  }
+
   var visibleTabs: [HarmonyTab] {
-    [.home, .bot] + pinnedDestinations.map(HarmonyTab.pinned) + [.more]
+    [.home, .bot] + layout.pins.compactMap(shortcutTab) + [.more]
   }
 
-  func isPinned(_ destination: MoreDestination) -> Bool {
-    pinnedDestinations.contains(destination)
-  }
+  func isPinned(_ destination: MoreDestination) -> Bool { shortcutPinned(destination.rawValue) }
+  func pin(_ destination: MoreDestination) { setPinned(true, key: destination.rawValue) }
+  func unpin(_ destination: MoreDestination) { setPinned(false, key: destination.rawValue) }
 
-  func pin(_ destination: MoreDestination) {
-    guard destination.isVisible, !pinnedDestinations.contains(destination) else { return }
-    var next = pinnedDestinations
-    while next.count >= Self.maxPinnedTabs, let removed = next.first {
-      next.removeFirst()
-      tabRoutes.removeValue(forKey: .pinned(removed))
+  func shortcutPinned(_ key: String) -> Bool { layout.pins.contains(key) }
+
+  func setPinned(_ pinned: Bool, key: String) {
+    guard shortcutPinned(key) != pinned, let tab = shortcutTab(key) else { return }
+    var next = layout.pins.filter { $0 != key }
+    if pinned {
+      while next.count >= Self.maxPinnedTabs {
+        if let removed = shortcutTab(next.removeFirst()) { tabRoutes.removeValue(forKey: removed) }
+      }
+      next.append(key)
+    } else {
+      tabRoutes.removeValue(forKey: tab)
     }
-    next.append(destination)
-    setPinnedDestinations(next)
-  }
-
-  func unpin(_ destination: MoreDestination) {
-    guard pinnedDestinations.contains(destination) else { return }
-    tabRoutes.removeValue(forKey: .pinned(destination))
-    setPinnedDestinations(pinnedDestinations.filter { $0 != destination })
-  }
-
-  private func setPinnedDestinations(_ next: [MoreDestination]) {
     var order = moreOrder
     for card in MoreDestination.ordered("") where !order.contains(card.rawValue) { order.append(card.rawValue) }
+    for id in next where !order.contains(id) { order.append(id) }
     let cards = MoreOrder(visible: order, hidden: hiddenShortcuts)
-    saveLayout(NavigationLayout(order: cards.saved, pins: next.map(\.rawValue)))
+    saveLayout(NavigationLayout(order: cards.saved, pins: next))
   }
 
   /// The tab that owns the current route. Secondary pages stay reachable
@@ -470,6 +490,7 @@ final class AppModel {
   var selectedTab: HarmonyTab {
     let workTab: HarmonyTab = isPinned(.work) ? .pinned(.work) : .more
     switch route {
+    case .plugin(let id): return visibleTabs.contains(.plugin(id)) ? .plugin(id) : .more
     case .overview: return .home
     case .bot: return .bot
     case .more: return .more
@@ -484,7 +505,7 @@ final class AppModel {
       guard let record else { return sectionTab == .pinned(.work) ? workTab : .home }
       return record.kind == .work ? workTab : .home
     case nil:
-      if case .pinned(let card) = sectionTab, !isPinned(card) { return .more }
+      if !visibleTabs.contains(sectionTab) { return .more }
       return sectionTab
     }
   }
@@ -504,7 +525,7 @@ final class AppModel {
     switch tab {
     case .home: mode = .chat
     case .pinned(.work): mode = .work
-    case .bot, .more, .pinned: break
+    case .bot, .more, .pinned, .plugin: break
     }
     if tab == .more {
       route = .more

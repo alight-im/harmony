@@ -370,6 +370,21 @@
       return scrollView
     }
 
+    static func dismantleUIView(_ scrollView: HostingScrollView, coordinator: Coordinator) {
+      let host = coordinator.host
+      if let parent = host.parent {
+        if parent.contentScrollView(for: .top) === scrollView {
+          parent.setContentScrollView(nil, for: .top)
+        }
+        host.willMove(toParent: nil)
+      }
+      scrollView.host = nil
+      host.view.removeFromSuperview()
+      host.removeFromParent()
+      host.rootView = AnyView(EmptyView())
+      coordinator.scrollView = nil
+    }
+
     func updateUIView(_ scrollView: HostingScrollView, context: Context) {
       #if DEBUG
         FrameTimingLog.shared.measure("host-update") {

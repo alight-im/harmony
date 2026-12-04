@@ -17,7 +17,14 @@
   @MainActor
   final class KeyboardFacade {
     let snapshot: UIView
-    private(set) var leadingSnapshot: UIView?
+    private weak var source: UIView?
+
+    /// Draw into the page capture before blurring so the keyboard and page
+    /// share a continuous filter even across their boundary.
+    func draw(in window: UIWindow) -> Bool {
+      guard let source, let host = source.window, host.windowScene === window.windowScene else { return false }
+      return source.drawHierarchy(in: window.convert(frame, from: host), afterScreenUpdates: false)
+    }
     /// The keyboard's frame in its window.
     let frame: CGRect
     private let setAlpha: (CGFloat) -> Void
@@ -55,7 +62,7 @@
       let facade = KeyboardFacade(snapshot: snapshot, frame: frame) {
         setKeyboardAlpha(keyboardClass, selector, $0)
       }
-      facade.leadingSnapshot = source.snapshotView(afterScreenUpdates: false)
+      facade.source = source
       return facade
     }
 
@@ -183,7 +190,7 @@
       self.frame = frame
     }
 
-    var leadingSnapshot: UIView? { nil }
+    func draw(in window: UIWindow) -> Bool { false }
     static func capture() -> KeyboardFacade? { nil }
 
     func hideKeyboard() {}

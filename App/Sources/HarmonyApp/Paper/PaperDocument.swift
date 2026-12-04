@@ -48,6 +48,8 @@ final class PaperDocument {
 
   /// Where the keyboard focus should go next; the target's view takes it.
   private(set) var focusRequest: PaperFocusRequest?
+  /// A mounted editor handles this request directly, without a second scroll.
+  @ObservationIgnored var mountedFocus: PaperFocusRequest?
   /// The block whose text view has the keyboard, set by that view.
   var focusedLineID: String?
   /// Whether the title has the keyboard.

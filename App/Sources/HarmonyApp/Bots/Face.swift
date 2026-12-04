@@ -1,12 +1,12 @@
 import SwiftUI
 import Foundation
 
-/// The Chat Bot's rounded flower and the monochrome cutout used in the tab strip.
+/// The Chat Bot's rounded flower and the monochrome outline used in the tab strip.
 struct Face: View {
   var template = false
 
   #if os(iOS)
-    /// Keep the portrait's silhouette and transparent eyes at tab size.
+    /// Keep the portrait’s outline and eyes at tab size.
     /// The native bar tints the same bitmap in both selection states.
     static let navigationIcon: Image = {
       let renderer = ImageRenderer(content: Face(template: true))
@@ -24,7 +24,8 @@ struct Face: View {
       let side = min(proxy.size.width, proxy.size.height)
       ZStack {
         if template {
-          Petals().fill(.primary)
+          Petals().stroke(.primary, lineWidth: side * 0.055)
+            .padding(side * 0.035)
         } else {
           Petals().fill(RadialGradient(colors: [
             Color(red: 0.41, green: 0.97, blue: 1),
@@ -41,14 +42,13 @@ struct Face: View {
         HStack(spacing: side * 0.066) {
           ForEach(0..<2, id: \.self) { _ in
             Capsule()
-              .fill(Color(white: 0.11))
-              .frame(width: side * 0.15, height: side * (template ? 0.19 : 0.28))
+              .fill(template ? Color.primary : Color(white: 0.11))
+              .frame(width: side * (template ? 0.075 : 0.15), height: side * (template ? 0.19 : 0.28))
               .overlay(alignment: .top) {
                 if !template {
                   Circle().fill(.white).frame(width: side * 0.062).padding(.top, side * 0.055)
                 }
               }
-              .blendMode(template ? .destinationOut : .normal)
           }
         }
         .offset(y: -side * 0.018)

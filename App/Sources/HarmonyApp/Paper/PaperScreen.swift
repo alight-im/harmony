@@ -33,14 +33,7 @@ struct PaperScreen: View {
         columns
       }
     }
-    .task(id: ObjectIdentifier(library.model)) {
-      while !Task.isCancelled {
-        await library.model.run()
-        guard !Task.isCancelled else { break }
-        do { try await Task.sleep(for: .seconds(3)) } catch { break }
-        library.model.dismissFailure()
-      }
-    }
+    .onAppear { library.prepare() }
     .onChange(of: library.pages.first?.owner, initial: true) { library.loadPreferences() }
     .onChange(of: isCompact, initial: true) { _, compact in navigation.adapt(toCompact: compact) }
     .onChange(of: library.failure) { _, failure in

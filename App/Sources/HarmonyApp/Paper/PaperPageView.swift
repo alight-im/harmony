@@ -75,16 +75,19 @@ private struct PaperPageEditor: View {
           blocks
           endArea
         }
-        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .readableColumn()
       }
+      .contentMargins(.horizontal, 20, for: .scrollContent)
+      .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
       .containerBackground(.clear, for: .navigation)
       .scrollDismissesKeyboard(.interactively)
       // The page's large heading is its title: the bar shows it only once
       // the heading has scrolled away, never twice (PAPER.md, A page).
       .scrollRevealedNavigationTitle(document.title.isEmpty ? "Untitled" : document.title, threshold: 80)
-      .onChange(of: document.focusRequest) { _, request in
-        guard case .line(let line)? = request?.target else { return }
+      .task(id: document.focusRequest) {
+        guard let request = document.focusRequest, case .line(let line) = request.target,
+              document.mountedFocus != request, !Task.isCancelled else { return }
         proxy.scrollTo(line, anchor: nil)
       }
       .onAppear {

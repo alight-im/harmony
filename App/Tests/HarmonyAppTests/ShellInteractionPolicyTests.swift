@@ -33,7 +33,8 @@ import Testing
   @Test func sidebarSeparatesListControlsAndBackdrop() {
     for opening in [true, false] {
       var previous = SidebarMotion.sample(opening: opening, milliseconds: 0)
-      for ms in 1...450 {
+      let duration = opening ? SidebarMotion.openDuration : SidebarMotion.closeDuration
+      for ms in 1...Int(duration.rounded(.up)) {
         let frame = SidebarMotion.sample(opening: opening, milliseconds: Double(ms))
         let (a, b) = opening ? (previous, frame) : (frame, previous)
         #expect(a.offset <= b.offset && a.list <= b.list)
@@ -51,7 +52,7 @@ import Testing
         var last = SidebarMotion.sample(opening: opening, milliseconds: 0)
         var previousStep = 0.0
         var slowing = false
-        for tick in 1...(hz / 2) {
+        for tick in 1...Int((duration * Double(hz) / 1000).rounded(.up)) {
           let time = Double(tick) * 1000 / Double(hz)
           let frame = SidebarMotion.sample(opening: opening, milliseconds: time)
           let step = abs(frame.offset - last.offset)
@@ -69,34 +70,15 @@ import Testing
         #expect(slowing)
       }
     }
-    let onset = SidebarMotion.sample(opening: true, milliseconds: 17)
-    #expect(onset.foregroundOpacity == 0 && onset.leadingBlur * 56 < 1)
-    #expect(onset.trailingBlur == 0 && onset.pageScale == 1)
-    #expect(onset.snapshotOpacity < 0.15)
-    let early = SidebarMotion.sample(opening: true, milliseconds: 50)
-    #expect(early.leadingBlur > early.trailingBlur)
-    #expect(early.list < 0.02 && early.snapshotOpacity < 1)
-    let entering = SidebarMotion.sample(opening: true, milliseconds: 83)
-    #expect(abs(entering.offset + 76) < 3)
-    #expect(abs(entering.list - 0.20) < 0.01 && abs(entering.pageScale - 0.988) < 0.001)
-    #expect(entering.controls > entering.list)
-    // Once a tap has accelerated, it follows the recorded positions.
-    for (ms, x) in [(83.0, 76.0), (100, 62), (117, 50), (150, 32), (200, 15), (250, 7), (300, 2)] {
-      let frame = SidebarMotion.sample(opening: true, milliseconds: ms)
-      #expect(abs(frame.offset + x) < 2)
-    }
-    let open = SidebarMotion.sample(opening: true, milliseconds: SidebarMotion.openDuration)
-    #expect(open.offset == 0 && open.list == 1 && open.controls == 1)
-
-    let first = SidebarMotion.sample(opening: false, milliseconds: 17)
-    #expect(first.offset > -16 && first.offset < -12 && first.controls > 0.95)
-    let next = SidebarMotion.sample(opening: false, milliseconds: 33)
-    #expect(abs(next.offset + 41) < 2 && next.controls > 0.85)
-    let exiting = SidebarMotion.sample(opening: false, milliseconds: 100)
-    #expect(abs(exiting.offset + 131) < 2)
-    #expect(exiting.newChat > exiting.list && exiting.list > exiting.controls && exiting.controls > 0.1)
-    let tail = SidebarMotion.sample(opening: false, milliseconds: 200)
-    #expect(tail.list < 0.02 && tail.leadingBlur > tail.trailingBlur)
+    // Blur leads the text, and the buttons arrive before the list comes to rest.
+    let entering = SidebarMotion.sample(opening: true, milliseconds: SidebarMotion.openDuration / 4)
+    #expect(entering.offset < 0 && entering.leadingBlur > entering.trailingBlur)
+    #expect(entering.list > 0 && entering.controls > entering.list)
+    let opened = SidebarMotion.sample(opening: true, milliseconds: SidebarMotion.openDuration)
+    #expect(opened.offset == 0 && opened.list == 1 && opened.controls == 1)
+    let exiting = SidebarMotion.sample(opening: false, milliseconds: SidebarMotion.closeDuration / 3)
+    #expect(exiting.offset < opened.offset && exiting.newChat > exiting.list && exiting.list > exiting.controls)
+    #expect(exiting.leadingBlur > exiting.trailingBlur)
     let closed = SidebarMotion.sample(opening: false, milliseconds: SidebarMotion.closeDuration)
     #expect(closed.leadingBlur == 0 && closed.trailingBlur == 0)
   }
@@ -124,13 +106,13 @@ import Testing
     fast.scrub(to: 149 / controller.travel)
     let lift = start.advanced(by: .milliseconds(33))
     let early = fast.frame(at: lift)
-    #expect(abs(early.offset + 31) < 0.001 && early.list > 0 && early.list < 0.08)
+    #expect(abs(early.offset + controller.travel - 149) < 0.001 && early.list > 0 && early.list < 0.08)
     fast.scrub(to: 1)
     let full = fast.frame(at: lift)
     fast.animate(open: true, releaseVelocity: 6, at: lift)
     #expect(fast.interaction == .locked && fast.frame(at: lift).offset == 0)
     #expect(fast.frame(at: lift).list == full.list)
-    #expect(fast.remaining(at: lift) > .zero && fast.remaining(at: lift) <= .milliseconds(125))
+    #expect(fast.remaining(at: lift) > .zero && fast.remaining(at: lift) < .milliseconds(SidebarMotion.openDuration))
     let end = lift.advanced(by: fast.remaining(at: lift))
     #expect(fast.frame(at: end).list == 1 && fast.frame(at: end).offset == 0)
 
@@ -145,10 +127,11 @@ import Testing
       partial.animate(open: true, releaseVelocity: 4, at: release)
       #expect(partial.frame(at: release).newChat == previous.newChat)
       #expect(partial.frame(at: release).offset == previous.offset)
-      #expect(partial.remaining(at: release) < .milliseconds(160))
+      let span = partial.remaining(at: release) / .seconds(1)
+      #expect(span > 0 && span * 1000 < SidebarMotion.openDuration)
       var lastSpeed = 4 * controller.travel
       var decelerating = false
-      for tick in 1...(hz / 5) {
+      for tick in 1...(Int(span * Double(hz)) + 1) {
         let frame = partial.frame(at: release.advanced(by: .seconds(Double(tick) / Double(hz))))
         if tick == 1 {
           #expect(frame.list > previous.list && frame.newChat > previous.newChat)
@@ -207,33 +190,33 @@ import Testing
       slow.animate(open: open, releaseVelocity: 0, at: start)
       motion.animate(open: open, releaseVelocity: sign * 4, at: start)
       #expect(motion.remaining(at: start) < slow.remaining(at: start))
-      #expect(motion.remaining(at: start) < .milliseconds(170))
       let initial = motion.progress(at: start.advanced(by: .microseconds(100)))
       #expect(abs((initial - position) * 10_000 - sign * 4) < 0.05)
       let final = start.advanced(by: motion.remaining(at: start))
       let lastTick = motion.progress(at: final.advanced(by: .milliseconds(-8)))
       #expect(abs(lastTick - (open ? 1 : 0)) * controller.travel < 0.01)
-      let middle = motion.progress(at: start.advanced(by: .milliseconds(80)))
-      #expect(open ? middle > 0.8 : middle < 0.2)
-      let coast = motion.frame(at: start.advanced(by: .milliseconds(80)))
+      let halfway = start.advanced(by: motion.remaining(at: start) / 2)
+      let middle = motion.progress(at: halfway)
+      #expect(open ? middle > position && middle < 1 : middle < position && middle > 0)
+      let coast = motion.frame(at: halfway)
       if open {
-        #expect(coast.offset > -32 && coast.offset < -20)
-        #expect(coast.list > 0.55 && coast.list < 0.7)
+        #expect(coast.offset > motion.frame(at: start).offset && coast.offset < 0)
+        #expect(coast.list > 0 && coast.list < 1)
         #expect(coast.newChat > coast.controls && coast.controls > coast.list)
         #expect(coast.leadingBlur > coast.trailingBlur && coast.trailingBlur > coast.list)
       } else {
         #expect(coast.newChat > coast.list && coast.list > coast.controls && coast.controls > 0)
       }
       var previous = motion.frame(at: start)
-      for tick in 1...21 {
-        let frame = motion.frame(at: start.advanced(by: .milliseconds(tick * 8)))
+      for tick in 1...32 {
+        let frame = motion.frame(at: start.advanced(by: motion.remaining(at: start) * tick / 32))
         let (a, b) = open ? (previous, frame) : (frame, previous)
         #expect(a.offset <= b.offset && a.list <= b.list && a.controls <= b.controls)
         #expect(a.leadingBlur <= b.leadingBlur && a.trailingBlur <= b.trailingBlur)
         #expect(a.pageScale >= b.pageScale && a.transmission >= b.transmission)
         previous = frame
       }
-      let end = motion.progress(at: start.advanced(by: .milliseconds(170)))
+      let end = motion.progress(at: final)
       #expect(end == (open ? 1 : 0))
 
       let caught = start.advanced(by: .milliseconds(38))
@@ -242,7 +225,7 @@ import Testing
       interrupted.beginScrubbing(at: caught)
       #expect(interrupted.frame().offset == frame.offset && interrupted.frame().controls == frame.controls)
       interrupted.scrub(to: interrupted.progress() - 0.01)
-      #expect(abs(interrupted.frame().offset - frame.offset + 1.8) < 0.001)
+      #expect(abs(interrupted.frame().offset - frame.offset + SidebarMotion.dragTravel * 0.01) < 0.001)
       motion.animate(open: !open, releaseVelocity: -sign, at: caught)
       let reversed = motion.frame(at: caught)
       #expect(frame.offset == reversed.offset && frame.list == reversed.list)

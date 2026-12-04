@@ -18,7 +18,12 @@
       DockView(gap: gap)
     }
 
+    static func dismantleUIView(_ view: DockView, coordinator: ()) {
+      view.detach()
+    }
+
     func updateUIView(_ view: DockView, context: Context) {
+      link.composer = view.host.view
       view.link = link
       view.metrics = metrics
       view.isAboveTabBar = context.environment.popMoreDestination == nil
@@ -191,6 +196,17 @@
           "kbdFrame": "\(KeyboardFacade.currentFrame()?.debugDescription ?? "nil")",
           "hostFrame": "\(KeyboardFacade.inputHostFrame()?.debugDescription ?? "nil")",
         ])
+      }
+
+      func detach() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.removeAll()
+        if link?.composer === host.view { link?.composer = nil }
+        link = nil
+        if host.parent != nil { host.willMove(toParent: nil) }
+        host.view.removeFromSuperview()
+        host.removeFromParent()
+        host.rootView = AnyView(EmptyView())
       }
 
       isolated deinit {

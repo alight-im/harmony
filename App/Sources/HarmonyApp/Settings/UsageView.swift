@@ -8,8 +8,8 @@ import SwiftUI
 struct UsageDetailView: View {
   @Environment(AppModel.self) private var app
   /// The account's linked model logins, each with its usage windows.
-  @State private var logins: [ModelLogin] = []
-  @State private var loginsFailure: String?
+  private var logins: [ModelLogin] { app.modelLogins }
+  private var loginsFailure: String? { app.modelLoginsFailure }
 
   var body: some View {
     AlightSettingsPage {
@@ -34,18 +34,6 @@ struct UsageDetailView: View {
           UsageValueRow(title: "This month", value: Double(spend.monthUsed) / 1_000_000)
           UsageValueRow(title: "All time", value: Double(spend.total) / 1_000_000)
         }
-      }
-    }
-    .task {
-      do {
-        for try await records in app.connection.modelLogins().values {
-          logins = records
-          loginsFailure = nil
-        }
-      } catch is CancellationError {
-        return  // The page closed.
-      } catch {
-        loginsFailure = "\(error)"
       }
     }
     .navigationTitle("Usage and limits")

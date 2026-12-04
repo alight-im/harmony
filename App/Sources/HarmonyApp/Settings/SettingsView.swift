@@ -42,6 +42,11 @@ struct SettingsView: View {
         }
       }
     }
+    .task {
+      async let plans: Void = model.planStore.load()
+      if model.user.organization == nil { await model.passkeys.prepare() }
+      await plans
+    }
   }
 
   @ViewBuilder private var sections: some View {
@@ -96,7 +101,7 @@ struct SettingsView: View {
         if user.organization == nil {
           AlightSettingsLink("Passkeys", systemImage: "person.badge.key") {
             AlightSettingsPage("Passkeys") {
-              AlightAccountPasskeysSection(account: DeviceAccount.device.client)
+              AlightAccountPasskeysSection(model: model.passkeys)
             }
           }
         }

@@ -7,7 +7,7 @@ import CoreGraphics
 @MainActor
 final class DecodedImageCache {
   /// Decoded bytes held at most.
-  private let capacity = 96 * 1024 * 1024
+  private let capacity = 32 * 1024 * 1024
   private var images: [Key: CGImage] = [:]
   /// Least recently used first.
   private var order: [Key] = []
@@ -28,6 +28,7 @@ final class DecodedImageCache {
 
   /// Keeps `image` as the picture of `file` decoded at `maxPixels`.
   func insert(_ image: CGImage, file: String, maxPixels: CGFloat) {
+    guard Self.cost(image) <= capacity else { return }
     let key = Key(file: file, maxPixels: Int(maxPixels))
     if let old = images.updateValue(image, forKey: key) {
       bytes -= Self.cost(old)
@@ -38,6 +39,12 @@ final class DecodedImageCache {
       order.removeFirst()
       if let removed = images.removeValue(forKey: oldest) { bytes -= Self.cost(removed) }
     }
+  }
+
+  func removeAll() {
+    images.removeAll()
+    order.removeAll()
+    bytes = 0
   }
 
   private func touch(_ key: Key) {

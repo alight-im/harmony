@@ -76,6 +76,12 @@ struct RoutedSurfaceContent: View {
       LibraryScreen()
     case .images:
       ImagesScreen()
+    case .plugin(let id):
+      if let app = model.pinnedPlugin(id) {
+        NavigationStack { WasmAppScreen(appID: app.id, name: app.name).pageSidebarToolbar() }
+      } else {
+        MoreScreen()
+      }
     case .apps:
       AppsScreen()
     case .paper:

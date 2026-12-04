@@ -194,8 +194,8 @@ private struct ChatContent: View {
     .task { await model.run() }
     .task(id: action?.id) { await action?.perform(on: model) }
     // PAPER.md, Paper in chats: the pages are only read once an agent used them.
-    .task(id: needsPages) {
-      if needsPages { await app.paper.model.run() }
+    .onChange(of: needsPages, initial: true) { _, needed in
+      if needed { app.paper.prepare() }
     }
     .onChange(of: paperActivity) { _, activity in
       if let activity { paper.follow(activity, library: app.paper) }

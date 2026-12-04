@@ -33,6 +33,15 @@ struct MoreCustomizeScreen: View {
             }
           }
         }
+        ForEach(app.apps.installedPlugins.filter { $0.isEnabled && $0.hasUI }) { plugin in
+          let key = "app/" + plugin.id
+          Toggle(isOn: Binding(
+            get: { app.shortcutPinned(key) },
+            set: { app.setPinned($0, key: key) }
+          )) {
+            Label { Text(plugin.name) } icon: { PluginIconView(icon: plugin.icon, size: 28) }
+          }
+        }
       } header: {
         Text("Tab Bar")
       } footer: {

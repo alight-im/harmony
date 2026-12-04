@@ -55,7 +55,7 @@ struct PaperPageCard: View {
     .padding(10 * scale)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .alightSurface(.page, in: RoundedRectangle(cornerRadius: 6 * scale, style: .continuous))
-    .shadow(color: .black.opacity(0.12), radius: 6 * scale, y: 2 * scale)
+    .shadow(color: .black.opacity(0.12), radius: 12 * scale, y: 2 * scale)
   }
 
   /// The page's first blocks as it reads.

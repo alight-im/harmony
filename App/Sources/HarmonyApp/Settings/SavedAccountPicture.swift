@@ -9,9 +9,9 @@ struct SavedAccountPicture: View {
   let subject: String
   let name: String
   let base: URL
-  @State private var image: CGImage?
+  @Environment(SavedAccountPictures.self) private var pictures
 
-  private static func key(_ subject: String, _ base: URL) -> String {
+  fileprivate static func key(_ subject: String, _ base: URL) -> String {
     "avatar." + RememberedUser.fingerprint(base.absoluteString + "|" + subject).base64EncodedString()
   }
 
@@ -26,7 +26,7 @@ struct SavedAccountPicture: View {
 
   var body: some View {
     Group {
-      if let image {
+      if let image = pictures.image(for: subject, base: base) {
         Image(decorative: image, scale: 1).resizable().scaledToFill()
       } else {
         AlightAccountAvatar(name: name, size: 40)
@@ -35,13 +35,32 @@ struct SavedAccountPicture: View {
     .frame(width: 40, height: 40)
     .clipShape(Circle())
     .accessibilityHidden(true)
-    .task(id: Self.key(subject, base)) {
-      image = nil
-      guard let parts = UserDefaults.standard.stringArray(forKey: Self.key(subject, base)), parts.count == 2,
-            !parts[0].isEmpty, !parts[0].contains("/"), parts[0] != "..", UUID(uuidString: parts[1]) != nil else { return }
-      let url = URL.cachesDirectory.appending(path: "\(AppModel.localDataFolder)/\(parts[0])/files/\(parts[1])")
-      let picture = await Self.read(url)
-      if !Task.isCancelled { image = picture }
+  }
+}
+
+/// One decoded thumbnail per saved account in this window. A server change
+/// or removal immediately evicts entries outside the current account list.
+@MainActor @Observable
+final class SavedAccountPictures {
+  private var thumbnails: [String: (url: URL, image: CGImage)] = [:]
+
+  func image(for subject: String, base: URL) -> CGImage? {
+    thumbnails[SavedAccountPicture.key(subject, base)]?.image
+  }
+
+  func prepare(subjects: [String], base: URL) async {
+    var files: [String: URL] = [:]
+    for subject in subjects {
+      let key = SavedAccountPicture.key(subject, base)
+      guard let parts = UserDefaults.standard.stringArray(forKey: key), parts.count == 2,
+            !parts[0].isEmpty, !parts[0].contains("/"), parts[0] != "..", UUID(uuidString: parts[1]) != nil else { continue }
+      files[key] = URL.cachesDirectory.appending(path: "\(AppModel.localDataFolder)/\(parts[0])/files/\(parts[1])")
+    }
+    guard !Task.isCancelled else { return }
+    thumbnails = thumbnails.filter { files[$0.key] == $0.value.url }
+    for (key, url) in files where thumbnails[key] == nil {
+      guard !Task.isCancelled else { return }
+      if let picture = await Self.read(url), !Task.isCancelled { thumbnails[key] = (url, picture) }
     }
   }
 

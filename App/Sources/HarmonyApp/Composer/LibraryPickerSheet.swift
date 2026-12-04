@@ -11,13 +11,13 @@ struct LibraryPickerSheet: View {
   @Environment(AppModel.self) private var app
 
   var body: some View {
-    LibraryPickerContent(library: LibraryModel(connection: app.connection), onUpload: onUpload, onPick: onPick)
+    LibraryPickerContent(library: app.library, onUpload: onUpload, onPick: onPick)
   }
 }
 
 /// The sheet's content, built around one ``LibraryModel``.
 private struct LibraryPickerContent: View {
-  @State var library: LibraryModel
+  let library: LibraryModel
   let onUpload: () -> Void
   let onPick: ([FileRecord]) -> Void
   @Environment(\.dismiss) private var dismiss
@@ -74,7 +74,6 @@ private struct LibraryPickerContent: View {
         }
       }
     }
-    .task { await library.run() }
   }
 
   @ViewBuilder private var grid: some View {

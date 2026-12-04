@@ -66,6 +66,7 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
   func requestFocusIfNeeded() {
     guard let document, let request = document.focusRequest,
           request.target == .line(lineID), scheduledFocus != request else { return }
+    document.mountedFocus = request
     scheduledFocus = request
     Task { @MainActor [weak self, weak document] in
       guard let self, scheduledFocus == request else { return }

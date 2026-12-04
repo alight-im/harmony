@@ -9,7 +9,7 @@ import SwiftUI
 /// systems the account can review (docs/REVIEW.md, Settings).
 struct CodeReviewSettingsView: View {
   @Environment(AppModel.self) private var app
-  @State private var model: ReviewSettingsModel?
+  private var model: ReviewSettingsModel { app.reviewSettings }
   @State private var reviewers: [ReviewerChoice] = []
   @State private var judge: ReviewerChoice?
   @State private var folder: String?
@@ -60,8 +60,8 @@ struct CodeReviewSettingsView: View {
       }
 
       Section("Version control") {
-        if let systems = model?.systems, !systems.isEmpty {
-          ForEach(systems) { system in
+        if !model.systems.isEmpty {
+          ForEach(model.systems) { system in
             LabeledContent(system.name, value: system.appName)
           }
         } else {
@@ -70,15 +70,10 @@ struct CodeReviewSettingsView: View {
       }
     }
     .navigationTitle("Code Review")
-    .task {
-      let model = ReviewSettingsModel(connection: app.connection)
-      self.model = model
-      await model.run()
-    }
-    .onChange(of: model?.settings, initial: true) { _, settings in load(settings) }
-    .onChange(of: app.preferences.preferences?.homeModel, initial: true) { _, _ in load(model?.settings) }
+    .onChange(of: model.settings, initial: true) { _, settings in load(settings) }
+    .onChange(of: app.preferences.preferences?.homeModel, initial: true) { _, _ in load(model.settings) }
     .task(id: saveRequest) {
-      guard saveRequest != nil, let model, let judge, !reviewers.isEmpty else { return }
+      guard saveRequest != nil, let judge, !reviewers.isEmpty else { return }
       await model.save(
         reviewers: reviewers, judge: judge, folder: folder, at: Int64(Date().timeIntervalSince1970 * 1_000))
     }

@@ -1,7 +1,10 @@
+import Foundation
+
 /// The touch tab bar's permanent destinations and optional shortcut.
 enum HarmonyTab: Hashable {
   case home, bot, more
   case pinned(MoreDestination)
+  case plugin(String)
 
   /// The page a fresh tab opens, or returns to when reselected.
   var root: AppRoute {
@@ -9,6 +12,7 @@ enum HarmonyTab: Hashable {
     case .home: .overview
     case .bot: .bot
     case .more: .more
+    case .plugin(let id): .plugin(id)
     case .pinned(let card): card.route
     }
   }
@@ -18,6 +22,7 @@ enum HarmonyTab: Hashable {
     case .home: "Home"
     case .bot: "Bot"
     case .more: "More"
+    case .plugin: "App"
     case .pinned(let card): card.title
     }
   }
@@ -28,7 +33,8 @@ enum HarmonyTab: Hashable {
     case .home: "house"
     case .bot: nil
     case .more: "circle.grid.2x2"
-    case .pinned(let card): card.symbol
+    case .plugin: "app"
+    case .pinned(let card): card.symbol.replacingOccurrences(of: ".fill", with: "")
     }
   }
 }

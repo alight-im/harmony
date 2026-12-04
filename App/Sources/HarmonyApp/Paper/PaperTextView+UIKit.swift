@@ -18,6 +18,7 @@ import HarmonyCore
       view.delegate = view
       view.backgroundColor = .clear
       view.isScrollEnabled = false
+      view.contentInsetAdjustmentBehavior = .never
       view.textContainerInset = .zero
       view.textContainer.lineFragmentPadding = 0
       // Markdown shortcuts type plain quotes and dashes (PAPER.md, Editing).
@@ -34,7 +35,8 @@ import HarmonyCore
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: PaperUITextView, context: Context) -> CGSize? {
-      guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+      guard let width = proposal.width, width.isFinite else { return nil }
+      guard width > 0 else { return CGSize(width: 0, height: uiView.font?.lineHeight ?? 22) }
       if let manager = uiView.textLayoutManager { manager.ensureLayout(for: manager.documentRange) }
       let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
       return CGSize(width: width, height: max(ceil(fitted.height), uiView.font?.lineHeight ?? 22))

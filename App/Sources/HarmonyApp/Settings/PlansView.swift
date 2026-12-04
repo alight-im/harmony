@@ -7,7 +7,8 @@ import SwiftUI
 /// Stub: the plan and renewal lines, buying and restoring need the server's
 /// account data, so the buttons are disabled.
 struct PlansView: View {
-  @State private var planStore = PlanStore()
+  @Environment(AppModel.self) private var app
+  private var planStore: PlanStore { app.planStore }
   #if os(iOS)
     @State private var managing = false
   #endif
@@ -15,7 +16,7 @@ struct PlansView: View {
 
   var body: some View {
     AlightSettingsPage {
-      if planStore.products.isEmpty, planStore.error == nil {
+      if !planStore.loaded, planStore.error == nil {
         Section { ProgressView().frame(maxWidth: .infinity) }
       }
       ForEach(planStore.products, id: \.id) { product in
@@ -25,8 +26,6 @@ struct PlansView: View {
         footer: planStore.error
           ?? "Plans renew every month until cancelled in your App Store account settings. Buying a plan isn't available yet."
       ) {
-        Button("Restore purchases") {}
-          .disabled(true)
         Button("Manage subscription", action: manage)
       }
     }
@@ -35,7 +34,7 @@ struct PlansView: View {
       .navigationBarTitleDisplayMode(.inline)
       .manageSubscriptionsSheet(isPresented: $managing)
     #endif
-    .task { await planStore.load() }
+    .refreshable { await planStore.load(force: true) }
   }
 
   private func manage() {

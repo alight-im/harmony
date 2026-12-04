@@ -20,6 +20,8 @@ enum AppRoute: Hashable {
   case images
   /// The Apps page: plugins and skills.
   case apps
+  /// An installed app pinned to the tab bar.
+  case plugin(String)
   /// Paper, the account's pages (docs/PAPER.md).
   case paper
   /// The memory profile and pages.

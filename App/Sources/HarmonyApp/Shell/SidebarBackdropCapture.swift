@@ -16,7 +16,7 @@
     private(set) var appearance: ColorScheme = .light
 
     private(set) var generation: UInt64 = 0
-    var hasImage: Bool { pixels != nil }
+    var hasImage: Bool { pixels != nil || prepared != nil }
 
     func clear() {
       generation &+= 1
@@ -24,10 +24,10 @@
       prepared = nil
     }
 
-    func capture(appearance: ColorScheme) {
+    func capture(appearance: ColorScheme, keyboard: KeyboardFacade?) {
       clear()
       self.appearance = appearance
-      pixels = snapshot()
+      pixels = snapshot(keyboard: keyboard)
     }
 
     /// Keep the processed image with the presentation, even if iOS detaches
@@ -40,6 +40,7 @@
         try Task.checkCancellation()
         guard generation == requested, pixels === self.pixels else { return }
         prepared = result
+        self.pixels = nil
       } catch is CancellationError {
         Self.logger.debug("Sidebar backdrop preparation cancelled")
       } catch {
@@ -48,7 +49,7 @@
       }
     }
 
-    private func snapshot() -> CGImage? {
+    private func snapshot(keyboard: KeyboardFacade?) -> CGImage? {
       guard let window = host?.window, !window.bounds.isEmpty,
         window.windowScene?.activationState == .foregroundActive,
         window.rootViewController?.presentedViewController == nil
@@ -60,7 +61,8 @@
       let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
       var drawn = false
       let page = renderer.image { _ in
-        drawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        drawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+        if let keyboard, drawn { drawn = keyboard.draw(in: window) }
       }
       guard drawn, let pixels = page.cgImage else {
         Self.logger.warning("Could not capture the sidebar backdrop; blurring the live page")

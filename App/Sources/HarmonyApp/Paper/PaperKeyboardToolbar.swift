@@ -29,6 +29,12 @@ struct PaperKeyboardToolbar: View {
     .fixedSize(horizontal: false, vertical: true)
     .padding(.horizontal, 12)
     .padding(.bottom, 8)
+    .background {
+      Color.clear.contentShape(Rectangle()).onTapGesture {
+        document.isTitleFocused = false
+        document.endEditing()
+      }
+    }
     #if os(iOS)
       .onChange(of: line) { _, _ in stopListening() }
       .onDisappear { stopListening() }
@@ -48,6 +54,7 @@ struct PaperKeyboardToolbar: View {
       }
       .padding(.horizontal, 4)
       .alightSurface(.glass, in: Capsule())
+      .shadow(color: .black.opacity(0.10), radius: 16, y: 4)
       Spacer(minLength: 0)
       HStack(spacing: 0) {
         Menu { formatting } label: { glyph("textformat", "Format", size) }
@@ -62,6 +69,7 @@ struct PaperKeyboardToolbar: View {
       }
       .padding(.horizontal, 4)
       .alightSurface(.glass, in: Capsule())
+      .shadow(color: .black.opacity(0.10), radius: 16, y: 4)
     }
     .buttonStyle(.plain)
     .tint(.primary)

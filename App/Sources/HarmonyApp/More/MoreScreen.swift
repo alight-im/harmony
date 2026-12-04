@@ -119,6 +119,9 @@ struct MoreScreen: View {
         .padding(.top, 12)
         .padding(.bottom, 24)
       }
+      .onAppear { app.paper.prepare() }
+      .contentShape(Rectangle())
+      .onTapGesture { finishEditing() }
       .scrollIndicators(.hidden)
       .alightSurface(.page)
       .safeAreaInset(edge: .bottom, spacing: 0) { searchSurface }
@@ -142,8 +145,7 @@ struct MoreScreen: View {
         ToolbarItem(placement: .primaryAction) {
           if editing != nil {
             Button {
-              app.reorderMore(items.map(\.id), hidden: hidden)
-              withAnimation(.snappy) { editing = nil }
+              finishEditing()
             } label: {
               Image(systemName: "checkmark").fontWeight(.semibold).frame(minWidth: 42)
             }
@@ -199,7 +201,17 @@ struct MoreScreen: View {
     .matchedTransitionSource(id: item.id, in: cardZoom) { $0.clipShape(MoreCard.shape) }
     .contentShape(.dragPreview, MoreCard.shape)
     .accessibilityAction(named: "Reorder") { beginEditing() }
-    .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in beginEditing() })
+    .contextMenu {
+      if editing == nil {
+        let pinned = app.shortcutPinned(item.id)
+        Button {
+          app.setPinned(!pinned, key: item.id)
+        } label: {
+          Label(pinned ? "Remove from Tab Bar" : "Add to Tab Bar", systemImage: pinned ? "pin.slash" : "pin")
+        }
+        Button("Edit More", systemImage: "square.grid.2x2") { beginEditing() }
+      }
+    }
     label
       .overlay(alignment: .topLeading) {
         if editing != nil {
@@ -220,6 +232,12 @@ struct MoreScreen: View {
         }
       }
       .modifier(MoreJiggle(active: editing != nil && !reduceMotion))
+  }
+
+  private func finishEditing() {
+    guard editing != nil else { return }
+    app.reorderMore(items.map(\.id), hidden: hidden)
+    withAnimation(.snappy) { editing = nil }
   }
 
   private func beginEditing() {
@@ -260,7 +278,9 @@ struct MoreScreen: View {
   /// search rather than filtering only the eight cards, so the control is a
   /// search surface.
   private var searchSurface: some View {
-    Button { presentFromShell(.search) } label: {
+    Button {
+      if editing != nil { finishEditing() } else { presentFromShell(.search) }
+    } label: {
       HStack {
         Image(systemName: "magnifyingglass")
           .font(.title3)
@@ -275,6 +295,7 @@ struct MoreScreen: View {
       .padding(.horizontal, 18)
       .frame(height: 46)
       .composerGlass(radius: 23, resting: true)
+      .shadow(color: .black.opacity(0.09), radius: 16, y: 4)
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)

@@ -3,6 +3,10 @@ import HarmonyClient
 import AlightUIOutsiderUI
 import KwiftDB
 import SwiftUI
+#if os(iOS)
+  import UIKit
+  import Combine
+#endif
 
 /// The app for one signed-in account: opens its replica, runs the data layer
 /// and shows the shell. The connection restarts when the server settings change.
@@ -10,8 +14,16 @@ struct SignedInRoot: View {
   let user: HarmonyUser
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
+  @Environment(\.scenePhase) private var phase
   @State private var model: AppModel?
   @State private var openFailure: String?
+
+  private func releaseMemory(_ model: AppModel) {
+    model.list.setMemoryConstrained(true)
+    model.decodedImages.removeAll()
+    Task.detached(priority: .utility) { BlockCacheBudget.shared.discardIdleBlocks() }
+    if let files = model.files { Task { await files.releaseMemory() } }
+  }
 
   var body: some View {
     let endpoint = ServerEndpoint(settings)
@@ -23,11 +35,37 @@ struct SignedInRoot: View {
           .id(ObjectIdentifier(model))
           #if os(iOS)
             .shakeToSendFeedback()
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+              #if DEBUG
+                FrameTimingLog.shared.memoryWarning()
+              #endif
+              releaseMemory(model)
+            }
+            .onChange(of: phase) { _, value in
+              if value == .background { releaseMemory(model) }
+              if value == .active { model.list.setMemoryConstrained(false) }
+            }
           #endif
           .environment(model)
           .onChange(of: model.preferences.preferences, initial: true) { _, preferences in
             guard let preferences, preferences.owner == user.id else { return }
             SavedAccountPicture.remember(preferences.avatar, for: user)
+          }
+          .task(id: model.preferences.avatar) {
+            guard let file = model.preferences.avatar, let files = model.files else { return }
+            do {
+              let bytes = try await files.data(for: file)
+              for size: CGFloat in [120, 288] {
+                guard !Task.isCancelled else { return }
+                if model.decodedImages.image(file: file, maxPixels: size) == nil,
+                   let image = await AttachmentImageDecoder.image(from: bytes, maxPixels: size) {
+                  model.decodedImages.insert(image, file: file, maxPixels: size)
+                }
+              }
+            } catch {
+              // ProfilePicture can retry when a previously offline file becomes available.
+              return
+            }
           }
           .tint(.primary)
       } else if let openFailure {
@@ -39,6 +77,9 @@ struct SignedInRoot: View {
       }
     }
     .task(id: endpoint) {
+      #if os(iOS)
+        BlockCacheBudget.shared.setLimit(bytes: 24 << 20)
+      #endif
       openFailure = nil
       var recoveredCorruption = false
       do {

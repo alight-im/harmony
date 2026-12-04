@@ -14,6 +14,23 @@ import Observation
 final class PaperLibrary {
   /// The subscription to the pages.
   let model: PagesModel
+  private let demand = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+  func prepare() {
+    demand.continuation.yield(())
+    demand.continuation.finish()
+  }
+
+  func run() async {
+    for await _ in demand.stream {
+      while !Task.isCancelled {
+        await model.run()
+        guard !Task.isCancelled else { return }
+        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        model.dismissFailure()
+      }
+    }
+  }
   /// How Home orders siblings, kept on this device.
   var sort: PaperSort = PaperSort(rawValue: UserDefaults.standard.string(forKey: "paper.sort") ?? "") ?? .manual {
     didSet { UserDefaults.standard.set(sort.rawValue, forKey: "paper.sort") }

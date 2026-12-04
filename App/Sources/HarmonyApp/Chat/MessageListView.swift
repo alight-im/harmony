@@ -133,7 +133,7 @@ struct MessageListView: View {
           #else
             let driver = scrollDriver
             flight?.toWindow = { _, rect in driver.windowRect(rect) }
-            dock?.onMove = { top in driver.composerMoved(to: top) }
+            dock?.onMove = { [weak driver] top in driver?.composerMoved(to: top) }
             // The driver asks only while `hasEarlier` holds.
             let window = $windowSize
             driver.onReachTop = { window.wrappedValue += Self.windowPage }
@@ -237,7 +237,8 @@ struct MessageListView: View {
         .onAppear {
           let origin = frame.frame(in: .global).origin
           flight?.toWindow = { _, rect in rect.offsetBy(dx: origin.x, dy: origin.y) }
-          dock?.onMove = { top in composerTop = top }
+          let target = $composerTop
+          dock?.onMove = { top in target.wrappedValue = top }
         }
       #endif
     }

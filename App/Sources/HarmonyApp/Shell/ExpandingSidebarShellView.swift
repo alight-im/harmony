@@ -516,7 +516,7 @@ struct ExpandingSidebarShellView: View {
         if playback.interaction == .locked && playback.motion.progress() < 0.01 { backdrop.clear() }
         return
       }
-      backdrop.capture(appearance: colorScheme)
+      backdrop.capture(appearance: colorScheme, keyboard: keyboardCapture.facade)
     #endif
   }
 
@@ -546,52 +546,26 @@ struct ExpandingSidebarShellView: View {
       let playback: SidebarPlayback
       let backdrop: SidebarBackdropCapture
       let keyboard: KeyboardFacade?
-      @Environment(\.colorScheme) private var colorScheme
-
       func body(content: Content) -> some View {
         let visible = playback.interaction != .page
-        let useLiveBlur = visible && backdrop.prepared == nil
+        let live = visible && !backdrop.hasImage
         content
-          .blur(radius: useLiveBlur ? 15 * playback.frame.leadingBlur : 0)
-          .overlay {
-            if visible, let page = backdrop.prepared {
-              SidebarPageBlur(page: page, frame: playback.frame, pageBackground: Color(uiColor: .systemBackground))
-                .id(backdrop.generation)
-                .environment(\.colorScheme, backdrop.appearance)
+          .overlay(alignment: .bottom) {
+            if let keyboard {
+              KeyboardSnapshotView(facade: keyboard)
+                .id(ObjectIdentifier(keyboard))
+                .frame(width: keyboard.frame.width, height: keyboard.frame.height)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
           }
+          // With a valid capture, the original stays sharp underneath the
+          // feathered handoff. Never blur the whole live tree during preparation.
+          .blur(radius: live ? 15 * playback.frame.leadingBlur : 0)
           .overlay {
-            // Keep the native snapshot above the opaque page, including
-            // during the handoff back to the real keyboard after closing.
-            if let keyboard {
-              let frame = playback.frame
-              let scheme = !backdrop.hasImage ? colorScheme : backdrop.appearance
-              KeyboardSnapshotView(facade: keyboard)
-                .id(ObjectIdentifier(keyboard))
-                .frame(width: keyboard.frame.width, height: keyboard.frame.height)
-                .blur(radius: (scheme == .dark ? 11 : 15) * frame.trailingBlur)
-                .overlay {
-                  if let leading = keyboard.leadingSnapshot {
-                    KeyboardLeadingLayer(snapshot: leading)
-                      .id(ObjectIdentifier(leading))
-                      .blur(radius: 56 * frame.leadingBlur)
-                      .mask(LinearGradient(colors: [.white, .white, .clear],
-                        startPoint: .leading, endPoint: .trailing))
-                  }
-                }
-                .colorMultiply(scheme == .dark ? Color(white: frame.transmission) : .white)
-                .overlay {
-                  if scheme == .dark {
-                    LinearGradient(colors: [Color(.sRGB, white: 26.0 / 255), .clear],
-                      startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5))
-                      .blendMode(.screen).opacity(frame.leadingBlur)
-                  }
-                }
-                .compositingGroup()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .scaleEffect(frame.pageScale)
+            if visible, let page = backdrop.prepared {
+              SidebarPageBlur(page: page, frame: playback.frame, pageBackground: Color(uiColor: .systemBackground))
+                .environment(\.colorScheme, backdrop.appearance)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }

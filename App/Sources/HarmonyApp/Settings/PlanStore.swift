@@ -28,10 +28,16 @@ final class PlanStore {
   }
 
   /// Loads the products from the App Store.
-  func load() async {
-    guard products.isEmpty else { return }
+  private(set) var loaded = false
+  private var loading = false
+  func load(force: Bool = false) async {
+    guard !loading, force || !loaded else { return }
+    loading = true
+    defer { loading = false }
     do {
       let loaded = try await Product.products(for: Self.tiers.map(Self.productId(for:)))
+      self.loaded = true
+      error = nil
       products = Self.tiers.compactMap { tier in
         loaded.first { $0.id == Self.productId(for: tier) }
       }
