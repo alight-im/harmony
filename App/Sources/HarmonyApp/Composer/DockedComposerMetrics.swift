@@ -22,13 +22,29 @@ final class DockedComposerMetrics {
   /// the keyboard is down.
   static let dockGap: CGFloat = 8
 
-  /// The space between the composer and the compact tab bar.
+  /// The space between the composer's bottom edge and the tab bar
+  /// platter's top edge, as AlightUI's ``FloatingTabBarGeometry`` measures
+  /// the platter.
   static let tabBarSpacing: CGFloat = 10
 
-  /// Raises the resting composer above this window’s compact tab bar.
+  /// How far the composer rises before the platter has been measured once:
+  /// the lift that cleared the native 62-point platter, which clears the
+  /// shorter tuned one too.
+  static let fallbackTabBarLift: CGFloat = 34
+
+  /// How far the native tab bar lifts the composer on touch devices: enough
+  /// for the composer to end ``tabBarSpacing`` above the platter's top edge
+  /// as UIKit actually laid it out (``FloatingTabBarGeometry``). Nothing
+  /// where the bar does not show. The dock's resting place rises by this;
+  /// the keyboard still takes the composer with only ``dockGap`` above it.
   var tabBarLift: CGFloat {
     guard Platform.isTouchDevice else { return 0 }
-    let platterTop = resolvedBottomInset + AlightMetrics.compactTabBarBottomSpacing + AlightMetrics.compactTabBarHeight
+    guard let platterTop = FloatingTabBarGeometry.shared.platterTopFromBottom else {
+      return Self.fallbackTabBarLift
+    }
+    // The dock rests its composer `max(inset, gap) + gap + lift` above the
+    // window's bottom; solve for the composer ending the spacing above the
+    // platter's measured top.
     let resting = max(resolvedBottomInset, Self.dockGap) + Self.dockGap
     return max(0, platterTop + Self.tabBarSpacing - resting)
   }
