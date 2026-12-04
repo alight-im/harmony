@@ -83,6 +83,34 @@ import Testing
     #expect(closed.leadingBlur == 0 && closed.trailingBlur == 0)
   }
 
+  @Test func openingCurvesThroughTheVisibleGlide() {
+    let start = ContinuousClock.now
+    var tap = SidebarMotion()
+    tap.animate(open: true, at: start)
+    var flick = SidebarMotion()
+    flick.beginScrubbing(at: start)
+    flick.scrub(to: 1)
+    let lift = start.advanced(by: .milliseconds(50))
+    let visible = flick.frame(at: lift)
+    flick.animate(open: true, releaseVelocity: 6, at: lift)
+    #expect(flick.frame(at: lift).offset == visible.offset)
+    // A flick that crosses the drawer before the first legible frame
+    // must follow the same glide as a tap, including after lift.
+    var last = visible
+    var steps = [Double]()
+    for tick in 2...7 {
+      let time = start.advanced(by: .milliseconds(50 * tick))
+      let next = flick.frame(at: time)
+      #expect(abs(next.offset - tap.frame(at: time).offset) < 0.001)
+      steps.append(next.offset - last.offset)
+      last = next
+    }
+    #expect(steps.allSatisfy { $0 > 0 })
+    #expect(zip(steps, steps.dropFirst()).allSatisfy { $0 > $1 })
+    #expect(last.list > 0 && last.offset < 0)
+    #expect(flick.frame(at: start.advanced(by: .seconds(1))).offset == 0)
+  }
+
   @Test func cancellingASwipeRetainsItsPresentationFrame() {
     for open in [true, false] {
       var motion = SidebarMotion(open: open)
@@ -106,11 +134,12 @@ import Testing
     fast.scrub(to: 149 / controller.travel)
     let lift = start.advanced(by: .milliseconds(33))
     let early = fast.frame(at: lift)
-    #expect(abs(early.offset + controller.travel - 149) < 0.001 && early.list > 0 && early.list < 0.08)
+    #expect(early.offset < 149 - controller.travel)
+    #expect(early.list > 0 && early.list < 0.08)
     fast.scrub(to: 1)
     let full = fast.frame(at: lift)
     fast.animate(open: true, releaseVelocity: 6, at: lift)
-    #expect(fast.interaction == .locked && fast.frame(at: lift).offset == 0)
+    #expect(fast.interaction == .locked && fast.frame(at: lift).offset == full.offset && full.offset < 0)
     #expect(fast.frame(at: lift).list == full.list)
     #expect(fast.remaining(at: lift) > .zero && fast.remaining(at: lift) < .milliseconds(SidebarMotion.openDuration))
     let end = lift.advanced(by: fast.remaining(at: lift))

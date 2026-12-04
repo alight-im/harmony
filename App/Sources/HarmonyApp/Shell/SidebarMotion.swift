@@ -58,9 +58,9 @@ struct SidebarMotion {
       func inverseBound(_ value: Double, _ threshold: Double) -> Double {
         opening ? max(value, threshold) : min(value, threshold)
       }
-      // During opening, only the reveal is rate limited. The list stays
-      // under the finger, including when UIKit coalesces pan updates.
-      return Frame(milliseconds, opening ? offset : bound(offset, limit.offset), bound(list, limit.list),
+      // Bound the list too. A flick can otherwise put the rows at their
+      // final margin while the text is still transparent.
+      return Frame(milliseconds, bound(offset, limit.offset), bound(list, limit.list),
                    bound(newChat, limit.newChat), bound(controls, limit.controls),
                    bound(leadingBlur, limit.leadingBlur), bound(trailingBlur, limit.trailingBlur),
                    inverseBound(pageScale, limit.pageScale), inverseBound(transmission, limit.transmission),
@@ -197,8 +197,22 @@ struct SidebarMotion {
 
   static let dragTravel = 180.0
 
-  /// During direct manipulation, offset follows the finger. The fixed buttons
-  /// remain visible through a half swipe, then fade near the closed edge.
+  /// Critically damped glide shared by taps and the leading edge of a flick.
+  /// Only taper the subpoint tail, so the final frame reaches rest exactly.
+  private static func openingOffset(milliseconds: Double) -> Double {
+    let rate = 18.915 / 1000
+    let join = 380.0
+    let phase = rate * min(milliseconds, join)
+    let offset = -149.13 * (1 + phase) * exp(-phase)
+    guard milliseconds > join else { return offset }
+    // Match position and velocity at the join and coast monotonically to
+    // rest. Fading the residual separately creates a second speed peak.
+    let slope = rate * phase / (1 + phase)
+    let tail = openDuration - join
+    return offset * pow(max(0, (openDuration - milliseconds) / tail), slope * tail)
+  }
+
+  /// The fixed buttons remain visible through a half swipe, then fade near the closed edge.
   private func dragFrame(_ p: Double, layers: Frame? = nil) -> Frame {
     if let anchor {
       if p == anchor.progress { return anchor.frame }
@@ -216,14 +230,25 @@ struct SidebarMotion {
     let newChat = reveal(openingPath ? 0.22...1 : 0.22...0.55)
     let controls = reveal(openingPath ? 0.14...0.96 : 0.16...0.51)
     // A pan begins several points into the touch. Ease the backdrop in from
-    // zero velocity without applying that easing to the finger's position.
+    // zero velocity independently of the list's horizontal path.
     let spread = p * p * (2 - p)
     return Frame(0, (p - 1) * Self.dragTravel, list, newChat, controls,
                  spread * (1.3 - 0.3 * spread), spread, 1 - 0.049 * spread, 1 - 0.36 * spread)
   }
 
   mutating func animate(open: Bool, releaseVelocity: Double? = nil, at now: ContinuousClock.Instant = .now) {
-    let continuing = !open && !openingPath && start == nil && remaining(at: now) > .zero ? swipeStart : nil
+    // Continue the original clock across lift. Restarting from the touch
+    // position skips the visible glide when the pan outruns the reveal.
+    let continuing = swipeStart.flatMap { began -> ContinuousClock.Instant? in
+      guard open == openingPath, start == nil, remaining(at: now) > .zero else { return nil }
+      if open {
+        let elapsed = began.duration(to: now) / .milliseconds(1)
+        // Slower pans are behind the glide. Preserve their own velocity
+        // instead of making them catch the moving boundary after lift.
+        guard dragFrame(position).offset >= Self.openingOffset(milliseconds: elapsed) else { return nil }
+      }
+      return began
+    }
     let current = continuing == nil ? frame(at: now) : dragFrame(position)
     pause(at: now)
     if let continuing {
@@ -249,19 +274,19 @@ struct SidebarMotion {
   func frame(at now: ContinuousClock.Instant = .now) -> Frame {
     let progress = progress(at: now)
     if interactive {
+      var released: Frame?
       var layers: Frame?
       if let start, let releaseVelocity, now > start {
         let phase = min(1, start.duration(to: now) / .milliseconds(settleMilliseconds))
         if destination == 1, let anchor {
           let travel = distance > 0 ? (progress - position) / distance : 0
-          return anchor.frame.finishOpening(travel: travel, phase: phase, speed: min(1.4, releaseVelocity / 4))
-        }
-        if progress != destination {
+          released = anchor.frame.finishOpening(travel: travel, phase: phase, speed: min(1.4, releaseVelocity / 4))
+        } else if progress != destination {
           let time = phase * (0.4 + 0.6 * phase) * Self.closeDuration
           layers = Self.sample(opening: false, milliseconds: time)
         }
       }
-      let frame = dragFrame(progress, layers: layers)
+      let frame = released ?? dragFrame(progress, layers: layers)
       guard let swipeStart else { return frame }
       let time = swipeStart.duration(to: now) / .milliseconds(1)
       guard time < duration else { return frame }
@@ -289,8 +314,7 @@ struct SidebarMotion {
     return pow(1 - t, decay) * (1 + (decay - speed) * t + curvature * t * t)
   }
 
-  /// The opening list is still 76 points from rest when the text becomes
-  /// legible. Its long coast continues after the buttons finish appearing.
+  /// The list coasts to its margin after the buttons finish appearing.
   static func sample(opening: Bool, milliseconds: Double, swiping: Bool = false) -> Frame {
     let duration = opening ? openDuration : closeDuration
     let time = min(duration, max(0, milliseconds))
@@ -302,18 +326,13 @@ struct SidebarMotion {
     // takes ownership. Both converge on the same long deceleration.
     let phase = time / duration
     if opening {
-      // Ease a tap into the recorded glide with zero initial velocity.
-      // The correction and its first two derivatives vanish at the join.
-      let ramp = 0.21
-      let correction = (3.8 * ramp / 3) * pow(max(0, 1 - phase / ramp), 3)
-      let travel = dragTravel * (remainder(phase, decay: 3.1, speed: 3.8) - correction)
       // The toolbar and composer move together around the page center.
       // A pan has passed the touch threshold before its first visible frame.
       let scale = swiping ? pow(1 - phase, 2.6) : coast(8.4, from: 17)
       let leading = swiping ? 1 - pow(1 - phase, 2.9) : 1 - coast(9.4, from: 8)
       let trailing = swiping ? 1 - pow(1 - phase, 1.75) : 1 - coast(9, from: 18)
       return Frame(
-        time, -travel,
+        time, openingOffset(milliseconds: time),
         1 - coast(9.25, from: swiping ? 8 : 30),
         1 - coast(7.4, from: swiping ? 16 : 40, until: duration * 0.60),
         1 - coast(8.2, from: swiping ? 16 : 40, until: duration * 0.73),
