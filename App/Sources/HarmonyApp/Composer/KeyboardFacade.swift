@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) && !KIOS
   import Logging
   import ObjectiveC.runtime
   import UIKit
@@ -162,5 +162,33 @@
       guard let method = class_getClassMethod(cls, NSSelectorFromString(name)) else { return nil }
       return unsafeBitCast(method_getImplementation(method), to: type)
     }
+  }
+#elseif os(iOS)
+  import UIKit
+
+  /// The replacement-platform keyboard facade. KiOS draws and owns keyboard presentation in the
+  /// application's own process rather than through a separate system keyboard object, so there is no
+  /// foreign keyboard view for this facade to snapshot, hide or restore. Capture deliberately fails and
+  /// callers use their ordinary keyboard path.
+  @MainActor
+  final class KeyboardFacade {
+    let snapshot: UIView
+    /// The keyboard's frame in its window.
+    let frame: CGRect
+
+    private init(snapshot: UIView, frame: CGRect) {
+      self.snapshot = snapshot
+      self.frame = frame
+    }
+
+    static func capture() -> KeyboardFacade? { nil }
+
+    func hideKeyboard() {}
+
+    func close() {}
+
+    static func currentFrame() -> CGRect? { nil }
+
+    static func inputHostFrame() -> CGRect? { nil }
   }
 #endif
