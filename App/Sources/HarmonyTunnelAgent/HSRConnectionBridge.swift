@@ -102,6 +102,17 @@ struct HSRConnectionBridge: Sendable {
     appID: String, operation: String, payload: Data, connection: HarmonyConnection
   ) async throws -> Data {
     switch operation {
+    case "settings.navigationLayout", "settings.setNavigationLayout":
+      guard appID.isEmpty else { throw HSRCapabilityError.appDataUnavailable }
+      let current = try await Self.preferences(connection)
+      if operation == "settings.navigationLayout" {
+        return try JSONEncoder().encode(current.navigationLayout ?? NavigationLayout(order: [], pins: []))
+      }
+      var save = PreferencesSave(keeping: current, at: TunnelAgent.now())
+      save.navigationLayout = try JSONDecoder().decode(NavigationLayout.self, from: payload)
+      try await connection.savePreferences(save)
+      return try JSONEncoder().encode(true)
+
     case "settings.autoSyncWorkspaces":
       let preferences = try await Self.preferences(connection)
       return try JSONEncoder().encode(preferences.autoSyncWorkspaces ?? false)

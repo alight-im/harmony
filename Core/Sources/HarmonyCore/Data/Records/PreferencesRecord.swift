@@ -1,3 +1,14 @@
+/// Ordered More destinations and pinned tabs for one Harmony account.
+public struct NavigationLayout: Codable, Equatable, Sendable {
+  public var order: [String]
+  public var pins: [String]
+
+  public init(order: [String], pins: [String]) {
+    self.order = order
+    self.pins = pins
+  }
+}
+
 /// A favorite model and the thinking level it is used with.
 public struct FavoriteModel: Codable, Sendable, Hashable {
   public var route: ModelRoute
@@ -37,6 +48,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
   public var avatar: String?
   /// Whether to sync a Work folder after an otherwise idle turn; nil is off.
   public var autoSyncWorkspaces: Bool?
+  /// Omitted by older clients. An empty pins array explicitly clears pins.
+  public var navigationLayout: NavigationLayout?
 
   /// Whether `provider`'s conversations stay on the login they started on.
   public func keepsConversations(on provider: ModelLoginProvider) -> Bool {
@@ -56,7 +69,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     updated: Int64 = 0,
     loginAffinity: [ModelLoginProvider]? = nil,
     avatar: String? = nil,
-    autoSyncWorkspaces: Bool? = nil
+    autoSyncWorkspaces: Bool? = nil,
+    navigationLayout: NavigationLayout? = nil
   ) {
     self.owner = owner
     self.homeModel = homeModel
@@ -71,5 +85,6 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     self.loginAffinity = loginAffinity
     self.avatar = avatar
     self.autoSyncWorkspaces = autoSyncWorkspaces
+    self.navigationLayout = navigationLayout
   }
 }

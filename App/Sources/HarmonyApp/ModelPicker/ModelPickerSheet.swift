@@ -176,8 +176,7 @@ struct ModelPickerSheet: View {
   /// Holds an empty picker at about half the screen.
   private var emptyState: some View {
     ContentUnavailableView(
-      "No Favorites Yet", systemImage: "star",
-      description: Text("Open More models and add the ones you use."))
+      "No Favorites Yet", systemImage: "star")
       .frame(minHeight: 220)
   }
 

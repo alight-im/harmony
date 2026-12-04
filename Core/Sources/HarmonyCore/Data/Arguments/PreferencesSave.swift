@@ -17,6 +17,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
   public var avatar: String?
   /// Whether to sync a Work folder after an idle turn; nil keeps the stored choice.
   public var autoSyncWorkspaces: Bool?
+  /// Omitted by older clients. An empty pins array explicitly clears pins.
+  public var navigationLayout: NavigationLayout?
 
   public init(
     homeModel: ModelRoute? = nil,
@@ -30,7 +32,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     at: Int64,
     loginAffinity: [ModelLoginProvider]? = nil,
     avatar: String? = nil,
-    autoSyncWorkspaces: Bool? = nil
+    autoSyncWorkspaces: Bool? = nil,
+    navigationLayout: NavigationLayout? = nil
   ) {
     self.homeModel = homeModel
     self.homeThinking = homeThinking
@@ -44,6 +47,7 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     self.loginAffinity = loginAffinity
     self.avatar = avatar
     self.autoSyncWorkspaces = autoSyncWorkspaces
+    self.navigationLayout = navigationLayout
   }
 
   /// A save of `record` as it is, at `at`: the starting point for changing

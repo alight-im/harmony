@@ -1,36 +1,37 @@
 import AlightUIOutsiderUI
 import SwiftUI
 
-/// One large More-grid card: its name in the top-left and a single colored
-/// symbol resting toward the lower-left, with a springy press response.
+/// A More shortcut is also the source of its return transition.
 struct MoreCard: View {
   let title: String
   let systemImage: String
   let color: Color
+  var icon: PluginIcon?
   let action: () -> Void
 
   var body: some View {
     Button(action: action) {
-      VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 10) {
+        if let icon {
+          PluginIconView(icon: icon, size: 30)
+        } else {
+          Image(systemName: systemImage)
+          .font(.title3.weight(.medium))
+          .foregroundStyle(color)
+          .frame(width: 26)
+        }
         Text(title)
           .font(.headline)
           .foregroundStyle(.primary)
           .lineLimit(1)
-        Spacer(minLength: 0)
-        Image(systemName: systemImage)
-          .font(.system(size: 30, weight: .regular))
-          .foregroundStyle(color)
-          .frame(width: 42, height: 42, alignment: .leading)
+          .minimumScaleFactor(0.82)
       }
-      .padding(.horizontal, 18)
-      .padding(.top, 15)
-      .padding(.bottom, 12)
-      .frame(maxWidth: .infinity)
-      .frame(height: 116)
-      .contentShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+      .padding(.horizontal, 12)
+      .frame(maxWidth: .infinity, minHeight: 60)
+      .contentShape(Capsule())
     }
     .buttonStyle(MoreCardButtonStyle())
-    .alightSurface(.raised, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+    .alightSurface(.glass, in: Capsule())
     .accessibilityLabel(title)
   }
 }

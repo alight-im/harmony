@@ -18,7 +18,7 @@ enum AlightAccountKeychainGroup {
     let shared = AlightAccountConfiguration.sharedKeychainAccessGroup
     let probe: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "com.sundaycloud.alight.account",
+      kSecAttrService as String: "im.alight.account.group-probe",
       kSecAttrAccessGroup as String: shared,
       kSecUseDataProtectionKeychain as String: true,
       kSecMatchLimit as String: kSecMatchLimitOne,
@@ -38,7 +38,7 @@ enum AlightAccountKeychainGroup {
   private static func ownGroup() -> String? {
     let item: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
-      kSecAttrService as String: "ai.sunday.harmony.keychain-group-probe",
+      kSecAttrService as String: "im.alight.harmony.keychain-group-probe",
       kSecAttrAccount as String: "probe",
       kSecUseDataProtectionKeychain as String: true,
     ]

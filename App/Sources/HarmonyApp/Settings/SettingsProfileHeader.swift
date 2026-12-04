@@ -25,9 +25,9 @@ struct SettingsProfileHeader: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Edit profile picture")
-      .sheet(isPresented: $isEditingPicture) {
-        ProfilePictureSheet(name: user.displayName)
-      }
+    }
+    .sheet(isPresented: $isEditingPicture) {
+      ProfilePictureSheet(name: user.displayName)
     }
   }
 }

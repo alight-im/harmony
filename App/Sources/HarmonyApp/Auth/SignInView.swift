@@ -16,9 +16,7 @@ struct SignInView: View {
 
   var body: some View {
     AlightSignInPage(
-      wordmark: "HarmonyAI",
-      headline: "Every model.\nOne place to think.",
-      subtitle: "A powerful harness for the best models. Chat, remember, and get real work done.",
+      wordmark: "Alight", headline: "Sign In", subtitle: "",
       environment: environment,
       account: DeviceAccount.device.client
     ) { _ in

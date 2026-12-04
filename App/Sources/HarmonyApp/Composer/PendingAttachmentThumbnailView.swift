@@ -26,12 +26,14 @@ struct PendingAttachmentThumbnailView: View {
         .animation(.easeOut(duration: 0.2), value: upload)
       Button(action: remove) {
         Image(systemName: "xmark.circle.fill")
-          .font(.body)
+          .font(.system(size: 27, weight: .medium))
           .symbolRenderingMode(.palette)
-          .foregroundStyle(.white, .black.opacity(0.55))
+          .foregroundStyle(.white, .black.opacity(0.72))
+          .frame(width: 44, height: 44)
+          .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .padding(4)
+      .offset(x: 4, y: -4)
       .accessibilityLabel("Remove \(attachment.filename)")
     }
     .task(id: attachment.id) {

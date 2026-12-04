@@ -15,11 +15,13 @@ struct PaperPageView: View {
   var body: some View {
     if let page = library.page(pageID) {
       PaperPageEditor(page: page, navigation: navigation, library: library, onAskAI: onAskAI)
-        .id(pageID)
+        .id([page.owner, pageID])
+    } else if let failure = library.model.failure {
+      ContentUnavailableView("Couldn’t load the page", systemImage: "wifi.exclamationmark", description: Text(failure.localizedDescription))
     } else if !library.isSynced {
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
-      ContentUnavailableView("Page Not Found", systemImage: "doc.questionmark", description: Text("It was deleted."))
+      ContentUnavailableView("Page Not Found", systemImage: "doc.questionmark")
     }
   }
 }
@@ -35,6 +37,10 @@ private struct PaperPageEditor: View {
   @State private var linkURL = ""
   @State private var isAskingLink = false
   @State private var isMentioning = false
+  @Environment(SessionManager.self) private var session
+  #if os(iOS)
+    @State private var picker = PaperImport()
+  #endif
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dismiss) private var dismiss
 
@@ -53,6 +59,20 @@ private struct PaperPageEditor: View {
             action = PaperPageAction(kind: .icon, page: document.stored)
           }
           topDropZone
+          #if os(iOS)
+            if document.lines.allSatisfy({ $0.kind == .text && $0.text.isEmpty }) {
+              Button { picker.begin(.image, document: document) } label: {
+                Image(systemName: "photo.badge.plus")
+                  .foregroundStyle(.secondary)
+                  .frame(maxWidth: .infinity, minHeight: 116)
+                  .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+                  .overlay { RoundedRectangle(cornerRadius: 9).stroke(.tertiary, style: StrokeStyle(dash: [4, 4])) }
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel("Add an image")
+              .padding(.bottom, 14)
+            }
+          #endif
           blocks
           endArea
         }
@@ -75,7 +95,19 @@ private struct PaperPageEditor: View {
     }
     .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
     .overlay { PaperPageStatusBanner(document: document) }
+    #if os(iOS)
+      .navigationBarBackButtonHidden(navigation.isCompact)
+      .modifier(PaperPickers(document: document, picker: picker))
+    #endif
     .toolbar { toolbar }
+    .onChange(of: document.shortcut) { _, value in
+      guard let value else { return }
+      document.shortcut = nil
+      switch value {
+      case .insert: showMenu(PaperBlockMenuRequest(lineID: document.focusedLineID, mode: .insert))
+      case .mention: isMentioning = true
+      }
+    }
     .paperPageActions($action, library: library, document: document) { deleted in
       navigation.forget(deleted)
     }
@@ -91,7 +123,14 @@ private struct PaperPageEditor: View {
       }
     }
     .task(id: document.revision) { await document.saveAfterPause() }
-    .onChange(of: library.page(document.pageID)) { _, record in document.receive(record) }
+    .onChange(of: library.page(document.pageID)) { _, record in
+      if library.isSynced || (record?.version ?? 0) > document.stored.version {
+        document.receive(record)
+      }
+    }
+    .onChange(of: library.isSynced) { _, synced in
+      if synced { document.receive(library.page(document.pageID)) }
+    }
     .onChange(of: scenePhase) { _, phase in
       if phase != .active { Task { await document.save() } }
     }
@@ -135,6 +174,11 @@ private struct PaperPageEditor: View {
   private var endArea: some View {
     Color.clear
       .frame(height: 160)
+      .overlay(alignment: .topLeading) {
+        if document.lines.isEmpty {
+          Text("Type / for commands or @ for mentions").foregroundStyle(.secondary)
+        }
+      }
       .contentShape(Rectangle())
       .onTapGesture { document.focusEnd() }
       .accessibilityLabel("Add a block at the end")
@@ -151,7 +195,7 @@ private struct PaperPageEditor: View {
           .transition(.move(edge: .bottom).combined(with: .opacity))
       } else if document.isSelecting {
         PaperSelectionBar(document: document)
-      } else if document.focusedLineID != nil {
+      } else {
         PaperKeyboardToolbar(
           document: document,
           onAskAI: askAI,
@@ -162,9 +206,11 @@ private struct PaperPageEditor: View {
           },
           onMention: { isMentioning = true },
           onOpenPage: { navigation.open($0) },
-          onHideKeyboard: endEditing)
-      } else if navigation.isCompact, !document.isTitleFocused {
-        PaperBottomBar(onNewPage: newPage)
+          onMedia: { action in
+            #if os(iOS)
+              picker.begin(action, document: document)
+            #endif
+          })
       }
     }
     .animation(.snappy, value: menu)
@@ -206,31 +252,44 @@ private struct PaperPageEditor: View {
 
   @ToolbarContentBuilder
   private var toolbar: some ToolbarContent {
-    // As in Notion: while typing, undo and redo, and no Done (the keyboard
-    // toolbar puts the keyboard away); otherwise the favorite star and the
-    // "…" menu (PAPER.md, A page).
-    if isEditing {
-      ToolbarItemGroup(placement: .primaryAction) {
-        Button("Undo", systemImage: "arrow.uturn.backward", action: document.undo)
-          .disabled(!document.canUndo)
-          .keyboardShortcut("z", modifiers: .command)
-        Button("Redo", systemImage: "arrow.uturn.forward", action: document.redo)
-          .disabled(!document.canRedo)
-          .keyboardShortcut("z", modifiers: [.command, .shift])
-      }
-    } else {
-      ToolbarItemGroup(placement: .primaryAction) {
-        Button(
-          library.isFavorite(document.pageID) ? "Remove from Favorites" : "Add to Favorites",
-          systemImage: library.isFavorite(document.pageID) ? "star.fill" : "star"
-        ) { library.toggleFavorite(document.pageID) }
-        Menu("More", systemImage: "ellipsis") { pageMenu }
+    ToolbarItem(placement: .cancellationAction) {
+      Button("Close", systemImage: "xmark") {
+        endEditing()
+        Task {
+          await document.save()
+          guard !document.isDirty else { return }
+          if navigation.isCompact { dismiss() } else { navigation.selection = nil }
+        }
       }
     }
+    if document.canUndo {
+      ToolbarItem(placement: .topBarLeading) {
+        Button("Undo", systemImage: "arrow.uturn.backward", action: document.undo)
+          .keyboardShortcut("z", modifiers: .command)
+      }
+    }
+    ToolbarItem(placement: .primaryAction) {
+      Menu {
+        pageMenu
+      } label: {
+        if case .signedIn(let user) = session.state {
+          SidebarProfileButton.picture(for: user)
+            .frame(width: 32, height: 32)
+            .clipShape(Circle())
+        } else {
+          Image(systemName: "person.crop.circle")
+        }
+      }
+      .accessibilityLabel("Page options")
+    }
+    ToolbarItem(placement: .confirmationAction) {
+      Button("Done") {
+        endEditing()
+        Task { await document.save() }
+      }
+      .buttonStyle(.borderedProminent)
+    }
   }
-
-  /// Whether a block or the title has the keyboard.
-  private var isEditing: Bool { document.focusedLineID != nil || document.isTitleFocused }
 
   /// Puts the keyboard away, from a block or the title.
   private func endEditing() {
@@ -241,6 +300,14 @@ private struct PaperPageEditor: View {
   @ViewBuilder
   private var pageMenu: some View {
     let page = document.stored
+    Button("Redo", systemImage: "arrow.uturn.forward", action: document.redo)
+      .disabled(!document.canRedo)
+      .keyboardShortcut("z", modifiers: [.command, .shift])
+    Button(library.isFavorite(document.pageID) ? "Remove from Favorites" : "Add to Favorites",
+           systemImage: library.isFavorite(document.pageID) ? "star.fill" : "star") {
+      library.toggleFavorite(document.pageID)
+    }
+    Button("New Page", systemImage: "square.and.pencil", action: newPage)
     Button("Add Page Inside", systemImage: "plus") {
       Task {
         guard let child = await document.addPageInside() else { return }
@@ -279,7 +346,8 @@ private struct PaperPageEditor: View {
   private func askAI() {
     Task {
       await document.save()
-      onAskAI(library.page(document.pageID) ?? document.stored)
+      guard !document.isDirty else { return }
+      onAskAI(document.stored)
     }
   }
 

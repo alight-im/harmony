@@ -38,9 +38,9 @@
       if let order {
         Text("\(order)")
           .font(.system(size: 13, weight: .bold))
-          .foregroundStyle(.white)
+          .foregroundStyle(.black)
           .frame(width: 24, height: 24)
-          .alightSurface(.tinted(Color.alightAccent), in: Circle())
+          .alightSurface(.tinted(Color.primary), in: Circle())
           .overlay(Circle().stroke(.white, lineWidth: 1.5))
       }
     }

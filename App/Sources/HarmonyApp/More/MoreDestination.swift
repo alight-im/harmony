@@ -30,16 +30,9 @@ enum MoreDestination: String, CaseIterable, Hashable, Identifiable {
     }
   }
 
-  var color: Color {
-    switch self {
-    case .work: .orange
-    case .paper: .yellow
-    case .projects, .space: .blue
-    case .images: .cyan
-    case .plugins: .mint
-    case .customize: .purple
-    }
-  }
+  var color: Color { .primary }
+
+  var isVisible: Bool { self != .images && self != .customize }
 
   var route: AppRoute {
     switch self {
@@ -57,6 +50,6 @@ enum MoreDestination: String, CaseIterable, Hashable, Identifiable {
   static func ordered(_ saved: String) -> [Self] {
     var seen = Set<Self>()
     return (saved.split(separator: ",").compactMap { Self(rawValue: String($0)) } + allCases)
-      .filter { seen.insert($0).inserted }
+      .filter { $0.isVisible && seen.insert($0).inserted }
   }
 }

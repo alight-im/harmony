@@ -52,7 +52,7 @@
         device: device, name: Host.current().localizedName ?? "Mac", platform: .macOS,
         keyHash: Data(SHA256.hash(data: key)).base64URLText, at: minter.now()))
       try TunnelCredentials(
-        owner: owner, device: device, key: key.base64URLText, host: endpoint.host, port: endpoint.port,
+        owner: owner, device: device, key: key.base64URLText, host: endpoint.syncHost, port: endpoint.port,
         trustRoots: endpoint.trustRoots
       ).save()
       // Registering again restarts the agent with the new key.

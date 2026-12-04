@@ -14,6 +14,9 @@ final class ComposerDockLink {
     didSet { if let top { onMove?(top) } }
   }
 
+  /// End frame in screen coordinates and UIKit's keyboard animation parameters.
+  var onKeyboardFrame: ((CGRect?, TimeInterval, UInt) -> Void)?
+
   /// Records a new top edge.
   func moved(to top: CGFloat) {
     guard self.top.map({ abs($0 - top) > 0.25 }) ?? true else { return }

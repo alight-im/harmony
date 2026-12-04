@@ -3,10 +3,7 @@ import Foundation
 import HarmonyCore
 import SwiftUI
 
-/// The top of a page: breadcrumbs, the large icon when it has one, and the
-/// title, edited in place, as Notes sets its first line (PAPER.md, A page).
-/// A page without an icon shows no placeholder: Change Icon is in the "…"
-/// menu.
+/// Editable title and icon, with breadcrumbs for nested pages.
 struct PaperPageHeader: View {
   let document: PaperDocument
   let navigation: PaperNavigation
@@ -16,16 +13,20 @@ struct PaperPageHeader: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       breadcrumbs
-      if document.icon != nil {
+      HStack(alignment: .firstTextBaseline, spacing: 5) {
         Button(action: onChangeIcon) {
-          PaperPageIcon(icon: document.icon, size: 52)
+          if document.icon != nil {
+            PaperPageIcon(icon: document.icon, size: 28)
+          } else {
+            Image(systemName: "face.smiling.inverse").foregroundStyle(.secondary)
+          }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Change icon")
-      }
+        .padding(.leading, -12)
 
-      TextField("Untitled", text: titleBinding, axis: .vertical)
-        .font(.largeTitle.bold())
+        TextField("Untitled page", text: titleBinding, axis: .vertical)
+        .font(.title.bold())
         .textFieldStyle(.plain)
         .focused($isTitleFocused)
         .onChange(of: isTitleFocused) { _, focused in
@@ -39,6 +40,7 @@ struct PaperPageHeader: View {
         .onChange(of: document.focusRequest) { _, request in
           if request?.target == .title { isTitleFocused = true }
         }
+      }
     }
     .padding(.top, 8)
     .padding(.bottom, 12)
@@ -47,7 +49,7 @@ struct PaperPageHeader: View {
   /// The title; Return in it moves to the first block.
   private var titleBinding: Binding<String> {
     Binding(
-      get: { document.title },
+      get: { document.title == "Untitled" && document.stored.title == "Untitled" ? "" : document.title },
       set: { newValue in
         if newValue.contains(where: \.isNewline) {
           document.setTitle(newValue.filter { !$0.isNewline })

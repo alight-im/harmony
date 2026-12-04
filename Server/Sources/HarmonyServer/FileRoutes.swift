@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 import HarmonyCore
 import Hummingbird
 import KwiftDB
@@ -9,6 +10,7 @@ import NIOFoundationCompat
 /// (docs/DATA.md, Moving bytes). The token signs in the same way as a sync
 /// `hello`, and every key is under the caller's own `files/<owner>/`.
 struct FileRoutes: Sendable {
+  private static let logger = Logger(label: "harmony.files")
   let signIn: SignIn
   let store: any FileStore
 
@@ -26,6 +28,8 @@ struct FileRoutes: Sendable {
         _ = try await store.put(chunks, forKey: key)
       } catch is FileUploadChunks<RequestBody>.TooLarge {
         throw HTTPError(.contentTooLarge)
+      } catch let error as FileStoreError {
+        throw storageFailure(error, operation: "upload")
       }
       return Response(status: .created, body: ResponseBody(byteBuffer: ByteBuffer(string: key.text)))
     }
@@ -49,7 +53,25 @@ struct FileRoutes: Sendable {
   /// The bytes stored at `key`, or 404. An attachment's key never names
   /// other bytes; an App version's file can be replaced by a patch of the
   /// same version, so it is checked again on every download.
+  private func storageFailure(_ error: FileStoreError, operation: String) -> HTTPError {
+    switch error {
+    case .notFound: return HTTPError(.notFound)
+    case .backend(let reason):
+      // The backend message can contain a private object key. Only record
+      // the operation and class of failure, never a path or bearer token.
+      let denied = reason.hasSuffix("HTTP 401") || reason.hasSuffix("HTTP 403")
+      Self.logger.error("Harmony storage unavailable",
+        metadata: ["operation": "\(operation)", "accessDenied": "\(denied)"])
+      return HTTPError(.serviceUnavailable, message: "Harmony storage is temporarily unavailable.")
+    }
+  }
+
   private func download(_ key: FileKey, patchable: Bool = false) async throws -> Response {
+    do { return try await readFile(key, patchable: patchable) }
+    catch let error as FileStoreError { throw storageFailure(error, operation: patchable ? "app" : "download") }
+  }
+
+  private func readFile(_ key: FileKey, patchable: Bool) async throws -> Response {
     guard let metadata = try await store.metadata(of: key) else { throw HTTPError(.notFound) }
     let chunks = try await store.get(key)
     var headers = HTTPFields()

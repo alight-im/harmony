@@ -164,7 +164,7 @@ final class AppModel {
       throw error
     }
     let trust: SyncTrust = endpoint.trustRoots.map { .roots(path: $0) } ?? .systemRoots
-    let transport = QUICSyncTransport(replica: replica, host: endpoint.host, port: endpoint.port, trust: trust)
+    let transport = QUICSyncTransport(replica: replica, host: endpoint.syncHost, port: endpoint.port, trust: trust)
     let connection = HarmonyConnection(
       replica: replica, tracking: tracking, transport: transport, credentials: { try await session.token(for: user) })
     let files = FileTransfer(
@@ -394,18 +394,38 @@ final class AppModel {
   /// The last selected section, used while the conversation kind is unknown.
   private(set) var sectionTab: HarmonyTab = .home
 
-  /// Optional shortcut tabs, persisted on this device (up to 2 alongside Home, Bot, and More).
-  private(set) var pinnedDestinations: [MoreDestination] = {
-    if let saved = UserDefaults.standard.string(forKey: "harmony.more.pinnedList") {
-      return saved.split(separator: ",").compactMap { MoreDestination(rawValue: String($0)) }
+  /// The optimistic layout belongs to this replica, never to the device.
+  private var pendingLayout: NavigationLayout?
+  private var layout: NavigationLayout {
+    pendingLayout ?? preferences.preferences?.navigationLayout ?? NavigationLayout(order: [], pins: [])
+  }
+
+  var moreOrder: [String] { layout.order }
+  var pinnedDestinations: [MoreDestination] {
+    var seen = Set<MoreDestination>()
+    return Array(layout.pins.compactMap(MoreDestination.init(rawValue:))
+      .filter { $0.isVisible && seen.insert($0).inserted }.prefix(Self.maxPinnedTabs))
+  }
+
+  func reorderMore(_ order: [String]) {
+    let next = NavigationLayout(order: order, pins: pinnedDestinations.map(\.rawValue))
+    saveLayout(next)
+  }
+
+  private func saveLayout(_ value: NavigationLayout) {
+    guard value != layout else { return }
+    pendingLayout = value
+    Task {
+      await preferences.update { $0.navigationLayout = value }
+      if pendingLayout == value && (preferences.failure != nil || preferences.preferences?.navigationLayout == value) {
+        pendingLayout = nil
+      }
     }
-    if let legacy = UserDefaults.standard.string(forKey: "harmony.more.pinned"),
-       let destination = MoreDestination(rawValue: legacy)
-    {
-      return [destination]
-    }
-    return []
-  }()
+  }
+
+  func receiveLayout(_ value: NavigationLayout?) {
+    if pendingLayout == value { pendingLayout = nil }
+  }
 
   static let maxPinnedTabs = 2
 
@@ -418,7 +438,7 @@ final class AppModel {
   }
 
   func pin(_ destination: MoreDestination) {
-    guard !pinnedDestinations.contains(destination) else { return }
+    guard destination.isVisible, !pinnedDestinations.contains(destination) else { return }
     var next = pinnedDestinations
     while next.count >= Self.maxPinnedTabs, let removed = next.first {
       next.removeFirst()
@@ -435,9 +455,9 @@ final class AppModel {
   }
 
   private func setPinnedDestinations(_ next: [MoreDestination]) {
-    pinnedDestinations = next
-    UserDefaults.standard.set(next.map(\.rawValue).joined(separator: ","), forKey: "harmony.more.pinnedList")
-    UserDefaults.standard.set(next.first?.rawValue, forKey: "harmony.more.pinned")
+    var order = moreOrder
+    for card in MoreDestination.ordered("") where !order.contains(card.rawValue) { order.append(card.rawValue) }
+    saveLayout(NavigationLayout(order: order, pins: next.map(\.rawValue)))
   }
 
   /// The tab that owns the current route. Secondary pages stay reachable

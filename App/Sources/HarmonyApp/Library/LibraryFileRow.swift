@@ -16,7 +16,7 @@ struct LibraryFileRow: View {
       HStack(spacing: 12) {
         Image(systemName: item.libraryIcon)
           .font(.title2)
-          .foregroundStyle(item.isPDF ? Color.red : Color.alightAccent)
+          .foregroundStyle(.primary)
           .frame(width: 36)
         VStack(alignment: .leading, spacing: 2) {
           Text(item.filename)

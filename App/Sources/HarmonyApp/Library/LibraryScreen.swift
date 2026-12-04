@@ -91,8 +91,7 @@ private struct LibraryContent: View {
     let pictures = matching(library.files.filter(\.isImage))
     if pictures.isEmpty {
       placeholder(
-        title: "No Photos Yet", systemImage: "photo.on.rectangle",
-        detail: "Pictures you share in chats and the images Harmony makes show up here.")
+        title: "No Photos Yet", systemImage: "photo.on.rectangle")
     } else {
       LazyVGrid(columns: photoColumns, spacing: 2) {
         ForEach(pictures) { item in
@@ -114,8 +113,7 @@ private struct LibraryContent: View {
     let documents = matching(library.files.filter { !$0.isImage })
     if documents.isEmpty {
       placeholder(
-        title: "No Files Yet", systemImage: "doc.on.doc",
-        detail: "PDFs, documents and other files you share in chats show up here.")
+        title: "No Files Yet", systemImage: "doc.on.doc")
     } else {
       LazyVStack(alignment: .leading, spacing: 0) {
         ForEach(documents) { item in
@@ -138,8 +136,7 @@ private struct LibraryContent: View {
         .frame(maxWidth: .infinity, minHeight: 260)
     } else if records.isEmpty {
       placeholder(
-        title: "No Artifacts Yet", systemImage: "doc.richtext",
-        detail: "Apps, documents and diagrams Harmony builds for you show up here.")
+        title: "No Artifacts Yet", systemImage: "doc.richtext")
     } else {
       LazyVStack(spacing: 10) {
         ForEach(records) { record in
@@ -162,14 +159,14 @@ private struct LibraryContent: View {
   /// What an empty part shows: loading until the library has synced, the
   /// search's own message while searching, else why it is empty.
   @ViewBuilder
-  private func placeholder(title: String, systemImage: String, detail: String) -> some View {
+  private func placeholder(title: String, systemImage: String) -> some View {
     if !library.isSynced && library.files.isEmpty && library.failure == nil {
       LoadingStateView(title: "Loading library")
         .frame(maxWidth: .infinity, minHeight: 260)
     } else if !SearchQuery(query).isEmpty {
       ContentUnavailableView.search(text: query).centeredInPage()
     } else {
-      ContentUnavailableView(title, systemImage: systemImage, description: Text(detail)).centeredInPage()
+      EmptyPageSymbol(label: title, systemImage: systemImage).centeredInPage()
     }
   }
 

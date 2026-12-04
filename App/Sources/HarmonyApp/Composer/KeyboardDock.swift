@@ -87,7 +87,7 @@
       /// measured cap — already at the end frame — would snap the composer
       /// to it instead of letting it ride the animation.
       private var keyboardMoving = false
-      private var observers: [NSObjectProtocol] = []
+      private var observers: [any NSObjectProtocol] = []
 
       /// The keyboard guide only pushes the composer up. Where it rests comes
       /// from the window's safe area: the dock ignores the safe area, and
@@ -139,6 +139,7 @@
               #if DEBUG
                 FrameTimingLog.shared.mark(tag ?? "kbdChange")
               #endif
+              self.link?.onKeyboardFrame?(frame, duration, curve)
               self.driveMeasured(to: frame, duration: duration, curve: curve)
             }
           }

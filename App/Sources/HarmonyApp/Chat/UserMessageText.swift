@@ -6,6 +6,7 @@ struct UserMessageText: View {
   var id: String
   var text: String
   var padding: CGFloat
+  var fullyExpanded = false
 
   @Environment(\.colorScheme) private var colorScheme
   private static let collapsedHeight: CGFloat = 240
@@ -14,7 +15,7 @@ struct UserMessageText: View {
 
   var body: some View {
     Group {
-      if !expanded && textHeight > Self.collapsedHeight {
+      if !fullyExpanded && !expanded && textHeight > Self.collapsedHeight {
         ClampedContent(
           limit: Self.collapsedHeight + 2 * padding,
           insets: EdgeInsets(top: padding, leading: padding, bottom: padding, trailing: padding),

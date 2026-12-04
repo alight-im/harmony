@@ -66,7 +66,7 @@ struct PaperBlockMenu: View {
               }
               .padding(10)
               .alightSurface(
-                .tinted(isCurrent(kind) ? Color.alightAccent.opacity(0.18) : Color.primary.opacity(0.05)),
+                .tinted(isCurrent(kind) ? Color.primary.opacity(0.18) : Color.primary.opacity(0.05)),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
               .contentShape(Rectangle())
             }

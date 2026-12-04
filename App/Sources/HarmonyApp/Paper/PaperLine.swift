@@ -33,7 +33,8 @@ struct PaperLine: Identifiable, Equatable, Sendable {
   }
 
   /// Whether the block's text is edited in a text view.
-  var isTextual: Bool { kind != .divider && kind != .page }
+  var media: PaperMedia? { kind == .text ? PaperMedia(markdown: text) : nil }
+  var isTextual: Bool { kind != .divider && kind != .page && media == nil }
 
   /// This line turned into `kind`, keeping what the new kind uses
   /// (docs/PAGES.md, The typed form: `checked` only on to-dos, `open` only

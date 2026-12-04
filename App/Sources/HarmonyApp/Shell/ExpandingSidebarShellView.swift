@@ -563,7 +563,24 @@ struct ExpandingSidebarShellView: View {
                 .id(ObjectIdentifier(keyboard))
                 .frame(width: keyboard.frame.width, height: keyboard.frame.height)
                 .blur(radius: (scheme == .dark ? 11 : 15) * frame.trailingBlur)
+                .overlay {
+                  if let leading = keyboard.leadingSnapshot {
+                    KeyboardLeadingLayer(snapshot: leading)
+                      .id(ObjectIdentifier(leading))
+                      .blur(radius: 56 * frame.leadingBlur)
+                      .mask(LinearGradient(colors: [.white, .white, .clear],
+                        startPoint: .leading, endPoint: .trailing))
+                  }
+                }
                 .colorMultiply(scheme == .dark ? Color(white: frame.transmission) : .white)
+                .overlay {
+                  if scheme == .dark {
+                    LinearGradient(colors: [Color(.sRGB, white: 26.0 / 255), .clear],
+                      startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5))
+                      .blendMode(.screen).opacity(frame.leadingBlur)
+                  }
+                }
+                .compositingGroup()
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .scaleEffect(frame.pageScale)
                 .allowsHitTesting(false)

@@ -89,9 +89,9 @@ struct PaperTreeRow: View {
   @ViewBuilder
   private var rowBackground: some View {
     if isTargeted {
-      Color.alightAccent.opacity(0.2)
+      Color.primary.opacity(0.2)
     } else if !navigation.isCompact, navigation.selection == page.page {
-      Color.alightAccent.opacity(0.12)
+      Color.primary.opacity(0.12)
     }
   }
 

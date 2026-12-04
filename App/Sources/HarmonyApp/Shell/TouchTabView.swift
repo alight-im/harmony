@@ -17,6 +17,7 @@ struct TouchTabView: View {
         }
       }
     }
+    .onChange(of: model.preferences.preferences?.navigationLayout) { _, layout in model.receiveLayout(layout) }
   }
 
   /// The bar's selection: the route's tab to read, ``AppModel/select(_:)``

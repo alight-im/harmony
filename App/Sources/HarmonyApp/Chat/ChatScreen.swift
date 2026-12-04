@@ -32,6 +32,7 @@ struct ChatScreen: View {
 /// The conversation screen's content, built around one ``ConversationModel``.
 private struct ChatContent: View {
   @State private var model: ConversationModel
+  @State private var bot: ThreadControls?
   @State private var editing: ChatMessage?
   @State private var action: ChatAction?
   @State private var artifact: ArtifactView?
@@ -59,6 +60,9 @@ private struct ChatContent: View {
   init(conversation: String, project: String?, isNew: Bool, pinnedKind: ConversationKind?, app: AppModel) {
     self.isNew = isNew
     self.pinnedKind = pinnedKind
+    if let id = BotRecord.id(forConversation: conversation) {
+      _bot = State(initialValue: ThreadControls(id: id))
+    }
     _model = State(
       initialValue: ConversationModel(
         id: conversation, project: project, connection: app.connection, files: app.files, minter: app.minter))
@@ -72,25 +76,27 @@ private struct ChatContent: View {
     // The list runs under the navigation bar; its own top inset keeps the
     // first message clear of it, and the bar's soft edge forms over it.
     .ignoresSafeArea(.container, edges: .top)
-    #if os(macOS)
+    #if os(macOS) || targetEnvironment(macCatalyst)
       .safeAreaInset(edge: .bottom, spacing: 0) { composer }
     #endif
     // A system toolbar, so the system draws the buttons' glass and the
     // scroll edge under them.
     .toolbar {
-      if Platform.isTouchDevice, model.project == nil, !isPushed {
+      if Platform.isTouchDevice, model.project == nil, !isPushed, bot?.isProfile != false, bot?.reply == nil {
         ToolbarItem(placement: .navigation) {
           Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
             .accessibilityLabel("Open sidebar")
         }
       }
       // Picks only the next conversation; global Work mode has no choice.
-      if model.project == nil, model.conversation == nil, app.mode == .chat, !Platform.isTouchDevice {
+      if bot == nil, model.project == nil, model.conversation == nil, app.mode == .chat, !Platform.isTouchDevice {
         ToolbarItem(placement: .principal) { NewChatKindMenu() }
       }
       // Bash mode is a Work control (docs/BASH_MODE.md), in the … menu.
       let offersBashMode = app.account?.allows(.hostMachine) == true && knownConversation?.kind == .work
-      if let conversation = knownConversation, conversation.temporary == nil {
+      if let bot {
+        ThreadToolbar(bot: bot)
+      } else if let conversation = knownConversation, conversation.temporary == nil {
         ToolbarItemGroup(placement: .primaryAction) {
           Button {
             app.mode = .chat
@@ -131,7 +137,7 @@ private struct ChatContent: View {
     // The bar's height as the system lays it out, for the list running
     // under it.
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { barBottom = $0 }
-    #if os(iOS)
+    #if os(iOS) && !targetEnvironment(macCatalyst)
       .overlay { composer }
       .ignoresSafeArea(.keyboard)
     #endif
@@ -149,13 +155,24 @@ private struct ChatContent: View {
       .sheet(item: $editing) { message in editSheet(message).frame(minWidth: 520, minHeight: 420) }
       .sheet(item: $artifact) { ArtifactViewerView(artifact: $0).frame(minWidth: 640, minHeight: 480) }
     #endif
-    .onChange(of: app.newChatKind, initial: true) { _, kind in model.newKind = pinnedKind ?? kind }
+    .modifier(ThreadPresentation(controls: bot, model: model))
+    .onChange(of: app.newChatKind, initial: true) { _, kind in
+      if let bot { model.newKind = bot.isProfile ? .chat : .work }
+      else { model.newKind = pinnedKind ?? kind }
+    }
     // Every new conversation is made with its computer and folder
     // (docs/DATA.md, Where a conversation works).
-    .onChange(of: app.newConversationFolder, initial: true) { _, folder in model.newFolder = folder }
-    .onChange(of: app.workDevice, initial: true) { _, device in model.newDevice = device }
-    .onChange(of: app.newTemporary, initial: true) { _, temporary in model.newTemporary = temporary }
+    .onChange(of: app.newConversationFolder, initial: true) { _, folder in
+      if bot == nil { model.newFolder = folder }
+    }
+    .onChange(of: app.workDevice, initial: true) { _, device in
+      if bot == nil { model.newDevice = device }
+    }
+    .onChange(of: app.newTemporary, initial: true) { _, temporary in
+      if bot == nil { model.newTemporary = temporary }
+    }
     .onChange(of: model.conversation) { _, record in
+      guard bot == nil else { return }
       if let record, record.temporary != nil {
         app.temporaryConversation = record
       } else if app.temporaryConversation?.conversation == record?.conversation {
@@ -229,7 +246,10 @@ private struct ChatContent: View {
     // as on Work's (docs/DATA.md, Where a conversation works).
     DockedComposer(
       model: model, dock: dock, workControlsWhileComposing: true,
-      focusRequests: initialComposerFocus, onSend: { scrollTrigger += 1 })
+      focusRequests: initialComposerFocus, onSend: { scrollTrigger += 1 },
+      onAccepted: { bot?.reply = nil },
+      placeholder: bot.map { $0.reply == nil ? "Message \($0.name)" : "Reply" },
+      bot: bot)
       .environment(flight)
   }
 
@@ -246,7 +266,9 @@ private struct ChatContent: View {
       // A fresh assistant chat gets the centered welcome. Temporary chats
       // replace it with their privacy controls; Work leaves no room either
       // way (its bar sits over the composer).
-      if isNew, model.conversation == nil, model.project == nil, model.newKind != .work {
+      if let bot, bot.isProfile {
+        ChatGreetingArea(dock: dock) { NewChatGreeting() }
+      } else if isNew, model.conversation == nil, model.project == nil, model.newKind != .work {
         ChatGreetingArea(dock: dock) {
           if app.newTemporary != nil {
             TemporaryChatGreeting()
@@ -268,7 +290,8 @@ private struct ChatContent: View {
         dock: dock,
         topInset: barBottom,
         workSwitch: WorkSwitchMarker.make(for: model.conversation, devices: app.tunnelDevices),
-        conversation: model.conversation?.conversation
+        conversation: bot == nil ? model.conversation?.conversation : nil,
+        bot: bot, isSynced: model.isSynced
       )
     }
   }
@@ -276,6 +299,7 @@ private struct ChatContent: View {
   /// An existing conversation with nothing to show yet: the loading page
   /// covers the screen until it has synced.
   private var isLoading: Bool {
-    !isNew && model.messages.isEmpty && (!model.isSynced || model.conversation == nil)
+    if bot != nil { return model.messages.isEmpty && !model.isSynced && model.failure == nil && bot?.failure == nil }
+    return !isNew && model.messages.isEmpty && (!model.isSynced || model.conversation == nil)
   }
 }

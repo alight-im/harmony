@@ -17,6 +17,11 @@ struct MessageBubbleView: View {
   var onRetry: () -> Void
   var onSelectVersion: (String) -> Void
   var onOpenArtifact: (ArtifactView) -> Void = { _ in }
+  var isPrivateThread = false
+  var focused = false
+  var onReply: (() -> Void)?
+  var showOriginal: ((String) -> Void)?
+  @State private var selecting = false
 
   @Environment(\.showBanner) private var showBanner
   @Environment(\.colorScheme) private var colorScheme
@@ -31,7 +36,12 @@ struct MessageBubbleView: View {
   var body: some View {
     Group {
       switch message.role {
-      case .assistant: assistantBubble
+      case .assistant:
+        if isPrivateThread {
+          assistantBubble.contextMenu { replyMenu }
+        } else {
+          assistantBubble
+        }
       case .system: eventRows
       case .user: userBubble
       }
@@ -46,6 +56,20 @@ struct MessageBubbleView: View {
       await Task.sleepUnlessCancelled(for: .milliseconds(900))
       showsThinkingAtLeast = false
     }
+    .sheet(isPresented: $selecting) {
+      NavigationStack {
+        ScrollView {
+          Text(verbatim: message.text)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+        }
+        .navigationTitle("Select Text")
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) { Button("Done") { selecting = false } }
+        }
+      }
+    }
     .sheet(
       isPresented: Binding(
         get: { presentedGroup != nil },
@@ -58,55 +82,78 @@ struct MessageBubbleView: View {
     }
   }
 
+  @ViewBuilder
+  private var replyMenu: some View {
+    if let onReply { Button("Reply", systemImage: "arrowshape.turn.up.left", action: onReply) }
+    if !message.text.isEmpty {
+      Button("Copy", systemImage: "doc.on.doc", action: copy)
+      Button("Select Text", systemImage: "text.cursor") { selecting = true }
+      Button("Read Aloud", systemImage: "speaker.wave.2") { speaker.toggle(message.id, text: message.text) }
+    }
+  }
+
   // MARK: The person's message
 
   private var userBubble: some View {
     VStack(alignment: .trailing, spacing: messageDensity.bubbleInternalSpacing) {
+      if let quote = message.record.quote {
+        Button { showOriginal?(quote.message) } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "arrowshape.turn.up.left")
+            Text(verbatim: quote.excerpt).lineLimit(2).multilineTextAlignment(.leading)
+          }
+          .font(.footnote).foregroundStyle(.secondary)
+          .padding(9).background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .disabled(showOriginal == nil)
+        .accessibilityHint("Show original message")
+      }
       if !message.attachments.isEmpty {
         AttachmentCarouselView(attachments: message.attachments)
           .frame(maxWidth: .infinity, alignment: .trailing)
       }
-      HStack {
-        Spacer(minLength: 28)
-        // The person's own words, as typed or pasted. Markdown here turned a
-        // pasted log into hundreds of nested texts and overflowed the stack.
-        UserMessageText(id: message.id, text: message.text, padding: messageDensity.bubblePadding)
-          .opacity(flight?.hides(message.id) == true ? 0 : 1)
-          .alightSurface(level: .raised) {
-            let hidden = flight?.hides(message.id) == true
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-              .fill(colorScheme == .dark ? Color.white : Color.black)
-              .opacity(hidden ? 0 : 1)
-              .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
-          }
-          .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-          .onGeometryChange(for: CGRect.self) {
-            #if os(iOS)
-              $0.frame(in: .named(SendFlight.contentSpaceName))
-            #else
-              $0.frame(in: .global)
-            #endif
-          } action: { frame in
-            flight?.report(message.id, frame)
-          }
-          .contextMenu {
-            Button(action: copy) { Label("Copy", systemImage: "doc.on.doc") }
-            Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
-            // Branching a conversation into a new one has no HarmonyClient call yet.
-            Button {
-            } label: {
-              Label("Branch", systemImage: "arrow.triangle.branch")
-            }
-            .disabled(true)
-            if message.position.hasAlternatives {
-              Menu {
-                versionPicker
-              } label: {
-                Label("Versions", systemImage: "clock.arrow.circlepath")
-              }
-            }
-          }
+      if !message.text.isEmpty {
+        userText
       }
+    }
+    .contextMenu {
+      if isPrivateThread {
+        replyMenu
+      } else {
+        Button(action: copy) { Label("Copy", systemImage: "doc.on.doc") }
+        Button(action: onEdit) { Label("Edit", systemImage: "pencil") }
+        if message.position.hasAlternatives {
+          Menu { versionPicker } label: { Label("Versions", systemImage: "clock.arrow.circlepath") }
+        }
+      }
+    }
+  }
+
+  private var userText: some View {
+    HStack {
+      Spacer(minLength: 28)
+      // The person's own words, as typed or pasted. Markdown here turned a
+      // pasted log into hundreds of nested texts and overflowed the stack.
+      UserMessageText(id: message.id, text: message.text, padding: messageDensity.bubblePadding, fullyExpanded: focused)
+        .opacity(flight?.hides(message.id) == true ? 0 : 1)
+        .alightSurface(level: .raised) {
+          let hidden = flight?.hides(message.id) == true
+          RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(colorScheme == .dark ? Color.white : Color.black)
+            .opacity(hidden ? 0 : 1)
+            .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onGeometryChange(for: CGRect.self) {
+          #if os(iOS)
+            $0.frame(in: .named(SendFlight.contentSpaceName))
+          #else
+            $0.frame(in: .global)
+          #endif
+        } action: { frame in
+          flight?.report(message.id, frame)
+        }
     }
   }
 
@@ -251,7 +298,7 @@ struct MessageBubbleView: View {
       }
       .disabled(message.text.isEmpty)
       .accessibilityLabel(isSpeaking ? "Stop reading" : "Read aloud")
-      if message.position.hasAlternatives {
+      if !isPrivateThread, message.position.hasAlternatives {
         Menu {
           versionPicker
         } label: {
@@ -261,7 +308,16 @@ struct MessageBubbleView: View {
         }
         .accessibilityLabel("Versions")
       }
-      moreMenu
+      if isPrivateThread {
+        if let onReply {
+          Button(action: onReply) {
+            Image(systemName: "arrowshape.turn.up.left").frame(width: 32, height: 32).contentShape(Rectangle())
+          }
+          .accessibilityLabel("Reply")
+        }
+      } else {
+        moreMenu
+      }
     }
     .font(.subheadline.weight(.medium))
     .foregroundStyle(Color.primary.opacity(0.62))
@@ -275,12 +331,7 @@ struct MessageBubbleView: View {
   private var moreMenu: some View {
     Menu {
       Section(writtenAt) {
-        // Branching a conversation into a new one has no HarmonyClient call yet.
-        Button {
-        } label: {
-          Label("Branch in new chat", systemImage: "arrow.triangle.branch")
-        }
-        .disabled(true)
+        Button("Select Text", systemImage: "text.cursor") { selecting = true }
       }
       Section(usedModel.map { "Used \($0)" } ?? "") {
         Button(action: onRetry) {

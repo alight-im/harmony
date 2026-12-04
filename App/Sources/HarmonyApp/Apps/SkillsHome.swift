@@ -15,7 +15,6 @@ struct SkillsHome: View {
       if library.skills.isEmpty {
         AppsEmptyView(
           title: "No skills yet",
-          message: "Skills you install or write appear here.",
           systemImage: "square.stack.3d.up")
       } else if installed.isEmpty && own.isEmpty {
         ContentUnavailableView.search(text: query)

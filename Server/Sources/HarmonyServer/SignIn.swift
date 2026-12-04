@@ -43,15 +43,15 @@ struct SignIn: Sendable {
       logger.info("signed in", metadata: ["account": "\(account)", "by": "token"])
       return .text(account)
     }
-    // A work grant has its own signature format and must never fall
-    // through to a personal sign-in provider, even if Alight is disabled.
-    let isWorkGrant = token.hasPrefix("alt1.")
+    // An Alight grant has its own signature format and must never fall
+    // through to a legacy sign-in provider, even if Alight is disabled.
+    let isAlightGrant = token.hasPrefix("alt1.")
     let issuer: String?
-    do { issuer = isWorkGrant ? nil : try UnverifiedTokenIssuer.issuer(of: token) } catch {
+    do { issuer = isAlightGrant ? nil : try UnverifiedTokenIssuer.issuer(of: token) } catch {
       logger.notice("sign in refused", metadata: ["error": "\(error)"])
       throw Self.required
     }
-    if isWorkGrant || (issuer != nil && issuer == alight?.verifier.pool.issuer.absoluteString) {
+    if isAlightGrant || (issuer != nil && issuer == alight?.verifier.pool.issuer.absoluteString) {
       guard let alight else { throw Self.unavailable }
       let account: String
       do { account = try await alight.signIn(token).owner } catch {

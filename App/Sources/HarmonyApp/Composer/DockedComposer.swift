@@ -34,9 +34,9 @@ struct DockedComposer: View {
   /// one invites the next message.
   var placeholder: String?
   /// A permanent thread has its own draft even before the first send.
-  var permanentThread = false
-  var replyingTo: String?
-  var onSendingChange: (Bool) -> Void = { _ in }
+  var bot: ThreadControls?
+  private var permanentThread: Bool { bot != nil }
+  private var replyingTo: String? { bot?.reply?.id }
   @State private var suspended: [String: (attachments: ComposerAttachments, mentions: [Plugin])] = [:]
 
   @State private var text = ""
@@ -56,7 +56,7 @@ struct DockedComposer: View {
   @Environment(DeviceSettings.self) private var settings
 
   private var canSend: Bool {
-    sending == nil
+    sending == nil && bot?.enabled != false
       && ComposerRules.canSend(
         draft: AppMention.message(text, mentioning: mentions), isReplying: model.isReplying,
         hasAttachments: !attachments.isEmpty, replyingTo: replyingTo)
@@ -76,7 +76,7 @@ struct DockedComposer: View {
       .ignoresSafeArea()
       .modifier(sendTasks)
       .onAppear(perform: takeDraft)
-      .onChange(of: sending != nil) { _, busy in onSendingChange(busy) }
+      .onChange(of: sending != nil) { _, busy in bot?.sending = busy }
       .onChange(of: replyingTo) { _, target in
         if target != nil { editorProxy.focus() } else { editorProxy.blur() }
       }
@@ -90,7 +90,7 @@ struct DockedComposer: View {
         .padding(.bottom, 8)
         .modifier(sendTasks)
         .onAppear(perform: takeDraft)
-      .onChange(of: sending != nil) { _, busy in onSendingChange(busy) }
+      .onChange(of: sending != nil) { _, busy in bot?.sending = busy }
       .onChange(of: replyingTo) { _, target in
         if target != nil { editorProxy.focus() } else { editorProxy.blur() }
       }
@@ -205,7 +205,17 @@ struct DockedComposer: View {
           .padding(.bottom, 14)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       }
-      composer(open: open)
+      if let bot, !bot.enabled, sending == nil {
+        if bot.isProfile || bot.task != nil {
+          Button(bot.isProfile ? "Edit Paused Bot" : "Edit Paused Task") { bot.edit() }
+            .buttonStyle(.bordered)
+            .padding(.vertical, 8)
+        } else if bot.failure == nil {
+          ProgressView().padding()
+        }
+      } else {
+        composer(open: open)
+      }
     }
     // The Work list's controls come in and go as composing starts and ends.
     .animation(ComposerBar.morph, value: open)

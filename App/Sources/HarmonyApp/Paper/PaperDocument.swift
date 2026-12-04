@@ -42,6 +42,10 @@ final class PaperDocument {
   /// Whether the page was deleted while open.
   private(set) var isDeleted = false
 
+  enum Shortcut { case insert, mention }
+  var shortcut: Shortcut?
+  @ObservationIgnored private var currentSave: Task<Void, Never>?
+
   /// Where the keyboard focus should go next; the target's view takes it.
   private(set) var focusRequest: PaperFocusRequest?
   /// The block whose text view has the keyboard, set by that view.
@@ -189,9 +193,13 @@ final class PaperDocument {
       isDeleted = true
       return
     }
+    guard record.owner == stored.owner, record.page == pageID, record.version >= stored.version else { return }
     isDeleted = false
     stored = record
-    guard record.version > baseVersion else { return }
+    if record.version == baseVersion {
+      // A confirmed snapshot can complete a locally cached page at the same version.
+      guard PaperPageState(record) != base, savingFrom == nil else { return }
+    } else if record.version < baseVersion { return }
     if let from = savingFrom, record.version == from + 1 { return }
     if isDirty { merge(record) } else { adopt(record) }
   }
@@ -235,7 +243,21 @@ final class PaperDocument {
   /// A save refused because the page changed elsewhere first merges that
   /// version and saves again.
   func save() async {
-    guard savingFrom == nil else { return }
+    if let currentSave {
+      await currentSave.value
+      return
+    }
+    guard isDirty else { return }
+    // A view's debounce task may be cancelled by the next keystroke. A write
+    // already sent must finish and establish the base for subsequent edits.
+    let task = Task { await self.flush() }
+    currentSave = task
+    await task.value
+    currentSave = nil
+    if isDirty, !isDeleted, failure == nil { await save() }
+  }
+
+  private func flush() async {
     var merges = 0
     while isDirty, !isDeleted {
       let sent = revision
@@ -244,11 +266,12 @@ final class PaperDocument {
       let request = pageSave(sentState, expectedVersion: from)
       savingFrom = from
       do {
-        try await connection.savePage(request)
+        let confirmed = try await connection.writePage(request)
         savingFrom = nil
         if baseVersion == from {
-          baseVersion = from + 1
-          base = sentState
+          baseVersion = confirmed.version
+          base = PaperPageState(confirmed)
+          stored = confirmed
         }
         savedRevision = sent
         failure = nil

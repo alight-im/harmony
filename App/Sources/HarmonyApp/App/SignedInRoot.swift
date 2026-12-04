@@ -25,6 +25,7 @@ struct SignedInRoot: View {
             .shakeToSendFeedback()
           #endif
           .environment(model)
+          .tint(.primary)
       } else if let openFailure {
         Text(openFailure)
           .foregroundStyle(.secondary)

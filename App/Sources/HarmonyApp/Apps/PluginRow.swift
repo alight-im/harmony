@@ -3,6 +3,8 @@ import SwiftUI
 /// A plugin in a list: icon, name and tagline, then "•••" with its actions,
 /// or "+" to install it when it is not installed.
 struct PluginRow: View {
+  @State private var source = UUID()
+  @Environment(\.pluginIconZoom) private var zoom
   let plugin: Plugin
   let open: (AppsDestination) -> Void
   @Environment(AppModel.self) private var app
@@ -10,7 +12,7 @@ struct PluginRow: View {
   var body: some View {
     HStack(spacing: 16) {
       HStack(spacing: 16) {
-        PluginIconView(icon: plugin.icon, size: AppsStyle.rowIcon)
+        PluginIconView(icon: plugin.icon, size: AppsStyle.rowIcon).pluginSource(source, in: zoom)
         VStack(alignment: .leading, spacing: 3) {
           Text(plugin.name)
             .font(AppsStyle.rowTitle)
@@ -22,7 +24,7 @@ struct PluginRow: View {
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      .appsTapTarget(plugin.name) { open(.plugin(plugin.id)) }
+      .appsTapTarget(plugin.name) { open(.icon(plugin.id, source)) }
       trailing
     }
     .frame(minHeight: AppsStyle.rowPitch)

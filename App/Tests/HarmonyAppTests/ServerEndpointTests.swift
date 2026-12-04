@@ -25,9 +25,10 @@ struct ServerEndpointTests {
     #expect(
       ServerEndpoint(host: " Sync.Harmony.Alight.im ", port: 4433, trustRoots: nil).filesBase
         == URL(string: "https://harmony.alight.im")!)
-    #expect(
-      ServerEndpoint(host: "sync.harmony.sunday-cloud.com", port: 4433, trustRoots: nil).filesBase
-        == URL(string: "https://harmony.sunday-cloud.com")!)
+    let service = ServerEndpoint(host: "harmony.alight.im", port: 4433, trustRoots: nil)
+    #expect(service.syncHost == "sync.harmony.alight.im")
+    #expect(service.filesBase == URL(string: "https://harmony.alight.im")!)
+    #expect(ServerEndpoint(host: "localhost", port: 4433, trustRoots: nil).syncHost == "localhost")
     #expect(
       ServerEndpoint(host: "localhost", port: 4433, trustRoots: nil).filesBase
         == URL(string: "http://localhost:3000")!)

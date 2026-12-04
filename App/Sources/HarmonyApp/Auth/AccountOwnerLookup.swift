@@ -22,6 +22,9 @@ enum AccountOwnerLookup {
     switch (response as? HTTPURLResponse)?.statusCode {
     case 200 where !text.isEmpty:
       return text
+    case 401 where text == "malformed" && token.hasPrefix("alt1."):
+      // A server rolling between verifier versions can reject a valid app grant.
+      throw .unavailable("Harmony sign-in is temporarily unavailable.")
     case 401:
       throw .refused(text.isEmpty ? "The server didn’t accept this Alight Account." : text)
     case let status:
@@ -42,11 +45,11 @@ enum AccountOwnerLookupError: Error, Equatable {
   func message(for profile: DeviceAccountProfile) -> String {
     switch self {
     case .refused where profile.organization != nil:
-      "Harmony couldn’t verify \(profile.displayName). Tap it to retry or choose another account."
+      "Tap \(profile.displayName) to retry, or choose another account."
     case .refused:
       "Harmony couldn’t verify your sign-in. Sign in again or choose another account."
     case .unavailable:
-      "Harmony can’t connect. Check your connection and tap your account to retry."
+      "Can’t connect right now. Retrying automatically."
     }
   }
 }

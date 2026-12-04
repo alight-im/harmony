@@ -2,6 +2,7 @@ import AlightUIOutsiderUI
 import HarmonyCore
 import HarmonyClient
 import SwiftUI
+import AVKit
 
 /// A stored file shown whole: a picture fitted to the screen, text in full,
 /// a PDF paged, and anything else as its icon with a share button.
@@ -54,7 +55,9 @@ struct FilePreviewView: View {
     } else if failure != nil {
       unavailable("No preview")
     } else if let data {
-      if isPDF {
+      if (mimeType.hasPrefix("video/") || mimeType.hasPrefix("audio/")), let url = shareURL {
+        HarmonyMediaPlayer(url: url)
+      } else if isPDF {
         PDFDocumentView(data: data)
       } else if isText {
         ScrollView {
@@ -101,5 +104,19 @@ struct FilePreviewView: View {
     } catch {
       if !Task.isCancelled { failure = "Couldn't load the file: \(error)" }
     }
+  }
+}
+
+private struct HarmonyMediaPlayer: View {
+  let url: URL
+  @State private var player: AVPlayer?
+
+  var body: some View {
+    VideoPlayer(player: player)
+      .onAppear { player = AVPlayer(url: url) }
+      .onDisappear {
+        player?.pause()
+        player = nil
+      }
   }
 }

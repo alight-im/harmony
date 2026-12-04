@@ -1,4 +1,5 @@
 import AlightUIOutsiderUI
+import Foundation
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
@@ -32,6 +33,16 @@ struct MessageListView: View {
   /// The conversation shown, whose running tasks the transcript ends with
   /// (``RunningTasksLink``).
   var conversation: String?
+  var bot: ThreadControls?
+  var isSynced = false
+  @Environment(AppModel.self) private var app
+  @Environment(DeviceSettings.self) private var settings
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Namespace private var replySpace
+  @State private var composerTop: CGFloat?
+  @State private var readingInset: CGFloat?
+  @State private var followsBottom = true
+  @GestureState private var timeOffset: CGFloat = 0
 
   static let bottomID = "message-list-bottom"
 
@@ -68,24 +79,29 @@ struct MessageListView: View {
   /// The turn still generating: its messages get no controls until it stops.
   private var liveIDs: Set<String> {
     // Messages waiting for the reply's next step show after it (Steering).
-    let messages = messages.filter { $0.id != ConversationModel.waitingMessagesID }
-    guard let last = messages.last, last.isStreaming else { return [] }
-    guard last.role == .assistant, messages.count > 1, messages[messages.count - 2].role == .user
-    else { return [last.id] }
-    return [last.id, messages[messages.count - 2].id]
+    var turns = messages.reversed().lazy.filter { $0.id != ConversationModel.waitingMessagesID }.makeIterator()
+    guard let last = turns.next(), last.isStreaming else { return [] }
+    guard last.role == .assistant, let previous = turns.next(), previous.role == .user else { return [last.id] }
+    return [last.id, previous.id]
   }
 
-  private func row(_ message: ChatMessage) -> some View {
+  private func bubble(_ message: ChatMessage, focused: Bool = false,
+                      onReply: (() -> Void)? = nil, showOriginal: ((String) -> Void)? = nil) -> some View {
     MessageBubbleView(
       message: message,
       messageDensity: messageDensity,
-      showsControls: !liveIDs.contains(message.id),
+      showsControls: !focused && !liveIDs.contains(message.id),
       isBusy: isBusy,
       onEdit: { onEdit(message) },
       onRetry: { onRetry(message) },
       onSelectVersion: onSelectVersion,
-      onOpenArtifact: onOpenArtifact
+      onOpenArtifact: onOpenArtifact,
+      isPrivateThread: bot != nil, focused: focused, onReply: onReply, showOriginal: showOriginal
     )
+  }
+
+  private func row(_ message: ChatMessage) -> some View {
+    bubble(message)
     .id(message.rowIdentity)
     .onGeometryChange(for: CGFloat.self) {
       $0.frame(in: .named(Self.space)).minY
@@ -98,6 +114,14 @@ struct MessageListView: View {
   }
 
   var body: some View {
+    if let bot {
+      replyList(bot)
+    } else {
+      standardList
+    }
+  }
+
+  private var standardList: some View {
     ScrollViewReader { proxy in
       scroller
         .overlay(alignment: .bottom) {
@@ -160,6 +184,145 @@ struct MessageListView: View {
     }
   }
 
+  /// A native scroll view keeps the source and destination of a focused
+  /// reply in one SwiftUI hierarchy. The conversation remains mounted and
+  /// retains its reading position while the composer switches drafts.
+  private func replyList(_ bot: ThreadControls) -> some View {
+    GeometryReader { frame in
+      #if os(iOS) && !targetEnvironment(macCatalyst)
+        let bottom = composerTop.map { max(0, frame.frame(in: .global).maxY - $0) } ?? 112
+      #else
+        let bottom: CGFloat = 0
+      #endif
+      let top = max(topInset, frame.safeAreaInsets.top) + 10
+      ScrollViewReader { proxy in
+        ZStack(alignment: .bottom) {
+          replyScroll(bot, proxy: proxy, top: top, bottom: readingInset ?? bottom)
+            .blur(radius: bot.reply == nil ? 0 : 15)
+            .allowsHitTesting(bot.reply == nil)
+            .accessibilityHidden(bot.reply != nil)
+          if let reply = bot.reply {
+            Color.black.opacity(0.13)
+              .contentShape(Rectangle())
+              .onTapGesture { if !bot.sending { bot.reply = nil } }
+              .accessibilityHidden(true)
+              .transition(.opacity)
+            focusedReply(reply)
+              .padding(.top, top)
+              .padding(.bottom, bottom + 12)
+              .transition(.opacity)
+          } else if !followsBottom {
+            ScrollToBottomButton { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+              .padding(.bottom, bottom + 8)
+          }
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.32), value: bot.reply?.id)
+        .onChange(of: bot.reply?.id) { _, selected in
+          // Keep the original bubble in place as the keyboard comes up.
+          readingInset = selected == nil ? nil : bottom
+        }
+        .onChange(of: messages.count) { _, _ in
+          flight?.claim(messages)
+          if bot.reply == nil, followsBottom || messages.last?.role == .user {
+            proxy.scrollTo(Self.bottomID, anchor: .bottom)
+          }
+        }
+        .onChange(of: streamingSignature) { _, _ in
+          if bot.reply == nil, followsBottom { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+        }
+        .onChange(of: scrollTrigger) { _, _ in proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+      }
+      #if os(iOS)
+        .coordinateSpace(.named(SendFlight.contentSpaceName))
+        .onAppear {
+          let origin = frame.frame(in: .global).origin
+          flight?.toWindow = { _, rect in rect.offsetBy(dx: origin.x, dy: origin.y) }
+          dock?.onMove = { top in composerTop = top }
+        }
+      #endif
+    }
+    #if os(iOS)
+      .ignoresSafeArea(.container, edges: .bottom)
+    #endif
+  }
+
+  private func replyScroll(_ bot: ThreadControls, proxy: ScrollViewProxy, top: CGFloat, bottom: CGFloat) -> some View {
+    ScrollView {
+      LazyVStack(spacing: messageDensity.messageSpacing) {
+        ForEach(messages, id: \.rowIdentity) { message in
+          replyRow(message, bot: bot, proxy: proxy).id(message.rowIdentity)
+        }
+        Color.clear.frame(height: 1).id(Self.bottomID)
+      }
+      .padding(.horizontal, Platform.isTouchDevice ? 16 : 14)
+      .readableColumn()
+    }
+    .contentMargins(.top, top, for: .scrollContent)
+    .contentMargins(.bottom, bottom + 10, for: .scrollContent)
+    .defaultScrollAnchor(.bottom)
+    .scrollDismissesKeyboard(.interactively)
+    .onScrollGeometryChange(for: Bool.self) { scroll in
+      (scroll.contentOffset.y + scroll.containerSize.height) >= scroll.contentSize.height + scroll.contentInsets.bottom - 60
+    } action: { _, following in followsBottom = following }
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 16)
+        .updating($timeOffset) { value, offset, _ in
+          let delta = value.translation
+          if -delta.width > abs(delta.height) * 1.5 { offset = min(-delta.width, 84) }
+        }
+    )
+  }
+
+  private func replyRow(_ message: ChatMessage, bot: ThreadControls, proxy: ScrollViewProxy) -> some View {
+    let selected = bot.reply?.id == message.id
+    let mayReply = message.role != .system && message.record.state == .sent && bot.enabled && !bot.sending
+    let begin: () -> Void = { if mayReply && bot.reply == nil { bot.reply = message } }
+    return VStack(alignment: .trailing, spacing: 3) {
+      bubble(message, onReply: mayReply ? begin : nil) { id in
+        guard let original = messages.first(where: { $0.id == id }) else { return }
+        withAnimation(reduceMotion ? nil : .snappy) { proxy.scrollTo(original.rowIdentity, anchor: .center) }
+      }
+      .modifier(ReplySwipe(enabled: mayReply, action: begin))
+      .matchedGeometryEffect(id: message.rowIdentity, in: replySpace, properties: .position, isSource: !selected)
+      .opacity(selected ? 0 : 1)
+      if message.role == .user, isSynced, let last = messages.last,
+         last.role == .assistant, last.record.parent == message.id, last.isStreaming || last.record.state == .sent {
+        Text("Seen").font(.caption).foregroundStyle(.secondary).padding(.trailing, 8)
+      }
+    }
+    .offset(x: reduceMotion ? 0 : -timeOffset)
+    .overlay(alignment: .trailing) {
+      if timeOffset > 0 {
+        Text(Date(timeIntervalSince1970: Double(message.record.created) / 1000), style: .time)
+          .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+          .padding(.horizontal, 4)
+          .background(.regularMaterial, in: Capsule())
+          .opacity(min(1, timeOffset / 58))
+      }
+    }
+    .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: timeOffset == 0)
+  }
+
+  /// Short replies rest on the dock. A long reply uses all available height,
+  /// starting at the top with its original text unabridged.
+  private func focusedReply(_ message: ChatMessage) -> some View {
+    let date = Date(timeIntervalSince1970: Double(message.record.created) / 1000)
+    let original = bubble(message, focused: true)
+      .environment(nil as SendFlight?)
+      .fixedSize(horizontal: false, vertical: true)
+    return VStack(spacing: 10) {
+      Text(date.formatted(date: .abbreviated, time: .shortened))
+        .font(.caption).foregroundStyle(.secondary)
+      ViewThatFits(in: .vertical) {
+        original
+        ScrollView { original }.defaultScrollAnchor(.top)
+      }
+      .matchedGeometryEffect(id: message.rowIdentity, in: replySpace, properties: .position)
+    }
+    .padding(.horizontal, Platform.isTouchDevice ? 16 : 14)
+    .readableColumn()
+  }
+
   private var rows: some View {
     VStack(spacing: 0) {
       VStack(spacing: messageDensity.messageSpacing) {
@@ -204,7 +367,7 @@ struct MessageListView: View {
         first: shown.first?.id,
         hasEarlier: messages.count > windowSize,
         contains: { id in shown.contains { $0.id == id } },
-        content: rows.environment(\.showBanner, showBanner).environment(flight)
+        content: rows.environment(\.showBanner, showBanner).environment(flight).environment(app).environment(settings)
       )
       .ignoresSafeArea()
     }

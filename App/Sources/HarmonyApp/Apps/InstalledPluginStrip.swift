@@ -12,8 +12,7 @@ struct InstalledPluginStrip: View {
     let rest = plugins.count - shown.count
     HStack(spacing: AppsStyle.stripSpacing) {
       ForEach(shown) { plugin in
-        PluginIconView(icon: plugin.icon, size: AppsStyle.rowIcon)
-          .appsTapTarget(plugin.name) { open(.plugin(plugin.id)) }
+        InstalledPluginIcon(plugin: plugin, open: open)
       }
       if rest > 0 {
         Text("+\(rest)")
@@ -25,5 +24,18 @@ struct InstalledPluginStrip: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+private struct InstalledPluginIcon: View {
+  @State private var source = UUID()
+  @Environment(\.pluginIconZoom) private var zoom
+  let plugin: Plugin
+  let open: (AppsDestination) -> Void
+
+  var body: some View {
+    PluginIconView(icon: plugin.icon, size: AppsStyle.rowIcon)
+      .pluginSource(source, in: zoom)
+      .appsTapTarget(plugin.name) { open(.icon(plugin.id, source)) }
   }
 }

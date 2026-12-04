@@ -25,7 +25,7 @@ public actor FileTransfer {
   private static let memoryLimit = 64 * 1024 * 1024
 
   /// - Parameters:
-  ///   - base: The server's HTTP root, such as `https://harmony.sunday-cloud.com`.
+  ///   - base: The server's HTTP root, such as `https://harmony.alight.im`.
   ///   - credentials: A fresh sign-in token for each request.
   ///   - directory: Where downloads are cached on disk.
   public init(base: URL, credentials: @escaping Credentials, directory: URL, session: URLSession = .shared) {
@@ -40,6 +40,7 @@ public actor FileTransfer {
   /// at `https://<domain>`; any other server answers on its HTTP port.
   public static func base(forSyncHost host: String) -> URL {
     let normalized = host.trimmingCharacters(in: .whitespaces).lowercased()
+    if normalized == "harmony.alight.im", let url = URL(string: "https://harmony.alight.im") { return url }
     if normalized.hasPrefix("sync.") {
       let webHost = String(normalized.dropFirst("sync.".count))
       if !webHost.isEmpty, let url = URL(string: "https://\(webHost)") {

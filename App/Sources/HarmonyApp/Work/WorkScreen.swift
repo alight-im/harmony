@@ -74,10 +74,10 @@ struct WorkScreen: View {
       // Work controls. Nothing under it changes (hiding the bar would slide
       // the page up), so the list comes back exactly as it was.
       .overlay {
-        if composing, presentedChat == nil {
-          Color.alightPage
+        if presentedChat == nil {
+          WorkKeyboardFade(dock: dock, cover: composing)
             .ignoresSafeArea()
-            .transition(.opacity)
+            .allowsHitTesting(composing)
         }
       }
       // The list's composer, over the page and the cover; a chat opened from
@@ -120,7 +120,7 @@ struct WorkScreen: View {
           model: nextChat, dock: dock, workControlsWhileComposing: true,
           focusRequests: app.workComposeRequests,
           onAccepted: { openSent(nextChat) },
-          onComposingChange: { value in withAnimation(ComposerBar.morph) { composing = value } }
+          onComposingChange: { value in composing = value }
         )
       }
     #endif
@@ -227,17 +227,14 @@ struct WorkScreen: View {
   @ViewBuilder
   private var emptyState: some View {
     if !app.list.isSynced && app.list.conversations.isEmpty {
-      ProgressView("Loading conversations")
+      ProgressView().accessibilityLabel("Loading conversations")
     } else if work.isEmpty {
-      ContentUnavailableView(
-        "No Work Conversations", systemImage: "hammer",
-        description: Text("Work chats run in a folder on a computer and can use tools."))
+      EmptyPageSymbol(label: "No Work Conversations", systemImage: "hammer")
     } else if shown.isEmpty, !searchText.isEmpty {
       ContentUnavailableView.search(text: searchText)
     } else if shown.isEmpty {
       ContentUnavailableView(
-        "No Matches", systemImage: "line.3.horizontal.decrease",
-        description: Text("No Work conversations match the filter."))
+        "No Matches", systemImage: "line.3.horizontal.decrease")
     }
   }
 
@@ -302,3 +299,68 @@ private struct PushedChatDestination: View {
       #endif
   }
 }
+
+#if os(iOS)
+  /// Use the same end frame, animation curve and duration as the dock.
+  private struct WorkKeyboardFade: UIViewRepresentable {
+    let dock: ComposerDockLink
+    let cover: Bool
+
+    func makeUIView(context: Context) -> Cover {
+      let view = Cover()
+      view.backgroundColor = UIColor(Color.alightPage)
+      view.alpha = 0
+      dock.onKeyboardFrame = { [weak view] frame, duration, curve in
+        view?.move(to: frame, duration: duration, curve: curve)
+      }
+      return view
+    }
+
+    func updateUIView(_ view: Cover, context: Context) {
+      guard view.composing != cover else { return }
+      view.composing = cover
+      view.followFocus()
+    }
+
+    final class Cover: UIView {
+      var composing = false
+      private var maximumLift: CGFloat = 0
+      private var progress: CGFloat = 0
+      private var animation: (TimeInterval, UInt)?
+      private var focusTask: Task<Void, Never>?
+
+      func move(to frame: CGRect?, duration: TimeInterval, curve: UInt) {
+        guard let window, let frame else { return }
+        let end = window.convert(frame, from: window.screen.coordinateSpace)
+        let lift = max(0, window.bounds.maxY - end.minY - window.safeAreaInsets.bottom)
+        maximumLift = max(lift, maximumLift)
+        progress = maximumLift > 0 ? min(1, lift / maximumLift) : 0
+        animation = (duration, curve)
+        if composing || alpha > 0 {
+          focusTask?.cancel()
+          fade(to: progress)
+        }
+        if lift == 0 { maximumLift = 0 }
+      }
+
+      func followFocus() {
+        focusTask?.cancel()
+        focusTask = Task { [weak self] in
+          // Allow a will-change-frame notification from this focus cycle
+          // to take over. Hardware keyboards have no on-screen frame.
+          await Task.yield()
+          guard !Task.isCancelled, let self else { return }
+          fade(to: composing ? 1 : 0)
+        }
+      }
+
+      private func fade(to value: CGFloat) {
+        let (duration, curve) = animation ?? (0.25, 0)
+        UIView.animate(withDuration: duration, delay: 0,
+          options: UIView.AnimationOptions(rawValue: curve << 16).union([.beginFromCurrentState, .allowUserInteraction])) {
+          self.alpha = value
+        }
+      }
+    }
+  }
+#endif

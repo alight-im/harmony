@@ -3,12 +3,20 @@ import SwiftUI
 
 /// The page for a pushed ``AppsDestination``.
 struct AppsDestinationView: View {
+  @Environment(\.pluginIconZoom) private var iconZoom
   let destination: AppsDestination
   let open: (AppsDestination) -> Void
   @Environment(AppModel.self) private var app
 
   var body: some View {
     switch destination {
+    case .icon(let id, let source):
+      if let plugin = app.apps.plugin(id), let iconZoom {
+        PluginDetailView(plugin: plugin, open: open)
+          .navigationTransition(.zoom(sourceID: source, in: iconZoom))
+      } else if let plugin = app.apps.plugin(id) {
+        PluginDetailView(plugin: plugin, open: open)
+      } else { unavailable }
     case .plugin(let id):
       if let plugin = app.apps.plugin(id) {
         PluginDetailView(plugin: plugin, open: open)

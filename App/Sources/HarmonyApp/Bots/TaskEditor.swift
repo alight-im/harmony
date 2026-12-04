@@ -85,13 +85,12 @@ struct TaskEditor: View {
               .lineLimit(4...12)
           }
           switch mode {
-          case .agent:
+          case .agent, .profile, .schedule:
             Toggle("Enabled", isOn: $enabled)
           case .create:
             SchedulePicker(schedule: $schedule)
             Text("This task starts now. The schedule controls when it runs again.")
               .font(.footnote).foregroundStyle(.secondary)
-          default: EmptyView()
           }
         }
       }
@@ -139,7 +138,7 @@ struct TaskEditor: View {
     case .profile(let bot):
       if let bot { return try await update(bot, title: title, now: now) }
       return try await app.connection.saveBot(BotSave(bot: BotRecord.chatID, kind: .chat,
-        name: title, instructions: instructions, enabled: true, at: now))
+        name: title, instructions: instructions, enabled: enabled, at: now))
     case .create:
       return try await app.connection.startBot(BotSave(bot: identifier, kind: .agent,
         name: title, instructions: instructions, at: now), schedule: schedule.value)

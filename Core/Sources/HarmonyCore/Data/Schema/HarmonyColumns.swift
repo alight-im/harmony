@@ -112,7 +112,7 @@ enum HarmonyColumns {
           text("owner"), document("homeModel"), text("homeThinking", optional: true), list("favorites"),
           document("titleModel"), document("fallbackModel"), document("backgroundModel"),
           text("profile"), text("personality", optional: true), number("updated"), list("loginAffinity", optional: true),
-          text("avatar", optional: true), bool("autoSyncWorkspaces", optional: true),
+          text("avatar", optional: true), bool("autoSyncWorkspaces", optional: true), document("navigationLayout"),
         ],
         primaryKey: ["owner"]
       )

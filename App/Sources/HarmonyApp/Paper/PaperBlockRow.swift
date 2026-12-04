@@ -44,12 +44,12 @@ struct PaperBlockRow: View {
     .frame(minHeight: document.isSelecting ? 44 : nil, alignment: .leading)
     .padding(.horizontal, document.isSelecting ? 6 : 0)
     .alightSurface(
-      .tinted(isSelected ? Color.alightAccent.opacity(0.12) : Color.clear),
+      .tinted(isSelected ? Color.primary.opacity(0.12) : Color.clear),
       in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .overlay(alignment: .bottomLeading) {
       if isTargeted {
         Capsule()
-          .fill(Color.alightAccent)
+          .fill(Color.primary)
           .frame(height: 3)
           .padding(.leading, CGFloat(line.depth + (line.kind.holdsChildren ? 1 : 0)) * 24 + 26)
       }
@@ -100,7 +100,7 @@ struct PaperBlockRow: View {
     Button(action: toggleSelected) {
       Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
         .font(.title3)
-        .foregroundStyle(isSelected ? Color.alightAccent : .secondary)
+        .foregroundStyle(isSelected ? Color.primary : .secondary)
         .frame(width: 30, height: max(firstLineHeight, 30))
     }
     .buttonStyle(.plain)
@@ -147,7 +147,7 @@ struct PaperBlockRow: View {
       } label: {
         Image(systemName: line.checked == true ? "checkmark.square.fill" : "square")
           .font(.title3)
-          .foregroundStyle(line.checked == true ? Color.alightAccent : .secondary)
+          .foregroundStyle(line.checked == true ? Color.primary : .secondary)
           .frame(width: 22, height: firstLineHeight)
           .contentShape(Rectangle())
       }
@@ -184,7 +184,11 @@ struct PaperBlockRow: View {
     case .page:
       pageLink
     default:
-      PaperTextView(line: line, document: document)
+      if let media = line.media {
+        PaperMediaRow(media: media).id(media.file).contextMenu { blockMenu }
+      } else {
+        PaperTextView(line: line, document: document)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .topLeading) { placeholder }
         .padding(.leading, line.kind == .quote ? 14 : 0)
@@ -193,6 +197,7 @@ struct PaperBlockRow: View {
             RoundedRectangle(cornerRadius: 1.5).fill(.primary).frame(width: 3)
           }
         }
+      }
     }
   }
 
@@ -213,8 +218,8 @@ struct PaperBlockRow: View {
     let editing = document.focusedLineID == line.id
     switch line.kind {
     case .heading1, .heading2, .heading3, .heading4: return line.kind.paperTitle
-    case .text: return nil
-    case .todo: return editing ? "To-do" : nil
+    case .text: return editing || document.lines.count == 1 ? "Type / for commands or @ for mentions" : nil
+    case .todo: return editing ? "Type / for commands or @ for mentions" : nil
     case .toggle: return editing ? "Toggle" : nil
     case .quote: return editing ? "Quote" : nil
     default: return editing ? "List" : nil

@@ -31,12 +31,34 @@ public final class PagesModel {
   public func run() async {
     do {
       for try await snapshot in connection.pages() {
-        pages = snapshot.value
+        guard !Task.isCancelled else { return }
+        pages = Self.reconciled(previous: pages, incoming: snapshot.value, synced: snapshot.isSynced)
         isSynced = snapshot.isSynced
       }
+    } catch is CancellationError {
+      return
     } catch {
       failure = error
+      isSynced = false
     }
+  }
+
+  /// A local snapshot during reconnect can omit pages or carry an older
+  /// revision. Only a complete snapshot confirms deletion. The connection
+  /// belongs to one account and is replaced on a change of identity.
+  static func reconciled(previous: [PageRecord], incoming: [PageRecord], synced: Bool) -> [PageRecord] {
+    guard !synced, let owner = previous.first?.owner,
+          previous.allSatisfy({ $0.owner == owner }), incoming.allSatisfy({ $0.owner == owner })
+    else { return incoming }
+    var seen = Set<String>()
+    let cached = Dictionary(previous.map { ($0.page, $0) }, uniquingKeysWith: { first, _ in first })
+    var result = incoming.map { page -> PageRecord in
+      seen.insert(page.page)
+      guard let old = cached[page.page], old.version >= page.version else { return page }
+      return old
+    }
+    result.append(contentsOf: previous.filter { !seen.contains($0.page) })
+    return result.sorted { $0.order < $1.order }
   }
 
   public func dismissFailure() { failure = nil }

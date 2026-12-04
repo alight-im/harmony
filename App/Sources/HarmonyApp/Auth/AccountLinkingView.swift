@@ -12,13 +12,13 @@ struct AccountLinkingView: View {
   var body: some View {
     if let failure = session.linkFailure {
       AlightAccountSwitcher(
-        account: DeviceAccount.device.client, app: "HarmonyAI", message: failure,
+        account: DeviceAccount.device.client, message: failure,
         retry: session.retryLink, signIn: profile.organization == nil ? { signingIn = true } : nil
       )
       .sheet(isPresented: $signingIn) {
         AlightSignInPage(
-          wordmark: "HarmonyAI", headline: "Sign In Again",
-          subtitle: "Use your Alight Account to open Harmony.",
+          wordmark: "Alight", headline: "Sign In Again",
+          subtitle: "",
           closable: true, account: DeviceAccount.device.client
         ) { _ in signingIn = false }
       }

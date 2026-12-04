@@ -33,7 +33,10 @@ struct TaskHistory: View {
         .toolbar(.hidden, for: .navigationBar)
       #endif
       .navigationDestination(item: $thread) { id in
-        TaskConversation(id: id, app: app)
+        ChatScreen(conversation: BotRecord.conversationID(for: id))
+          #if os(iOS)
+            .toolbar(.visible, for: .navigationBar)
+          #endif
       }
       .errorBanner(failure)
       .task(id: editing?.id) {

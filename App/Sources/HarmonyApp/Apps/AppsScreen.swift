@@ -9,7 +9,9 @@ import SwiftUI
 /// and its long-press menu name it on every page pushed over it. Plugin pages push onto its own stack, so the
 /// system back button and swipe-back work.
 struct AppsScreen: View {
+  @Namespace private var iconZoom
   @Environment(AppModel.self) private var app
+  @Environment(\.popMoreDestination) private var returnToMore
   @Environment(\.openSidebar) private var openSidebar
   /// Set when shown as a modal: a close button replaces the sidebar's.
   var close: (() -> Void)?
@@ -43,6 +45,7 @@ struct AppsScreen: View {
         AppsDestinationView(destination: destination, open: open)
       }
     }
+    .environment(\.pluginIconZoom, iconZoom)
     .onChange(of: kind) { query = "" }
   }
 
@@ -53,7 +56,7 @@ struct AppsScreen: View {
   }
 
   private func open(_ destination: AppsDestination) {
-    path.append(destination)
+    withAnimation(.snappy) { path.append(destination) }
   }
 
   @ToolbarContentBuilder
@@ -63,11 +66,26 @@ struct AppsScreen: View {
         Button(action: close) { Image(systemName: "xmark") }
           .accessibilityLabel("Close")
       }
+    } else if let returnToMore {
+      ToolbarItem(placement: .navigation) {
+        Button { returnToMore() } label: { Image(systemName: "chevron.backward").reportsToolbarButtonRow() }
+          .accessibilityLabel("Back")
+      }
     } else if Platform.isTouchDevice {
       ToolbarItem(placement: .navigation) {
         Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
           .accessibilityLabel("Open sidebar")
       }
     }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var pluginIconZoom: Namespace.ID?
+}
+
+extension View {
+  @ViewBuilder func pluginSource(_ id: UUID, in zoom: Namespace.ID?) -> some View {
+    if let zoom { matchedTransitionSource(id: id, in: zoom) } else { self }
   }
 }

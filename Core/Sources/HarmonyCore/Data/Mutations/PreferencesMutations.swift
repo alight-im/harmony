@@ -6,6 +6,14 @@ enum PreferencesMutations {
     let owner = try caller.owner
     let save = try Check.arguments(PreferencesSave.self, from: arguments)
     guard save.profile.count <= Check.maximumText else { throw FunctionFailure.refused("profile too long") }
+    if let layout = save.navigationLayout {
+      guard layout.order.count <= 64, layout.pins.count <= 2,
+            Set(layout.order).count == layout.order.count, Set(layout.pins).count == layout.pins.count,
+            Set(layout.pins).isSubset(of: layout.order),
+            layout.order.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 64 }) else {
+        throw FunctionFailure.refused("invalid navigation layout")
+      }
+    }
     if let avatar = save.avatar, !avatar.isEmpty {
       // One file of the caller's own: a single key segment under its files.
       guard !avatar.contains("/") else { throw FunctionFailure.refused("the picture's file id \(avatar) has a /") }
@@ -37,7 +45,8 @@ enum PreferencesMutations {
       loginAffinity: save.loginAffinity,
       // Nil keeps the picture (an older app's save); empty removes it.
       avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? existing?.avatar,
-      autoSyncWorkspaces: save.autoSyncWorkspaces ?? existing?.autoSyncWorkspaces
+      autoSyncWorkspaces: save.autoSyncWorkspaces ?? existing?.autoSyncWorkspaces,
+      navigationLayout: save.navigationLayout ?? existing?.navigationLayout
     )
     try await rows.save(record)
     return try Check.answer(record)

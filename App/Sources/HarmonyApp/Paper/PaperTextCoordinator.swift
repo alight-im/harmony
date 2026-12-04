@@ -98,6 +98,12 @@ final class PaperTextCoordinator: NSObject, PaperTextEditing {
   /// Whether the view should replace `range` with `string` itself: Return
   /// splits the block and pasted lines become blocks, so those it should not.
   func shouldReplace(_ range: NSRange, with string: String) -> Bool {
+    if (string == "/" || string == "@"), let document, let view, range.length == 0,
+       range.location == 0 || (range.location <= view.paperText.length &&
+         (view.paperText.string as NSString).substring(to: range.location).last?.isWhitespace == true) {
+      document.shortcut = string == "/" ? .insert : .mention
+      return false
+    }
     guard string.contains(where: \.isNewline), let view, let document else { return true }
     let text = view.paperText
     let before = PaperAttributedText.markdown(text.attributedSubstring(from: NSRange(location: 0, length: range.location)))

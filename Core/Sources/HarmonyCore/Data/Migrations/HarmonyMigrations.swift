@@ -59,6 +59,7 @@ public enum HarmonyMigrations {
     // Idle conversations archive their messages out of KwiftDB into immutable
     // cold blobs (ACS Storage Vault / FileStore) and hydrate on interactive writes.
     TableColumnsMigration(id: 20, name: "conversation-cold-blob", tables: [.conversations]),
+    TableColumnsMigration(id: 21, name: "account-navigation-layout", tables: [.preferences]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

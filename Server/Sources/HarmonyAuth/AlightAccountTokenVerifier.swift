@@ -3,11 +3,11 @@ import Crypto
 import CryptoExtras
 import Foundation
 
-/// Verifies Alight Account work grants and personal device access tokens.
-/// A work grant must carry the Harmony audience and scope. Only its active
-/// work subject can own the replica. Links and personal claims grant no access.
+/// Verifies signed Alight grants and Cognito access tokens. A signed
+/// grant needs the Harmony audience and scope. Only its active account
+/// owns the replica. Linked accounts never confer access.
 ///
-/// A token is accepted when its signature verifies, it has not expired (with
+/// A Cognito token is accepted when its signature verifies, it has not expired (with
 /// `leeway`), its `iss` is the pool, its `token_use` is `access` and its
 /// `client_id` — an access token's audience — is one of the pool's accepted
 /// app clients. The answer is the person's Cognito subject.
@@ -23,7 +23,7 @@ public actor AlightAccountTokenVerifier {
 
   public nonisolated let pool: AlightAccountPool
   private let source: any ClerkKeySource
-  private let work: AlightTokenVerifier?
+  private let grants: AlightTokenVerifier?
   private let now: @Sendable () -> Date
   private var keys: [String: _RSA.Signing.PublicKey] = [:]
   private var lastFetch: ContinuousClock.Instant?
@@ -49,14 +49,14 @@ public actor AlightAccountTokenVerifier {
     self.source = source ?? ClerkKeySetEndpoint(url: pool.keySetURL)
     self.now = now
     let deviceIssuer = pool.claim == AlightDeviceDirectory.pool ? AlightDeviceDirectory.issuer : nil
-    work = (workIssuer ?? deviceIssuer).map { origin in
+    grants = (workIssuer ?? deviceIssuer).map { origin in
       AlightTokenVerifier(
         issuer: origin, client: "harmony", requiredScope: "harmony",
         fetcher: workKeys ?? WorkKeys(issuer: origin), now: now)
     }
   }
 
-  /// The Cognito subject `token` signs in as.
+  /// The active account subject this token authenticates.
   ///
   /// - Throws: `AlightAccountTokenError` saying why the token is not accepted.
   public func subject(for token: String) async throws(AlightAccountTokenError) -> String {
@@ -68,14 +68,19 @@ public actor AlightAccountTokenVerifier {
   /// alight-cloud-services/docs/PROGRAMS.md), signed by Cognito like `sub`.
   public func identity(for token: String) async throws(AlightAccountTokenError) -> AlightAccountIdentity {
     if token.hasPrefix("alt1.") {
-      guard let work else { throw .wrongIssuer }
+      guard let grants else { throw .wrongIssuer }
       let verified: AlightTokenClaims
-      do { verified = try await work.verify(token) }
+      do { verified = try await grants.verify(token) }
       catch is AlightTokenVerifierError { throw .keysUnavailable }
       catch { throw .invalidSignature }
-      guard verified.kind == .work, verified.organization?.isEmpty == false,
-            !verified.account.isEmpty, verified.account != verified.subject, !verified.subject.isEmpty,
+      guard !verified.subject.isEmpty, !verified.account.isEmpty,
             verified.account.utf8.count <= 128 else { throw .invalidSubject }
+      switch verified.kind {
+      case .personal:
+        guard verified.account == verified.subject, verified.organization == nil else { throw .invalidSubject }
+      case .work:
+        guard verified.account != verified.subject, verified.organization?.isEmpty == false else { throw .invalidSubject }
+      }
       return AlightAccountIdentity(subject: verified.account, programs: verified.programs)
     }
     let parsed = try ParsedToken(token)

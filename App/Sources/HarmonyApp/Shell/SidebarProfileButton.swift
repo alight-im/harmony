@@ -12,7 +12,7 @@ struct SidebarProfileButton: View {
 
   var body: some View {
     Button(action: action) {
-      picture
+      Self.picture(for: user)
         .frame(width: Self.pictureSize, height: Self.pictureSize)
         .clipShape(Circle())
         .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
@@ -27,7 +27,7 @@ struct SidebarProfileButton: View {
   static let pictureSize: CGFloat = AlightMetrics.floatingButtonSize - 10
 
   /// The account's picture: the photo it chose, or its initials.
-  @ViewBuilder private var picture: some View {
+  @ViewBuilder static func picture(for user: HarmonyUser?) -> some View {
     if let url = user?.avatarURL {
       AsyncImage(url: url) { image in
         image.resizable().scaledToFill()

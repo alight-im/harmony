@@ -1,8 +1,10 @@
 import HarmonyCore
+import Foundation
 /// A page the Plugins page pushes.
 enum AppsDestination: Hashable {
   /// An App's page.
   case plugin(Plugin.ID)
+  case icon(Plugin.ID, UUID)
   /// An App's HSR plugin: permissions, accounts and the Functions link.
   case pluginHSR(Plugin.ID)
   /// The functions of an App's HSR plugin.

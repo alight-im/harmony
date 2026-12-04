@@ -17,6 +17,7 @@
   @MainActor
   final class KeyboardFacade {
     let snapshot: UIView
+    private(set) var leadingSnapshot: UIView?
     /// The keyboard's frame in its window.
     let frame: CGRect
     private let setAlpha: (CGFloat) -> Void
@@ -51,9 +52,11 @@
       snapshot.addSubview(raw)
 
       let selector = NSSelectorFromString("setKeyboardAlpha:")
-      return KeyboardFacade(snapshot: snapshot, frame: frame) {
+      let facade = KeyboardFacade(snapshot: snapshot, frame: frame) {
         setKeyboardAlpha(keyboardClass, selector, $0)
       }
+      facade.leadingSnapshot = source.snapshotView(afterScreenUpdates: false)
+      return facade
     }
 
     /// Hides the real keyboard. Call once the snapshot is on screen so there
@@ -180,6 +183,7 @@
       self.frame = frame
     }
 
+    var leadingSnapshot: UIView? { nil }
     static func capture() -> KeyboardFacade? { nil }
 
     func hideKeyboard() {}

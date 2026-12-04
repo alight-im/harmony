@@ -67,6 +67,10 @@ final class AppsLibrary {
   /// Downloaded icons by their file store key.
   @ObservationIgnored private var icons: [String: Data] = [:]
 
+  func retryDownloads(files: FileTransfer) async {
+    await downloads.sync(listings, files: files)
+  }
+
   private func showListings() {
     plugins = listings.map { Plugin($0, icon: $0.details.icon.flatMap { icons[$0] }) }
   }

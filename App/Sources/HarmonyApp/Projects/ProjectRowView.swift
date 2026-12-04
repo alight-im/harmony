@@ -30,7 +30,7 @@ struct ProjectRowView: View {
           if project.pinned != nil {
             Image(systemName: "pin.fill")
               .font(.system(size: 9, weight: .semibold))
-              .foregroundStyle(.orange)
+              .foregroundStyle(.primary)
               .offset(x: -6, y: -6)
               .accessibilityLabel("Pinned")
           }

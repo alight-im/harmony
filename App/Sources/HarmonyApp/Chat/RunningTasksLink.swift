@@ -42,7 +42,7 @@ struct RunningTasksLink: View {
           Text(counts.text)
             .font(.subheadline.weight(.medium))
             // Blue, as a link: Harmony's own tint is neutral grey.
-            .foregroundStyle(.blue)
+            .foregroundStyle(.primary)
             .contentTransition(.numericText())
             .frame(maxWidth: .infinity, alignment: .leading)
         }

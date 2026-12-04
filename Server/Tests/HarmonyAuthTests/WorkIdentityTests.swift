@@ -38,5 +38,15 @@ import Testing
     claims.account = claims.subject
     let invalid = try AlightToken.issue(claims, signingWith: key)
     await #expect(throws: AlightAccountTokenError.invalidSubject) { _ = try await verifier.subject(for: invalid) }
+    claims.kind = .personal
+    let withOrganization = try AlightToken.issue(claims, signingWith: key)
+    await #expect(throws: AlightAccountTokenError.invalidSubject) { _ = try await verifier.subject(for: withOrganization) }
+    claims.organization = nil
+    claims.links = ["work"]
+    let personal = try AlightToken.issue(claims, signingWith: key)
+    #expect(try await verifier.subject(for: personal) == "person")
+    claims.account = "work"
+    let wrongSelection = try AlightToken.issue(claims, signingWith: key)
+    await #expect(throws: AlightAccountTokenError.invalidSubject) { _ = try await verifier.subject(for: wrongSelection) }
   }
 }

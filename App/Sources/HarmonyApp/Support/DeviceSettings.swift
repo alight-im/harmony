@@ -36,9 +36,8 @@ final class DeviceSettings {
   /// Where ``haptics`` is kept; ``Haptics`` reads it directly.
   static let hapticsKey = "settings.haptics"
 
-  /// The server Harmony runs on: the AWS box, on a certificate the system
-  /// roots trust.
-  static let defaultHost = "sync.harmony.sunday-cloud.com"
+  /// The public service name. The transport selects its UDP endpoint.
+  static let defaultHost = "harmony.alight.im"
 
   /// Reads the stored settings. Without stored values the server comes from
   /// `HARMONY_SYNC_HOST`, `HARMONY_SYNC_PORT` and `HARMONY_SYNC_TRUST` in the
@@ -48,7 +47,16 @@ final class DeviceSettings {
     themeMode = defaults.string(forKey: Key.theme).flatMap(ThemeMode.init) ?? .system
     messageDensity = defaults.string(forKey: Key.density).flatMap(MessageDensity.init) ?? .comfortable
     haptics = defaults.object(forKey: Self.hapticsKey) as? Bool ?? true
-    serverHost = defaults.string(forKey: Key.host) ?? environment["HARMONY_SYNC_HOST"] ?? Self.defaultHost
+    let saved = defaults.string(forKey: Key.host)
+    let configured = saved ?? environment["HARMONY_SYNC_HOST"] ?? Self.defaultHost
+    // Migrate only the retired first-party endpoints. Preserve custom servers.
+    switch configured.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+    case "sync.harmony.sunday-cloud.com", "harmony.sunday-cloud.com", "sync.harmony.alight.im":
+      serverHost = Self.defaultHost
+      if saved != nil { defaults.set(Self.defaultHost, forKey: Key.host) }
+    default:
+      serverHost = configured
+    }
     serverPort =
       defaults.object(forKey: Key.port) as? Int ?? environment["HARMONY_SYNC_PORT"].flatMap(Int.init) ?? 4433
     serverTrustRoots = defaults.string(forKey: Key.trust) ?? environment["HARMONY_SYNC_TRUST"] ?? ""

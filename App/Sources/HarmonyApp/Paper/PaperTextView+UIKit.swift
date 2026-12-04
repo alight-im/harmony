@@ -34,9 +34,10 @@ import HarmonyCore
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: PaperUITextView, context: Context) -> CGSize? {
-      let width = proposal.width ?? 320
+      guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+      if let manager = uiView.textLayoutManager { manager.ensureLayout(for: manager.documentRange) }
       let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-      return CGSize(width: width, height: max(fitted.height, uiView.font?.lineHeight ?? 22))
+      return CGSize(width: width, height: max(ceil(fitted.height), uiView.font?.lineHeight ?? 22))
     }
   }
 
@@ -113,7 +114,10 @@ import HarmonyCore
 
     // MARK: UITextViewDelegate
 
-    func textViewDidChange(_ textView: UITextView) { coordinator?.textChanged() }
+    func textViewDidChange(_ textView: UITextView) {
+      textView.invalidateIntrinsicContentSize()
+      coordinator?.textChanged()
+    }
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
       coordinator?.shouldReplace(range, with: text) ?? true

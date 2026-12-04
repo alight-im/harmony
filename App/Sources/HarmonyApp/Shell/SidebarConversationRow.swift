@@ -31,14 +31,14 @@ struct SidebarConversationRow: View {
             .foregroundStyle(.secondary)
             .frame(width: 22)
         }
+        if !showsKindIcon, conversation.kind == .work {
+          Image(systemName: "chevron.left.forwardslash.chevron.right")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Work")
+        }
         Text(conversation.title)
           .lineLimit(1)
-      }
-      if !showsKindIcon, conversation.kind == .work {
-        Image(systemName: "chevron.left.forwardslash.chevron.right")
-          .font(.caption2)
-          .foregroundStyle(.tertiary)
-          .accessibilityLabel("Work")
       }
       // Cross-device run indicator: a spinner while a reply is generating,
       // else an unread dot.
@@ -48,7 +48,7 @@ struct SidebarConversationRow: View {
           .tint(Color.alightLabel)
       } else if conversation.unread {
         Circle()
-          .fill(Color.alightAccent)
+          .fill(Color.primary)
           .frame(width: 7, height: 7)
       }
     }

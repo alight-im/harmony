@@ -54,7 +54,11 @@ struct ProfilePictureSheet: View {
         }
       }
     }
-    .presentationDetents([.medium, .large])
+    #if os(iOS)
+      .presentationDetents([.height(430)])
+      .presentationContentInteraction(.scrolls)
+      .presentationDragIndicator(.visible)
+    #endif
     .task(id: item) {
       guard let item else { return }
       await save(item)

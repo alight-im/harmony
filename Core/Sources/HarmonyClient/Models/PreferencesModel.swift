@@ -188,7 +188,8 @@ public final class PreferencesModel {
         titleModel: save.titleModel, fallbackModel: save.fallbackModel, backgroundModel: save.backgroundModel,
         profile: save.profile, personality: save.personality ?? current.personality, updated: save.at,
         loginAffinity: save.loginAffinity, avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? current.avatar,
-        autoSyncWorkspaces: save.autoSyncWorkspaces ?? current.autoSyncWorkspaces)
+        autoSyncWorkspaces: save.autoSyncWorkspaces ?? current.autoSyncWorkspaces,
+        navigationLayout: save.navigationLayout ?? current.navigationLayout)
     } catch is CancellationError {
       return
     } catch {

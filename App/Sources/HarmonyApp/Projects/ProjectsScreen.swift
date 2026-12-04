@@ -38,11 +38,9 @@ struct ProjectsScreen: View {
   @ViewBuilder
   private var emptyState: some View {
     if !app.list.isSynced && app.list.projects.isEmpty {
-      ProgressView("Loading projects")
+      ProgressView().accessibilityLabel("Loading projects")
     } else if app.list.projects.isEmpty {
-      ContentUnavailableView(
-        "No Projects", systemImage: "folder",
-        description: Text("Create a project to organize goal-specific conversations."))
+      EmptyPageSymbol(label: "No Projects", systemImage: "folder")
     } else if filteredProjects.isEmpty {
       ContentUnavailableView.search(text: searchText)
     }

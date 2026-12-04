@@ -32,7 +32,17 @@ struct WasmAppScreen: View {
         } else {
           switch download {
           case .failed(let reason):
-            ContentUnavailableView("\(name) isn't installed", systemImage: "arrow.down.circle", description: Text(reason))
+            ContentUnavailableView {
+              Label("\(name) isn’t installed", systemImage: "arrow.down.circle")
+            } description: {
+              Text(reason)
+            } actions: {
+              if let files = model.files {
+                Button("Try Again") {
+                  Task { await model.apps.retryDownloads(files: files) }
+                }.buttonStyle(.borderedProminent)
+              }
+            }
           case .downloading, nil:
             ProgressView("\(name) is still being installed on this device.")
               .frame(maxWidth: .infinity, maxHeight: .infinity)

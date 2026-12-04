@@ -65,11 +65,9 @@ struct ProjectDetailView: View {
   @ViewBuilder
   private var emptyState: some View {
     if !app.list.isSynced && projectConversations.isEmpty {
-      ProgressView("Loading conversations")
+      ProgressView().accessibilityLabel("Loading conversations")
     } else if projectConversations.isEmpty {
-      ContentUnavailableView(
-        "No Conversations", systemImage: "bubble.left",
-        description: Text("Start the first chat in this project."))
+      EmptyPageSymbol(label: "No Conversations", systemImage: "bubble.left")
     } else if filteredConversations.isEmpty {
       ContentUnavailableView.search(text: searchText)
     }

@@ -15,7 +15,6 @@ struct PluginsHome: View {
       if library.plugins.isEmpty {
         AppsEmptyView(
           title: "No Apps yet",
-          message: "Apps this server offers appear here.",
           systemImage: "puzzlepiece.extension")
       } else if isSearching {
         let results = AppsSearch.filter(library.plugins, by: query)

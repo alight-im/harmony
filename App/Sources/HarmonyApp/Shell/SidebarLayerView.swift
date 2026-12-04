@@ -30,8 +30,7 @@ struct SidebarLayerView: View {
   @State private var showsAllPinned = false
   /// How many pinned conversations show before "Show more".
   private static let pinnedShown = 5
-  /// How many locally loaded rows are drawn; the server pages separately.
-  @State private var recentsShown = 50
+  @State private var prefetch = SidebarPrefetch()
 
   var body: some View {
     if let browser {
@@ -54,6 +53,15 @@ struct SidebarLayerView: View {
       .padding(.horizontal, 18)
       .padding(.top, topInset)
       .modifier(TransitionLayer(playback: playback, part: .list))
+    }
+    .onScrollGeometryChange(for: SidebarPrefetch.Sample.self) { scroll in
+      SidebarPrefetch.Sample(y: scroll.contentOffset.y, height: scroll.containerSize.height,
+                             remaining: scroll.contentSize.height - scroll.visibleRect.maxY)
+    } action: { _, sample in
+      if prefetch.approachingEnd(sample) { model.list.loadMoreConversations() }
+    }
+    .onChange(of: model.list.hasMoreConversations) { _, more in
+      if more, prefetch.nearEnd { model.list.loadMoreConversations() }
     }
     .scrollIndicators(.hidden)
     .scrollDisabled(playback != nil && playback?.interaction != .sidebar)
@@ -114,7 +122,7 @@ struct SidebarLayerView: View {
     // device: the list model already pages them all in, newest first.
     let pinned = sections.pinned
     let recent = sections.recent
-    VStack(alignment: .leading, spacing: 4) {
+    LazyVStack(alignment: .leading, spacing: 4) {
       if let temporary = model.temporaryConversation {
         SidebarSectionTitle(title: "Temporary")
         row(temporary)
@@ -137,26 +145,8 @@ struct SidebarLayerView: View {
       }
       if !recent.isEmpty {
         SidebarSectionTitle(title: Platform.isTouchDevice ? "Chats" : "Recents")
-        let shown = Array(recent.prefix(recentsShown))
-        ForEach(shown) { conversation in
+        ForEach(recent) { conversation in
           row(conversation)
-        }
-        if !model.list.isLoadingMore && (recentsShown < recent.count || model.list.hasMoreConversations) {
-          Button {
-            if recentsShown < recent.count {
-              recentsShown += 50
-            } else {
-              model.list.loadMoreConversations()
-            }
-          } label: {
-            Text("Load more")
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
-              .padding(.horizontal, 10)
-              .frame(maxWidth: .infinity, minHeight: AlightMetrics.minimumTapTarget, alignment: .leading)
-              .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
         }
       }
       if model.list.isLoadingMore {
@@ -209,7 +199,6 @@ struct SidebarLayerView: View {
         navButton(title: "Library", icon: "books.vertical") { navigate(.page(.library)) }
         navButton(title: "Apps", icon: "square.grid.2x2") { navigate(.page(.apps)) }
         navButton(title: "Paper", icon: "doc.richtext") { navigate(.page(.paper)) }
-        navButton(title: "Images", icon: "photo.on.rectangle") { navigate(.page(.images)) }
       }
     }
   }
@@ -344,5 +333,29 @@ struct SidebarLayerView: View {
     #else
       return 55
     #endif
+  }
+}
+
+private final class SidebarPrefetch {
+  struct Sample: Equatable {
+    let y: CGFloat
+    let height: CGFloat
+    let remaining: CGFloat
+  }
+
+  private var last: (CGFloat, TimeInterval)?
+  private(set) var nearEnd = false
+
+  func approachingEnd(_ sample: Sample) -> Bool {
+    guard sample.height > 0 else { return false }
+    let now = ProcessInfo.processInfo.systemUptime
+    let elapsed = now - (last?.1 ?? now)
+    let delta = sample.y - (last?.0 ?? sample.y)
+    last = (sample.y, now)
+    let speed = elapsed > 0 && elapsed < 0.3 ? max(0, delta / elapsed) : 0
+    // Keep at least one viewport ready, expanding to four while flinging.
+    let lead = min(4 * sample.height, sample.height + 0.65 * speed)
+    nearEnd = sample.remaining < lead
+    return nearEnd && delta >= 0
   }
 }

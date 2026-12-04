@@ -52,7 +52,7 @@ struct WorkConversationRow: View {
         .accessibilityLabel("Running")
     } else if conversation.failure != nil {
       Image(systemName: "exclamationmark.triangle.fill")
-        .foregroundStyle(.orange)
+        .foregroundStyle(.primary)
         .accessibilityLabel("Needs attention")
     } else if conversation.unread {
       Circle()

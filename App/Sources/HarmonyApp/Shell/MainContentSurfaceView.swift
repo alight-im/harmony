@@ -55,8 +55,10 @@ struct RoutedSurfaceContent: View {
       }
       .id(id)
     case .bot:
-      BotScreen(app: model)
-        .id(model.user.id)
+      NavigationStack {
+        ChatScreen(conversation: BotRecord.chatConversationID)
+      }
+      .id(model.user.id)
     case .customize:
       SettingsView { model.select(.more) }
     case .overview:

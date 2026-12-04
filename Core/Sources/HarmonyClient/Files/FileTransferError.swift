@@ -11,6 +11,7 @@ public enum FileTransferError: Error, Equatable, CustomStringConvertible {
     case .invalidFile(let file): "not a file id: \(file)"
     case .status(401): "sign in required"
     case .status(404): "the file is not stored"
+    case .status(503): "Harmony storage is temporarily unavailable. Try again shortly."
     case .status(413): "the file is larger than 50 MB"
     case .status(let code): "the server answered \(code)"
     }

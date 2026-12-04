@@ -23,7 +23,7 @@ struct ProjectListRow: View {
       Button(project.pinned == nil ? "Pin" : "Unpin", systemImage: project.pinned == nil ? "pin" : "pin.slash") {
         Task { await app.list.setPinned(project.pinned == nil, project) }
       }
-      .tint(.orange)
+      .tint(.primary)
     }
     .swipeActions(edge: .trailing) {
       // Red, but not `role: .destructive`: that role tells the List the
@@ -38,7 +38,7 @@ struct ProjectListRow: View {
       ) {
         Task { await app.list.update(project) { $0.archived = project.archived == nil } }
       }
-      .tint(.indigo)
+      .tint(.primary)
     }
     .projectPrompts(for: project, prompt: $prompt)
   }

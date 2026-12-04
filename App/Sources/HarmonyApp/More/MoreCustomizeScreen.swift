@@ -5,9 +5,9 @@ import SwiftUI
 /// and reorder the More cards.
 struct MoreCustomizeScreen: View {
   @Environment(AppModel.self) private var app
-  @Binding var savedOrder: String
 
-  private var cards: [MoreDestination] { MoreDestination.ordered(savedOrder) }
+
+  private var cards: [MoreDestination] { MoreDestination.ordered(app.moreOrder.joined(separator: ",")) }
 
   var body: some View {
     List {
@@ -51,7 +51,13 @@ struct MoreCustomizeScreen: View {
         .onMove { offsets, destination in
           var order = cards
           order.move(fromOffsets: offsets, toOffset: destination)
-          savedOrder = order.map(\.rawValue).joined(separator: ",")
+          var builtins = order.makeIterator()
+          var next = app.moreOrder.map { key -> String in
+            guard MoreDestination(rawValue: key)?.isVisible == true else { return key }
+            return builtins.next()?.rawValue ?? key
+          }
+          while let card = builtins.next() { next.append(card.rawValue) }
+          app.reorderMore(next)
         }
       } header: {
         Text("Card Order")

@@ -1,5 +1,6 @@
 import AlightUIOutsiderUI
 import HarmonyCore
+import UniformTypeIdentifiers
 import SwiftUI
 
 /// The touch More tab: a two-column grid of the secondary surfaces, drawn as
@@ -9,32 +10,39 @@ struct MoreScreen: View {
   @Environment(\.openSidebar) private var openSidebar
   @Environment(\.presentFromShell) private var presentFromShell
 
-  @AppStorage("harmony.more.cardOrder") private var savedOrder = ""
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var showingCustomize = false
-  @State private var openedDestination: MoreDestination?
+  @State private var openedDestination: Item?
+  @State private var editing: [String]?
+  @State private var dragged: String?
   @Namespace private var cardZoom
-  private var cards: [MoreDestination] { MoreDestination.ordered(savedOrder) }
 
-  private var cardRows: [[MoreDestination]] {
-    stride(from: 0, to: cards.count, by: 2).map { index in
-      Array(cards[index..<min(index + 2, cards.count)])
+  private enum Item: Identifiable {
+    case page(MoreDestination)
+    case plugin(Plugin)
+
+    var id: String {
+      switch self {
+      case .page(let value): value.rawValue
+      case .plugin(let plugin): "app/" + plugin.id
+      }
     }
+  }
+
+  private var items: [Item] {
+    let builtins = MoreDestination.ordered("").map(Item.page)
+    let installed = app.apps.installedPlugins.filter { $0.isEnabled && $0.hasUI }.map(Item.plugin)
+    let all = builtins + installed
+    var remaining = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+    let ordered = (editing ?? app.moreOrder).compactMap { remaining.removeValue(forKey: $0) }
+    return ordered + all.filter { remaining[$0.id] != nil }
   }
 
   var body: some View {
     NavigationStack {
       ScrollView {
-        VStack(spacing: 14) {
-          ForEach(Array(cardRows.enumerated()), id: \.offset) { _, row in
-            HStack(spacing: 14) {
-              ForEach(row, id: \.self) { card in
-                cardView(card)
-              }
-              if row.count == 1 {
-                Color.clear.frame(maxWidth: .infinity)
-              }
-            }
-          }
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+          ForEach(items) { item in cardView(item) }
         }
         .padding(.horizontal, 22)
         .padding(.top, 12)
@@ -49,59 +57,92 @@ struct MoreScreen: View {
             .accessibilityLabel("Open sidebar")
         }
         ToolbarItem(placement: .primaryAction) {
-          Button { showingCustomize = true } label: {
-            Image(systemName: "gearshape")
-              .font(.body.weight(.medium))
+          if editing != nil {
+            Button("Done") {
+              app.reorderMore(items.map(\.id))
+              withAnimation(.snappy) { editing = nil; dragged = nil }
+            }
+            .buttonStyle(.glassProminent)
+            .tint(.primary)
+          } else {
+            Button { showingCustomize = true } label: { Image(systemName: "gearshape") }
+              .accessibilityLabel("Customize More & Tab Bar")
           }
-          .accessibilityLabel("Customize More & Tab Bar")
         }
       }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .navigationDestination(isPresented: $showingCustomize) {
-        MoreCustomizeScreen(savedOrder: $savedOrder)
+        MoreCustomizeScreen()
       }
     }
     #if os(iOS)
       .fullScreenCover(item: $openedDestination) { destination in
-        nestedDestination(destination)
+        destinationView(destination)
           .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
+          .tint(.primary)
           .zoomDismissEdgeOnly()
-          .navigationTransition(.zoom(sourceID: destination, in: cardZoom))
+          .navigationTransition(.zoom(sourceID: destination.id, in: cardZoom))
       }
     #else
       .sheet(item: $openedDestination) { destination in
-        nestedDestination(destination)
+        destinationView(destination)
           .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
           .frame(minWidth: 640, minHeight: 480)
       }
     #endif
   }
 
-  private func cardView(_ card: MoreDestination) -> some View {
-    let view = MoreCard(title: card.title, systemImage: card.symbol, color: card.color) {
-      openedDestination = card
+  @ViewBuilder private func cardView(_ item: Item) -> some View {
+    let card = MoreDestination(rawValue: item.id)
+    let plugin = card == nil ? app.apps.plugin(String(item.id.dropFirst(4))) : nil
+    let label = MoreCard(title: card?.title ?? plugin?.name ?? item.id,
+                         systemImage: card?.symbol ?? "app", color: .primary, icon: plugin?.icon) {
+      guard editing == nil else { return }
+      withAnimation(.snappy) { openedDestination = item }
     }
-    .contextMenu {
-      if app.isPinned(card) {
-        Button("Remove from Tab Bar", systemImage: "pin.slash") {
-          app.unpin(card)
+    .matchedTransitionSource(id: item.id, in: cardZoom) {
+      $0.clipShape(RoundedRectangle(cornerRadius: 30))
+    }
+    .modifier(MoreJiggle(active: editing != nil && !reduceMotion && dragged != item.id))
+    .accessibilityAction(named: "Reorder") { beginEditing() }
+    .onDrag {
+      beginEditing()
+      dragged = item.id
+      return NSItemProvider(object: item.id as NSString)
+    }
+    .onDrop(of: [.plainText], delegate: MoreDrop(id: item.id, order: $editing, dragging: $dragged))
+    .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in beginEditing() })
+    if let card, editing != nil {
+      label.overlay(alignment: .topTrailing) {
+        Button {
+          if app.isPinned(card) { app.unpin(card) } else { app.pin(card) }
+        } label: {
+          Image(systemName: app.isPinned(card) ? "pin.slash.circle.fill" : "pin.circle.fill")
+            .font(.title2)
+            .symbolRenderingMode(.hierarchical)
+            .frame(width: 44, height: 44)
         }
-      } else {
-        Button("Add to Tab Bar", systemImage: "pin") {
-          app.pin(card)
-        }
+        .offset(x: 10, y: -12)
+        .accessibilityLabel(app.isPinned(card) ? "Remove from Tab Bar" : "Add to Tab Bar")
       }
-      Button("Customize & Reorder", systemImage: "slider.horizontal.3") {
-        showingCustomize = true
+    } else { label }
+  }
+
+  private func beginEditing() {
+    guard editing == nil else { return }
+    withAnimation(.snappy) { editing = items.map(\.id) }
+  }
+
+  @ViewBuilder private func destinationView(_ item: Item) -> some View {
+    switch item {
+    case .page(let card): nestedDestination(card)
+    case .plugin(let plugin):
+      NavigationStack {
+        WasmAppScreen(appID: plugin.id, name: plugin.name).pageSidebarToolbar()
       }
     }
-    #if os(iOS)
-      return view.matchedTransitionSource(id: card, in: cardZoom)
-    #else
-      return view
-    #endif
   }
 
   @ViewBuilder
@@ -149,5 +190,39 @@ struct MoreScreen: View {
     .padding(.horizontal, 24)
     .padding(.bottom, DockedComposerMetrics.tabBarSpacing)
     .accessibilityLabel("Search Harmony")
+  }
+}
+
+private struct MoreJiggle: ViewModifier {
+  let active: Bool
+  @State private var alternate = false
+
+  func body(content: Content) -> some View {
+    content.rotationEffect(.degrees(active ? (alternate ? 1.4 : -1.4) : 0))
+      .onChange(of: active, initial: true) { _, running in
+        if running {
+          withAnimation(.easeInOut(duration: 0.13).repeatForever(autoreverses: true)) { alternate = true }
+        } else { alternate = false }
+      }
+  }
+}
+
+private struct MoreDrop: DropDelegate {
+  let id: String
+  @Binding var order: [String]?
+  @Binding var dragging: String?
+
+  func dropEntered(info: DropInfo) {
+    guard var items = order, let dragging, dragging != id,
+          let from = items.firstIndex(of: dragging), let to = items.firstIndex(of: id) else { return }
+    items.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
+    withAnimation(.snappy) { order = items }
+  }
+
+  func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+  func performDrop(info: DropInfo) -> Bool {
+    guard dragging != nil else { return false }
+    dragging = nil
+    return true
   }
 }
