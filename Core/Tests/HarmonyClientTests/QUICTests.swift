@@ -52,8 +52,10 @@ struct QUICTests {
   @available(anyAppleOS 27, *)
   private func checkLoopback() async throws {
     let fixtures = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+    // Resolve the same loopback family on both ends, including in IPv4-only containers.
+    let loopback = "localhost"
     let certificate = SyncHostCertificate(
-      serverName: "localhost",
+      serverName: loopback,
       chainPath: fixtures.appending(path: "loopback-chain.crt").path,
       privateKeyPath: fixtures.appending(path: "loopback-key-Internal").path
     )
@@ -76,12 +78,12 @@ struct QUICTests {
       guard case .text("session-token") = credentials else { throw FunctionFailure.refused("sign in required") }
       return .text("ada")
     }
-    let host = try await SyncHost.bind(server: server, port: 0, certificate: certificate)
+    let host = try await SyncHost.bind(server: server, address: loopback, port: 0, certificate: certificate)
     let replica = try await Replica.harmony(in: root.appending(path: "replica"))
     let connection = HarmonyConnection(
       replica: replica,
       tracking: try ConversationTracking(directory: root.appending(path: "replica")),
-      transport: QUICSyncTransport(replica: replica, host: "localhost", port: host.port, trust: trust),
+      transport: QUICSyncTransport(replica: replica, host: loopback, port: host.port, trust: trust),
       credentials: { "session-token" }
     )
 
