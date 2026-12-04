@@ -12,8 +12,22 @@ public struct HookReviewRequest: Codable, Sendable, Equatable {
   public var revision: String
   public var callback: HookCallback
   public var at: Int64
+  /// The model that wrote the change, as the caller recorded it from the
+  /// push; nil when a person wrote it or nothing was recorded.
+  public var writer: String?
+  /// The changed paths that make the change security-sensitive, by the
+  /// caller's own rules; nil or empty when none does.
+  public var sensitive: [String]?
+  /// The person's choice for the caller's `avoidAuthor` option; nil is on.
+  public var avoidWriter: Bool?
 
-  public init(hook: String, review: String, system: String, repository: String, change: String, revision: String, callback: HookCallback, at: Int64) {
+  public init(
+    hook: String, review: String, system: String, repository: String, change: String, revision: String, callback: HookCallback,
+    at: Int64, writer: String? = nil, sensitive: [String]? = nil, avoidWriter: Bool? = nil
+  ) {
+    self.writer = writer
+    self.sensitive = sensitive
+    self.avoidWriter = avoidWriter
     self.hook = hook
     self.review = review
     self.system = system
@@ -67,8 +81,14 @@ public struct HookOrigin: Codable, Sendable, Equatable {
   public var subject: String
   public var organization: String?
   public var seat: String?
+  /// The model that wrote the change, when the caller said.
+  public var writer: String?
+  /// The paths that make the change security-sensitive, when any does.
+  public var sensitive: [String]?
 
-  public init(hook: String, actor: String, subject: String, organization: String?, seat: String?) {
+  public init(hook: String, actor: String, subject: String, organization: String?, seat: String?, writer: String? = nil, sensitive: [String]? = nil) {
+    self.writer = writer
+    self.sensitive = sensitive
     self.hook = hook
     self.actor = actor
     self.subject = subject
@@ -95,7 +115,10 @@ public struct HookGrant: Codable, Sendable, Equatable {
   /// The delegation token's id, for the log.
   public var token: String
 
-  public init(owner: String, actor: String, subject: String, organization: String?, seat: String?, scopes: [String], resource: String, callbackOrigins: [String], token: String) {
+  public init(
+    owner: String, actor: String, subject: String, organization: String?, seat: String?, scopes: [String], resource: String,
+    callbackOrigins: [String], token: String
+  ) {
     self.owner = owner
     self.actor = actor
     self.subject = subject
@@ -107,8 +130,10 @@ public struct HookGrant: Codable, Sendable, Equatable {
     self.token = token
   }
 
-  /// The scope that allows `harmony-hook-review`.
+  /// The scope ACS issues to Cairn for one repository review.
   public static let reviewScope = "harmony:hooks.review"
+  /// The settings and usage key for code reviews.
+  public static let reviewFeature = "review"
 }
 
 /// One hook as `harmony-hooks` answers it: the row without its callback.

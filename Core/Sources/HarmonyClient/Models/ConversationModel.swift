@@ -53,6 +53,13 @@ public final class ConversationModel {
   /// stopped yet: shown at once, before the server has answered.
   public private(set) var isStopping = false
 
+  /// A message on its way, drawn from the moment it is sent: saving it on
+  /// this device can take a second, and the person must not wait for that.
+  /// The stored message has the same id and takes its place.
+  private var outgoing: (record: MessageRecord, accepted: Bool)?
+  /// The composer's last request, which goes on when its screen closes.
+  @ObservationIgnored private var delivery: (id: UUID, work: Task<Bool, Never>)?
+
   private var tree = MessageTree([])
   private var coldTree: MessageTree?
   private var loadedColdSHA256: String?
@@ -85,6 +92,10 @@ public final class ConversationModel {
       if let tree = warm.tree {
         self.tree = tree
         isSynced = warm.isSynced
+        if let blob = warm.record?.coldBlob, warm.coldSHA256 == blob.sha256 {
+          coldTree = tree
+          loadedColdSHA256 = blob.sha256
+        }
       }
       rebuild()
     }
@@ -126,14 +137,15 @@ public final class ConversationModel {
   /// refuses is undone on the replica, and the waiting reply goes with it.
   public var shownMessages: [ChatMessage] {
     let waiting = waitingMessages
-    guard let conversation, !waiting.isEmpty else { return branchWithWaitingReply }
+    let branch = branchWithWaitingReply.filter { !$0.showsNothing }
+    guard let conversation, !waiting.isEmpty else { return branch }
     // Messages sent into the running reply show after it until it reads
     // them (docs/DATA.md, Steering).
     let pending = MessageRecord(
       owner: conversation.owner, conversation: id, message: Self.waitingMessagesID, parent: messages.last?.id,
       role: .system, text: "", parts: waiting.map(MessagePart.init(event:)), state: .sent,
       created: waiting[0].at, updated: waiting[waiting.count - 1].at)
-    return branchWithWaitingReply
+    return branch
       + [ChatMessage(record: pending, position: BranchPosition(versions: [pending.message], index: 0))]
   }
 
@@ -144,20 +156,23 @@ public final class ConversationModel {
   private var branchWithWaitingReply: [ChatMessage] {
     // A `system` message (events, docs/DATA.md, Conversation events) is
     // answered like the person's.
-    guard let conversation, conversation.runState != .idle, let last = messages.last, last.role != .assistant else {
-      return messages
-    }
+    guard let last = messages.last, last.role != .assistant,
+      last.id == outgoing?.record.message || (conversation?.runState ?? .idle) != .idle
+    else { return messages }
     let waiting = MessageRecord(
-      owner: conversation.owner, conversation: id, message: "\(last.id):reply", parent: last.id,
+      owner: last.record.owner, conversation: id, message: "\(last.id):reply", parent: last.id,
       role: .assistant, text: "", state: .streaming,
       created: last.record.created, updated: last.record.updated
     )
     return messages + [ChatMessage(record: waiting, position: BranchPosition(versions: [waiting.message], index: 0))]
   }
 
+  /// Whether a message is on its way to the server.
+  public var isSending: Bool { outgoing != nil }
+
   /// Whether a reply is queued, running or still streaming.
   public var isReplying: Bool {
-    (conversation?.runState ?? .idle) != .idle || messages.last?.isStreaming == true
+    outgoing != nil || (conversation?.runState ?? .idle) != .idle || messages.last?.isStreaming == true
   }
 
   /// Subscribes to the conversation and its messages until the calling task
@@ -194,19 +209,32 @@ public final class ConversationModel {
     }
   }
 
+  private let liveMessages = LiveSnapshots()
   private func watchMessages() async throws {
     for try await snapshot in connection.messages(in: id) {
-      if conversation?.isCold == true, snapshot.value.isEmpty, let coldTree {
-        tree = coldTree
-        isSynced = true
-        rebuild()
+      if conversation?.isCold == true, snapshot.value.isEmpty {
+        // An archived conversation has no rows; its messages are in the
+        // snapshot, which may still be on its way.
+        if let coldTree {
+          tree = coldTree
+          isSynced = true
+          rebuild()
+        }
         continue
       }
       let built = await MessageTree.building(snapshot.value)
-      isSynced = snapshot.isSynced
-      tree = built
       connection.warmConversations.store(built, isSynced: snapshot.isSynced, for: id)
-      rebuild()
+      // Text is left out: a reply's words are paced where they are drawn.
+      let rows = snapshot.value.map { message -> LiveRow in
+        let parts: [String] = message.parts.map { "\($0.call) \($0.state.rawValue) \($0.output != nil)" }
+        let version: [String] = [message.state.rawValue, message.failure ?? "", String(message.attachments.count)]
+        return LiveRow(message.message, version + parts)
+      }
+      liveMessages.apply(rows, isSynced: snapshot.isSynced) {
+        self.isSynced = snapshot.isSynced
+        self.tree = built
+        self.rebuild()
+      }
       Self.logger.debug("messages", metadata: [
         "conversation": "\(id)", "rows": "\(snapshot.value.count)", "shown": "\(messages.count)",
         "synced": "\(snapshot.isSynced)", "leaf": "\(conversation?.activeLeaf ?? "-")",
@@ -223,6 +251,8 @@ public final class ConversationModel {
       if let record { connection.warmConversations.store(record) }
       if let coldBlob = record?.coldBlob {
         if loadedColdSHA256 != coldBlob.sha256 {
+          // No rows is not "no messages" until the snapshot is here.
+          if messages.isEmpty { isSynced = false }
           await loadColdSnapshot(coldBlob)
         }
       } else {
@@ -246,7 +276,7 @@ public final class ConversationModel {
       coldTree = built
       tree = built
       isSynced = true
-      connection.warmConversations.store(built, isSynced: true, for: id)
+      connection.warmConversations.store(built, isSynced: true, coldSHA256: ref.sha256, for: id)
       rebuild()
     } catch {
       Self.logger.error("cold snapshot load failed", metadata: ["conversation": "\(id)", "error": "\(error)"])
@@ -268,7 +298,28 @@ public final class ConversationModel {
       activeLeaf: conversation?.activeLeaf,
       skipTrailingFailed: (conversation?.runState ?? .idle) != .idle
     )
+    showOutgoing()
     if isStopping, !isReplying { isStopping = false }
+  }
+
+  /// Draws ``outgoing`` after the message it follows until the stored one
+  /// shows with its reply queued, so nothing blinks as one takes over.
+  private func showOutgoing() {
+    guard let outgoing else { return }
+    let id = outgoing.record.message
+    let isShown = messages.contains { $0.id == id }
+    let isQueued = (conversation?.runState ?? .idle) != .idle
+    if isShown ? isQueued || outgoing.accepted : outgoing.accepted && tree.contains(id) {
+      self.outgoing = nil
+      return
+    }
+    guard !isShown else { return }
+    // An edit follows an earlier message: what came after it is replaced.
+    let kept = messages.firstIndex { $0.id == outgoing.record.parent }.map { messages[...$0] } ?? []
+    let versions = tree.versions(after: outgoing.record.parent).filter { $0 != id } + [id]
+    messages = kept + [
+      ChatMessage(record: outgoing.record, position: BranchPosition(versions: versions, index: versions.count - 1))
+    ]
   }
 
   public func dismissFailure() { failure = nil }
@@ -278,6 +329,12 @@ public final class ConversationModel {
   public var replyFailure: String? {
     guard !isReplying else { return nil }
     return conversation?.failure
+  }
+
+  /// Set when a provider's safeguards stopped the last reply.
+  public var safeguardStop: SafeguardStop? {
+    guard !isReplying else { return nil }
+    return conversation?.safeguardStop
   }
 
   /// The message whose reply failed, taken out of the conversation: every
@@ -297,8 +354,9 @@ public final class ConversationModel {
     }
   }
 
-  /// Resends the failed turn with its own attachments and quote. If the
-  /// original remains in history, ask for a new answer to that message.
+  /// Goes on from a failed reply that stayed. One that left nothing has its
+  /// turn sent again with its own attachments and quote, or, when that
+  /// message remains in history, answered again.
   @discardableResult
   public func retryFailedReply(using route: ModelRoute? = nil, thinking level: String? = nil) async -> Bool {
     guard !isReplying, replyFailure != nil else { return false }
@@ -312,11 +370,26 @@ public final class ConversationModel {
       request.restoringUnsent = true
       return await submit(request)
     }
-    guard let last = messages.last(where: { $0.role == .user }) else { return false }
-    return await retry(last, using: selected, thinking: effort)
+    let last = messages.last { message in
+      message.role == .user || message.record.state == .failed || message.record.parts.contains { $0.event != nil }
+    }
+    guard let last else { return false }
+    return await retry(last.id, using: selected, thinking: effort)
   }
 
   // MARK: Actions
+
+  /// Runs `work` once for `id` and answers whether the server took it.
+  ///
+  /// A screen that closes while its message is on the way asks again when it
+  /// comes back: it then waits for the same request instead of sending the
+  /// message a second time.
+  public func deliver(_ id: UUID, _ work: @escaping @MainActor () async -> Bool) async -> Bool {
+    if let delivery, delivery.id == id { return await delivery.work.value }
+    let task = Task { await work() }
+    delivery = (id, task)
+    return await task.value
+  }
 
   /// Appends a turn to the active branch. `replyingTo` quotes a message without branching.
   ///
@@ -329,25 +402,27 @@ public final class ConversationModel {
     await send(text, after: messages.last?.id, attachments: attachments, replyingTo: replyingTo)
   }
 
-  /// Sends `text` as an edited version of `message`: a sibling that follows
-  /// `message`'s parent. The conversation then shows the new branch.
+  /// Sends `text` and `attachments` as an edited version of `message`: a
+  /// sibling that follows `message`'s parent. The conversation then shows the
+  /// new branch.
   @discardableResult
-  public func edit(_ message: ChatMessage, to text: String) async -> Bool {
-    await send(text, after: message.record.parent, attachments: message.attachments, replyingTo: message.record.quote?.message)
+  public func edit(_ message: ChatMessage, to text: String, attachments: [AttachmentRecord]) async -> Bool {
+    await send(text, after: message.record.parent, attachments: attachments, replyingTo: message.record.quote?.message)
   }
 
   /// Answers again the user message `message` is, or answers: a reply that
   /// failed or disappointed is retried by retrying the message before it.
   @discardableResult
   public func retry(_ message: ChatMessage) async -> Bool {
-    await retry(message, using: modelRoute, thinking: thinking)
+    guard let answered = message.role == .user ? message.id : message.record.parent else { return false }
+    return await retry(answered, using: modelRoute, thinking: thinking)
   }
 
-  private func retry(_ message: ChatMessage, using route: ModelRoute?, thinking level: String?) async -> Bool {
-    guard let userMessage = message.role == .user ? message.id : message.record.parent else { return false }
+  /// Asks for a reply to `answered`: a message, or a failed reply to go on from.
+  private func retry(_ answered: String, using route: ModelRoute?, thinking level: String?) async -> Bool {
     return await submit(SendMessage(
       command: minter.id(), conversation: id, newConversation: newConversation(titled: ""),
-      message: nil, parent: nil, text: "", retry: userMessage,
+      message: nil, parent: nil, text: "", retry: answered,
       modelRoute: route, thinking: level, at: minter.now()
     ))
   }
@@ -411,22 +486,56 @@ public final class ConversationModel {
     }
   }
 
+  /// Puts `emoji` on a bubble of `message`; the one it already has, or nil,
+  /// takes it off.
+  public func react(_ emoji: String?, to message: ChatMessage, bubble: Int) async {
+    let current = message.record.tapbacks.first { $0.bubble == bubble }?.emoji
+    do {
+      try await hydrateIfCold()
+      try await connection.saveTapback(MessageTapbackSave(
+        conversation: id, message: message.id, bubble: bubble, emoji: emoji == current ? nil : emoji))
+    } catch {
+      record(error)
+    }
+  }
+
   private func markRead() async {
     do { try await connection.markConversationRead(ConversationTarget(conversation: id, at: minter.now())) } catch { record(error) }
   }
 
   private func send(_ text: String, after parent: String?, attachments: [AttachmentRecord], replyingTo: String?) async -> Bool {
-    await submit(SendMessage(
+    let request = SendMessage(
       command: minter.id(), conversation: id, newConversation: newConversation(titled: text),
       message: minter.id(), parent: parent, text: text, attachments: attachments, replyTo: replyingTo,
       modelRoute: modelRoute, thinking: thinking, at: minter.now()
-    ))
+    )
+    guard let message = request.message else { return await submit(request) }
+    var record = MessageRecord(
+      owner: conversation?.owner ?? messages.last?.record.owner ?? "", conversation: id, message: message,
+      parent: parent, role: .user, text: text, attachments: attachments, state: .sent,
+      created: request.at, updated: request.at)
+    if let quoted = messages.first(where: { $0.id == replyingTo }) {
+      var block = MessageBlock(kind: .text, text: text)
+      block.quote = MessageQuote(quoted.record)
+      record.blocks = [block]
+    }
+    outgoing = (record, false)
+    rebuild()
+    let accepted = await submit(request)
+    // Another message may have gone out since.
+    if outgoing?.record.message == message {
+      if accepted { outgoing?.accepted = true } else { outgoing = nil }
+      rebuild()
+    }
+    return accepted
   }
 
   private func submit(_ request: SendMessage) async -> Bool {
     do {
       try await hydrateIfCold()
       try await connection.send(request)
+      // The pick was for this one chat.
+      if request.newConversation != nil { connection.newChatPlace.choice = nil }
       return true
     } catch {
       record(error)
@@ -441,7 +550,7 @@ public final class ConversationModel {
     return NewConversation(
       project: project, title: title.isEmpty ? "New conversation" : title, kind: newKind,
       folder: newFolder, device: newDevice, bashMode: newBashMode,
-      temporary: project == nil ? newTemporary : nil)
+      temporary: project == nil ? newTemporary : nil, place: connection.newChatPlace.choice)
   }
 
   private func record(_ error: any Error) {

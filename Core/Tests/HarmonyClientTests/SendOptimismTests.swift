@@ -34,7 +34,10 @@ struct SendOptimismTests {
       try await until { model.unsent == failed }
       let opus = ModelRoute(provider: "anthropic", model: "claude-opus-5-5")
       #expect(await model.retryFailedReply(using: opus, thinking: "high"))
-      try await until { model.messages.last?.text == failed.text && model.isSynced }
+      // The conversation's row arrives apart from its messages.
+      try await until {
+        model.messages.last?.text == failed.text && model.isSynced && model.conversation?.unsent == nil
+      }
       let sent = try #require(model.messages.last)
       #expect(model.conversation?.modelRoute == opus)
       #expect(model.conversation?.thinking == "high")
@@ -86,6 +89,48 @@ struct SendOptimismTests {
       try await until { model.conversation != nil && model.messages.map(\.text) == ["hi"] && model.isReplying }
       await harness.transport.release()
       #expect(await accepted)
+    }
+  }
+
+  @Test("a screen that closes during a send and comes back sends the message once", .timeLimit(.minutes(1)))
+  func reopenedScreenSendsOnce() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let model = ConversationModel(id: "c1", connection: harness.connection)
+    let message = UUID()
+    try await harness.running(alongside: [{ await model.run() }]) {
+      try await until { model.isSynced }
+      await harness.transport.hold()
+      let screen = Task { await model.deliver(message) { await model.send("hi") } }
+      try await until { !model.messages.isEmpty }
+      screen.cancel()
+      async let again = model.deliver(message) { await model.send("hi") }
+      await harness.transport.release()
+      #expect(await again)
+      #expect(await screen.value)
+      let stored = try await harness.server.change { run in
+        try await HarmonyRows(run).all(MessageRecord.self, where: [.equals("owner", ClientHarness.account)])
+      }
+      #expect(stored.map(\.text) == ["hi"])
+    }
+  }
+
+  @Test("a sent message shows before anything is saved, with its reply waiting", .timeLimit(.minutes(1)))
+  func showsBeforeSaving() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    // Nothing runs this model, so no snapshot can have brought the message.
+    let model = ConversationModel(id: "c1", connection: harness.connection)
+    try await harness.running(alongside: []) {
+      await harness.transport.hold()
+      async let accepted = model.send("hi")
+      try await until { !model.messages.isEmpty }
+      #expect(model.conversation == nil)
+      #expect(model.shownMessages.map(\.role) == [.user, .assistant])
+      #expect(model.isReplying)
+      await harness.transport.release()
+      #expect(await accepted)
+      #expect(model.messages.map(\.text) == ["hi"])
     }
   }
 

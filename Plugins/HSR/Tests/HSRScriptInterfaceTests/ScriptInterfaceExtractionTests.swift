@@ -57,24 +57,43 @@ struct ScriptInterfaceExtractionTests {
     #expect(result.interface.functions.contains { $0.qualifiedName == "HSRHarmonyServer.status" })
   }
 
-  @Test("a nested enumeration keeps its raw type and every case's value")
-  func nestedEnumeration() throws {
+  @Test("a data type whose initializer takes its properties in another order is refused")
+  func initializerOrder() throws {
     let source = """
-      /// Lamps.
-      public enum HSRLamp {
-        /// How bright.
-        public enum Level: String, Codable, Sendable { case low, high = "full" }
-
-        /// Sets the lamp's level.
-        public static func set(_ level: Level, on machine: String? = nil) throws -> HSRCommandResult {
-          try HSRRemoteCall.call(plugin: "lamp", operation: "set", request: level, on: machine, as: HSRCommandResult.self)
+      public struct HSRStoreRequest: Codable, Sendable {
+        public var after: Int?
+        public var stream: String?
+        public init(stream: String? = nil, after: Int? = nil) { self.stream = stream; self.after = after }
+      }
+      public enum HSRStore {
+        /// Reads a stream.
+        public static func read(_ stream: String) throws -> HSRCommandResult {
+          try HSRRemoteCall.call(plugin: "store", operation: "read", request: HSRStoreRequest(stream: stream, after: 1), as: HSRCommandResult.self)
         }
       }
       """
-    let result = try ScriptInterfaceExtractor(app: "lamp", module: "HSRLamp").extract(sources: [("HSRLamp.swift", source)])
-    let level = try #require(result.interface.types.first { $0.name == "HSRLamp.Level" })
-    #expect(level.kind == .enumeration(rawType: "String", cases: [
-      .init(name: "low", rawValue: "\"low\""), .init(name: "high", rawValue: "\"full\""),
+    let error = try #require(throws: ScriptInterfaceExtractionError.self) {
+      try ScriptInterfaceExtractor(app: "store", module: "HSRStore").extract(sources: [("Store.swift", source)])
+    }
+    #expect("\(error)".contains("takes stream before after"))
+  }
+
+  @Test("an enumeration nested in the module is a data type with its cases")
+  func nestedEnumeration() throws {
+    let source = """
+      public enum HSRStore {
+        public enum Target: String, Codable, Sendable { case server, mac = "macOS" }
+        /// Its state.
+        public static func status(_ target: Target) throws -> HSRCommandResult {
+          try HSRRemoteCall.call(plugin: "store", operation: "status", request: target, as: HSRCommandResult.self)
+        }
+      }
+      """
+    let interface = try ScriptInterfaceExtractor(app: "store", module: "HSRStore")
+      .extract(sources: [("Store.swift", source)]).interface
+    let target = try #require(interface.types.first { $0.name == "HSRStore.Target" })
+    #expect(target.kind == .enumeration(rawType: "String", cases: [
+      .init(name: "server", rawValue: "\"server\""), .init(name: "mac", rawValue: "\"macOS\""),
     ]))
   }
 

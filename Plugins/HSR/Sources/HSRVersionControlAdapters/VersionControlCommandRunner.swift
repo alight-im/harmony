@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 /// Runs one command line program for an adapter: a fixed argument array,
@@ -54,11 +58,26 @@ public struct HSRProcessCommandRunner: VersionControlCommandRunner {
 
   public init() {}
 
+  /// Whether a command only reads a change. Never one of `git`'s: a
+  /// repository's own configuration can make it run a program.
+  static func isReadOnly(_ executable: String, _ arguments: [String]) -> Bool {
+    let words = arguments.filter { !$0.hasPrefix("-") }
+    switch executable {
+    case "cairn":
+      return arguments.count == 4 && words.count == 3 && arguments[0] == "review" && arguments[3] == "--json"
+    case "gh":
+      return arguments == ["api", "user", "--jq", ".login"]
+        || (arguments.count > 2 && arguments[0] == "pr" && ["view", "diff"].contains(arguments[1])
+          && !arguments[2].hasPrefix("-") && !arguments.contains("--web"))
+    default: return false
+    }
+  }
+
   public func run(_ executable: String, _ arguments: [String], in directory: String?, input: Data?) throws
     -> HSRCommandResult
   {
     try HSRProcess.run(
       executable, arguments, in: directory, environment: Self.environment, input: input,
-      timeoutSeconds: Self.timeoutSeconds)
+      timeoutSeconds: Self.timeoutSeconds, readOnly: Self.isReadOnly(executable, arguments))
   }
 }

@@ -9,9 +9,12 @@ import HSRToolList
 /// script only ever finds what this computer's Apps provide.
 struct HSRToolCatalog: Sendable {
   let installed: [HSRInstalledApps.Interface]
+  /// The installed files that could not be read.
+  let unreadable: [HSRInstalledAppsError]
 
-  init(installed: [HSRInstalledApps.Interface]) {
-    self.installed = installed
+  init(_ apps: HSRInstalledApps.Reading) {
+    installed = apps.interfaces
+    unreadable = apps.unreadable
   }
 
   /// Answers a `tools.*` operation for its arguments.
@@ -26,8 +29,9 @@ struct HSRToolCatalog: Sendable {
   }
 
   /// The functions and groups whose name or description holds every word of
-  /// `query`, ignoring case: groups first, then functions, the first
-  /// ``HSRToolSearchAnswer/limit``.
+  /// `query`, ignoring case: groups first, then the functions whose name
+  /// holds every word, the shortest name (the closest match) first, then the
+  /// others; the first ``HSRToolSearchAnswer/limit``.
   func search(_ query: String) -> HSRToolSearchAnswer {
     let words = query.lowercased().split(separator: " ").map(String.init)
     guard !words.isEmpty else { return HSRToolSearchAnswer(tools: [], total: 0) }
@@ -36,21 +40,20 @@ struct HSRToolCatalog: Sendable {
       return words.allSatisfy(lowered.contains)
     }
     var groups: [HSRToolInfo] = []
+    var named: [HSRToolInfo] = []
     var functions: [HSRToolInfo] = HSRToolList.search(query).map(Self.info)
     for app in installed {
       for group in app.interface.groups where matches(group.qualifiedName(in: app.interface) + " " + group.summary) {
         groups.append(info(group, in: app.interface))
       }
       for function in app.interface.functions where matches(function.qualifiedName + " " + function.description) {
-        functions.append(info(function, in: app.interface))
+        // Search lists candidates; their types come when one is loaded or described.
+        let found = info(function, in: app.interface, withTypes: false)
+        if matches(function.qualifiedName) { named.append(found) } else { functions.append(found) }
       }
     }
-    // Search lists candidates; their types come when one is loaded or described.
-    let all = (groups + functions).map { tool in
-      var listed = tool
-      listed.types = nil
-      return listed
-    }
+    named.sort { ($0.name.count, $0.name) < ($1.name.count, $1.name) }
+    let all = groups + named + functions
     return HSRToolSearchAnswer(tools: Array(all.prefix(HSRToolSearchAnswer.limit)), total: all.count)
   }
 
@@ -72,10 +75,9 @@ struct HSRToolCatalog: Sendable {
     for app in installed {
       guard let group = app.interface.group(named: name) else { continue }
       return app.interface.functions(in: group.name).map { function in
-        var tool = info(function, in: app.interface)
-        tool.group = name
         // A whole group loads as headers; describing one shows its types.
-        tool.types = nil
+        var tool = info(function, in: app.interface, withTypes: false)
+        tool.group = name
         return tool
       }
     }
@@ -86,7 +88,11 @@ struct HSRToolCatalog: Sendable {
   /// runtime's.
   func app(_ id: String) throws -> [HSRToolInfo] {
     if id == "hsr" { return HSRToolList.all.filter { $0.plugin == "HSR" }.map(Self.info) }
-    guard let app = installed.first(where: { $0.app == id }) else { throw HSRCapabilityError.appNotEnabled(id) }
+    guard let app = installed.first(where: { $0.app == id }) else {
+      // An App's file is named by its id.
+      if let error = unreadable.first(where: { $0.file == "\(id).\(HSRAppPackage.fileExtension)" }) { throw error }
+      throw HSRCapabilityError.appNotEnabled(id)
+    }
     return app.interface.functions(in: nil).map { info($0, in: app.interface) }
       + app.interface.groups.map { info($0, in: app.interface) }
   }
@@ -95,9 +101,11 @@ struct HSRToolCatalog: Sendable {
     HSRToolInfo(name: tool.name, plugin: tool.plugin, header: tool.header, description: tool.description)
   }
 
-  private func info(_ function: HSRScriptInterface.Function, in interface: HSRScriptInterface) -> HSRToolInfo {
+  private func info(
+    _ function: HSRScriptInterface.Function, in interface: HSRScriptInterface, withTypes: Bool = true
+  ) -> HSRToolInfo {
     let module = function.group.map { interface.module + $0 } ?? interface.module
-    let types = interface.typeDeclarations(for: function)
+    let types = withTypes ? interface.typeDeclarations(for: function) : []
     return HSRToolInfo(
       name: function.qualifiedName, plugin: module, header: function.header, description: function.description,
       types: types.isEmpty ? nil : types)

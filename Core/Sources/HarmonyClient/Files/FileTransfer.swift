@@ -176,6 +176,27 @@ public actor FileTransfer {
     try Self.check(response, expecting: 200)
   }
 
+  /// The smaller copy of the picture `file` kept for `maxPixels`, or nil
+  /// when none is kept yet.
+  public func smallerCopy(of file: String, maxPixels: Int) throws -> Data? {
+    let cached = cacheURL(for: try Self.copyName(of: file, maxPixels: maxPixels))
+    guard FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) else { return nil }
+    return try Data(contentsOf: cached, options: .mappedIfSafe)
+  }
+
+  /// Keeps `data` in the disk cache as the smaller copy of the picture `file`
+  /// for `maxPixels`, so showing it again needs neither the whole file nor a
+  /// decode at full size. A file id never names other bytes, so a copy never
+  /// goes stale.
+  public func keepSmallerCopy(_ data: Data, of file: String, maxPixels: Int) throws {
+    keepOnDisk(data, for: try Self.copyName(of: file, maxPixels: maxPixels))
+  }
+
+  private static func copyName(of file: String, maxPixels: Int) throws -> String {
+    guard !file.isEmpty, !file.contains("/"), file != ".", file != ".." else { throw FileTransferError.invalidFile(file) }
+    return "\(file)@\(maxPixels)"
+  }
+
   /// Writes `data` to the disk cache. The bytes are already stored on the
   /// server and in memory, so a failed write costs only a later download:
   /// it is logged with its error rather than failing the transfer.

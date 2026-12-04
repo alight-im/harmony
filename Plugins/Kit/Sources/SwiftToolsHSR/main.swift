@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 // Swift Tools' HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): SwiftPM
@@ -8,6 +12,9 @@ import HarmonyHSR
 // SDK lists (HSRSwiftToolsOperations).
 HarmonyHSRPlugin.run { request in
   try HSRSwiftToolsOperations { command, directory in
-    try HSRProcess.run(command.executable, command.arguments, in: directory, environment: command.environment)
+    // Listing changes nothing; the rest builds, runs or evaluates a package.
+    try HSRProcess.run(
+      command.executable, command.arguments, in: directory, environment: command.environment,
+      readOnly: ["toolchains", "sdks"].contains(request.operation))
   }.handle(request.operation, payload: request.payload)
 }

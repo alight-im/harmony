@@ -97,6 +97,15 @@ struct AgentAIBoundary: Sendable {
     }
   }
 
+  /// `text` from a source Harmony does not trust, such as a folder's files,
+  /// as it goes between `<tag>` and `</tag>`: nothing in it reads as either,
+  /// so it cannot end its section early or open another.
+  func enclosed(_ text: String, in tag: String) -> String {
+    text.replacingOccurrences(
+      of: "<(?=[\\s/\\u200B-\\u200D\\uFEFF]*\(NSRegularExpression.escapedPattern(for: tag)))", with: "&lt;",
+      options: [.regularExpression, .caseInsensitive])
+  }
+
   /// Renders an SDK value as readable context while keeping SDK value handling here.
   func display(_ value: AI.JSONValue) -> String {
     switch value {

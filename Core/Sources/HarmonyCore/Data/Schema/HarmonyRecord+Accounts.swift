@@ -67,6 +67,55 @@ extension ModelLoginRequestRecord: HarmonyRecord {
   public var key: Key { Key(owner: owner, request: request) }
 }
 
+extension ModelEndpointRecord: HarmonyRecord {
+  public struct Key: HarmonyKey {
+    public typealias Record = ModelEndpointRecord
+    public var owner: String
+    public var device: String
+    public var endpoint: String
+    public init(owner: String, device: String, endpoint: String) {
+      self.owner = owner
+      self.device = device
+      self.endpoint = endpoint
+    }
+    public var values: [Value] { [.text(owner), .text(device), .text(endpoint)] }
+  }
+  public static var table: HarmonyTable { .modelEndpoints }
+  public var key: Key { Key(owner: owner, device: device, endpoint: endpoint) }
+}
+
+extension ModelEndpointRequestRecord: HarmonyRecord {
+  public struct Key: HarmonyKey {
+    public typealias Record = ModelEndpointRequestRecord
+    public var owner: String
+    public var request: String
+    public init(owner: String, request: String) {
+      self.owner = owner
+      self.request = request
+    }
+    public var values: [Value] { [.text(owner), .text(request)] }
+  }
+  public static var table: HarmonyTable { .modelEndpointRequests }
+  public var key: Key { Key(owner: owner, request: request) }
+}
+
+extension ModelSecretRecord: HarmonyRecord {
+  public struct Key: HarmonyKey {
+    public typealias Record = ModelSecretRecord
+    public var owner: String
+    public var holder: String
+    public var name: String
+    public init(owner: String, holder: String, name: String) {
+      self.owner = owner
+      self.holder = holder
+      self.name = name
+    }
+    public var values: [Value] { [.text(owner), .text(holder), .text(name)] }
+  }
+  public static var table: HarmonyTable { .modelSecrets }
+  public var key: Key { Key(owner: owner, holder: holder, name: name) }
+}
+
 extension DefaultModelRecord: HarmonyRecord {
   public struct Key: HarmonyKey {
     public typealias Record = DefaultModelRecord

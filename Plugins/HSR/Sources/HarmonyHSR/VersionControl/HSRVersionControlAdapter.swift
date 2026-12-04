@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// A version control system's code review adapter: what an App's HSR plugin
 /// adopts to translate between its system and Harmony's model of changes

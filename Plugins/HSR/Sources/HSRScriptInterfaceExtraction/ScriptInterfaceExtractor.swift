@@ -123,7 +123,7 @@ public struct ScriptInterfaceExtractor: Sendable {
     guard problems.isEmpty else { throw ScriptInterfaceExtractionError(problems: problems) }
     let interface = HSRScriptInterface(module: module, groups: groups, functions: functions, types: types)
     do {
-      try HSRScriptInterfaceRules.validate(interface)
+      try HSRScriptInterfaceRules.validateForPackaging(interface)
     } catch {
       throw ScriptInterfaceExtractionError(problems: ["\(error)"])
     }
@@ -431,6 +431,18 @@ public struct ScriptInterfaceExtractor: Sendable {
           name: field, type: type, key: nil,
           defaultValue: binding.initializer?.value.trimmedDescription ?? defaults[field],
           isIndirect: indirect, description: documentation))
+      }
+    }
+    // Scripts get a memberwise initializer, whose arguments follow the
+    // properties' order: the module's own functions, copied as they are
+    // written, call it with the declared initializer's.
+    let order = fields.map(\.name)
+    for initializer in initializers where ScriptDeclarationCollector.isPublic(initializer.modifiers) {
+      let places = initializer.signature.parameterClause.parameters.compactMap { order.firstIndex(of: $0.firstName.text) }
+      if let (first, second) = zip(places, places.dropFirst()).first(where: { $0 > $1 }) {
+        problems.append(
+          "its public initializer takes \(order[first]) before \(order[second]), which is declared first; "
+            + "declare the properties in the initializer's order")
       }
     }
     fields = fields.map { field in

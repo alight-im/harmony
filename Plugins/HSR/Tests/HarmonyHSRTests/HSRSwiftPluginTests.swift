@@ -27,7 +27,7 @@ struct HSRSwiftPluginTests {
         """
         import HSRSwift
         let result = try HSRSwift.build(HSRSwift.Build().product("Greeting"))
-        print("exit \\(result.exitCode)")
+        Show(result)
         """, timeoutSeconds: 1500)
       #expect(!bytes.isEmpty)
     }

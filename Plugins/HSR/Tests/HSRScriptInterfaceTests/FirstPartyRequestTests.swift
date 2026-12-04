@@ -5,6 +5,22 @@ import Testing
 
 @Suite("First-party App requests")
 struct FirstPartyRequestTests {
+  @Test("KCode can select an executable by target when running a package")
+  func runTarget() throws {
+    let plugins = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+    let file = plugins.appending(path: "Kit/Apps/KCode/HSRKCode/HSRKCode.swift")
+    let source = try String(contentsOf: file, encoding: .utf8)
+    let interface = try ScriptInterfaceExtractor(app: "kcode", module: "HSRKCode")
+      .extract(sources: [(file.path, source)]).interface
+    let run = try #require(interface.types.first { $0.name == "HSRKCode.Run" })
+    guard case .request(let fields) = run.kind else {
+      Issue.record("KCode's run options are missing from the script interface")
+      return
+    }
+    #expect(fields.contains { $0.name == "target" && $0.type == "String?" })
+  }
+
   @Test("first-party Apps extract their order-free requests")
   func firstPartyApps() throws {
     let sdk = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

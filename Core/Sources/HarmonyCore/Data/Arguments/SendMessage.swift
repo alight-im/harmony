@@ -74,10 +74,14 @@ public struct NewConversation: Codable, Sendable, Equatable {
   /// The Work conversation it is a sub-agent of; nil for any other
   /// (docs/DATA.md, Sub-agents).
   public var parent: String?
+  /// Where it works, given ``folder``; nil takes the account's choice for a
+  /// new chat, or for sub-agents (docs/DATA.md, Mounts).
+  public var place: WorkPlaceChoice?
 
   public init(
     project: String? = nil, title: String, kind: ConversationKind = .chat, folder: String? = nil,
-    device: String? = nil, bashMode: Bool? = nil, temporary: TemporaryChat? = nil, parent: String? = nil
+    device: String? = nil, bashMode: Bool? = nil, temporary: TemporaryChat? = nil, parent: String? = nil,
+    place: WorkPlaceChoice? = nil
   ) {
     self.device = device
     self.parent = parent
@@ -87,6 +91,7 @@ public struct NewConversation: Codable, Sendable, Equatable {
     self.folder = folder
     self.bashMode = bashMode
     self.temporary = temporary
+    self.place = place
   }
 }
 

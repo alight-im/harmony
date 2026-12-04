@@ -18,6 +18,7 @@ enum ModelLoginMutations {
     where start.at - stale.created > requestLifetime {
       try await rows.remove(stale.key)
     }
+    try await rows.removeStaleEndpointRequests(of: owner, at: start.at, lifetime: requestLifetime)
     if let device = start.device { try await ModelLoginHolders.requireDevice(device, of: owner, rows: rows) }
     let record = ModelLoginRequestRecord(
       owner: owner, request: start.request, provider: start.provider, port: start.port,

@@ -5,7 +5,7 @@
     <string key="Name">KCode</string>
     <string key="Summary">Build, run and test Swift packages for KiOS</string>
     <string key="Description">Description.md</string>
-    <string key="Module">HSRKcode</string>
+    <string key="Module">HSRKCode</string>
     <true key="HarmonyRelease"/>
     <string key="Skill">Skill.md</string>
     <string key="Plugin">KCodeHSR.wasm</string>

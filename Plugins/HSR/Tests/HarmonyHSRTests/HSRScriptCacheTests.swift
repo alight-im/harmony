@@ -17,7 +17,7 @@ struct HSRScriptCacheTests {
     }
     try "x".write(
       to: folder.appending(path: "warm-marker.txt"), atomically: true, encoding: .utf8)
-    let script = "print(try HSR.files.list())\n"
+    let script = "Show(try HSR.files.list())\n"
     let built = try await HSRScriptCompiler.shared.compile(script, timeoutSeconds: 600)
 
     // A compiler that has no Swift to run: only the cache can answer.
@@ -25,7 +25,7 @@ struct HSRScriptCacheTests {
     let cached = try await withoutSwift.compile(script, timeoutSeconds: 600)
     #expect(cached == built)
     let output = try await HSRWasmModule(bytes: cached).runWASI(in: folder, fuel: HSRWasmModule.defaultFuel)
-    #expect(output.contains("warm-marker.txt"), "the script's printout: \(output)")
+    #expect(output.contains("warm-marker.txt"), "what the script showed: \(output)")
   }
 
   /// The tunnel and its `--prepare-scripts` are two programs with one folder.
@@ -43,12 +43,15 @@ struct HSRScriptCacheTests {
       for number in 1...3 {
         group.addTask {
           let compiler = HSRScriptCompiler(cacheDirectory: folder.appending(path: "cache"))
-          let bytes = try await compiler.compile("print(\"script \(number)\")\n", timeoutSeconds: 1500)
+          let bytes = try await compiler.compile("Show(\"script \(number)\")\n", timeoutSeconds: 1500)
           return (number, try await HSRWasmModule(bytes: bytes).runWASI(in: work))
         }
       }
       return try await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
     }
-    #expect(answers == [1: "script 1\n", 2: "script 2\n", 3: "script 3\n"])
+    for number in 1...3 {
+      let own = try #require(answers[number])
+      #expect((1...3).filter { own.contains("script \($0)") } == [number], "script \(number) showed: \(own)")
+    }
   }
 }

@@ -1,3 +1,5 @@
+import HSRText
+
 import HSRAppPackage
 
 /// Writes the Swift source of a script module from an App's script
@@ -220,7 +222,7 @@ public struct HSRScriptModuleSource: Sendable {
   /// become spaces, so text never leaves its comment.
   static func documentation(_ text: String, indent: String) -> String {
     let flat = String(text.unicodeScalars.map { $0.value < 0x20 ? " " : Character($0) })
-    guard !flat.trimmingCharacters(in: .whitespaces).isEmpty else { return "" }
+    guard !flat.trimmingWhitespace().isEmpty else { return "" }
     var lines: [String] = []
     var line = ""
     for word in flat.split(separator: " ") {

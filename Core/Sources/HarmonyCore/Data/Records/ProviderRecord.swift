@@ -8,10 +8,18 @@ public struct CatalogModel: Codable, Sendable, Equatable, Identifiable {
   public var iconDark: String?
   /// The reasoning efforts the model accepts, in the provider's order.
   public var reasoningEfforts: [String]
+  /// What the model is good at, as the catalog rates it; nil for a model
+  /// the catalog has not rated. Automatic choices are made from these,
+  /// never from a model's name (docs/LINKED_APPS.md, Choosing models).
+  public var qualities: ModelQualities?
 
   public var id: String { model }
 
-  public init(model: String, displayName: String, namespace: String? = nil, iconLight: String? = nil, iconDark: String? = nil, reasoningEfforts: [String] = []) {
+  public init(
+    model: String, displayName: String, namespace: String? = nil, iconLight: String? = nil, iconDark: String? = nil,
+    reasoningEfforts: [String] = [], qualities: ModelQualities? = nil
+  ) {
+    self.qualities = qualities
     self.model = model
     self.displayName = displayName
     self.namespace = namespace

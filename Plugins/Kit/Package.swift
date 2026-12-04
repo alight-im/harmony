@@ -150,6 +150,7 @@ let package = Package(
       name: "AvenHSR",
       dependencies: [
         .product(name: "HarmonyHSR", package: "HSR"),
+        .product(name: "HSRText", package: "HSR"),
         .product(name: "HarmonyPluginWire", package: "Wire"),
       ],
       linkerSettings: wasiEmulation,

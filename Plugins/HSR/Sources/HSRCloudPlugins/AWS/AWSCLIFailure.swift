@@ -1,4 +1,9 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
+import HSRText
 import HarmonyHSR
 
 /// Reads what the AWS CLI prints when a call fails into an ``AWSError``:
@@ -7,25 +12,28 @@ import HarmonyHSR
 /// input, missing or expired credentials, a failed waiter.
 enum AWSCLIFailure {
   static func error(_ result: HSRCommandResult, service: String, operation: String) -> AWSError {
-    let output = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    let output = result.output.trimmingWhitespaceAndNewlines()
     if let match = output.firstMatch(of: #/An error occurred \(([^)]+)\) when calling the [A-Za-z0-9]+ operation[^:]*: ?([\s\S]*)/#) {
       return AWSError(
         kind: .service, code: String(match.1), service: service, operation: operation,
-        message: String(match.2).trimmingCharacters(in: .whitespacesAndNewlines))
+        message: String(match.2).trimmingWhitespaceAndNewlines())
     }
-    if output.contains("Parameter validation failed") || output.contains("Invalid type for parameter")
-      || output.contains("Unknown parameter") || result.exitCode == 252
+    // `contains` would be full Foundation's here, which an App's module does
+    // not link.
+    func says(_ phrase: String) -> Bool { output.firstRange(of: phrase) != nil }
+    if says("Parameter validation failed") || says("Invalid type for parameter") || says("Unknown parameter")
+      || result.exitCode == 252
     {
       return AWSError(kind: .invalidInput, code: "ParamValidation", service: service, operation: operation, message: output)
     }
-    if output.contains("Waiter ") && output.contains(" failed") {
+    if says("Waiter ") && says(" failed") {
       return AWSError(kind: .waiterFailed, code: "WaiterFailed", service: service, operation: operation, message: output)
     }
     let credentials = [
       "Unable to locate credentials", "Token has expired", "SSO session", "SSO Token", "ExpiredToken",
       "The config profile", "could not be found", "InvalidClientTokenId",
     ]
-    if result.exitCode == 253 || credentials.contains(where: output.contains) {
+    if result.exitCode == 253 || credentials.contains(where: says) {
       return AWSError(kind: .credentials, service: service, operation: operation, message: output)
     }
     return AWSError(

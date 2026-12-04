@@ -17,6 +17,7 @@ public final class ProjectModel {
   /// The last failure of the subscription.
   public private(set) var failure: (any Error)?
 
+  private let live = LiveSnapshots()
   private let connection: HarmonyConnection
 
   public init(project: String, connection: HarmonyConnection) {
@@ -31,8 +32,16 @@ public final class ProjectModel {
   public func run() async {
     do {
       for try await snapshot in connection.items(of: project) {
-        items = snapshot.value
-        isSynced = snapshot.isSynced
+        let value = snapshot.value
+        var rows: [LiveRow] = value.conversations.map {
+          LiveRow($0.conversation, ConversationListModel.shownVersion($0))
+        }
+        rows += value.artifacts.map { LiveRow($0.artifact, $0.updated) }
+        rows += value.pages.map { LiveRow($0.page, $0.updated) }
+        live.apply(rows, isSynced: snapshot.isSynced) {
+          self.items = value
+          self.isSynced = snapshot.isSynced
+        }
       }
     } catch {
       failure = error

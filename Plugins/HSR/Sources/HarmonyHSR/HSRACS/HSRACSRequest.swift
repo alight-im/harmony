@@ -46,10 +46,6 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var limit: Int?
   /// Results to skip.
   public var offset: Int?
-  /// Resume a log stream after this event sequence.
-  public var after: Int?
-  /// Fleet machines explicitly selected for a release.
-  public var machines: [String]?
   /// A log group.
   public var group: String?
   /// A log stream.
@@ -86,6 +82,10 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var method: String?
   /// A JSON body, for `call`.
   public var body: String?
+  /// Resume a log stream after this event sequence.
+  public var after: Int?
+  /// Fleet machines explicitly selected for a release.
+  public var machines: [String]?
 
   /// Expected retained disk of the running controller.
   public var volume: String?

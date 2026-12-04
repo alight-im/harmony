@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// Cleaning up after a failure failed too: both are reported, the original
 /// failure first, so neither is lost.

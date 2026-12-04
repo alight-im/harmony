@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// One of the current App's hooks (PLUGIN_ARCHITECTURE.md, Hooks).
 public struct HSRHook: Codable, Sendable, Equatable {

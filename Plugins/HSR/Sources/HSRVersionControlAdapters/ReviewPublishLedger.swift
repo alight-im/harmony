@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 /// How far an adapter got publishing one review, so a retried publish goes

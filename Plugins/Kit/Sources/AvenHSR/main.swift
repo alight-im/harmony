@@ -1,4 +1,9 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
+import HSRText
 import HarmonyHSR
 import HarmonyPluginWire
 
@@ -11,7 +16,7 @@ HarmonyHSRPlugin.run { request in
   switch request.operation {
   case "send":
     let room = try AvenRooms.checked(input.room)
-    guard let from = input.from?.trimmingCharacters(in: .whitespacesAndNewlines), !from.isEmpty else {
+    guard let from = input.from?.trimmingWhitespaceAndNewlines(), !from.isEmpty else {
       throw AvenError.missing("from")
     }
     guard let text = input.text, !text.isEmpty else { throw AvenError.missing("text") }
@@ -36,10 +41,10 @@ HarmonyHSRPlugin.run { request in
 
   case "direct":
     // `@a+b` with the names sorted: the same room whichever agent names it.
-    guard let one = input.from?.trimmingCharacters(in: .whitespacesAndNewlines), !one.isEmpty else {
+    guard let one = input.from?.trimmingWhitespaceAndNewlines(), !one.isEmpty else {
       throw AvenError.missing("one")
     }
-    guard let other = input.other?.trimmingCharacters(in: .whitespacesAndNewlines), !other.isEmpty else {
+    guard let other = input.other?.trimmingWhitespaceAndNewlines(), !other.isEmpty else {
       throw AvenError.missing("other")
     }
     return try HSRWire.encode(try AvenRooms.checked("@" + [one, other].sorted().joined(separator: "+")))
@@ -60,7 +65,7 @@ enum AvenRooms {
 
   /// `room` when it is a usable name: not empty, at most 100 characters.
   static func checked(_ room: String?) throws -> String {
-    guard let room = room?.trimmingCharacters(in: .whitespacesAndNewlines), !room.isEmpty else {
+    guard let room = room?.trimmingWhitespaceAndNewlines(), !room.isEmpty else {
       throw AvenError.missing("room")
     }
     guard room.count <= 100 else { throw AvenError.roomNameTooLong(room) }

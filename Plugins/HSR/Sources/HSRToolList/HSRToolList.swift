@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// The base runtime's tool list: every function of the script SDK
 /// (`HSR.…`, `StringReplace`, `StringReplaceBatch`), generated at build
@@ -26,10 +30,15 @@ public enum HSRToolList {
     guard !words.isEmpty else { return [] }
     return everything.filter { tool in
       let text = (tool.name + " " + tool.description).lowercased()
-      return words.allSatisfy(text.contains)
+      // `contains` would be full Foundation's here, which an App's module does
+      // not link.
+      return words.allSatisfy { text.firstRange(of: $0) != nil }
     }
   }
 
+  // For the programs that answer with the skill. A Wasm module carries no
+  // resource bundle, and reading one is full Foundation's.
+  #if !os(WASI)
   /// The base runtime's plugin, from `Skills/HSR.md`: the first paragraph
   /// is the summary, the rest the skill.
   ///
@@ -47,6 +56,7 @@ public enum HSRToolList {
         skill: parts.dropFirst().joined(separator: "\n\n"))
     }
   }
+  #endif
 }
 
 /// Why the tool list's plugin text could not be read.

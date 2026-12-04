@@ -22,7 +22,7 @@ struct HSRWasmtimeTimingTests {
       for byte in word.utf8 { checksum = checksum &* 31 &+ UInt64(byte) }
     }
     let sorted = words.sorted()
-    print("words \\(words.count) stems \\(counts.count) first \\(sorted[0]) checksum \\(checksum)")
+    Show("words \\(words.count) stems \\(counts.count) first \\(sorted[0]) checksum \\(checksum)")
     """
 
   @Test("Winch's and Cranelift's builds print the same output")
@@ -34,7 +34,7 @@ struct HSRWasmtimeTimingTests {
         Issue.record("could not remove \(folder.path): \(error)")
       }
     }
-    let scripts = [("trivial", "print(\"hello\")\n"), ("cpu-heavy", Self.cpuHeavyScript)]
+    let scripts = [("trivial", "Show(\"hello\")\n"), ("cpu-heavy", Self.cpuHeavyScript)]
     let clock = ContinuousClock()
     for (name, source) in scripts {
       let compileStart = clock.now

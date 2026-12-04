@@ -4,12 +4,19 @@
 #else
   import Foundation
 #endif
+#if canImport(WASILibc)
+  import WASILibc
+#endif
 
 /// What an error says: its `errorDescription` when it has one, else the error
 /// itself. `localizedDescription` is full Foundation's, which scripts do not
 /// link.
 func describe(_ error: any Error) -> String {
-  (error as? any LocalizedError)?.errorDescription ?? "\(error)"
+  #if !os(WASI)
+    // Foundation's own words, such as "The file doesn’t exist.", not its dump.
+    if let error = error as? CocoaError { return error.localizedDescription }
+  #endif
+  return (error as? any LocalizedError)?.errorDescription ?? "\(error)"
 }
 
 /// Typed response from SwiftPM, Cargo or Cairn.
@@ -21,6 +28,16 @@ public struct HSRCommandResult: Codable, Sendable, Equatable {
   public init(exitCode: Int32, output: String) {
     self.exitCode = exitCode
     self.output = output
+  }
+}
+
+/// In a sentence or a row it reads as what the command wrote, and how it ended
+/// when it failed.
+extension HSRCommandResult: CustomStringConvertible {
+  public var description: String {
+    let written = String(output.reversed().drop(while: \.isWhitespace).reversed())
+    guard !succeeded else { return written }
+    return written.isEmpty ? "exit code \(exitCode)" : "\(written)\nexit code \(exitCode)"
   }
 }
 
@@ -365,6 +382,14 @@ public struct HSRProcessRequest: Codable, Sendable {
   /// file when the process ends. For a tool that reads its input twice, as
   /// the AWS CLI does `--cli-input-json`, which a pipe cannot give it.
   public var inputAsFile: Bool?
+  /// False for a program whose output is only data for the plugin to read:
+  /// it stays out of the script's live output, which then shows what the
+  /// script itself writes. Nil, as from an App built before this, shows it.
+  public var showsOutput: Bool?
+  /// True when the App marks this run as one that only reads: it changes
+  /// nothing and answers no password, key or token. The person's Bot may use
+  /// only such runs. Nil, as from an App built before this, is not marked.
+  public var readOnly: Bool?
 
   /// What an argument holds where the input file's path goes:
   /// `file://{hsr-input-file}`.
@@ -372,7 +397,8 @@ public struct HSRProcessRequest: Codable, Sendable {
 
   public init(
     executable: String, arguments: [String], directory: String? = nil, environment: [String: String]? = nil,
-    input: Data? = nil, timeoutSeconds: Int64? = nil, inputAsFile: Bool? = nil
+    input: Data? = nil, timeoutSeconds: Int64? = nil, inputAsFile: Bool? = nil,
+    showsOutput: Bool? = nil, readOnly: Bool? = nil
   ) {
     self.executable = executable
     self.arguments = arguments
@@ -381,6 +407,8 @@ public struct HSRProcessRequest: Codable, Sendable {
     self.input = input
     self.timeoutSeconds = timeoutSeconds
     self.inputAsFile = inputAsFile
+    self.showsOutput = showsOutput
+    self.readOnly = readOnly
   }
 }
 
@@ -390,16 +418,21 @@ public enum HSRProcess {
   /// status and output (stdout and stderr together, the end kept). `input` is
   /// written to standard input, or with `inputAsFile` to a private file whose
   /// path replaces ``HSRProcessRequest/inputFilePlaceholder`` in the
-  /// arguments, and is never put in the argument list itself.
+  /// arguments, and is never put in the argument list itself. Without
+  /// `showsOutput` the script's live output leaves out what it prints.
+  /// Pass `readOnly` when the run changes nothing and answers no password,
+  /// key or token: the person's Bot may use only those.
   public static func run(
     _ executable: String, _ arguments: [String], in directory: String? = nil,
-    environment: [String: String]? = nil, input: Data? = nil, timeoutSeconds: Int64? = nil, inputAsFile: Bool = false
+    environment: [String: String]? = nil, input: Data? = nil, timeoutSeconds: Int64? = nil, inputAsFile: Bool = false,
+    showsOutput: Bool = true, readOnly: Bool = false
   ) throws -> HSRCommandResult {
     try HSRRemoteCall.call(
       plugin: "HSR", operation: "process.run",
       request: HSRProcessRequest(
         executable: executable, arguments: arguments, directory: directory, environment: environment,
-        input: input, timeoutSeconds: timeoutSeconds, inputAsFile: inputAsFile ? true : nil),
+        input: input, timeoutSeconds: timeoutSeconds, inputAsFile: inputAsFile ? true : nil,
+        showsOutput: showsOutput ? nil : false, readOnly: readOnly ? true : nil),
       as: HSRCommandResult.self)
   }
 }
@@ -440,7 +473,10 @@ public enum HSRRemoteCall {
 
   private static func send(_ request: Data) throws -> Data {
     guard request.count <= maximumRequestBytes else { throw HSRPluginCallError.requestTooLarge(request.count) }
+    if HSRCallRecorder.isRecording { throw try HSRCallRecorder.note(request) }
     #if os(WASI)
+      // A call may take long: what the script showed before it reaches the model now.
+      fflush(nil)
       var response = [UInt8](repeating: 0, count: maximumResponseBytes)
       let count = request.withUnsafeBytes { requestBuffer in
         response.withUnsafeMutableBytes { responseBuffer in

@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HSRCloudPlugins
 import HarmonyHSR
 
@@ -12,6 +16,7 @@ HarmonyHSRPlugin.run { request in
   try AWSPlugin.handle(request.operation, payload: request.payload) { command in
     try HSRProcess.run(
       "aws", command.arguments, environment: command.environment, input: command.input,
-      timeoutSeconds: command.timeoutSeconds, inputAsFile: command.inputAsFile)
+      timeoutSeconds: command.timeoutSeconds, inputAsFile: command.inputAsFile, showsOutput: false,
+      readOnly: command.readOnly)
   }
 }

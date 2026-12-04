@@ -67,8 +67,8 @@ public enum HSRAWS {
   /// Any operation by its CLI names (`call(service: "ec2", operation:
   /// "describe-regions")`) with `input` as JSON in AWS's member names; the
   /// CLI checks the input against the model before calling AWS. Answers
-  /// the output as JSON text. Prefer the typed groups; this is for what
-  /// they make awkward. Destructive operations need the options'
+  /// the output as JSON text. Only for an operation no typed function
+  /// has (`HSR.searchTools`). Destructive operations need the options'
   /// `confirmed`: `HSRAWS.Call().confirmed(true)`.
   public static func call(
     service: String, operation: String, input: String = "{}", _ options: Call = Call(), on machine: String? = nil

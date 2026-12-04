@@ -1,4 +1,9 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
+import HSRText
 import HarmonyHSR
 
 /// Plain git's code review adapter (docs/REVIEW.md, Git): a change is a
@@ -26,8 +31,8 @@ public struct GitReviewAdapter: HSRVersionControlAdapter {
       "git", ["diff", "--no-color", "--no-ext-diff", "-M", mergeBase, head], in: folder)
     return HSRChangeSnapshot(
       reference: change, revision: head, title: parts.first ?? change.change,
-      description: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : "",
-      author: parts.count > 2 ? parts[2].trimmingCharacters(in: .whitespacesAndNewlines) : "",
+      description: parts.count > 1 ? parts[1].trimmingWhitespaceAndNewlines() : "",
+      author: parts.count > 2 ? parts[2].trimmingWhitespaceAndNewlines() : "",
       base: "\(base) at \(mergeBase.prefix(12))", files: GitDiffParser.files(in: diff))
   }
 
@@ -71,11 +76,11 @@ public struct GitReviewAdapter: HSRVersionControlAdapter {
   /// `origin/HEAD`'s branch, else `main`.
   private func baseBranch(in folder: String?) throws -> String {
     let result = try runner.run("git", ["rev-parse", "--abbrev-ref", "origin/HEAD"], in: folder, input: nil)
-    let name = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    let name = result.output.trimmingWhitespaceAndNewlines()
     return result.succeeded && !name.isEmpty ? name : "main"
   }
 
   private func line(_ executable: String, _ arguments: [String], in folder: String?) throws -> String {
-    try runner.output(executable, arguments, in: folder).trimmingCharacters(in: .whitespacesAndNewlines)
+    try runner.output(executable, arguments, in: folder).trimmingWhitespaceAndNewlines()
   }
 }

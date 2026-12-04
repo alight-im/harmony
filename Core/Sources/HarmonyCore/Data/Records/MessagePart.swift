@@ -26,6 +26,9 @@ public struct MessagePart: Codable, Sendable, Equatable, Identifiable {
   /// (docs/DATA.md, Conversation events): `call` is then the event's id and
   /// `tool` is ``MessagePart/eventTool``.
   public var event: ConversationEvent?
+  /// The lists the call showed the person (PLUGIN_ARCHITECTURE.md, Showing
+  /// results); nil when it showed none.
+  public var shown: [ShownList]?
 
   public var id: String { call }
 

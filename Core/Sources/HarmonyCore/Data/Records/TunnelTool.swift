@@ -13,8 +13,8 @@ public enum TunnelTool: String, Codable, Sendable {
   /// Runs one shell command with `/bin/bash -c` in the Work folder
   /// (BASH_MODE.md, The `bash` tool).
   case bash
-  /// Runs a Swift script in the background as a monitor: each line it
-  /// prints and its end reach the model as events (docs/DATA.md, Monitor
+  /// Runs a Swift script in the background as a monitor: each value it
+  /// shows and its end reach the model as events (docs/DATA.md, Monitor
   /// scripts).
   case runMonitorScript = "run_monitor_script"
   /// Applies exact find/replace edits to the previous monitor script and
@@ -26,7 +26,17 @@ public enum TunnelTool: String, Codable, Sendable {
   /// provider and streams the answer back (docs/apps Data, Model requests
   /// through the tunnel).
   case modelRelay = "model_relay"
+  /// Makes a conversation's own mount of a Work folder (docs/apps Data,
+  /// Mounts).
+  case mountWorkspace = "mount_workspace"
+  /// Removes a deleted conversation's mount unless it holds changes.
+  case removeMount = "remove_mount"
 
   /// Whether the tool runs a monitor.
   public var isMonitor: Bool { self == .runMonitorScript || self == .patchAndRunMonitorScript }
+
+  /// Whether the call's finish says if it failed.
+  public var reportsFailure: Bool {
+    self == .syncWorkspace || self == .mountWorkspace || self == .removeMount
+  }
 }

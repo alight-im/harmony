@@ -1,5 +1,9 @@
 import ACSResponses
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 enum ACSOutput {
   static func decode<Value: Decodable>(_ type: Value.Type, from text: String, command: String) throws -> Value {

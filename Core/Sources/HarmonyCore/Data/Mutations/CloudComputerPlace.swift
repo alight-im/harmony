@@ -20,6 +20,8 @@ enum CloudComputerPlace {
         try await rows.remove(call.key)
       }
       try await rows.remove(other.key)
+      // A Bot on Cloud stays on Cloud.
+      try await BotPlace.move(from: other.device, to: cloud.device, owner: owner, rows: rows)
     }
     let folders = try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
     guard !folders.contains(where: { $0.device == nil }) else { return }

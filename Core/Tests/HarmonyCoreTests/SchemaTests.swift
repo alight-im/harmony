@@ -5,7 +5,7 @@ import Testing
 
 @Suite("Schema")
 struct SchemaTests {
-  private func withDatabase<T>(_ body: (Database) async throws -> T) async throws -> T {
+  func withDatabase<T>(_ body: (Database) async throws -> T) async throws -> T {
     let directory = FileManager.default.temporaryDirectory.appending(path: "harmony-schema-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer {
@@ -197,8 +197,11 @@ struct SchemaTests {
         order: 0.1, project: "w", version: 3, changedBy: "notes", created: 1, updated: 2)
       let bot = BotRecord(owner: "u", bot: "b", kind: .agent, name: "Daily brief",
                           instructions: "Summarize my notes", enabled: false, created: 1, updated: 2)
+      let profile = MemoryDocumentRecord(
+        owner: "u", document: "Profile", version: 3, conversationInstructions: "Keep replies concise.")
       for (name, document) in [
         (HarmonyTable.bots, try Document(encoding: bot)),
+        (HarmonyTable.memoryDocuments, try Document(encoding: profile)),
         (HarmonyTable.messages, try Document(encoding: message)),
         (HarmonyTable.pages, try Document(encoding: page)),
       ] {
@@ -209,6 +212,7 @@ struct SchemaTests {
         if name == .messages { #expect(try rows[0].decode(MessageRecord.self) == message) }
         if name == .pages { #expect(try rows[0].decode(PageRecord.self) == page) }
         if name == .bots { #expect(try rows[0].decode(BotRecord.self) == bot) }
+        if name == .memoryDocuments { #expect(try rows[0].decode(MemoryDocumentRecord.self) == profile) }
       }
     }
   }

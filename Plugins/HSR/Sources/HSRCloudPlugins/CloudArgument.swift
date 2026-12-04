@@ -1,5 +1,9 @@
 import ACSResponses
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// Checks the values cloud plugins put into CLI argument arrays. The
 /// arrays never pass through a shell, so the dangers are a value read as an
@@ -22,7 +26,7 @@ enum CloudArgument {
   /// `:` (ids, regions, profiles), not starting with `-`.
   static func name(_ value: String?, _ name: String) throws -> String {
     let value = try plain(value, name)
-    guard value.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "-_.:".unicodeScalars.contains($0)) })
+    guard value.unicodeScalars.allSatisfy({ isASCIIAlphanumeric($0) || "-_.:".unicodeScalars.contains($0) })
     else {
       throw CloudCommandError.invalidArgument(
         name: name, value: value, reason: "only letters, digits, -, _, . and : are allowed")
@@ -34,7 +38,7 @@ enum CloudArgument {
   /// `/` or `~`, no `..` component.
   static func workPath(_ value: String?, _ name: String) throws -> String {
     let value = try plain(value, name)
-    guard !value.hasPrefix("/"), !value.hasPrefix("~"), !value.contains("\\"),
+    guard !value.hasPrefix("/"), !value.hasPrefix("~"), !value.unicodeScalars.contains("\\"),
       !value.split(separator: "/").contains("..")
     else { throw CloudCommandError.invalidArgument(name: name, value: value, reason: "it is outside the Work folder") }
     return value
@@ -45,7 +49,8 @@ enum CloudArgument {
   static func urlPath(_ value: String?, _ name: String, allowEmpty: Bool = false) throws -> String {
     if allowEmpty, value?.isEmpty ?? true { return "" }
     let value = try plain(value, name)
-    guard !value.hasPrefix("/"), !value.contains("?"), !value.contains("#"), !value.contains(" "),
+    guard !value.hasPrefix("/"), !value.unicodeScalars.contains("?"),
+      !value.unicodeScalars.contains("#"), !value.unicodeScalars.contains(" "),
       !value.split(separator: "/").contains("..")
     else { throw CloudCommandError.invalidArgument(name: name, value: value, reason: "it is not a plain relative path") }
     return value
@@ -53,6 +58,18 @@ enum CloudArgument {
 
   /// `value` percent-encoded for a query string.
   static func query(_ value: String) -> String {
-    value.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? value
+    // Every byte but the unreserved ones, so non-ASCII letters too.
+    value.utf8.map { byte in
+      let scalar = Unicode.Scalar(byte)
+      if isASCIIAlphanumeric(scalar) || "-._~".unicodeScalars.contains(scalar) { return String(Character(scalar)) }
+      return (byte < 16 ? "%0" : "%") + String(byte, radix: 16, uppercase: true)
+    }.joined()
+  }
+
+  private static func isASCIIAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar {
+    case "a"..."z", "A"..."Z", "0"..."9": true
+    default: false
+    }
   }
 }

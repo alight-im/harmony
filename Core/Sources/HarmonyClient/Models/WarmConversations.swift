@@ -22,6 +22,9 @@ final class WarmConversations {
   struct Entry {
     var tree: MessageTree?
     var isSynced = false
+    /// The archived snapshot ``tree`` was built from, or nil when it was
+    /// built from rows.
+    var coldSHA256: String?
     var record: ConversationRecord?
   }
 
@@ -35,7 +38,7 @@ final class WarmConversations {
 
   func entry(_ id: String) -> Entry? { entries[id] }
 
-  func store(_ tree: MessageTree, isSynced: Bool, for id: String) {
+  func store(_ tree: MessageTree, isSynced: Bool, coldSHA256: String? = nil, for id: String) {
     guard tree.cacheCost <= byteLimit else {
       remove(id)
       return
@@ -43,6 +46,7 @@ final class WarmConversations {
     update(id) {
       $0.tree = tree
       $0.isSynced = isSynced
+      $0.coldSHA256 = coldSHA256
     }
   }
 

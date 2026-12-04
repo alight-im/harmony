@@ -7,4 +7,10 @@ extension HarmonyConnection {
   public nonisolated func apps() -> LiveQuery<[AppListing]> {
     LiveQuery(connection: self, name: .apps, arguments: NoArguments())
   }
+
+  /// The Apps as this device last had them, without waiting for the server;
+  /// nil before the first sync.
+  public nonisolated func localApps() async throws -> [AppListing]? {
+    try await apps().localValue()
+  }
 }

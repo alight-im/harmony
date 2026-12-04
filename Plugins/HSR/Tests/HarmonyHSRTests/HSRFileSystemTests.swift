@@ -1,5 +1,5 @@
 import Foundation
-import HarmonyHSR
+@testable import HarmonyHSR
 import Testing
 
 @Suite("HSR file operations")
@@ -135,6 +135,98 @@ struct HSRFileSystemTests {
     // A literal across a line end is on no line.
     #expect(try files.search("To\ndo").run().total == 0)
     #expect(try files.search("é").caseSensitive(true).run().matches.map(\.path) == ["Accent.txt"])
+  }
+
+  @Test("a folder and a file that cannot be read are named, and the rest is searched")
+  func unreadableItemsAreNamed() throws {
+    let folder = try temporaryFolder()
+    let locked = folder.appending(path: "Locked")
+    let closed = folder.appending(path: "Closed.txt")
+    func allow(_ permissions: Int, _ item: URL) throws {
+      try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: item.path)
+    }
+    defer {
+      do {
+        try allow(0o700, locked)
+        try FileManager.default.removeItem(at: folder)
+      } catch {
+        Issue.record("could not remove \(folder.path): \(error)")
+      }
+    }
+    let files = HSRFileSystem(root: folder)
+    try files.write("needle\n", to: "Open.txt")
+    try files.write("needle\n", to: "Closed.txt")
+    try files.write("needle\n", to: "Locked/Hidden.txt")
+    try allow(0o300, locked)
+    try allow(0o000, closed)
+    // An administrator reads every file, whatever its permissions say.
+    let readsEverything = FileManager.default.isReadableFile(atPath: closed.path)
+    try #require(!readsEverything || getuid() == 0)
+
+    let found = try files.search("needle").run()
+    if readsEverything {
+      #expect(found.total == 3)
+      #expect(found.unsearched.isEmpty)
+    } else {
+      #expect(found.matches.map(\.path) == ["Open.txt"])
+      #expect(found.unsearched.unreadable == ["Locked/: Permission denied", "Closed.txt: Permission denied"])
+      #expect(found.description.contains("Not searched, could not be read: Locked/: Permission denied"))
+      #expect(try files.find("*.txt") == ["Closed.txt", "Open.txt"])
+      #expect(throws: (any Error).self) { try files.search("needle").in("Locked").run() }
+    }
+  }
+
+  @Test("files whose content is not on this disk are counted")
+  func placeholdersAreCounted() throws {
+    let folder = try temporaryFolder()
+    defer {
+      do {
+        try FileManager.default.removeItem(at: folder)
+      } catch {
+        Issue.record("could not remove \(folder.path): \(error)")
+      }
+    }
+    let files = HSRFileSystem(root: folder)
+    try files.write("needle\n", to: "Here.txt")
+    try files.write("", to: "Placeholder.txt")
+    let placeholder = try FileHandle(forWritingTo: folder.appending(path: "Placeholder.txt"))
+    try placeholder.truncate(atOffset: 1 << 20)
+    try placeholder.close()
+
+    let found = try files.search("needle").run()
+    #expect(found.total == 1)
+    #expect(found.unsearched.notOnDisk == 1)
+    #expect(found.unsearched.unreadable.isEmpty)
+  }
+
+  @Test("a search out of time says which folders and how many files it did not get to")
+  func timeLimit() throws {
+    let folder = try temporaryFolder()
+    defer {
+      do {
+        try FileManager.default.removeItem(at: folder)
+      } catch {
+        Issue.record("could not remove \(folder.path): \(error)")
+      }
+    }
+    var files = HSRFileSystem(root: folder)
+    try files.write("needle\n", to: "Top.txt")
+    try files.write("needle\n", to: "A/Inside.txt")
+    try files.write("needle\n", to: "B/Deep/Inside.txt")
+
+    files.searchTime = HSRSearchTime(listing: .zero, whole: .seconds(60))
+    let topOnly = try files.search("needle").run()
+    #expect(topOnly.matches.map(\.path) == ["Top.txt"])
+    #expect(topOnly.unsearched.notListed == ["A/", "B/"])
+    #expect(topOnly.description.contains("Not searched, out of time: A/, B/"))
+    // Names alone cannot say that some are missing, so `find` has no limit.
+    #expect(try files.find("*.txt").count == 3)
+
+    files.searchTime = HSRSearchTime(listing: .seconds(60), whole: .zero)
+    let nothingRead = try files.search("needle").run()
+    #expect(nothingRead.total == 0)
+    #expect(nothingRead.unsearched.notReached == 3)
+    #expect(!nothingRead.unsearched.isEmpty)
   }
 
   private func temporaryFolder() throws -> URL {

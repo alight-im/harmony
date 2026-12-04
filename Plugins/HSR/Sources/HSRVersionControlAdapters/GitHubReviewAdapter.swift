@@ -1,4 +1,9 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
+import HSRText
 import HarmonyHSR
 
 /// GitHub's code review adapter (docs/REVIEW.md, GitHub): reads a pull
@@ -31,7 +36,7 @@ public struct GitHubReviewAdapter: HSRVersionControlAdapter {
         note: "The pull request's head is \(pull.headRefOid.prefix(12)), past the reviewed \(publishing.revision.prefix(12)).")
     }
     let files = GitDiffParser.files(in: try runner.output("gh", ["pr", "diff", change.change, "--repo", change.repository]))
-    let viewer = try runner.output("gh", ["api", "user", "--jq", ".login"]).trimmingCharacters(in: .whitespacesAndNewlines)
+    let viewer = try runner.output("gh", ["api", "user", "--jq", ".login"]).trimmingWhitespaceAndNewlines()
     let decision = publishing.decision
     var comments: [GitHubReviewBody.Comment] = []
     var inlined: Set<Int> = []

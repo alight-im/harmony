@@ -3,6 +3,7 @@
 #else
   import Foundation
 #endif
+import HSRText
 
 /// Finds and runs Swift toolchains (Swift Tools, PLUGIN_ARCHITECTURE.md,
 /// Harmony's Apps): swiftly's, each Xcode's and the login `PATH`'s `swift`.
@@ -180,11 +181,11 @@ public struct HSRSwiftToolchains: Sendable {
     guard try isAvailable("xcrun") else { return nil }
     let found = try run("xcrun", ["--toolchain", "swift", "--find", "swift"], [:])
     guard found.succeeded else { return nil }
-    let executable = found.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    let executable = found.output.trimmingWhitespaceAndNewlines()
     // Without such a toolchain, xcrun answers with Xcode's own `swift`.
     let xcodeSwift = try run("xcrun", ["--find", "swift"], [:])
     guard !executable.isEmpty,
-      !xcodeSwift.succeeded || xcodeSwift.output.trimmingCharacters(in: .whitespacesAndNewlines) != executable
+      !xcodeSwift.succeeded || xcodeSwift.output.trimmingWhitespaceAndNewlines() != executable
     else { return nil }
     let version = try output(
       "xcrun", ["--toolchain", "swift", "swift", "--version"], doing: "reading the swift.org toolchain's swift --version")
@@ -263,7 +264,7 @@ public struct HSRSwiftToolchains: Sendable {
   /// The SDK names in `swift sdk list`'s output: one per line.
   static func swiftSDKs(_ output: String) -> [HSRSwiftSDKInfo] {
     output.split(whereSeparator: \.isNewline)
-      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .map { $0.trimmingWhitespace() }
       .filter { !$0.isEmpty && !$0.contains(" ") }
       .map { HSRSwiftSDKInfo(name: $0, kind: .swiftSDK, detail: "Swift SDK") }
   }
@@ -333,9 +334,9 @@ public struct HSRSwiftToolchains: Sendable {
   {
     let result = try run(executable, arguments, environment)
     guard result.succeeded else {
-      throw HSRSwiftToolchainError.failed(what, result.exitCode, result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+      throw HSRSwiftToolchainError.failed(what, result.exitCode, result.output.trimmingWhitespaceAndNewlines())
     }
-    return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    return result.output.trimmingWhitespaceAndNewlines()
   }
 }
 

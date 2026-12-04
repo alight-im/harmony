@@ -12,7 +12,7 @@ public enum HSRWasmError: Error, Equatable, Sendable, LocalizedError {
   case cancelled
   case scriptFailed(UInt32, String)
   /// The script's run ended without an exit status (a trap, such as an
-  /// uncaught error's `unreachable`): everything it printed, then why.
+  /// uncaught error's `unreachable`): everything it wrote, then why.
   case scriptCrashed(String)
   /// The Work folder holds one of Harmony's private folders.
   case privateFolder(String)

@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// What Harmony hands an App's plugin when it runs it on its own: the
 /// payload of a hook's or a delayed run's call (PLUGIN_ARCHITECTURE.md,

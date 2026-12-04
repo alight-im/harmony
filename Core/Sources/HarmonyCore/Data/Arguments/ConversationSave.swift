@@ -54,6 +54,11 @@ public struct ConversationSave: Codable, Sendable, Equatable {
     self.keep = keep
     self.at = at
   }
+
+  /// Whether this changes the model or thinking level and nothing else.
+  var changesOnlyModel: Bool {
+    self == ConversationSave(conversation: conversation, modelRoute: modelRoute, thinking: thinking, at: at)
+  }
 }
 
 /// Arguments of `harmony-conversation-delete` and `harmony-conversation-read`.

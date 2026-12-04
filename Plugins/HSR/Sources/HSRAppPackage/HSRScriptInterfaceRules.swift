@@ -10,7 +10,34 @@ public enum HSRScriptInterfaceRules {
   /// The most optional parameters a function takes besides its machine one.
   public static let maximumOptionalParameters = 2
 
-  /// Checks every name, type and expression of `interface`.
+  /// Checks an interface that is being packaged: ``validate(_:)``, and how
+  /// its functions are called.
+  ///
+  /// Order-free calls: Swift requires labeled arguments in declaration
+  /// order, and models do not keep long orders, so a function takes at most
+  /// ``maximumOptionalParameters`` optional ones (its machine aside); more
+  /// options are modifiers on a returned value, or fields of a request type
+  /// (``HSRScriptInterface/DataType/Kind/request(_:)``), which the function
+  /// takes as one parameter that counts once (PLUGIN_ARCHITECTURE.md,
+  /// Order-free calls). An App packaged before the rule still works, so an
+  /// installed one is not held to it.
+  ///
+  /// - Throws: ``HSRScriptInterfaceError`` naming the first thing that breaks
+  ///   a rule.
+  public static func validateForPackaging(_ interface: HSRScriptInterface) throws {
+    try validate(interface)
+    for function in interface.functions {
+      let optional = function.parameters.filter { $0.defaultValue != nil && $0.name != function.machine }
+      guard optional.count <= maximumOptionalParameters else {
+        throw HSRScriptInterfaceError.invalid(
+          "function \(function.qualifiedName)",
+          .tooManyOptionals(optional.map { $0.label ?? $0.name }, maximum: maximumOptionalParameters))
+      }
+    }
+  }
+
+  /// Checks every name, type and expression of `interface`: what an
+  /// installed App must keep to for Harmony to compile its module safely.
   ///
   /// - Throws: ``HSRScriptInterfaceError`` naming the first thing that breaks
   ///   a rule.
@@ -39,19 +66,6 @@ public enum HSRScriptInterfaceRules {
         try identifier(parameter.name, place)
         try type(parameter.type, place)
         if let value = parameter.defaultValue { try expression(value, place) }
-      }
-      // Order-free calls: Swift requires labeled arguments in declaration
-      // order, and models do not keep long orders, so a function takes at
-      // most `maximumOptionalParameters` optional ones (its machine aside);
-      // more options are modifiers on a returned value, or fields of a
-      // request type (``HSRScriptInterface/DataType/Kind/request(_:)``),
-      // which the function takes as one parameter that counts once
-      // (PLUGIN_ARCHITECTURE.md, Order-free calls).
-      let optional = function.parameters.filter { $0.defaultValue != nil && $0.name != function.machine }
-      guard optional.count <= maximumOptionalParameters else {
-        throw HSRScriptInterfaceError.invalid(
-          place,
-          .tooManyOptionals(optional.map { $0.label ?? $0.name }, maximum: maximumOptionalParameters))
       }
       if let machine = function.machine, !function.parameters.contains(where: { $0.name == machine }) {
         throw HSRScriptInterfaceError.invalid(place, .machineNotAParameter(machine))

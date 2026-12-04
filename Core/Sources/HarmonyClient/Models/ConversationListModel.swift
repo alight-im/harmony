@@ -54,11 +54,15 @@ public final class ConversationListModel {
   /// Ends a warm subscription, by conversation id.
   private var warmStops: [String: AsyncStream<Void>.Continuation] = [:]
   private let connection: HarmonyConnection
+  private let files: FileTransfer?
   private let minter: Minter
   private static let logger = Logger(label: "harmony.conversations")
 
-  public init(connection: HarmonyConnection, minter: Minter = .system) {
+  /// - Parameter files: Where archived conversations are read from, to keep
+  ///   those warm too.
+  public init(connection: HarmonyConnection, files: FileTransfer? = nil, minter: Minter = .system) {
     self.connection = connection
+    self.files = files
     self.minter = minter
     (pageRequests, pageContinuation) = AsyncStream.makeStream(of: String.self)
     (recentIDs, recentIDsContinuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
@@ -155,6 +159,8 @@ public final class ConversationListModel {
     return ConversationPage(conversations: Array(ordered.prefix(50)), next: previous.next ?? incoming.next)
   }
 
+  private let liveConversations = LiveSnapshots()
+  private let liveProjects = LiveSnapshots()
   private func watchPage(after cursor: String?) async throws {
     let key = cursor ?? ""
     for try await snapshot in connection.conversationPage(after: cursor) {
@@ -186,11 +192,13 @@ public final class ConversationListModel {
   /// subscribed only while its screen is open (docs/DATA.md).
   private func watchFollowedConversation(_ id: String) async throws {
     for try await snapshot in connection.conversation(id) {
-      if let record = snapshot.value {
+      // A sub-agent's or a temporary chat is followed while it is open, but
+      // belongs to no list.
+      if let record = snapshot.value, record.isListed {
         // A row the list already shows as it is changes nothing.
         guard followed[id] != record else { continue }
         followed[id] = record
-      } else if snapshot.isSynced {
+      } else if snapshot.isSynced || snapshot.value != nil {
         guard followed.removeValue(forKey: id) != nil else { continue }
       } else {
         continue
@@ -206,7 +214,9 @@ public final class ConversationListModel {
     let started = generation
     let merged = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
     guard started == generation else { return }
-    conversations = merged
+    liveConversations.apply(merged.map { LiveRow($0.conversation, Self.shownVersion($0)) }, isSynced: isSynced) {
+      self.conversations = merged
+    }
     let warm = merged.prefix(Self.warmConversationCount)
     for record in warm { connection.warmConversations.store(record) }
     let recent = warm.map(\.conversation)
@@ -233,17 +243,18 @@ public final class ConversationListModel {
     yieldWarm()
   }
 
-  /// The recent conversations and the held ones, to the warm subscriptions.
   private var constrained = false
 
-  /// Shed speculative subscriptions and cached message trees under pressure.
-  /// Visible conversations keep their own live subscriptions.
+  /// Sheds the warm subscriptions and message trees while `value` is true, for
+  /// an app in the background. Visible conversations keep their own live
+  /// subscriptions.
   public func setMemoryConstrained(_ value: Bool) {
     constrained = value
     if value { connection.warmConversations.removeAll() }
     yieldWarm()
   }
 
+  /// The recent conversations and the held ones, to the warm subscriptions.
   private func yieldWarm() {
     guard !constrained else {
       recentIDsContinuation.yield([])
@@ -270,7 +281,12 @@ public final class ConversationListModel {
           let (stopped, stop) = AsyncStream.makeStream(of: Void.self)
           warmStops[id] = stop
           let connection = connection
-          group.addTask { await Self.keepWarm(id, connection: connection, until: stopped) }
+          if let blob = conversations.first(where: { $0.conversation == id })?.coldBlob {
+            guard let files else { continue }
+            group.addTask { await Self.keepWarm(id, archived: blob, files: files, connection: connection, until: stopped) }
+          } else {
+            group.addTask { await Self.keepWarm(id, connection: connection, until: stopped) }
+          }
         }
       }
       group.cancelAll()
@@ -304,6 +320,48 @@ public final class ConversationListModel {
     }
   }
 
+  /// Reads one archived conversation's snapshot ahead, so opening it shows
+  /// it at once and works offline. It is kept on disk and read once; without
+  /// a connection it is tried again until `stopped` finishes.
+  @concurrent private static func keepWarm(
+    _ id: String, archived blob: ColdBlobRef, files: FileTransfer, connection: HarmonyConnection,
+    until stopped: AsyncStream<Void>
+  ) async {
+    await withDiscardingTaskGroup { group in
+      group.addTask {
+        var pause = Duration.seconds(2)
+        while !Task.isCancelled {
+          do {
+            let snapshot = try await files.coldSnapshot(conversation: id, ref: blob)
+            let tree = await MessageTree.building(snapshot.messages)
+            await connection.warmConversations.store(tree, isSynced: true, coldSHA256: blob.sha256, for: id)
+            return
+          } catch {
+            Logger(label: "harmony.conversations").notice(
+              "archived conversation not read ahead", metadata: ["conversation": "\(id)", "error": "\(error)"])
+          }
+          do { try await Task.sleep(for: pause) } catch { return }
+          pause = min(pause * 2, .seconds(60))
+        }
+      }
+      for await _ in stopped {}
+      group.cancelAll()
+    }
+  }
+
+  /// What a chat's row shows, for telling whether it changed.
+  static func shownVersion(_ record: ConversationRecord) -> Int {
+    var hasher = Hasher()
+    hasher.combine(record.title)
+    hasher.combine(record.updated)
+    hasher.combine(record.pinned)
+    hasher.combine(record.archived)
+    hasher.combine(record.project)
+    hasher.combine(record.runState.rawValue)
+    hasher.combine(record.unread)
+    return hasher.finalize()
+  }
+
   /// Every page's rows, a followed row replacing its page copy, newest first.
   @concurrent private static func merge(
     pages: [ConversationPage], followed: [String: ConversationRecord]
@@ -320,16 +378,20 @@ public final class ConversationListModel {
   }
 
   private func watchProjects() async throws {
-    for try await records in connection.projects().values {
+    for try await snapshot in connection.projects() {
+      let records = snapshot.value
       // Pinned projects first, the latest pinned on top; then the rest,
       // the latest changed first.
-      projects = records.sorted { a, b in
+      let sorted = records.sorted { a, b in
         switch (a.pinned, b.pinned) {
         case let (left?, right?): left > right
         case (.some, nil): true
         case (nil, .some): false
         case (nil, nil): a.updated > b.updated
         }
+      }
+      liveProjects.apply(sorted.map { LiveRow($0.project, $0.updated) }, isSynced: snapshot.isSynced) {
+        self.projects = sorted
       }
     }
   }

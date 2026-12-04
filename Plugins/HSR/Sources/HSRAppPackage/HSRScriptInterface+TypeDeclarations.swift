@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 extension HSRScriptInterface {
   /// The declarations of the data types `function`'s header names, and of the
@@ -10,9 +14,12 @@ extension HSRScriptInterface {
     var queue = Self.typeNames(in: function.header)
     var seen: Set<String> = []
     var declarations: [String] = []
+    // A header names its own module's types: several of an App's groups may
+    // each have a type of the same name (EC2 and Auto Scaling an `Instance`).
+    let own = types.filter { $0.group == function.group }
     while !queue.isEmpty, declarations.count < limit {
       let name = queue.removeFirst()
-      guard let type = dataType(named: name), seen.insert(type.name).inserted else { continue }
+      guard let type = Self.dataType(named: name, in: own), seen.insert(type.name).inserted else { continue }
       declarations.append(Self.declaration(of: type))
       switch type.kind {
       case .structure(let fields), .union(let fields), .request(let fields):
@@ -26,7 +33,7 @@ extension HSRScriptInterface {
 
   /// The data type a header writes as `name`: by its qualified name, or by
   /// its last component (a group's functions name their types unqualified).
-  func dataType(named name: String) -> DataType? {
+  static func dataType(named name: String, in types: [DataType]) -> DataType? {
     types.first { $0.name == name } ?? types.first { $0.name.hasSuffix("." + name) }
   }
 
@@ -36,6 +43,10 @@ extension HSRScriptInterface {
       .map(String.init)
       .filter { $0.first?.isUppercase == true }
   }
+
+  /// How many of an open string type's known values a declaration lists:
+  /// EC2's instance types alone are over a thousand, and any string works.
+  static let knownValuesShown = 24
 
   static func declaration(of type: DataType) -> String {
     let summary = type.description.split(separator: "\n").first.map { "/// \($0)\n" } ?? ""
@@ -59,7 +70,8 @@ extension HSRScriptInterface {
         + cases.map { "  case \($0.name) = \($0.rawValue)" }.joined(separator: "\n") + "\n}"
     case .stringValue(let cases):
       return summary + "struct \(type.name): RawRepresentable {  // any String; known values:\n"
-        + cases.map { "  static let \($0.name) = \($0.rawValue)" }.joined(separator: "\n") + "\n}"
+        + cases.prefix(knownValuesShown).map { "  static let \($0.name) = \($0.rawValue)" }.joined(separator: "\n")
+        + (cases.count > knownValuesShown ? "\n  // … and \(cases.count - knownValuesShown) more" : "") + "\n}"
     }
   }
 }

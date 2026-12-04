@@ -16,6 +16,12 @@ enum HarmonyColumns {
 
   /// The index each table that projects group has (docs/DATA.md, Projects).
   static let byProject = IndexSchema(name: "by-project", columns: ["owner", "project"])
+  /// Finds a conversation's sub-agents, so following them reads and watches
+  /// only them, not every conversation of the account.
+  static let byParent = IndexSchema(name: "by-parent", columns: ["owner", "parent"])
+  /// Finds a conversation's tool calls on computers, so following its scripts
+  /// reads and watches only them, not every call of the account.
+  static let byConversation = IndexSchema(name: "by-conversation", columns: ["owner", "conversation"])
 
   static var projects: TableSchema {
     get throws {
@@ -48,11 +54,11 @@ enum HarmonyColumns {
           number("compactionTarget", optional: true),
           text("parent", optional: true), list("steering", optional: true), list("events", optional: true),
           document("upgrade"), text("device", optional: true),
-          text("review", optional: true),
-          document("coldBlob"),
+          text("review", optional: true), text("linkedApp", optional: true),
+          document("coldBlob"), document("mount"), document("safeguardStop"),
         ],
         primaryKey: ["owner", "conversation"],
-        indexes: [byProject]
+        indexes: [byProject, byParent]
       )
     }
   }
@@ -113,6 +119,8 @@ enum HarmonyColumns {
           document("titleModel"), document("fallbackModel"), document("backgroundModel"),
           text("profile"), text("personality", optional: true), number("updated"), list("loginAffinity", optional: true),
           text("avatar", optional: true), bool("autoSyncWorkspaces", optional: true), document("navigationLayout"),
+          text("workPlace", optional: true), bool("subagentMounts", optional: true),
+          bool("pinnedFolded", optional: true),
         ],
         primaryKey: ["owner"]
       )
@@ -153,6 +161,20 @@ enum HarmonyColumns {
           number("expires"), number("updated"), number("memoryEntries", optional: true),
         ],
         primaryKey: ["owner", "model"]
+      )
+    }
+  }
+
+  static var folderInstructions: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.folderInstructions.name,
+        columns: [
+          text("owner"), text("conversation"), text("folder"), text("device"), text("text", optional: true),
+          bool("textCut"), list("skills"), bool("moreSkills"), text("problem", optional: true), number("read"),
+          Column(name: "stale", type: .bool, optional: true),
+        ],
+        primaryKey: ["owner", "conversation"]
       )
     }
   }

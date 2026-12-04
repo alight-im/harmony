@@ -30,6 +30,13 @@ public enum HSRWire {
     try KtenDecoder().decode(type, from: bytes)
   }
 
+  /// Whether `bytes` start as a document of HSR's wire does. The answer of an
+  /// App built for another encoding does not.
+  static func isDocument(_ bytes: Data) -> Bool { bytes.starts(with: marker) }
+
+  /// What every Kten document starts with.
+  private static let marker = Array("KTEN".utf8)
+
   /// An HSR answer (``HSRHostResponse``) that carries only `message` as its
   /// error, written without the encoder: for an entry point that must
   /// answer with bytes after the encoder itself failed.
@@ -38,7 +45,7 @@ public enum HSRWire {
   /// marker `KTEN`, version 1, an object (tag 9) of one member, the key
   /// `error` and a string (tag 6), each length a base-128 varint.
   public static func failureDocument(_ message: String) -> Data {
-    var bytes: [UInt8] = Array("KTEN".utf8) + [1, 9]
+    var bytes: [UInt8] = marker + [1, 9]
     appendLength(1, to: &bytes)
     let key = Array("error".utf8)
     appendLength(key.count, to: &bytes)

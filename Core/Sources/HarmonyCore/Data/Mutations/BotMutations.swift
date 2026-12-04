@@ -83,7 +83,8 @@ public enum BotMutations {
       owner: owner, bot: save.bot, kind: save.kind, name: save.name, instructions: save.instructions,
       enabled: save.enabled ?? existing?.enabled ?? true,
       created: existing?.created ?? save.at,
-      updated: max(existing?.updated ?? save.at, save.at))
+      updated: max(existing?.updated ?? save.at, save.at),
+      computer: existing?.computer)
     try await rows.save(record)
     let key = ConversationRecord.Key(owner: owner, conversation: record.conversationID)
     var thread = try await rows.find(key) ?? record.newThread
@@ -103,14 +104,11 @@ public enum BotMutations {
   /// The id of the Chat Bot's first message.
   public static let greetingID = "bot-greeting"
 
-  /// What the Chat Bot says first, one text per paragraph. The app shows
-  /// each paragraph as its own bubble, one after another.
+  /// What the Chat Bot says first.
   public static func greeting(name: String) -> String {
     """
-    Hey! I'm \(name), your Bot.
-
-    Text me anytime. I keep working while we're not talking, and I'll check in with updates or questions.
-
+    Hey! I'm \(name), your Bot. Text me anytime. I keep working while we're not talking, and I'll text you when I find something worth it.
+    \(bubbleBreak)
     Want to give me a different name?
     """
   }
@@ -141,17 +139,50 @@ public enum BotMutations {
       createdBy: bot.bot, created: at, updated: at))
   }
 
-  /// What the Chat Bot reads when it wakes on its own.
-  public static let checkInText = """
-    Hourly check-in. Nobody wrote to you: this turn is yours. Look over this conversation and what you are \
-    tracking for the person, then research, follow up or do whatever moves it forward with your tools. Text the \
-    person only when you have something worth their attention. When you have nothing to say, answer with exactly \
-    [quiet] and nothing else.
-    """
+  /// What the Chat Bot reads when it wakes on its own at `at`, with what it
+  /// keeps an eye on (``BotWatchList``).
+  static func checkInText(watching list: String, at: Int64) -> String {
+    let time = Date(timeIntervalSince1970: Double(at) / 1000).formatted(.iso8601)
+    return """
+      Check-in, \(time) (UTC). Nobody wrote to you: this turn is yours.
+
+      Your watch list:
+      \(list.isEmpty ? "(empty)" : list)
+
+      Do something useful now. Pick one to three entries that may have moved and that you did not look up in your \
+      last check-ins, and look them up. When the list has nothing to do, take something they love or are working \
+      on, from their profile, their pages or this conversation, and look for real news about it, or something near \
+      them they would enjoy. Check a fact at its source before you text it.
+
+      Text them only what is new, true and worth it to them: what happened, why they would care, and the link. Then \
+      take the entry off your list with watch_list, and add what you found worth following. Hold what can wait when \
+      it is night where they live. When nothing is worth a text, answer with exactly \(quietAnswer) and nothing else.
+      """
+  }
 
   /// The marker a check-in answers with when it has nothing to say; the
   /// apps do not show such an answer.
   public static let quietAnswer = "[quiet]"
+
+  /// The marker the Chat Bot starts a new bubble with. Nothing else splits its
+  /// reply, and nobody is shown it.
+  public static let bubbleBreak = "[next]"
+
+  /// The bubbles of the Chat Bot's `reply`, as it split them. A bubble is one
+  /// running text: paragraphs the Bot wrote in it follow each other in it.
+  public static func bubbles(of reply: String) -> [String] {
+    reply.components(separatedBy: bubbleBreak).map(runningText).filter { !$0.isEmpty && $0 != quietAnswer }
+  }
+
+  /// `bubble` without blank lines. A single line break stays: the Bot writes
+  /// one only in a list or code it was asked for.
+  private static func runningText(_ bubble: String) -> String {
+    bubble.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+      .split { $0.allSatisfy(\.isWhitespace) }
+      .map { $0.joined(separator: "\n") }
+      .joined(separator: " ")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+  }
 
   /// Wakes the Chat Bot for its hourly check-in, run by the scheduler. Skips
   /// a paused Bot, a plan without the Bot, and a thread that is busy or cold.
@@ -163,7 +194,9 @@ public enum BotMutations {
       let thread = try await rows.find(ConversationRecord.Key(owner: owner, conversation: bot.conversationID)),
       thread.runState == .idle, !thread.isCold
     else { return false }
-    let event = ConversationEvent(event: "check-in-\(due)", kind: .checkIn, text: checkInText, at: at)
+    let list = try await BotWatchList.content(owner: owner, rows: rows)
+    let event = ConversationEvent(
+      event: "check-in-\(due)", kind: .checkIn, text: checkInText(watching: list, at: at), at: at)
     return try await ConversationEventDelivery.deliver(event, to: bot.conversationID, owner: owner, rows: rows)
   }
 
@@ -201,8 +234,16 @@ public enum BotMutations {
     guard let thread = try await rows.find(key), thread.runState == .idle else {
       throw FunctionFailure.refused("this Bot already has a running assignment")
     }
+    // A task answers with the model picked in its own thread, else with the
+    // Chat Bot's: nobody picks one for a task the Bot starts itself.
+    var model = (route: thread.modelRoute, thinking: thread.thinking)
+    if model.route == nil {
+      let chat = ConversationRecord.Key(owner: record.owner, conversation: BotRecord.chatConversationID)
+      if let chat = try await rows.find(chat) { model = (chat.modelRoute, chat.thinking) }
+    }
     let send = SendMessage(command: command, conversation: record.conversationID,
-      message: command, parent: thread.activeLeaf, text: record.instructions, at: at)
+      message: command, parent: thread.activeLeaf, text: record.instructions,
+      modelRoute: model.route, thinking: model.thinking, at: at)
     _ = try await SendMutations.record(send, owner: record.owner, rows: rows)
   }
 

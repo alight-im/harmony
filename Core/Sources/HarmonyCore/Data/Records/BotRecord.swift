@@ -13,8 +13,15 @@ public struct BotRecord: Codable, Sendable, Equatable, Identifiable {
   public var enabled: Bool
   public var created: Int64
   public var updated: Int64
+  /// The computer the Chat Bot and its tasks work on, a tunnel device id;
+  /// nil for none. Only the Chat Bot's record holds it (docs/DATA.md, Bots).
+  public var computer: String?
 
   public var id: String { bot }
+
+  /// The one folder a Bot works in on its computer, which its tunnel makes
+  /// under `HOME` when it is missing.
+  public static let folder = "~/.harmony/bot"
 
   /// Chat Bots use a fixed ID under the owner key; Agent Bots use generated IDs.
   public static let chatID = "chat"
@@ -46,7 +53,8 @@ public struct BotRecord: Codable, Sendable, Equatable, Identifiable {
   }
 
   public init(owner: String, bot: String, kind: Kind, name: String, instructions: String, enabled: Bool = true,
-              created: Int64, updated: Int64) {
+              created: Int64, updated: Int64, computer: String? = nil) {
+    self.computer = computer
     self.owner = owner
     self.bot = bot
     self.kind = kind

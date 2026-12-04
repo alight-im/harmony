@@ -5,7 +5,7 @@ public struct TunnelCallProgress: Codable, Sendable, Equatable {
   /// The live output; the server keeps its last ``TunnelCallRecord/liveOutputLimit`` characters.
   public var output: String
   public var at: Int64
-  /// A monitor's lines printed since the last progress, complete lines only;
+  /// A monitor's lines shown since the last progress, complete lines only;
   /// nil for any other call (docs/DATA.md, Monitor scripts).
   public var lines: [String]?
   /// Monotonic batch number for monitor lines; retries reuse the same value.

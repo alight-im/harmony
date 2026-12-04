@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 // Cargo Tools' HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): Cargo
@@ -7,6 +11,11 @@ import HarmonyHSR
 // toolchain and target lists (HSRCargoToolsOperations).
 HarmonyHSRPlugin.run { request in
   try HSRCargoToolsOperations { command, directory in
-    try HSRProcess.run(command.executable, command.arguments, in: directory, environment: command.environment)
+    // Listing changes nothing; the rest builds or runs a package. Without a
+    // named toolchain, rustup may install the one the folder asks for.
+    try HSRProcess.run(
+      command.executable, command.arguments, in: directory, environment: command.environment,
+      readOnly: request.operation == "toolchains"
+        || (request.operation == "targets" && command.arguments.contains("--toolchain")))
   }.handle(request.operation, payload: request.payload)
 }

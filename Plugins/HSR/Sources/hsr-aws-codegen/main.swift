@@ -20,36 +20,13 @@ guard arguments.count >= 2 else {
   exit(2)
 }
 
-/// Generates the services of `names` side by side, in order.
-func services(_ codegen: AWSCodegen, _ names: [String]) async throws -> [AWSCodegen.Service] {
-  try await withThrowingTaskGroup(of: (Int, AWSCodegen.Service).self) { group in
-    let width = max(1, ProcessInfo.processInfo.activeProcessorCount)
-    var results: [Int: AWSCodegen.Service] = [:]
-    var next = 0
-    while next < min(width, names.count) {
-      let index = next
-      group.addTask { (index, try codegen.service(names[index])) }
-      next += 1
-    }
-    while let (index, service) = try await group.next() {
-      results[index] = service
-      if next < names.count {
-        let index = next
-        group.addTask { (index, try codegen.service(names[index])) }
-        next += 1
-      }
-    }
-    return names.indices.compactMap { results[$0] }
-  }
-}
-
 do {
   let codegen = AWSCodegen(store: try AWSModelStore(directory: URL(filePath: arguments[1], directoryHint: .isDirectory)))
   switch arguments[0] {
   case "interface":
     guard arguments.count >= 3 else { throw AWSCodegenError.unknownService("(no output named)") }
     let names = arguments.count > 3 ? Array(arguments.dropFirst(3)) : try codegen.store.serviceNames()
-    let generated = try await services(codegen, names)
+    let generated = try await codegen.services(names)
     let interface = AWSCodegen.interface(module: "HSRAWS", services: generated)
     let data = try KtenEncoder().encode(interface)
     try data.write(to: URL(filePath: arguments[2]), options: .atomic)
@@ -57,7 +34,7 @@ do {
   case "stats":
     let names = arguments.count > 2 ? Array(arguments.dropFirst(2)) : try codegen.store.serviceNames()
     var operations = 0, waiters = 0, types = 0
-    for service in try await services(codegen, names) {
+    for service in try await codegen.services(names) {
       operations += service.operationCount
       waiters += service.waiterCount
       types += service.types.count

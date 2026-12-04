@@ -118,6 +118,18 @@ extension PromptCacheRecord: HarmonyRecord {
   public var key: Key { Key(owner: owner, model: model) }
 }
 
+extension FolderInstructionsRecord: HarmonyRecord {
+  public struct Key: HarmonyKey {
+    public typealias Record = FolderInstructionsRecord
+    public var owner: String
+    public var conversation: String
+    public init(owner: String, conversation: String) { self.owner = owner; self.conversation = conversation }
+    public var values: [Value] { [.text(owner), .text(conversation)] }
+  }
+  public static var table: HarmonyTable { .folderInstructions }
+  public var key: Key { Key(owner: owner, conversation: conversation) }
+}
+
 extension DeviceLogRecord: HarmonyRecord {
   public struct Key: HarmonyKey, Codable {
     public typealias Record = DeviceLogRecord

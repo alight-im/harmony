@@ -114,6 +114,18 @@ public struct WorkFolderTarget: Codable, Sendable, Equatable {
   public init(folder: String) { self.folder = folder }
 }
 
+/// Arguments of `harmony-conversation-instructions-save`: a person's edit of
+/// the conversation instructions the librarian keeps.
+public struct ConversationInstructionsSave: Codable, Sendable, Equatable {
+  /// The instructions, as Markdown; empty clears them.
+  public var instructions: String
+  public var at: Int64
+  public init(instructions: String, at: Int64) {
+    self.instructions = instructions
+    self.at = at
+  }
+}
+
 /// Arguments of `harmony-memory-document-save`: a person's edit of the profile.
 public struct MemoryDocumentSave: Codable, Sendable, Equatable {
   /// The profile, as Markdown.

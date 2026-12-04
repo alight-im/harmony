@@ -12,7 +12,7 @@ public enum BuiltInPlans {
       .bot, .botBrowser,
     ]
     let max5x = pro + [.workMode]
-    let max10x = max5x + [.machineTunnel, .cloudVM, .premiumModels]
+    let max10x = max5x + [.machineTunnel, .cloudVM, .premiumModels, .customEndpoints]
     return [
       PlanRecord(
         plan: "free", name: "Free", fiveHour: 250_000, weekly: 1_000_000, entitlements: free.map(\.rawValue),

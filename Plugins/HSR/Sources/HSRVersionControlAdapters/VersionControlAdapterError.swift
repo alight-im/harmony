@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// Why an adapter could not read or write its system.
 public enum VersionControlAdapterError: Error, Sendable, Equatable, LocalizedError {

@@ -44,7 +44,7 @@ public struct HSRAppManifest: Decodable, Sendable, Equatable {
   /// One-line summaries of its tool groups by name, replacing what the
   /// groups' doc comments say.
   public var toolGroups: [String: String]?
-  /// Whether it is internal: `build-harmony-apps.sh` builds it only when
+  /// Whether it is internal: `hsr-package build-apps` builds it only when
   /// named.
   public var `internal`: Bool?
 

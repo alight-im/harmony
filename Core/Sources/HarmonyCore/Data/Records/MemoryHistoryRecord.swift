@@ -6,7 +6,7 @@ public struct MemoryHistoryRecord: Codable, Sendable, Equatable, Identifiable {
   public var entry: Int64
   public var at: Int64
   /// `profile` or `page`, or `work-profile` or `work-page` for Work memory
-  /// (docs/DATA.md, Work memory).
+  /// (docs/DATA.md, Work memory), or ``instructionsKind``.
   public var kind: String
   /// The page the edit touched, or nil for the profile.
   public var title: String?
@@ -33,6 +33,13 @@ public struct MemoryHistoryRecord: Codable, Sendable, Equatable, Identifiable {
 
   /// Whether the entry is about a page rather than a profile.
   public var isPage: Bool { kind == "page" || kind == "work-page" }
+
+  /// The `kind` of a change to the conversation instructions the librarian
+  /// keeps (docs/DATA.md, Conversation instructions).
+  public static let instructionsKind = "conversation-instructions"
+
+  /// Whether the entry is about the conversation instructions.
+  public var isInstructions: Bool { kind == Self.instructionsKind }
 
   /// The `kind` of a profile entry.
   public static func profileKind(work: Bool) -> String { work ? "work-profile" : "profile" }

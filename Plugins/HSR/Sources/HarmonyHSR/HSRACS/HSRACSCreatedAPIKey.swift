@@ -6,7 +6,7 @@
 public struct HSRACSCreatedAPIKey: Codable, Sendable, Equatable {
   /// The key's metadata.
   public var key: HSRACSAPIKey
-  /// The bearer token; store it as a secret, never print it.
+  /// The bearer token; store it as a secret, never show it.
   public var token: String
 
   /// A CreatedAPIKey from its parts.

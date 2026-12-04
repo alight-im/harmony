@@ -50,6 +50,10 @@ public struct ConversationEvent: Codable, Sendable, Equatable, Identifiable {
 
   /// Whether it is a failure the person must see.
   public var isFailure: Bool { failed == true }
+
+  /// Whether the conversation shows it: a sync that worked is only news to
+  /// the model.
+  public var isShown: Bool { kind != .workspaceSync || isFailure }
 }
 
 /// What a ``ConversationEvent`` is.
@@ -59,7 +63,7 @@ public enum ConversationEventKind: String, Codable, Sendable, CaseIterable {
   case message
   /// A sub-agent's reply ended: its final answer, failure or stop.
   case subagentReport = "subagent-report"
-  /// Lines a monitor script printed.
+  /// Lines a monitor script showed.
   case monitorOutput = "monitor-output"
   /// A monitor script ended: finished, threw, failed, hit its max time or
   /// was stopped.

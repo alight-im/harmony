@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import Kten
 
 /// A Kten value tree read from, or written as, the AWS CLI's JSON: the one

@@ -27,6 +27,8 @@ public actor HarmonyConnection {
 
   /// Conversation IDs can repeat across owners and servers. Never share a warm tree across connections.
   nonisolated let warmConversations = WarmConversations()
+  /// The pick for the next new conversation, shared by every composer here.
+  public nonisolated let newChatPlace = NewChatPlace()
   let replica: Replica
   let tracking: ConversationTracking
   private let transport: any SyncTransport

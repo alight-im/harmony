@@ -32,6 +32,11 @@ struct HSRAppScriptModuleTests {
       .init(name: "Buckets.Bucket", group: "Buckets", kind: .structure([.init(name: "name", type: "String")]), conformances: ["Equatable"]),
     ])
 
+  @Test("an import that ends with a semicolon names its module without it")
+  func importBeforeSemicolon() {
+    #expect(HSRScriptCompiler.importedModules("import HSRKCode; Show(1); import struct HSRSwift.Foo") == ["HSRKCode", "HSRSwift"])
+  }
+
   @Test("an App's module and a group's module are thin clients of its plugin")
   func source() throws {
     try HSRScriptInterfaceRules.validate(Self.interface)
@@ -155,7 +160,7 @@ struct HSRAppScriptModuleTests {
     let bytes = try await compiler.compile("""
       import HSRStoreBuckets
       let input = Buckets.ListInput(prefix: "logs/")
-      print(input.prefix ?? "", StoreKind.hot.rawValue, Buckets.Kind.cold.rawValue)
+      Show([input.prefix ?? "", StoreKind.hot.rawValue, Buckets.Kind.cold.rawValue])
       """, timeoutSeconds: 1500)
     #expect(!bytes.isEmpty)
   }
@@ -186,7 +191,7 @@ struct HSRAppScriptModuleTests {
       plugins = package
     }
     let compiler = HSRScriptCompiler(cacheDirectory: root.appending(path: "cache"), pluginDirectories: [plugins])
-    let body = environment["HARMONY_APP_MODULE_SOURCE"] ?? #"print("compiled")"#
+    let body = environment["HARMONY_APP_MODULE_SOURCE"] ?? #"Show("compiled")"#
     let source = imports.map { "import \($0)" }.joined(separator: "\n") + "\n" + body + "\n"
     let clock = ContinuousClock()
     let start = clock.now

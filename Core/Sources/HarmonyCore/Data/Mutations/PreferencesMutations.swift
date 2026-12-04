@@ -46,7 +46,10 @@ enum PreferencesMutations {
       // Nil keeps the picture (an older app's save); empty removes it.
       avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? existing?.avatar,
       autoSyncWorkspaces: save.autoSyncWorkspaces ?? existing?.autoSyncWorkspaces,
-      navigationLayout: save.navigationLayout ?? existing?.navigationLayout
+      navigationLayout: save.navigationLayout ?? existing?.navigationLayout,
+      workPlace: save.workPlace ?? existing?.workPlace,
+      subagentMounts: save.subagentMounts ?? existing?.subagentMounts,
+      pinnedFolded: save.pinnedFolded ?? existing?.pinnedFolded
     )
     try await rows.save(record)
     return try Check.answer(record)

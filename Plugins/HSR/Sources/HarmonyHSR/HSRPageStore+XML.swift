@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// The XML a page call sends: one whole page (docs/PAGES.md, The XML form).
 public struct HSRPageXML: Codable, Sendable {

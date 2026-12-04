@@ -1,5 +1,5 @@
 /// The events a monitor script sends its conversation (docs/DATA.md,
-/// Monitor scripts): the lines it prints, and its end.
+/// Monitor scripts): what it shows, and its end.
 enum MonitorEvents {
   /// What the computer answers for a script that failed or threw, before
   /// the reason.
@@ -8,12 +8,12 @@ enum MonitorEvents {
   /// The job a monitor's events name: its call's first 8 characters.
   static func job(_ record: TunnelCallRecord) -> String { String(record.call.prefix(8)) }
 
-  /// Lines the monitor printed, waiting for the reply's next step.
-  static func printed(_ lines: [String], by record: TunnelCallRecord, at: Int64, rows: HarmonyRows) async throws {
+  /// Lines the monitor showed, waiting for the reply's next step.
+  static func showed(_ lines: [String], by record: TunnelCallRecord, at: Int64, rows: HarmonyRows) async throws {
     let batch = record.monitorSequence.map { "sequence-\($0)" } ?? "time-\(at)"
     let event = ConversationEvent(
       event: "\(record.call):\(batch)", kind: .monitorOutput, source: job(record),
-      text: "Monitor `\(job(record))` printed:\n" + lines.joined(separator: "\n"), at: at)
+      text: "Monitor `\(job(record))` showed:\n" + lines.joined(separator: "\n"), at: at)
     try await ConversationEventDelivery.deliver(event, to: record.conversation, owner: record.owner, rows: rows)
   }
 

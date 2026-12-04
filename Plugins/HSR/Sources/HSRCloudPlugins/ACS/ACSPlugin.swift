@@ -1,5 +1,9 @@
 import ACSResponses
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 /// Translates the ACS script API into requests to the trusted host SDK.
@@ -49,11 +53,11 @@ public enum ACSPlugin {
       })
     case "functions.get": return try answer(acs.decode(HSRACSFunction.self, "GET", "v1/workers/functions/\(id())"))
     case "functions.publish":
-      let body: [String: Any] = request.code.map { ["code": $0] } ?? [:]
+      let body: [String: ACSBodyValue] = request.code.map { ["code": .string($0)] } ?? [:]
       return try answer(acs.decode(HSRACSFunction.self, "POST", "v1/workers/functions/\(id())/versions", body: body))
     case "functions.deploy":
       guard let version = request.version.flatMap(Int.init) else { throw CloudCommandError.missingArgument("a version number") }
-      return try answer(acs.decode(HSRACSFunction.self, "POST", "v1/workers/functions/\(id())/deploy", body: ["version": version]))
+      return try answer(acs.decode(HSRACSFunction.self, "POST", "v1/workers/functions/\(id())/deploy", body: ["version": .integer(version)]))
     case "functions.invoke":
       var query = "sync=true&wait=\(max(0, min(request.waitSeconds ?? 30, 900)))"
       if let version = request.version { query += "&version=\(CloudArgument.query(try CloudArgument.name(version, "version")))" }
@@ -112,11 +116,12 @@ public enum ACSPlugin {
       return try answer(acs.items(HSRACSRecord.self, "v1/dns/zones/\(try CloudArgument.name(request.zone, "zone"))/records"))
     case "dns.create":
       let zone = try CloudArgument.name(request.zone, "zone")
-      var body: [String: Any] = [
-        "name": try CloudArgument.plain(request.name, "name"), "type": try CloudArgument.name(request.recordType, "type"),
-        "value": try CloudArgument.plain(request.value, "value"), "ttl": request.ttl ?? 30,
+      var body: [String: ACSBodyValue] = [
+        "name": .string(try CloudArgument.plain(request.name, "name")),
+        "type": .string(try CloudArgument.name(request.recordType, "type")),
+        "value": .string(try CloudArgument.plain(request.value, "value")), "ttl": .integer(request.ttl ?? 30),
       ]
-      body["aux"] = 0
+      body["aux"] = .integer(0)
       return try answer(acs.decode(HSRACSRecord.self, "POST", "v1/dns/zones/\(zone)/records", body: body))
     case "dns.delete":
       let record = try id()
@@ -127,10 +132,11 @@ public enum ACSPlugin {
     case "iam.users": return try answer(acs.items(HSRACSUser.self, "v1/iam/users"))
     case "iam.keys": return try answer(acs.items(HSRACSAPIKey.self, "v1/iam/api-keys"))
     case "iam.createKey":
-      var body: [String: Any] = [
-        "name": try CloudArgument.plain(request.name, "name"), "principal": try CloudArgument.plain(request.principal, "principal"),
+      var body: [String: ACSBodyValue] = [
+        "name": .string(try CloudArgument.plain(request.name, "name")),
+        "principal": .string(try CloudArgument.plain(request.principal, "principal")),
       ]
-      if let ttl = request.ttlSeconds { body["ttlSeconds"] = ttl }
+      if let ttl = request.ttlSeconds { body["ttlSeconds"] = .integer(ttl) }
       return try answer(acs.decode(HSRACSCreatedAPIKey.self, "POST", "v1/iam/api-keys", body: body))
     case "iam.policies": return try answer(acs.items(HSRACSPolicy.self, "v1/iam/policies"))
     case "audit":
@@ -151,24 +157,25 @@ public enum ACSPlugin {
     let target = try CloudArgument.plain(request.path, "path")
     let path = target.split(separator: "?", maxSplits: 1).first.map(String.init) ?? target
     _ = try CloudArgument.urlPath(path, "path")
-    guard !target.contains(" ") else {
+    guard !target.unicodeScalars.contains(" ") else {
       throw CloudCommandError.invalidArgument(name: "path", value: target, reason: "percent-encode spaces")
     }
     return try acs.call(method, target, body: request.body.map { Data($0.utf8) })
   }
 
-  private static func launchBody(_ request: HSRACSRequest) throws -> [String: Any] {
-    var body: [String: Any] = [
-      "name": try CloudArgument.plain(request.name, "name"), "project": try CloudArgument.name(request.project, "project"),
+  private static func launchBody(_ request: HSRACSRequest) throws -> [String: ACSBodyValue] {
+    var body: [String: ACSBodyValue] = [
+      "name": .string(try CloudArgument.plain(request.name, "name")),
+      "project": .string(try CloudArgument.name(request.project, "project")),
     ]
     let strings: [(String, String?)] = [
       ("image", request.image), ("instanceType", request.instanceType), ("network", request.network),
       ("subnet", request.subnet), ("userData", request.userData),
     ]
-    for (key, value) in strings { if let value { body[key] = value } }
+    for (key, value) in strings { if let value { body[key] = .string(value) } }
     let numbers: [(String, Int?)] = [("cpus", request.cpus), ("memoryMib", request.memoryMib), ("bootGib", request.bootGib)]
-    for (key, value) in numbers { if let value, value > 0 { body[key] = value } }
-    if let tags = request.tags { body["tags"] = tags }
+    for (key, value) in numbers { if let value, value > 0 { body[key] = .integer(value) } }
+    if let tags = request.tags { body["tags"] = .strings(tags) }
     return body
   }
 
@@ -179,10 +186,10 @@ public enum ACSPlugin {
       $0.name == name && (request.project == nil || $0.project == request.project)
     }
     if let existing {
-      return try acs.decode(HSRACSSecret.self, "POST", "v1/secrets/\(try CloudArgument.name(existing.id, "secret id"))/versions", body: ["value": value])
+      return try acs.decode(HSRACSSecret.self, "POST", "v1/secrets/\(try CloudArgument.name(existing.id, "secret id"))/versions", body: ["value": .string(value)])
     }
-    var body: [String: Any] = ["name": name, "value": value]
-    if let project = request.project { body["project"] = project }
+    var body: [String: ACSBodyValue] = ["name": .string(name), "value": .string(value)]
+    if let project = request.project { body["project"] = .string(project) }
     return try acs.decode(HSRACSSecret.self, "POST", "v1/secrets", body: body)
   }
 }

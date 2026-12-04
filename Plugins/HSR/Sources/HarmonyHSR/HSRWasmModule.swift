@@ -121,7 +121,7 @@ public struct HSRWasmModule: Sendable {
 
   /// Ends the output capture of a run that failed with `failure`: closes the
   /// pipe so the reader sees the end, waits for it, and answers the error to
-  /// throw with everything the script printed before it stopped.
+  /// throw with everything the script wrote before it stopped.
   private static func finishCapture(
     _ captured: HSRWasmOutputCapture, _ reader: Task<String, Never>, after failure: any Error
   ) async -> (error: any Error, output: String) {
@@ -132,7 +132,7 @@ public struct HSRWasmModule: Sendable {
   }
 
   /// What a run that ended without an exit status says: everything the
-  /// script printed (a Swift fatal error's message among it), then why it
+  /// script wrote (a Swift fatal error's message among it), then why it
   /// stopped, such as "its own code hit a Swift runtime error" for the
   /// `unreachable` Swift's runtime ends a failed precondition with.
   private static func crashReport(_ error: any Error, output: String) -> String {

@@ -15,6 +15,9 @@ let package = Package(
     .library(name: "HSRToolList", targets: ["HSRToolList"]),
     .executable(name: "hsr-package", targets: ["hsr-package"]),
     .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
+    .library(name: "HarmonyLocations", targets: ["HarmonyLocations"]),
+    // Text handling for Apps' modules, which link no full Foundation.
+    .library(name: "HSRText", targets: ["HSRText"]),
     // Reads an App's script interface from its declared script API.
     .library(name: "HSRScriptInterfaceExtraction", targets: ["HSRScriptInterfaceExtraction"]),
     // The ACS and AWS Apps' plugin logic, for their HSR plugins in the Kit.
@@ -43,9 +46,16 @@ let package = Package(
     // The `.hsr` format alone, without the WebAssembly runtime, for the
     // server and the `harmony` CLI (PLUGIN_ARCHITECTURE.md, The `.hsr` file).
     .target(name: "HSRAppPackage", plugins: errorHandling),
+    // Where Harmony's files are on a computer, for HSR and the tunnel.
+    .target(name: "HarmonyLocations", plugins: errorHandling),
+    // What Apps' modules need of full Foundation, without linking it.
+    .target(name: "HSRText", plugins: errorHandling),
     .target(name: "HarmonyHSR", dependencies: [
-      "HSRToolList",
+      "HSRText",
+      .target(name: "HSRToolList", condition: .when(platforms: [.macOS, .linux])),
       "HSRAppPackage",
+      "HarmonyLocations",
+      .target(name: "HSRScriptPackage", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Kten", package: "kten"),
       .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.macOS, .linux])),
@@ -58,6 +68,11 @@ let package = Package(
       resources: [.process("Skills")],
       plugins: ["HSRToolListGenerator"] + errorHandling
     ),
+    // The files scripts are compiled against, carried in the program: the
+    // script SDK's sources, Kten's and ICU's reduced data.
+    .target(name: "HSRScriptPackage", plugins: ["HSRScriptPackageGenerator"] + errorHandling),
+    .executableTarget(name: "hsr-script-package", plugins: errorHandling),
+    .plugin(name: "HSRScriptPackageGenerator", capability: .buildTool(), dependencies: ["hsr-script-package"]),
     // Reads the script SDK's public functions and doc comments.
     .executableTarget(
       name: "hsr-tool-list",
@@ -72,7 +87,8 @@ let package = Package(
     .executableTarget(
       name: "hsr-package",
       dependencies: [
-        "HSRAppPackage", "HSRAppManifest", "HSRScriptInterfaceExtraction", .product(name: "Kten", package: "kten"),
+        "HSRAppPackage", "HSRAppManifest", "HSRScriptInterfaceExtraction", "HSRAWSCodegen",
+        .product(name: "Kten", package: "kten"), .product(name: "KwiftLog", package: "kwift-log"),
       ],
       plugins: errorHandling
     ),
@@ -95,7 +111,7 @@ let package = Package(
     .target(
       name: "HSRCloudPlugins",
       dependencies: [
-        "HarmonyHSR", "HSRAWSCatalog", .product(name: "Kten", package: "kten"),
+        "HarmonyHSR", "HSRAWSCatalog", "HSRText", .product(name: "Kten", package: "kten"),
         .product(name: "ACSResponses", package: "acs-external"),
       ],
       plugins: errorHandling),
@@ -103,7 +119,7 @@ let package = Package(
     // Adapters): their command lines' arguments and the reading of their
     // answers into Harmony's model. Here rather than in the Kit, like the
     // cloud plugins, so their tests need no Kios.
-    .target(name: "HSRVersionControlAdapters", dependencies: ["HarmonyHSR"], plugins: errorHandling),
+    .target(name: "HSRVersionControlAdapters", dependencies: ["HarmonyHSR", "HSRText"], plugins: errorHandling),
     // What the AWS generator and the AWS App's plugin share: the call
     // settings' keys and which operations are destructive.
     // No error-check plugin: hsr-aws-codegen builds this target for the host
@@ -127,10 +143,16 @@ let package = Package(
     .testTarget(
       name: "HarmonyHSRTests",
       dependencies: [
-        "HarmonyHSR", "HSRAppPackage", "HSRScriptInterfaceExtraction", .product(name: "Kten", package: "kten"),
+        "HarmonyHSR", "HSRAppPackage", "HSRScriptInterfaceExtraction", "HSRScriptPackage",
+        .product(name: "Kten", package: "kten"),
         // Wasmtime's `wasmtime_wat2wasm` turns the tests' text modules into binaries.
         .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
       ],
+      plugins: errorHandling),
+    .testTarget(name: "HSRTextTests", dependencies: ["HSRText"], plugins: errorHandling),
+    .testTarget(
+      name: "AppBuildTests",
+      dependencies: ["hsr-package", "HSRAppPackage", .product(name: "Kten", package: "kten")],
       plugins: errorHandling),
     .testTarget(
       name: "HSRScriptInterfaceTests",

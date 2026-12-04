@@ -36,16 +36,22 @@ public final class LibraryModel {
     }
   }
 
+  private let liveFiles = LiveSnapshots()
+  private let liveArtifacts = LiveSnapshots()
   private func watchFiles() async throws {
     for try await snapshot in connection.files() {
-      files = snapshot.value
-      isSynced = snapshot.isSynced
+      liveFiles.apply(snapshot.value.map { LiveRow($0.file, $0.filename) }, isSynced: snapshot.isSynced) {
+        self.files = snapshot.value
+        self.isSynced = snapshot.isSynced
+      }
     }
   }
 
   private func watchArtifacts() async throws {
-    for try await records in connection.artifacts().values {
-      artifacts = records
+    for try await snapshot in connection.artifacts() {
+      liveArtifacts.apply(snapshot.value.map { LiveRow($0.artifact, $0.updated) }, isSynced: snapshot.isSynced) {
+        self.artifacts = snapshot.value
+      }
     }
   }
 

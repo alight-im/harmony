@@ -54,9 +54,11 @@ public actor HSRPluginRegistry {
       module = try loadModule(appID, component: component, file: file)
       modules.remember(module, for: key, identity: identity)
     }
-    return try module.invokeHSRPlugin(
+    let answer = try module.invokeHSRPlugin(
       appID: appID, operation: operation, payload: payload,
       hostCall: hostCall, cancellation: cancellation)
+    guard HSRWire.isDocument(answer) else { throw HSRPluginRegistryError.builtForAnotherHarmony(appID) }
+    return answer
   }
 
   public func unload(_ appID: String) { loaded.removeValue(forKey: appID) }
@@ -124,6 +126,21 @@ public actor HSRPluginRegistry {
     }
     guard let bytes else { throw HSRAppPackageError.componentMissing(appID, component.rawValue) }
     return try HSRWasmModule(bytes: bytes)
+  }
+}
+
+/// An installed App whose plugin ran but cannot be used.
+public enum HSRPluginRegistryError: Error, Equatable, Sendable, LocalizedError {
+  /// The plugin of the App with this id answered in another encoding than
+  /// HSR's (``HSRWire``): it was built for another version of Harmony.
+  case builtForAnotherHarmony(String)
+
+  public var errorDescription: String? {
+    switch self {
+    case .builtForAnotherHarmony(let app):
+      "The installed App \(app) was built for another version of Harmony, so its answers cannot be read. "
+        + "Install its current version; if this is the current one, its maker has to build and publish it again."
+    }
   }
 }
 #endif

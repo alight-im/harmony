@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 /// Sends typed requests to the ACS capability. The host chooses the
@@ -21,9 +25,9 @@ struct ACSSession {
 
   /// Decodes a documented ACS control-plane response.
   func decode<Value: Decodable>(
-    _ type: Value.Type, _ method: String, _ path: String, body: [String: Any]? = nil
+    _ type: Value.Type, _ method: String, _ path: String, body: [String: ACSBodyValue]? = nil
   ) throws -> Value {
-    let text = try call(method, path, body: try body.map { try JSONSerialization.data(withJSONObject: $0, options: .sortedKeys) })
+    let text = try call(method, path, body: try body.map(ACSBodyValue.json))
     return try ACSOutput.decode(type, from: text, command: "\(method) \(path)")
   }
 

@@ -1,5 +1,5 @@
 import Foundation
-import HarmonyCore
+@testable import HarmonyCore
 import KwiftDB
 import Testing
 
@@ -44,6 +44,78 @@ struct LibraryDataTests {
     await harness.close()
   }
 
+
+  @Test("editing how to talk with you keeps the profile, and editing the profile keeps it", .timeLimit(.minutes(1)))
+  func conversationInstructionEdits() async throws {
+    let harness = try await SyncHarness()
+    let replica = try await harness.replica("ada")
+    try await harness.server.change { run in
+      try await HarmonyRows(run).save(MemoryDocumentRecord(
+        owner: "ada", document: "# Ada", version: 3, conversationInstructions: "- Be brief."))
+    }
+    let encoder = ValueEncoder()
+    _ = try await replica.mutate(
+      name: HarmonyMutationName.conversationInstructionsSave.rawValue,
+      arguments: try encoder.encode(ConversationInstructionsSave(instructions: "- Be brief.\n- No emoji.", at: Self.at)))
+    _ = try await replica.mutate(
+      name: HarmonyMutationName.memoryDocumentSave.rawValue,
+      arguments: try encoder.encode(MemoryDocumentSave(document: "# Ada L.", at: Self.at + 1)))
+    let long = try await replica.mutate(
+      name: HarmonyMutationName.conversationInstructionsSave.rawValue,
+      arguments: try encoder.encode(ConversationInstructionsSave(
+        instructions: String(repeating: "a", count: ConversationInstructions.limit + 1), at: Self.at + 2)))
+    let events = try await harness.sync(replica)
+
+    guard case .failure? = SyncHarness.outcome(long, in: events) else {
+      Issue.record("instructions over the limit were saved")
+      return
+    }
+    let (stored, history) = try await harness.server.change { run in
+      let rows = HarmonyRows(run)
+      return (try await rows.find(MemoryDocumentRecord.Key(owner: "ada")), try await rows.all(MemoryHistoryRecord.self))
+    }
+    #expect(stored?.document == "# Ada L.")
+    #expect(stored?.conversationInstructions == "- Be brief.\n- No emoji.")
+    #expect(stored?.version == 5)
+    let edit = history.first(where: \.isInstructions)
+    let entry = try #require(edit)
+    #expect(entry.changes == "Added: - No emoji.")
+    await harness.close()
+  }
+
+  @Test("the Bot's list takes dated entries once, ticks them off, stays small and cannot be deleted", .timeLimit(.minutes(1)))
+  func botWatchList() async throws {
+    let harness = try await SyncHarness()
+    let replica = try await harness.replica("ada")
+    func change(add: [String] = [], done: [String] = []) async throws -> String {
+      try await harness.server.change { run in
+        try await BotWatchList.apply(.init(owner: "ada", add: add, done: done, at: Self.at), rows: HarmonyRows(run))
+      }
+    }
+    #expect(try await change(add: ["Devin on iPhone"]) == "", "an account without a Bot keeps no list")
+    try await harness.server.change { run in
+      try await HarmonyRows(run).save(BotRecord(
+        owner: "ada", bot: BotRecord.chatID, kind: .chat, name: "Dot", instructions: "", created: 1, updated: 1))
+    }
+    let list = try await change(add: ["- Devin on iPhone: tell them when it ships", "Zelda concert in Paris"])
+    #expect(list == "- 2025-11-13: Devin on iPhone: tell them when it ships\n- 2025-11-13: Zelda concert in Paris")
+    #expect(try await change(add: ["zelda concert in paris"]) == list)
+    #expect(try await change(done: ["Devin on iPhone"]) == "- 2025-11-13: Zelda concert in Paris")
+
+    let many = try await change(add: (0..<80).map { "Entry number \($0) of many" })
+    #expect(many.split(separator: "\n").count == BotWatchList.mostEntries)
+    #expect(many.hasSuffix("Entry number 79 of many") && !many.contains("Zelda"))
+
+    let deletion = try await replica.mutate(
+      name: HarmonyMutationName.memoryPageDelete.rawValue,
+      arguments: try ValueEncoder().encode(MemoryPageTarget(page: BotWatchList.pageID, at: Self.at)))
+    guard case .failure? = SyncHarness.outcome(deletion, in: try await harness.sync(replica)) else {
+      Issue.record("the Bot's list was deleted")
+      return
+    }
+    #expect(BotMutations.checkInText(watching: list, at: Self.at).contains("Devin on iPhone"))
+    await harness.close()
+  }
 
   @Test("older preference saves preserve newer settings, which can still be turned off", .timeLimit(.minutes(1)))
   func preferenceSaveKeepsPersonality() async throws {

@@ -52,33 +52,42 @@
       #endif
     }
 
-    /// The bytes of the file at `path`, or nil when it is binary or its
-    /// content is not on this disk.
-    static func searchableBytes(atPath path: String) throws -> Data? {
+    /// What a search finds when it opens a file.
+    enum Content {
+      /// The file's bytes, which may be text.
+      case bytes(Data)
+      /// The file is binary, so no line of it is searched.
+      case binary
+      /// The file is a placeholder whose content is not on this disk.
+      case notOnDisk
+    }
+
+    /// The content of the file at `path`, as far as a search reads it.
+    static func content(atPath path: String) throws -> Content {
       #if canImport(Darwin) || canImport(Glibc)
         var status = stat()
         guard stat(path, &status) == 0 else { throw failure("reading the attributes of", path) }
-        if isPlaceholder(status) { return nil }
+        if isPlaceholder(status) { return .notOnDisk }
         let descriptor = open(path, O_RDONLY)
         guard descriptor >= 0 else { throw failure("opening the file", path) }
-        let bytes: Data?
+        let content: Content
         do {
-          bytes = try searchableBytes(of: descriptor, size: Int(status.st_size), path: path)
+          content = try readContent(of: descriptor, size: Int(status.st_size), path: path)
         } catch {
           throw HSRCleanup.error(after: error, doing: "closing the file \(path)") { try closeFile(descriptor, path) }
         }
         try closeFile(descriptor, path)
-        return bytes
+        return content
       #else
         let handle = try FileHandle(forReadingFrom: URL(filePath: path))
-        let bytes: Data?
+        let content: Content
         do {
-          bytes = try searchableBytes(of: handle)
+          content = try readContent(of: handle)
         } catch {
           throw HSRCleanup.error(after: error, doing: "closing the file \(path)") { try handle.close() }
         }
         try handle.close()
-        return bytes
+        return content
       #endif
     }
 
@@ -97,7 +106,7 @@
       /// Reads the open file of `size` bytes: its start first, the rest only
       /// when the start holds no NUL byte. A file that shrank since its size
       /// was read is cut to what was read.
-      private static func searchableBytes(of descriptor: Int32, size: Int, path: String) throws -> Data? {
+      private static func readContent(of descriptor: Int32, size: Int, path: String) throws -> Content {
         var data = Data(count: size)
         let readCount: Int? = try data.withUnsafeMutableBytes { buffer in
           guard let base = buffer.baseAddress else { return 0 }
@@ -109,9 +118,9 @@
           }
           return filled
         }
-        guard let readCount else { return nil }
+        guard let readCount else { return .binary }
         if readCount < size { data.count = readCount }
-        return data
+        return .bytes(data)
       }
 
       /// Reads up to `count` bytes into `base`, stopping early only at the
@@ -144,11 +153,11 @@
     #else
       /// Reads the open file: its start first, the rest only when the start
       /// holds no NUL byte.
-      private static func searchableBytes(of handle: FileHandle) throws -> Data? {
+      private static func readContent(of handle: FileHandle) throws -> Content {
         var data = try handle.read(upToCount: binaryCheckBytes) ?? Data()
-        if data.contains(0) { return nil }
+        if data.contains(0) { return .binary }
         if data.count == binaryCheckBytes, let rest = try handle.readToEnd() { data.append(rest) }
-        return data
+        return .bytes(data)
       }
     #endif
   }

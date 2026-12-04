@@ -30,6 +30,10 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
   public var isStreaming: Bool { record.state == .streaming }
   /// Why a failed reply failed.
   public var failure: String? { record.failure }
+  /// Whether it holds only events the conversation does not show.
+  var showsNothing: Bool {
+    role == .system && !parts.isEmpty && parts.allSatisfy { $0.event?.isShown == false }
+  }
 }
 
 /// The messages of a conversation as a tree: each message points at its
@@ -86,6 +90,11 @@ struct MessageTree: Sendable {
     }
     return path.map { ChatMessage(record: $0, position: position(of: $0)) }
   }
+
+  func contains(_ message: String) -> Bool { byID[message] != nil }
+
+  /// The ids of the messages that follow `parent`, oldest first.
+  func versions(after parent: String?) -> [String] { (children[parent] ?? []).map(\.message) }
 
   /// The id of the message at the end of the branch that goes through `message`.
   func leaf(below message: String) -> String {

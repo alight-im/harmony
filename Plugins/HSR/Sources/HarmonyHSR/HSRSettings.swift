@@ -29,6 +29,46 @@ public struct HSRSettings: Sendable {
       plugin: "HSR", operation: "settings.setAutoSyncWorkspaces", request: enabled, as: Bool.self)
   }
 
+  /// Where a new Work chat works: `mount` (a new mount of the picked
+  /// folder's repository, the default) or `folder`.
+  public func workPlace() throws -> String {
+    try HSRRemoteCall.call(plugin: "HSR", operation: "settings.workPlace", request: HSRPackageRequest(), as: String.self)
+  }
+
+  /// Sets where new Work chats work: `mount` or `folder`.
+  public func setWorkPlace(_ place: String) throws {
+    _ = try HSRRemoteCall.call(plugin: "HSR", operation: "settings.setWorkPlace", request: place, as: Bool.self)
+  }
+
+  /// Whether sub-agents get mounts of their own.
+  public func subagentMounts() throws -> Bool {
+    try HSRRemoteCall.call(
+      plugin: "HSR", operation: "settings.subagentMounts", request: HSRPackageRequest(), as: Bool.self)
+  }
+
+  /// Gives sub-agents mounts of their own, or the main agent's folder.
+  public func setSubagentMounts(_ own: Bool) throws {
+    _ = try HSRRemoteCall.call(plugin: "HSR", operation: "settings.setSubagentMounts", request: own, as: Bool.self)
+  }
+
+  /// The mounts computers kept when their chats were deleted, one line each:
+  /// the computer, the folder and why it was kept.
+  public func keptMounts() throws -> [String] {
+    try HSRRemoteCall.call(
+      plugin: "HSR", operation: "settings.keptMounts", request: HSRPackageRequest(), as: [String].self)
+  }
+
+  /// The computer the Bot and its tasks run on, by name; `none` without one.
+  public func botComputer() throws -> String {
+    try HSRRemoteCall.call(plugin: "HSR", operation: "settings.botComputer", request: HSRPackageRequest(), as: String.self)
+  }
+
+  /// Chooses the computer the Bot and its tasks run on, by its name, or
+  /// `none`. Only the person's own chats may; a Bot cannot.
+  public func setBotComputer(_ name: String) throws {
+    _ = try HSRRemoteCall.call(plugin: "HSR", operation: "settings.setBotComputer", request: name, as: Bool.self)
+  }
+
   /// More destination IDs and pinned tabs in display order. Empty arrays use defaults.
   public func navigationLayout() throws -> HSRNavigationLayout {
     try HSRRemoteCall.call(

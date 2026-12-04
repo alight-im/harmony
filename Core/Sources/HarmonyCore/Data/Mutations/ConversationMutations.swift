@@ -7,7 +7,9 @@ enum ConversationMutations {
     let owner = try caller.owner
     let save = try Check.arguments(ConversationSave.self, from: arguments)
     try Check.id(save.conversation, "conversation")
-    guard BotRecord.id(forConversation: save.conversation) == nil else {
+    // The model a Bot answers with is chosen in its thread, as in any chat;
+    // the rest belongs to its definition.
+    guard BotRecord.id(forConversation: save.conversation) == nil || save.changesOnlyModel else {
       throw FunctionFailure.refused("change a Bot through its definition")
     }
     let rows = HarmonyRows(run)
@@ -46,7 +48,16 @@ enum ConversationMutations {
       }
       record.activeLeaf = leaf
     }
-    if let folder = save.folder { record.folder = folder.isEmpty ? nil : folder }
+    if let folder = save.folder {
+      let picked = folder.isEmpty ? nil : folder
+      // Picking another folder outright replaces the mount. A made one stays
+      // on the record, without its source, so deleting the conversation can
+      // clean it up.
+      if picked != record.folder {
+        if record.mount?.made == nil { record.mount = nil } else { record.mount?.source = nil }
+      }
+      record.folder = picked
+    }
     if let bashMode = save.bashMode {
       if bashMode { try await BashModeAccess.check(owner: owner, rows: rows) }
       record.bashMode = bashMode ? true : nil
@@ -70,8 +81,34 @@ enum ConversationMutations {
     for message in messages {
       try await rows.remove(MessageRecord.Key(owner: owner, conversation: target.conversation, message: message.message))
     }
+    let deleted = try await rows.find(ConversationRecord.Key(owner: owner, conversation: target.conversation))
     try await rows.remove(ConversationRecord.Key(owner: owner, conversation: target.conversation))
+    if try await rows.has(.folderInstructions) {
+      try await rows.remove(FolderInstructionsRecord.Key(owner: owner, conversation: target.conversation))
+    }
+    if let deleted {
+      try await stopSubagents(under: deleted, at: target.at, rows: rows)
+      try await MountLifecycle.deleted(deleted, at: target.at, rows: rows)
+    }
     return .bool(true)
+  }
+
+  /// Stops the sub-agents of a deleted chat, which have nobody left to
+  /// answer to. Their chats and what they did so far stay.
+  private static func stopSubagents(under deleted: ConversationRecord, at: Int64, rows: HarmonyRows) async throws {
+    let owner = deleted.owner
+    for var agent in try await MountLifecycle.subagents(under: deleted.conversation, owner: owner, rows: rows) {
+      // What waits for its next step would start another reply.
+      if agent.events != nil || agent.steering != nil {
+        agent.events = nil
+        agent.steering = nil
+        try await rows.save(agent)
+      }
+      guard agent.runState != .idle else { continue }
+      try await rows.save(CommandRecord(
+        owner: owner, command: "stop-deleted-\(agent.conversation)-\(at)", kind: .stop,
+        conversation: agent.conversation, created: at, updated: at))
+    }
   }
 
   static let read = MutationFunction(name: HarmonyMutationName.conversationRead.rawValue) { run, caller, arguments in
@@ -99,6 +136,7 @@ enum ConversationMutations {
     guard record.failure != nil || record.unsent != nil else { return .bool(false) }
     record.failure = nil
     record.unsent = nil
+    record.safeguardStop = nil
     record.updated = target.at
     try await rows.save(record)
     return .bool(true)

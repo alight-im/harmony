@@ -44,6 +44,13 @@ struct UsageLimitsTests {
     #expect(login.usageReturns(after: 1, model: "claude-fable-5-2") == 2_000)
   }
 
+  @Test func aWindowOfOneFamilysOwnSaysWhichFamily() {
+    let families = ["5h", "7d", "7d_oi", "7d-OPUS", "7d_sonnet", "primary"].map {
+      LoginUsageWindow(name: $0, used: 0).modelFamily
+    }
+    #expect(families == [nil, nil, "fable", "opus", "sonnet", nil])
+  }
+
   @Test func quotaSelectionAtScale() {
     var login = account()
     login.windows = [LoginUsageWindow(name: "7d_fable", used: 100, resets: 8_000),

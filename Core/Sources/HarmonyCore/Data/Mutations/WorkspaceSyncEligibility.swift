@@ -15,7 +15,7 @@ public enum WorkspaceSyncEligibility {
     let owner = conversation.owner
     guard try await rows.find(PreferencesRecord.Key(owner: owner))?.autoSyncWorkspaces == true else { return false }
     let folders = try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
-    guard folders.contains(where: { $0.path == folder && $0.device == device }) else { return false }
+    guard conversation.mayWork(in: folder, on: device, folders: folders) else { return false }
     let commands = try await rows.all(CommandRecord.self, where: [
       .equals("owner", owner), .equals("conversation", conversation.conversation),
     ])

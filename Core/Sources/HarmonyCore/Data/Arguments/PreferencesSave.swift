@@ -19,6 +19,12 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
   public var autoSyncWorkspaces: Bool?
   /// Omitted by older clients. An empty pins array explicitly clears pins.
   public var navigationLayout: NavigationLayout?
+  /// Where a new Work chat works; nil keeps the stored choice.
+  public var workPlace: WorkPlaceChoice?
+  /// Whether sub-agents get mounts of their own; nil keeps the stored choice.
+  public var subagentMounts: Bool?
+  /// Whether the sidebar's Pinned group is folded; nil keeps the stored choice.
+  public var pinnedFolded: Bool?
 
   public init(
     homeModel: ModelRoute? = nil,
@@ -33,7 +39,10 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     loginAffinity: [ModelLoginProvider]? = nil,
     avatar: String? = nil,
     autoSyncWorkspaces: Bool? = nil,
-    navigationLayout: NavigationLayout? = nil
+    navigationLayout: NavigationLayout? = nil,
+    workPlace: WorkPlaceChoice? = nil,
+    subagentMounts: Bool? = nil,
+    pinnedFolded: Bool? = nil
   ) {
     self.homeModel = homeModel
     self.homeThinking = homeThinking
@@ -48,6 +57,9 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
     self.avatar = avatar
     self.autoSyncWorkspaces = autoSyncWorkspaces
     self.navigationLayout = navigationLayout
+    self.workPlace = workPlace
+    self.subagentMounts = subagentMounts
+    self.pinnedFolded = pinnedFolded
   }
 
   /// A save of `record` as it is, at `at`: the starting point for changing
@@ -57,6 +69,8 @@ public struct PreferencesSave: Codable, Sendable, Equatable {
       homeModel: record.homeModel, homeThinking: record.homeThinking, favorites: record.favorites,
       titleModel: record.titleModel, fallbackModel: record.fallbackModel, backgroundModel: record.backgroundModel,
       profile: record.profile, personality: record.personality, at: at, loginAffinity: record.loginAffinity,
-      avatar: record.avatar, autoSyncWorkspaces: record.autoSyncWorkspaces)
+      avatar: record.avatar, autoSyncWorkspaces: record.autoSyncWorkspaces,
+      workPlace: record.workPlace, subagentMounts: record.subagentMounts,
+      pinnedFolded: record.pinnedFolded)
   }
 }

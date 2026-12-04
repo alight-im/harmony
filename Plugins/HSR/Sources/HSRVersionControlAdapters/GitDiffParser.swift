@@ -46,7 +46,7 @@ enum GitDiffParser {
       // `diff --git a/<old> b/<new>`; the `---`/`+++` and rename lines below
       // correct the paths when they hold spaces.
       let paths = header.dropFirst("diff --git ".count)
-      if let split = paths.range(of: " b/") {
+      if let split = paths.firstRange(of: " b/") {
         oldPath = String(paths[paths.startIndex..<split.lowerBound].dropFirst(2))
         newPath = String(paths[split.upperBound...])
       } else {

@@ -19,6 +19,8 @@ public struct MessageBlock: Codable, Sendable, Equatable {
   public var kind: MessageBlockKind
   /// The original turn referenced by a user text block, resolved by the server.
   public var quote: MessageQuote?
+  /// The person's emoji on the message, kept on its first block.
+  public var tapbacks: [MessageTapback]?
   /// The block's text, for `text` and `reasoning`.
   public var text: String?
   /// The Responses API phase of a `text` block, such as `commentary` or `final_answer`.

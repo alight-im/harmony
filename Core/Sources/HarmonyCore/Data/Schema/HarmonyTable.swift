@@ -31,9 +31,17 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case modelLogins = "model_logins"
   /// Sign-ins in progress; their query leaves out the secrets.
   case modelLoginRequests = "model_login_requests"
+  /// Custom endpoints, without their keys.
+  case modelEndpoints = "model_endpoints"
+  /// Custom endpoints being checked.
+  case modelEndpointRequests = "model_endpoint_requests"
+  /// Server-only: the keys, which no query reads.
+  case modelSecrets = "model_secrets"
   /// Server-only: the memory each model's prompt cache was written with; no
   /// query reads it.
   case promptCaches = "prompt_caches"
+  /// Server-written: what each Work conversation's folder told the agent.
+  case folderInstructions = "folder_instructions"
   /// Debug builds' log lines until the server has logged them; no query reads it.
   case deviceLogs = "device_logs"
   /// The computers each account set up to run Work's tools; their query
@@ -76,6 +84,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case accountIdentities = "account_identities"
   /// The account's code review settings (REVIEW.md, Settings).
   case reviewSettings = "review_settings"
+  case linkedAppSettings = "linked_app_settings"
   /// Code reviews, from request to publication (REVIEW.md, The pipeline).
   case codeReviews = "code_reviews"
   /// Hooks other Alight services called for the account (docs/HOOKS.md).
@@ -129,7 +138,11 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .defaultModels: try HarmonyColumns.defaultModels
       case .modelLogins: try HarmonyColumns.modelLogins
       case .modelLoginRequests: try HarmonyColumns.modelLoginRequests
+      case .modelEndpoints: try HarmonyColumns.modelEndpoints
+      case .modelEndpointRequests: try HarmonyColumns.modelEndpointRequests
+      case .modelSecrets: try HarmonyColumns.modelSecrets
       case .promptCaches: try HarmonyColumns.promptCaches
+      case .folderInstructions: try HarmonyColumns.folderInstructions
       case .deviceLogs: try HarmonyColumns.deviceLogs
       case .tunnelDevices: try HarmonyColumns.tunnelDevices
       case .cloudComputers: try HarmonyColumns.cloudComputers
@@ -149,6 +162,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .librarianAsks: try HarmonyColumns.librarianAsks
       case .accountIdentities: try HarmonyColumns.accountIdentities
       case .reviewSettings: try HarmonyColumns.reviewSettings
+      case .linkedAppSettings: try HarmonyColumns.linkedAppSettings
       case .codeReviews: try HarmonyColumns.codeReviews
       case .hookRequests: try HarmonyColumns.hookRequests
       case .accountPrograms: try HarmonyColumns.accountPrograms

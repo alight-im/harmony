@@ -44,6 +44,8 @@ public enum Entitlement: String, CaseIterable, Codable, Sendable, Identifiable {
   case bot = "com.harmony.ai.bot"
   /// The Bot's own browser in the cloud.
   case botBrowser = "com.harmony.ai.bot_browser"
+  /// Model servers of the person's own, reached through their computer.
+  case customEndpoints = "com.harmony.ai.custom_endpoints"
 
   /// The prefix every full name starts with.
   public static let prefix = "com.harmony.ai."
@@ -85,6 +87,7 @@ public enum Entitlement: String, CaseIterable, Codable, Sendable, Identifiable {
     case .premiumModels: "Premium models"
     case .bot: "Bot"
     case .botBrowser: "Bot browser"
+    case .customEndpoints: "Custom endpoints"
     }
   }
 }

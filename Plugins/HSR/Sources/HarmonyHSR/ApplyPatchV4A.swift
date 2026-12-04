@@ -3,6 +3,7 @@
 #else
   import Foundation
 #endif
+import HSRText
 
 /// Applies the V4A patch format used by GPT coding models to the selected
 /// Work folder. Every path is resolved by HSR's scoped file system.
@@ -168,7 +169,7 @@ public enum HSRApplyPatchV4A {
   }
 
   private static func parse(_ patch: String) throws -> [Hunk] {
-    let trimmed = patch.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmed = patch.trimmingWhitespaceAndNewlines()
     var lines = splitLines(trimmed)
     if !hasBoundaries(lines) {
       let wrapped = lines.count >= 4
@@ -198,8 +199,8 @@ public enum HSRApplyPatchV4A {
 
   private static func hasBoundaries(_ lines: [String]) -> Bool {
     guard let first = lines.first, let last = lines.last else { return false }
-    return first.trimmingCharacters(in: .whitespacesAndNewlines) == begin
-      && last.trimmingCharacters(in: .whitespacesAndNewlines) == end
+    return first.trimmingWhitespaceAndNewlines() == begin
+      && last.trimmingWhitespaceAndNewlines() == end
   }
 
   private struct Parser {
@@ -222,7 +223,7 @@ public enum HSRApplyPatchV4A {
     }
 
     mutating func process(_ line: String, number: Int) throws {
-      let stripped = line.trimmingCharacters(in: .whitespacesAndNewlines)
+      let stripped = line.trimmingWhitespaceAndNewlines()
       switch mode {
       case .before:
         guard stripped == begin else { throw PatchError.invalid(.firstLine(begin)) }
@@ -245,7 +246,7 @@ public enum HSRApplyPatchV4A {
 
     private mutating func processHeader(_ line: String, number: Int) throws -> Bool {
       if case .headers = mode, line.hasPrefix(environment) {
-        let identifier = String(line.dropFirst(environment.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+        let identifier = String(line.dropFirst(environment.count)).trimmingWhitespaceAndNewlines()
         guard !environmentSeen else { throw PatchError.invalid(.environmentRepeated) }
         guard !identifier.isEmpty else { throw PatchError.invalid(.environmentEmpty) }
         environmentSeen = true
@@ -420,8 +421,8 @@ public enum HSRApplyPatchV4A {
     case 0: left == right
     case 1: trimTrailing(left) == trimTrailing(right)
     case 2:
-      left.trimmingCharacters(in: .whitespaces)
-        == right.trimmingCharacters(in: .whitespaces)
+      left.trimmingWhitespace()
+        == right.trimmingWhitespace()
     default: normalized(left) == normalized(right)
     }
   }
@@ -432,7 +433,7 @@ public enum HSRApplyPatchV4A {
 
   private static func normalized(_ line: String) -> String {
     var scalars = String.UnicodeScalarView()
-    for scalar in line.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars {
+    for scalar in line.trimmingWhitespaceAndNewlines().unicodeScalars {
       let value: Unicode.Scalar
       switch scalar.value {
       case 0x2010...0x2015, 0x2212: value = "-"

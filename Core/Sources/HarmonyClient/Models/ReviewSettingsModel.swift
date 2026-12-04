@@ -45,11 +45,16 @@ public final class ReviewSettingsModel {
 
   public func dismissFailure() { failure = nil }
 
+  private let liveSettings = LiveSnapshots()
+  private let liveSystems = LiveSnapshots()
+
   private func followSettings() async {
     do {
       for try await snapshot in connection.reviewSettings() {
-        settings = snapshot.value
-        isSynced = snapshot.isSynced
+        liveSettings.apply(snapshot.value.map { [LiveRow($0.owner, $0.updated)] } ?? [], isSynced: snapshot.isSynced) {
+          self.settings = snapshot.value
+          self.isSynced = snapshot.isSynced
+        }
       }
     } catch is CancellationError {
       return
@@ -60,7 +65,11 @@ public final class ReviewSettingsModel {
 
   private func followSystems() async {
     do {
-      for try await snapshot in connection.versionControlSystems() { systems = snapshot.value }
+      for try await snapshot in connection.versionControlSystems() {
+        liveSystems.apply(snapshot.value.map { LiveRow($0.id, $0.id) }, isSynced: snapshot.isSynced) {
+          self.systems = snapshot.value
+        }
+      }
     } catch is CancellationError {
       return
     } catch {

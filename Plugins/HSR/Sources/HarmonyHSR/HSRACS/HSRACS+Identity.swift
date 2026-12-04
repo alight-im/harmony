@@ -16,7 +16,7 @@ extension HSRACS {
 
   /// Mints an API key acting as `principal`, expiring after `ttlSeconds`
   /// when given. The answer holds the token, shown this once: store it with
-  /// `putSecret`, never print it.
+  /// `putSecret`, never show it.
   public static func createAPIKey(
     name: String, principal: String, ttlSeconds: Int? = nil, region: String? = nil, on machine: String? = nil
   ) throws -> HSRACSCreatedAPIKey {

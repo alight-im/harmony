@@ -3,12 +3,16 @@ import HSRAppManifest
 import HSRAppPackage
 import HSRScriptInterfaceExtraction
 import Kten
+import KwiftLog
 
 /// `hsr-package`: writes an App's `.hsr` file from its App folder
 /// (PLUGIN_ARCHITECTURE.md, The `.hsr` file, Writing App.klist).
 ///
 ///     hsr-package <App folder> [--output <file.hsr>] [--built <folder>] [--from <old.hsr>]
+///                 [--patch <number>]
 ///     hsr-package <App folder> --plan
+///     hsr-package build-apps <Kit folder> [App folder names ...]
+///     hsr-package render-icons <Kit folder> [App ids ...]
 ///
 /// The folder's `App.klist` says everything about the App. Its script
 /// interface is extracted from the folder named after its `Module` (in the
@@ -17,11 +21,12 @@ import Kten
 /// `--built`; `--from` takes any module still missing from an existing
 /// `.hsr`, so an App gains a new interface or version without rebuilding.
 /// The version is the klist's, or Harmony's release version for Harmony's
-/// own Apps; the build number is the time of packaging. `--plan` prints what
+/// own Apps, where `--patch` numbers a later release of the same day; the
+/// build number is the time of packaging. `--plan` prints what
 /// the App's build needs: `app <id>`, a `build <module file>` line per
 /// module, and `internal` for an internal App.
 enum PackageCommand {
-  static func run(_ arguments: [String]) throws {
+  static func run(_ arguments: [String], reuse: Set<String> = []) throws {
     guard let path = arguments.first, !path.hasPrefix("--") else { throw PackageCommandError.usage }
     let folder = URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL
     var options: [String: String] = [:]
@@ -58,7 +63,7 @@ enum PackageCommand {
     }
     func module(_ name: String?, _ fallback: Data?) throws -> Data? {
       guard let name else { return nil }
-      if let url = file(name) { return try Data(contentsOf: url) }
+      if !reuse.contains(name), let url = file(name) { return try Data(contentsOf: url) }
       guard let fallback else { throw PackageCommandError.missingModule(name) }
       return fallback
     }
@@ -68,7 +73,11 @@ enum PackageCommand {
       return try String(contentsOf: url, encoding: .utf8)
     }
 
-    let version = manifest.version ?? (manifest.harmonyRelease == true ? HarmonyRelease.version() : nil)
+    let patch = try options["patch"].map { text in
+      guard let number = Int(text), number > 0 else { throw PackageCommandError.usage }
+      return number
+    }
+    let version = manifest.version ?? (manifest.harmonyRelease == true ? HarmonyRelease.version(patch: patch) : nil)
     guard let version else { throw PackageCommandError.noVersion }
     var interface: HSRScriptInterface?
     if let name = manifest.module {
@@ -92,7 +101,7 @@ enum PackageCommand {
           extracted.groups += generated.groups
           extracted.functions += generated.functions
           extracted.types += generated.types
-          try HSRScriptInterfaceRules.validate(extracted)
+          try HSRScriptInterfaceRules.validateForPackaging(extracted)
         }
         for (group, summary) in manifest.toolGroups ?? [:] {
           guard let index = extracted.groups.firstIndex(where: { $0.name == group }) else {
@@ -163,7 +172,12 @@ enum PackageCommandError: Error, CustomStringConvertible {
 
   var description: String {
     switch self {
-    case .usage: "usage: hsr-package <App folder> [--output <file.hsr>] [--built <folder>] [--from <old.hsr>] | --plan"
+    case .usage:
+      """
+      usage: hsr-package <App folder> [--output <file.hsr>] [--built <folder>] [--from <old.hsr>] [--patch <number>] | --plan
+             hsr-package build-apps <Kit folder> [App folder names ...]
+             hsr-package render-icons <Kit folder> [App ids ...]
+      """
     case .missingFile(let name): "\(name) is not in the App folder or the build's folder."
     case .missingModule(let name): "The module \(name) is not in the App folder or the build's folder, and no --from package has it."
     case .extensionNeeded(let path): "\(path) must end in .hsr."
@@ -175,8 +189,17 @@ enum PackageCommandError: Error, CustomStringConvertible {
 }
 
 do {
-  try PackageCommand.run(Array(CommandLine.arguments.dropFirst()))
+  let arguments = Array(CommandLine.arguments.dropFirst())
+  switch arguments.first {
+  case "build-apps":
+    try await AppBuild.run(Array(arguments.dropFirst()))
+  case "render-icons":
+    try AppBuild.renderIcons(Array(arguments.dropFirst()))
+  default:
+    try PackageCommand.run(arguments)
+  }
 } catch {
+  #log(.error, "App packaging failed", in: "harmony.hsr.package") { "error" => error }
   FileHandle.standardError.write(Data("hsr-package: \(error)\n".utf8))
   exit(1)
 }

@@ -109,10 +109,11 @@ struct ScriptInterfaceRequestTests {
         returns: nil, description: "Builds.", plugin: "build-tools", operation: "build", request: "option0",
         machine: "machine")
     }
-    try HSRScriptInterfaceRules.validate(HSRScriptInterface(module: "HSRBuild", functions: [function(2)]))
-    #expect(throws: HSRScriptInterfaceError.self) {
-      try HSRScriptInterfaceRules.validate(HSRScriptInterface(module: "HSRBuild", functions: [function(3)]))
-    }
+    try HSRScriptInterfaceRules.validateForPackaging(HSRScriptInterface(module: "HSRBuild", functions: [function(2)]))
+    let long = HSRScriptInterface(module: "HSRBuild", functions: [function(3)])
+    #expect(throws: HSRScriptInterfaceError.self) { try HSRScriptInterfaceRules.validateForPackaging(long) }
+    // An App packaged before the rule still loads.
+    try HSRScriptInterfaceRules.validate(long)
   }
 
   @Test("a request's declaration shows its defaults and how to build it")

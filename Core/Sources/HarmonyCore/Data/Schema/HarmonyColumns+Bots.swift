@@ -24,7 +24,7 @@ extension HarmonyColumns {
         name: HarmonyTable.bots.name,
         columns: [
           text("owner"), text("bot"), text("kind"), text("name"), text("instructions"),
-          bool("enabled"), number("created"), number("updated"),
+          bool("enabled"), number("created"), number("updated"), text("computer", optional: true),
         ],
         primaryKey: ["owner", "bot"]
       )

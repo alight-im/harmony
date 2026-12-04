@@ -66,6 +66,8 @@ struct AWSPluginTests {
     #expect(input.keys.sorted() == ["Filters"])
     #expect(!command.arguments.joined().contains("running"))
     #expect(command.environment["AWS_PAGER"] == "")
+    let connect = try #require(command.arguments.firstIndex(of: "--cli-connect-timeout"))
+    #expect(command.arguments[connect + 1] == "3")
   }
 
   @Test func lightsailInstancesPassesEmptyInputInAFile() throws {
@@ -149,5 +151,45 @@ struct AWSPluginTests {
       (error as? AWSError)?.kind == .confirmationRequired
     }
     #expect(host.commands.count == 1)
+  }
+
+  @Test("runs which only read are marked", arguments: [
+    "sts get-caller-identity", "ec2 describe-instances", "ce get-cost-and-usage", "s3api list-buckets", "s3api head-object",
+    "s3api get-public-access-block", "secretsmanager list-secrets", "ssm get-parameter", "dynamodb query",
+    "logs filter-log-events", "ecr batch-get-image", "ec2 wait instance-running", "iam list-access-keys",
+    "iam get-credential-report", "iam get-account-password-policy", "dynamodb transact-get-items",
+  ])
+  func marksReads(operation: String) throws { #expect(try mark(operation) == true) }
+
+  @Test("runs which change something, or answer a password, key or token, are not marked", arguments: [
+    "ec2 run-instances", "ec2 stop-instances", "ec2 modify-instance-attribute", "s3api put-object", "lambda invoke",
+    "sts assume-role", "sts get-session-token", "ecr get-login-password", "ecr get-authorization-token",
+    "secretsmanager get-secret-value", "secretsmanager batch-get-secret-value", "ec2 get-password-data",
+    "redshift get-cluster-credentials", "apigateway get-api-key", "appsync list-api-keys",
+    "lambda get-function", "lambda list-functions", "cognito-idp describe-user-pool-client", "dynamodb transact-write-items",
+    "configure get", "configure list", "sso get-role-credentials", "quantum something-new",
+  ])
+  func leavesTheRest(operation: String) throws { #expect(try mark(operation) == false) }
+
+  @Test func aDecryptedParameterIsNotMarked() throws {
+    #expect(try mark("ssm get-parameters", #"{"Names":["a"],"WithDecryption":true}"#) == false)
+    #expect(try mark("ssm get-parameters", #"{"Names":["a"],"WithDecryption":false}"#) == true)
+  }
+
+  @Test func copyingOutOfS3IsMarkedAndIntoItIsNot() throws {
+    let host = RecordingHost { _ in HSRCommandResult(exitCode: 0, output: "") }
+    for (source, destination) in [("s3://b/a.txt", "a.txt"), ("a.txt", "s3://b/a.txt"), ("s3://b/a.txt", "s3://c/a.txt")] {
+      _ = try AWSPlugin.handle(
+        "s3.copy", payload: try CloudPluginFixtures.payload(HSRAWSTransferRequest(source: source, destination: destination)),
+        run: host.run)
+    }
+    #expect(host.commands.map(\.readOnly) == [true, false, false])
+  }
+
+  /// Whether the run of a typed `operation` is marked read only.
+  private func mark(_ operation: String, _ request: String = "{}") throws -> Bool? {
+    let host = RecordingHost { _ in HSRCommandResult(exitCode: 0, output: "{}") }
+    _ = try typed(operation, request, host: host)
+    return host.commands.last?.readOnly
   }
 }

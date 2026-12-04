@@ -10,11 +10,15 @@ public struct HSRAgentRequest: Codable, Sendable {
   public var effort: String?
   public var seconds: Int?
   public var interrupts: Bool?
+  /// Whether a spawned sub-agent works in the main agent's folder; nil takes
+  /// the account's choice.
+  public var sharesFolder: Bool?
 
   public init(
     agent: String? = nil, name: String? = nil, text: String? = nil, model: String? = nil, effort: String? = nil,
-    seconds: Int? = nil, interrupts: Bool? = nil
+    seconds: Int? = nil, interrupts: Bool? = nil, sharesFolder: Bool? = nil
   ) {
+    self.sharesFolder = sharesFolder
     self.agent = agent
     self.name = name
     self.text = text

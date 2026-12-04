@@ -13,6 +13,11 @@ public struct TunnelDevice: Codable, Sendable, Equatable, Identifiable {
   /// True when the computer is the account's Cloud (docs/DATA.md, Where a
   /// conversation works); nil for every other computer.
   public var cloud: Bool?
+  /// The mounts it kept when their chats were deleted, each with why
+  /// (docs/DATA.md, Mounts).
+  public var keptMounts: [String]?
+  /// Whether a Bot may be given this computer (``TunnelDeviceRecord/limitsBots``).
+  public var limitsBots: Bool?
 
   public var id: String { device }
 
@@ -31,6 +36,8 @@ public struct TunnelDevice: Codable, Sendable, Equatable, Identifiable {
     hostTools = record.hostTools
     missingTools = record.missingTools
     cloud = record.cloud
+    keptMounts = record.keptMounts
+    limitsBots = record.limitsBots
   }
 
   /// Whether the agent has said it is running within the last minute.

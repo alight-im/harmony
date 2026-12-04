@@ -3,6 +3,7 @@
 #else
   import Foundation
 #endif
+import HSRText
 
 /// The Cargo Tools App's operations (PLUGIN_ARCHITECTURE.md, Harmony's Apps):
 /// each `HSRCargo` call's request turned into `cargo` processes, through
@@ -95,13 +96,13 @@ public struct HSRCargoToolsOperations: Sendable {
   }
 
   static func lines(_ output: String) -> [String] {
-    output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    output.split(whereSeparator: \.isNewline).map { $0.trimmingWhitespace() }.filter { !$0.isEmpty }
   }
 
   private func output(_ command: HSRSwiftToolchains.Command, doing what: String) throws -> String {
     let result = try run(command, ".")
     guard result.succeeded else {
-      throw HSRSwiftToolchainError.failed(what, result.exitCode, result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+      throw HSRSwiftToolchainError.failed(what, result.exitCode, result.output.trimmingWhitespaceAndNewlines())
     }
     return result.output
   }

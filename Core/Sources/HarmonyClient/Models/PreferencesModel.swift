@@ -201,7 +201,10 @@ public final class PreferencesModel {
         profile: save.profile, personality: save.personality ?? current.personality, updated: save.at,
         loginAffinity: save.loginAffinity, avatar: save.avatar.map { $0.isEmpty ? nil : $0 } ?? current.avatar,
         autoSyncWorkspaces: save.autoSyncWorkspaces ?? current.autoSyncWorkspaces,
-        navigationLayout: save.navigationLayout ?? current.navigationLayout)
+        navigationLayout: save.navigationLayout ?? current.navigationLayout,
+        workPlace: save.workPlace ?? current.workPlace,
+        subagentMounts: save.subagentMounts ?? current.subagentMounts,
+        pinnedFolded: save.pinnedFolded ?? current.pinnedFolded)
     } catch is CancellationError {
       return
     } catch {

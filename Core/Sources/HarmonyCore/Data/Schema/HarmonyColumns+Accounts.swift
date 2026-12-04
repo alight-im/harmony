@@ -60,6 +60,42 @@ extension HarmonyColumns {
     }
   }
 
+  static var modelEndpoints: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.modelEndpoints.name,
+        columns: [
+          text("owner"), text("device"), text("endpoint"), text("name"), text("address"), list("served"),
+          list("modelContexts", optional: true), number("contextSize", optional: true),
+          list("setContexts", optional: true), list("lightModels", optional: true),
+          text("problem", optional: true), number("created"), number("updated"),
+        ],
+        primaryKey: ["owner", "device", "endpoint"])
+    }
+  }
+
+  static var modelEndpointRequests: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.modelEndpointRequests.name,
+        columns: [
+          text("owner"), text("request"), text("name"), text("address"), text("device"),
+          number("contextSize", optional: true), text("state"), text("error", optional: true),
+          text("endpoint", optional: true), number("created"),
+        ],
+        primaryKey: ["owner", "request"])
+    }
+  }
+
+  static var modelSecrets: TableSchema {
+    get throws {
+      try TableSchema(
+        name: HarmonyTable.modelSecrets.name,
+        columns: [text("owner"), text("holder"), text("name"), text("value")],
+        primaryKey: ["owner", "holder", "name"])
+    }
+  }
+
   static var modelLoginRequests: TableSchema {
     get throws {
       try TableSchema(

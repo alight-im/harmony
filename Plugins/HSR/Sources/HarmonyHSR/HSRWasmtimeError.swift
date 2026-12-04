@@ -70,7 +70,7 @@ enum HSRWasmtimeError: Error, LocalizedError, CustomStringConvertible {
   static func reason(of code: wasmtime_trap_code_t) -> String? {
     switch Int(code) {
     case Int(WASMTIME_TRAP_CODE_UNREACHABLE_CODE_REACHED.rawValue):
-      "its own code hit a Swift runtime error (the fatal error printed above, such as an index out of range, a failed precondition or an uncaught error)"
+      "its own code hit a Swift runtime error (the fatal error written above, such as an index out of range, a failed precondition or an uncaught error)"
     case Int(WASMTIME_TRAP_CODE_STACK_OVERFLOW.rawValue):
       "it overflowed its stack (endless recursion)"
     case Int(WASMTIME_TRAP_CODE_MEMORY_OUT_OF_BOUNDS.rawValue), Int(WASMTIME_TRAP_CODE_HEAP_MISALIGNED.rawValue):

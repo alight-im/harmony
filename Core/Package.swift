@@ -54,7 +54,8 @@ let package = Package(
         .product(name: "Logging", package: "swift-log"),
         .product(name: "Crypto", package: "swift-crypto"),
       ],
-      resources: [.process("Resources")],
+      // In the program itself: a server never runs with another version's prompts.
+      resources: [.embedInCode("Resources")],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),
@@ -89,7 +90,13 @@ let package = Package(
     ),
     .testTarget(
       name: "HarmonyCoreTests",
-      dependencies: ["HarmonyCore", .product(name: "KwiftDB", package: "kwift-db"), .product(name: "AI", package: "ai-core"), .product(name: "Kten", package: "kten")],
+      dependencies: [
+        "HarmonyCore",
+        .product(name: "KwiftDB", package: "kwift-db"),
+        .product(name: "AI", package: "ai-core"),
+        .product(name: "ModelBoard", package: "model-board"),
+        .product(name: "Kten", package: "kten"),
+      ],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),

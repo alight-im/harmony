@@ -1,4 +1,4 @@
-import HSRAppPackage
+@testable import HSRAppPackage
 import Testing
 
 @Suite struct ScriptInterfaceTypeDeclarationTests {
@@ -33,5 +33,24 @@ import Testing
     #expect(declarations[0].contains("var publicIpAddress: String?"))
     #expect(declarations[1].contains("struct Lightsail.InstanceState"))
     #expect(!declarations.joined().contains("Unrelated"))
+  }
+
+  @Test func aTypeOfTheSameNameInAnotherGroupIsNotShown() throws {
+    var interface = Self.interface
+    interface.types.insert(
+      Interface.DataType(
+        name: "AutoScaling.Instance", group: "AutoScaling",
+        kind: .structure([Interface.Field(name: "healthStatus", type: "String?")])), at: 0)
+    let declarations = interface.typeDeclarations(for: interface.functions[0])
+    #expect(declarations[0].contains("struct Lightsail.Instance"))
+    #expect(!declarations.joined().contains("AutoScaling"))
+  }
+
+  @Test func aLongListOfKnownValuesIsCutShort() {
+    let cases = (0..<1_000).map { Interface.Case(name: "t\($0)", rawValue: "\"t\($0)\"") }
+    let declaration = Interface.declaration(
+      of: Interface.DataType(name: "EC2.InstanceType", group: "EC2", kind: .stringValue(cases)))
+    #expect(declaration.split(separator: "\n").count == Interface.knownValuesShown + 3)
+    #expect(declaration.contains("… and 976 more"))
   }
 }

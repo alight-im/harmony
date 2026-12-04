@@ -31,7 +31,7 @@ extension HSRACS {
   }
 
   /// A secret's newest value, in clear. Only call it when the person asked
-  /// for the value; never print it otherwise.
+  /// for the value; never show it otherwise.
   public static func revealSecret(_ id: String, region: String? = nil, on machine: String? = nil) throws -> String {
     try call("secrets.reveal", HSRACSRequest(region: region, id: id), on: machine)
   }

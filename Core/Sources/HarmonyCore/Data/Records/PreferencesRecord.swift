@@ -50,6 +50,13 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
   public var autoSyncWorkspaces: Bool?
   /// Omitted by older clients. An empty pins array explicitly clears pins.
   public var navigationLayout: NavigationLayout?
+  /// Where a new Work chat works; nil means a new mount where the picked
+  /// folder can be mounted (docs/DATA.md, Mounts).
+  public var workPlace: WorkPlaceChoice?
+  /// Whether a sub-agent gets a mount of its own; nil is yes.
+  public var subagentMounts: Bool?
+  /// Whether the sidebar's Pinned group is folded away; nil is no.
+  public var pinnedFolded: Bool?
 
   /// Whether `provider`'s conversations stay on the login they started on.
   public func keepsConversations(on provider: ModelLoginProvider) -> Bool {
@@ -70,7 +77,10 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     loginAffinity: [ModelLoginProvider]? = nil,
     avatar: String? = nil,
     autoSyncWorkspaces: Bool? = nil,
-    navigationLayout: NavigationLayout? = nil
+    navigationLayout: NavigationLayout? = nil,
+    workPlace: WorkPlaceChoice? = nil,
+    subagentMounts: Bool? = nil,
+    pinnedFolded: Bool? = nil
   ) {
     self.owner = owner
     self.homeModel = homeModel
@@ -86,5 +96,8 @@ public struct PreferencesRecord: Codable, Sendable, Equatable {
     self.avatar = avatar
     self.autoSyncWorkspaces = autoSyncWorkspaces
     self.navigationLayout = navigationLayout
+    self.workPlace = workPlace
+    self.subagentMounts = subagentMounts
+    self.pinnedFolded = pinnedFolded
   }
 }

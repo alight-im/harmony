@@ -19,8 +19,8 @@ struct HSRScriptFoundationTests {
       import Foundation
       struct Point: Codable { var x: Int; var y: Int }
       let data = try JSONEncoder().encode(Point(x: 1, y: 2))
-      print(String(decoding: data, as: UTF8.self))
-      print(Date(timeIntervalSince1970: 0).timeIntervalSince1970)
+      Show(String(decoding: data, as: UTF8.self))
+      Show(Date(timeIntervalSince1970: 0).timeIntervalSince1970)
       """
     let timeout: Int64 = 600
     let bytes = try await HSRScriptCompiler.shared.compile(script, timeoutSeconds: timeout)

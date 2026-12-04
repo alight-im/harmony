@@ -1,8 +1,12 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 // KCode's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): kcode
-// operations for the `HSRKcode` script module, run as `kcode` host processes
+// operations for the `HSRKCode` script module, run as `kcode` host processes
 // in the package's folder.
 HarmonyHSRPlugin.run { request in
   let input = try HSRWire.decode(KcodeRequest.self, from: request.payload)
@@ -10,13 +14,14 @@ HarmonyHSRPlugin.run { request in
   let folder = request.operation == "build" || request.operation == "test" || request.operation == "run"
     ? try KcodeArguments.relativePath(input.package ?? ".") : "."
   do {
-    return try HSRWire.encode(try HSRProcess.run("kcode", arguments, in: folder))
+    return try HSRWire.encode(try HSRProcess.run("kcode", arguments, in: folder, readOnly: ["sdkList", "doctor"].contains(request.operation)))
   } catch where "\(error)".contains("unavailable: kcode") {
     throw KcodeError.kcodeMissing
   }
 }
 
-/// What the `HSRKcode` module sends (Apps/KCode/HSRKcode/HSRKcode.swift).
+/// The fields of the `HSRKCode` module's requests (Apps/KCode/HSRKCode/HSRKCode.swift),
+/// each absent where its operation has none.
 struct KcodeRequest: Codable, Sendable {
   var package: String?
   var product: String?
@@ -70,7 +75,7 @@ enum KcodeArguments {
   /// A free-form value (a destination, an SDK name or a filter) that can
   /// never be read as an option.
   static func value(_ value: String) throws -> String {
-    guard !value.isEmpty, !value.hasPrefix("-"), !value.contains("\n") else { throw HSRToolError.invalidName(value) }
+    guard !value.isEmpty, !value.hasPrefix("-"), !value.unicodeScalars.contains("\n") else { throw HSRToolError.invalidName(value) }
     return value
   }
 

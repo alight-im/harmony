@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// One App as sent and installed: the contents of `<AppName>.hsr`, a Kten
 /// document (PLUGIN_ARCHITECTURE.md, The `.hsr` file).

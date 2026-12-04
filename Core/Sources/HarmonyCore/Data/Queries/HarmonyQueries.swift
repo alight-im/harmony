@@ -7,7 +7,7 @@ enum HarmonyQueries {
     [
       projects, conversations, conversationPage, conversation, projectItems, messages, command, preferences, models,
       artifacts, appData, BrowserFunctions.page, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
-      modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
+      modelLogins, modelLoginRequest, endpointAddresses, modelEndpoints, modelEndpointRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, folderInstructions, search, account, apps, recording,
       pluginHooks, timers, librarianAsk, cloud,
     ] + ReviewQueries.all + InspectionQueries.all + AppFunctionQueries.all + BotQueries.all
   }
@@ -275,6 +275,43 @@ enum HarmonyQueries {
     return try row.map(ModelLoginRequest.init).map(Check.answer) ?? .null
   }
 
+  /// The addresses a computer may be asked to connect to for the caller's
+  /// custom endpoints: those it holds, and those being checked through it
+  /// (docs/apps Data, Custom endpoints). The computer's tunnel reads this
+  /// and refuses every other address. It reads no login and no secret, so
+  /// none syncs to that computer.
+  static let endpointAddresses = QueryFunction(name: HarmonyQueryName.endpointAddresses.rawValue) {
+    run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(TunnelDeviceTarget.self, from: arguments)
+    let rows = HarmonyRows(run)
+    guard try await rows.hasEndpoints() else { return try Check.answer([String]()) }
+    let held = try await rows.all(
+      ModelEndpointRecord.self, where: [.equals("owner", owner), .equals("device", target.device)])
+    let checking = try await rows.endpointRequests(of: owner).filter {
+      $0.device == target.device && !$0.state.isFinal
+    }
+    return try Check.answer(Set(held.map(\.address) + checking.map(\.address)).sorted())
+  }
+
+  /// The account's custom endpoints, without their keys.
+  static let modelEndpoints = QueryFunction(name: HarmonyQueryName.modelEndpoints.rawValue) { run, caller, _ in
+    let owner = try caller.owner
+    let rows = HarmonyRows(run)
+    let endpoints = try await rows.endpoints(of: owner)
+    guard !endpoints.isEmpty else { return try Check.answer([ModelEndpoint]()) }
+    let allowed = try await BotAccess.allows(.customEndpoints, owner: owner, rows: rows)
+    return try Check.answer(endpoints.map { ModelEndpoint($0, allowed: allowed) })
+  }
+
+  static let modelEndpointRequest = QueryFunction(name: HarmonyQueryName.modelEndpointRequest.rawValue) {
+    run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(ModelEndpointTarget.self, from: arguments)
+    let request = try await HarmonyRows(run).endpointRequests(of: owner).first { $0.request == target.endpoint }
+    return try request.map { try Check.answer($0) } ?? .null
+  }
+
   static let tunnelDevices = QueryFunction(name: HarmonyQueryName.tunnelDevices.rawValue) { run, caller, _ in
     let owner = try caller.owner
     let rows = try await HarmonyRows(run).all(TunnelDeviceRecord.self, where: [.equals("owner", owner)])
@@ -312,6 +349,28 @@ enum HarmonyQueries {
     return try Check.answer(rows)
   }
 
+  /// What the conversation's folder told the agent, for the folder and
+  /// computer it works on now; nil when nothing was loaded (docs/DATA.md,
+  /// Folder instructions).
+  static let folderInstructions = QueryFunction(name: HarmonyQueryName.folderInstructions.rawValue) {
+    run, caller, arguments in
+    let owner = try caller.owner
+    let target = try Check.arguments(FolderInstructionsQuery.self, from: arguments)
+    let rows = HarmonyRows(run)
+    var loaded: FolderInstructions.Loaded?
+    if try await rows.has(.folderInstructions),
+      let conversation = try await rows.find(
+        ConversationRecord.Key(owner: owner, conversation: target.conversation)),
+      conversation.kind == .work,
+      let row = try await rows.find(FolderInstructionsRecord.Key(owner: owner, conversation: target.conversation)),
+      row.folder == conversation.folder, conversation.device.map({ $0 == row.device }) ?? true,
+      !row.contents.isEmpty
+    {
+      loaded = FolderInstructions.Loaded(hasInstructions: row.text != nil, skills: row.skills.map(\.name))
+    }
+    return try Check.answer(loaded)
+  }
+
   /// A conversation's script calls, newest first, at most 50 (docs/DATA.md,
   /// Background jobs).
   static let tunnelJobs = QueryFunction(name: HarmonyQueryName.tunnelJobs.rawValue) { run, caller, arguments in
@@ -321,7 +380,7 @@ enum HarmonyQueries {
       where: [.equals("owner", owner), .equals("conversation", target.conversation)],
       orderedBy: [Order(column: "created", direction: .descending)]
     )
-    return try Check.answer(Array(rows.filter(\.isScriptCall).prefix(50)))
+    return try Check.answer(rows.filter(\.isScriptCall).prefix(50).map(\.withoutRequests))
   }
 
   /// The caller's newest script call whose id starts with `job`; nil when
@@ -337,7 +396,7 @@ enum HarmonyQueries {
     )
     return try Check.answer(rows.first {
       $0.isScriptCall && $0.call.hasPrefix(job)
-    })
+    }?.withoutRequests)
   }
 
   /// One of the caller's calls by id, whatever its state; nil when there is
@@ -354,6 +413,6 @@ enum HarmonyQueries {
     let owner = try caller.owner
     let target = try Check.arguments(TunnelCallTarget.self, from: arguments)
     let record = try await HarmonyRows(run).find(TunnelCallRecord.Key(owner: owner, call: target.call))
-    return try Check.answer(record)
+    return try Check.answer(record?.withoutRequests)
   }
 }

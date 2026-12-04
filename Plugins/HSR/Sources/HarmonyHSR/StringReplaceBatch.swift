@@ -73,7 +73,7 @@ public enum StringReplaceBatch {
   public static func apply(
     _ replacements: [HSRTextReplacement], in files: HSRFileSystem = HSR.files, on machine: String? = nil
   ) throws -> [HSRReplacementResult] {
-    if let machine {
+    if machine != nil || HSRCallRecorder.isRecording {
       // Checked and written by that machine's host, all before any write there.
       return try HSRRemoteCall.call(
         plugin: "HSR", operation: "text.replace", request: replacements, on: machine,

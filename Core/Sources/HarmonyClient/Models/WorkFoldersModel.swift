@@ -27,12 +27,16 @@ public final class WorkFoldersModel {
     folders.filter { $0.device == device }
   }
 
+  private let live = LiveSnapshots()
+
   /// Subscribes to the folders until the calling task is cancelled.
   public func run() async {
     do {
       for try await snapshot in connection.workFolders() {
-        folders = snapshot.value
-        isSynced = snapshot.isSynced
+        live.apply(snapshot.value.map { LiveRow($0.folder, $0.path) }, isSynced: snapshot.isSynced) {
+          self.folders = snapshot.value
+          self.isSynced = snapshot.isSynced
+        }
       }
     } catch {
       failure = error

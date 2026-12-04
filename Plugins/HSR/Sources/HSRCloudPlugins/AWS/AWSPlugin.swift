@@ -1,5 +1,10 @@
 import ACSResponses
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
+import HSRText
 import HSRAWSCatalog
 import HarmonyHSR
 import Kten
@@ -134,14 +139,27 @@ public enum AWSPlugin {
     }
     if let download = settings.download { arguments.append(try CloudArgument.workPath(download, "download file")) }
     let timeout = Int64(max(30, min(settings.timeoutSeconds ?? Int(AWSCommandLine.timeoutSeconds), 3600)))
-    let result = try aws.result(arguments, input: input, inputAsFile: true, timeoutSeconds: timeout)
+    let readOnly = try settings.upload == nil && AWSOperationSafety.isReadOnly(service: service, command: command)
+      && !decrypts(input)
+    let result = try aws.result(
+      arguments, input: input, inputAsFile: true, timeoutSeconds: timeout, readOnly: readOnly)
     if result.output.hasPrefix("[Earlier output omitted") {
       throw AWSError(
         kind: .unexpectedOutput, code: "OutputTooLarge", service: service, operation: operation,
         message: "The answer was larger than the host keeps; ask for less (maxItems, a prefix or a filter).")
     }
     guard result.succeeded else { throw AWSCLIFailure.error(result, service: service, operation: operation) }
-    return AWSCLIFailure.json(result.output).trimmingCharacters(in: .whitespacesAndNewlines)
+    return AWSCLIFailure.json(result.output).trimmingWhitespaceAndNewlines()
+  }
+
+  /// Whether an input asks for a stored secret in the clear, as Systems
+  /// Manager's `WithDecryption` does.
+  private static func decrypts(_ input: Data) throws -> Bool {
+    struct Decryption: Decodable {
+      let asks: Bool?
+      enum CodingKeys: String, CodingKey { case asks = "WithDecryption" }
+    }
+    return try JSONDecoder().decode(Decryption.self, from: input).asks == true
   }
 
   /// `aws s3 cp` (multipart as needed), `aws s3 presign` and `aws s3 rm`:
@@ -152,8 +170,11 @@ public enum AWSPlugin {
     let aws = try AWSCommandLine(region: request.region, profile: request.profile, run: run)
     let command = operation.split(separator: ".").last.map(String.init) ?? operation
     var arguments: [String]
+    // Copying out of S3 into the Work folder changes nothing in AWS.
+    var readOnly = false
     switch operation {
     case "s3.copy":
+      readOnly = request.source?.hasPrefix("s3://") == true && request.destination?.hasPrefix("s3://") != true
       arguments = ["s3", "cp", try s3Side(request.source, "source"), try s3Side(request.destination, "destination"), "--only-show-errors"]
       if request.recursive { arguments.append("--recursive") }
     case "s3.presign":
@@ -168,9 +189,9 @@ public enum AWSPlugin {
       arguments = ["s3", "rm", try s3URI(request.source), "--only-show-errors"]
       if request.recursive { arguments.append("--recursive") }
     }
-    let result = try aws.result(arguments, timeoutSeconds: 3600)
+    let result = try aws.result(arguments, timeoutSeconds: 3600, readOnly: readOnly)
     guard result.succeeded else { throw AWSCLIFailure.error(result, service: "s3", operation: command) }
-    return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+    return result.output.trimmingWhitespaceAndNewlines()
   }
 
   /// Cost Explorer's unblended cost (`aws ce get-cost-and-usage`, which

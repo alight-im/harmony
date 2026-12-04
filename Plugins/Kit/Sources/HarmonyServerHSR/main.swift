@@ -1,11 +1,16 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 HarmonyHSRPlugin.run { request in
   let input = try HSRWire.decode(HSRHarmonyServerRequest.self, from: request.payload)
   let invocation = try HarmonyServerInvocation.make(operation: request.operation, request: input)
   let result = try HSRProcess.run(
-    "harmony", invocation.arguments, input: invocation.input, timeoutSeconds: invocation.timeoutSeconds)
+    "harmony", invocation.arguments, input: invocation.input, timeoutSeconds: invocation.timeoutSeconds,
+    readOnly: ["status", "logs", "health", "usage", "environmentNames"].contains(request.operation))
   return try HSRWire.encode(result)
 }
 
@@ -81,7 +86,7 @@ private struct HarmonyServerInvocation {
   }
 
   private static func checkedEnvironmentName(_ name: String) throws -> String {
-    guard !name.isEmpty, !name.contains("="), !name.contains(where: \.isWhitespace),
+    guard !name.isEmpty, !name.unicodeScalars.contains("="), !name.contains(where: \.isWhitespace),
           !name.hasPrefix("#"), !name.utf8.contains(0)
     else { throw HarmonyServerPluginError.invalidEnvironmentName(name) }
     return name

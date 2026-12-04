@@ -17,7 +17,9 @@ actor SyncHarness {
     database = try Database(directory: root.appending(path: "server"))
     try await HarmonySchema.install(into: await database.tables())
     // Tests sign in with the account id as the credentials.
+    // A hook session signs in with its grant.
     server = SyncServer(database: database, functions: try HarmonyFunctions.make()) { credentials in
+      if case .document = credentials { return credentials }
       guard case .text(let account) = credentials, !account.isEmpty else { throw FunctionFailure.refused("sign in required") }
       return .text(account)
     }
@@ -25,10 +27,16 @@ actor SyncHarness {
 
   /// A new replica signed in as `account`.
   func replica(_ account: String) async throws -> Replica {
+    try await replica(credentials: .text(account))
+  }
+
+  /// A new replica signed in with `credentials`: an account id, or a hook
+  /// session's grant.
+  func replica(credentials account: Value) async throws -> Replica {
     let directory = root.appending(path: "replica-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let replica = try Replica(directory: directory, functions: try HarmonyFunctions.make())
-    let hello = try await replica.connect(credentials: .text(account))
+    let hello = try await replica.connect(credentials: account)
     guard case .hello(let client, let credentials)? = hello.first,
           case .accepted(let connection, let welcome) = await server.connect(client: client, credentials: credentials)
     else { throw FunctionFailure.refused("not accepted") }
@@ -49,6 +57,11 @@ actor SyncHarness {
     }
     for reply in await server.drain(connection) { events += try await replica.receive(reply) }
     return events
+  }
+
+  /// The server's record under `key`, or nil.
+  func find<Key: HarmonyKey & Sendable>(_ key: Key) async throws -> Key.Record? where Key.Record: Sendable {
+    try await server.change { run in try await HarmonyRows(run).find(key) }
   }
 
   /// Subscribes `replica` to a query and returns its first result.

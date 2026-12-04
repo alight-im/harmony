@@ -1,5 +1,9 @@
 import ACSResponses
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// Why a cloud App's HSR plugin could not answer a call, in words a person
 /// (or the model) can act on: each case its own sentence of ACS's string

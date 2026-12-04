@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 /// Cairn's code review adapter (docs/REVIEW.md, Cairn): reads a changeset

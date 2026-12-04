@@ -28,7 +28,8 @@ extension HSRScriptCompiler {
   static func importedModules(_ source: String) -> Set<String> {
     let kinds: Set<Substring> = ["class", "struct", "enum", "protocol", "typealias", "func", "var", "let"]
     var modules: Set<String> = []
-    for line in source.split(whereSeparator: \.isNewline) {
+    // A semicolon ends a statement too: `import HSRSwift; Show(1)`.
+    for line in source.split(whereSeparator: { $0.isNewline || $0 == ";" }) {
       let words = line.trimmingCharacters(in: .whitespaces).split(separator: " ")
       guard let index = words.firstIndex(of: "import"),
         let module = words.dropFirst(index + 1).first(where: { !kinds.contains($0) })
@@ -41,14 +42,14 @@ extension HSRScriptCompiler {
   /// The installed Apps' modules `source` imports, each after the modules
   /// it builds on (a group's after its App's).
   ///
-  /// - Throws: When an installed App cannot be read.
+  /// - Throws: When the installed Apps' folder cannot be listed.
   func appModules(importedBy source: String) throws -> [HSRScriptModuleSource] {
     let imported = Self.importedModules(source)
     guard !imported.isEmpty else { return [] }
     // A group's module holds only what the script uses (HSRScriptModuleSource.uses).
     let uses = HSRScriptModuleSource.identifiers(in: source)
     var available: [String: HSRScriptModuleSource] = [:]
-    for installed in try installedInterfaces() {
+    for installed in try installedApps().interfaces {
       for module in installed.interface.modules {
         available[module.name] = HSRScriptModuleSource(interface: installed.interface, group: module.group, uses: uses)
       }
@@ -63,27 +64,34 @@ extension HSRScriptCompiler {
     return ordered
   }
 
-  /// The installed Apps' interfaces, each `.hsr` read again only when its
-  /// size or modification time changed: an App's file is tens of megabytes.
-  public func installedInterfaces() throws -> [HSRInstalledApps.Interface] {
-    var interfaces: [String: HSRInstalledApps.Interface] = [:]
+  /// The installed Apps, each `.hsr` read again only when its size or
+  /// modification time changed: an App's file is tens of megabytes.
+  public func installedApps() throws -> HSRInstalledApps.Reading {
+    var reading = HSRInstalledApps.Reading()
     var seen: Set<String> = []
     for file in try HSRInstalledApps.files(in: pluginDirectories) {
       let values = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
       let stamp = "\(values.fileSize ?? 0) \(values.contentModificationDate?.timeIntervalSince1970 ?? 0)"
       let path = file.path(percentEncoded: false)
       seen.insert(path)
-      let interface: HSRInstalledApps.Interface?
       if let cached = interfaceCache[path], cached.stamp == stamp {
-        interface = cached.interface
+        reading.add(cached.interface)
       } else {
-        interface = try HSRInstalledApps.interface(of: file)
+        let interface = HSRInstalledApps.interface(of: file)
         interfaceCache[path] = (stamp, interface)
+        reading.add(interface)
       }
-      if let interface, interfaces[interface.app] == nil { interfaces[interface.app] = interface }
     }
     for path in interfaceCache.keys where !seen.contains(path) { interfaceCache.removeValue(forKey: path) }
-    return interfaces.values.sorted { $0.app < $1.app }
+    return reading
+  }
+
+  /// `output` of a failed script build, with the Apps that could not be read
+  /// when a module is missing: theirs may be the one the script imports.
+  func explained(_ output: String) throws -> String {
+    guard output.contains("no such module") else { return output }
+    let unreadable = try installedApps().unreadable.compactMap(\.errorDescription)
+    return unreadable.isEmpty ? output : output + "\n" + unreadable.joined(separator: "\n")
   }
 
   /// The module `module`'s folder and object file, written from its

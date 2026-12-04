@@ -14,8 +14,15 @@ public struct TunnelRelay: Codable, Sendable, Equatable {
   public var request: Data
   public var timeout: Int64?
   public var at: Int64
+  /// The caller's call whose script forwards the request; nil when no call
+  /// does. The forwarded call is made for whoever that call was made for,
+  /// and for nobody established when this is nil or names no call.
+  public var source: String?
 
-  public init(call: String, machine: String, conversation: String?, request: Data, timeout: Int64?, at: Int64) {
+  public init(
+    call: String, machine: String, conversation: String?, request: Data, timeout: Int64?, at: Int64, source: String? = nil
+  ) {
+    self.source = source
     self.call = call
     self.machine = machine
     self.conversation = conversation

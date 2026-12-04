@@ -36,6 +36,11 @@ extension HarmonyConnection {
     _ = try await perform(.conversationSave, conversation)
   }
 
+  /// Creates `target` as a chat of long messages, to try the app with.
+  public func createTestChat(_ target: ConversationTarget) async throws {
+    _ = try await perform(.testChatCreate, target)
+  }
+
   /// Deletes a conversation and its messages.
   public func deleteConversation(_ target: ConversationTarget) async throws {
     _ = try await perform(.conversationDelete, target)
@@ -205,6 +210,11 @@ extension HarmonyConnection {
     return try ValueDecoder().decode(BotRecord.self, from: value)
   }
 
+  /// Chooses the computer the Chat Bot runs on, or none.
+  public func setBotComputer(_ choice: BotComputerSave) async throws {
+    _ = try await perform(.botComputer, choice)
+  }
+
   /// Saves an Agent Bot and queues its assignment on the reply worker atomically.
   @discardableResult
   public func startBot(_ bot: BotSave, schedule: TimerSchedule? = nil) async throws -> BotRecord {
@@ -238,6 +248,11 @@ extension HarmonyConnection {
     _ = try await perform(.memoryDocumentSave, document)
   }
 
+  /// Saves a person's edit of the conversation instructions the librarian keeps.
+  public func saveConversationInstructions(_ instructions: ConversationInstructionsSave) async throws {
+    _ = try await perform(.conversationInstructionsSave, instructions)
+  }
+
   /// Deletes one memory.
   public func deleteMemory(_ target: MemoryTarget) async throws {
     _ = try await perform(.memoryDelete, target)
@@ -261,6 +276,34 @@ extension HarmonyConnection {
   /// Adds an NVIDIA NIM API key to the account's linked model logins.
   public func addModelLoginKey(_ key: ModelLoginKey) async throws {
     _ = try await perform(.modelLoginKey, key)
+  }
+
+  /// Asks the server to check and keep a custom endpoint; its outcome is the
+  /// request's state (``modelEndpointRequest(_:)``).
+  ///
+  /// - Throws: ``EndpointsUnavailable`` from a server from before custom
+  ///   endpoints.
+  public func addModelEndpoint(_ endpoint: ModelEndpointAdd) async throws {
+    do {
+      _ = try await perform(.modelEndpointAdd, endpoint)
+    } catch HarmonyError.refused(let reason) where reason.hasPrefix("NoSuchFunction") {
+      throw EndpointsUnavailable()
+    }
+  }
+
+  /// Sets or clears the context size of a custom endpoint.
+  public func setModelEndpointContext(_ context: ModelEndpointContext) async throws {
+    _ = try await perform(.modelEndpointContext, context)
+  }
+
+  /// Turns the light version on or off for one model of a custom endpoint.
+  public func setModelEndpointLight(_ choice: ModelEndpointLight) async throws {
+    _ = try await perform(.modelEndpointLight, choice)
+  }
+
+  /// Removes a custom endpoint and its key.
+  public func removeModelEndpoint(_ target: ModelEndpointTarget) async throws {
+    _ = try await perform(.modelEndpointRemove, target)
   }
 
   /// Hands a sign-in's browser callback to the server.
@@ -287,6 +330,16 @@ extension HarmonyConnection {
   /// Where a conversation works); the server's Cloud worker makes it so.
   public func setCloud(_ desired: CloudComputerDesire) async throws {
     _ = try await perform(.cloudSet, CloudComputerSet(desired: desired, at: Int64(Date().timeIntervalSince1970 * 1000)))
+  }
+
+  /// Puts an emoji on a message's bubble, or takes it off.
+  public func saveTapback(_ tapback: MessageTapbackSave) async throws {
+    _ = try await perform(.messageTapback, tapback)
+  }
+
+  /// Changes the name a computer is shown by.
+  public func renameTunnelDevice(_ rename: TunnelDeviceRename) async throws {
+    _ = try await perform(.tunnelDeviceRename, rename)
   }
 
   /// Removes a computer and its calls.
@@ -403,16 +456,36 @@ extension HarmonyConnection {
   /// answers the HSR answer's bytes, once that machine has run it
   /// (PLUGIN_ARCHITECTURE.md, Calls on another machine).
   ///
+  /// - Parameter source: The call whose script forwards the request. The
+  ///   forwarded call is made for whoever that call was made for; with nil
+  ///   it is made for nobody the other machine can establish.
   /// - Throws: ``TunnelRelayError`` when the machine is offline, does not
   ///   answer within `timeout` plus 60 seconds, or answers what is not an
   ///   HSR answer; the mutation's refusal otherwise.
   public func relayToMachine(
-    _ machine: String, request: Data, conversation: String?, timeout: Int64, now: @Sendable () -> Int64
+    _ machine: String, request: Data, conversation: String?, source: String? = nil, timeout: Int64,
+    now: @Sendable () -> Int64
   ) async throws -> Data {
     let call = UUID().uuidString.lowercased()
     _ = try await perform(.tunnelRelay, TunnelRelay(
-      call: call, machine: machine, conversation: conversation, request: request, timeout: timeout, at: now()))
-    let deadline = ContinuousClock.now + .seconds(timeout + 60)
+      call: call, machine: machine, conversation: conversation, request: request, timeout: timeout, at: now(),
+      source: source))
+    return try await hostAnswer(to: call, on: machine, within: .seconds(timeout + 60))
+  }
+
+  /// Queues a listing of a folder on `device` (``folders(on:machine:in:)``).
+  func listFolders(_ listing: TunnelFolderList) async throws {
+    _ = try await perform(.tunnelFolders, listing)
+  }
+
+  /// Queues the call of a button in a shown list (``press(_:)``).
+  func queuePress(_ press: ShownActionPress) async throws {
+    _ = try await perform(.tunnelShownPress, press)
+  }
+
+  /// The answer of forwarded call `call`, once its computer finished it.
+  func hostAnswer(to call: String, on machine: String, within: Duration) async throws -> Data {
+    let deadline = ContinuousClock.now + within
     return try await withThrowingTaskGroup(of: Data?.self) { group in
       group.addTask {
         for try await snapshot in self.tunnelCall(call).values {
@@ -466,6 +539,7 @@ extension HarmonyConnection {
     registrations += 1
     defer { endRegistration() }
     let number: Number
+    LiveSnapshots.noteWrite()
     do { number = try await replica.mutate(name: name.rawValue, arguments: encoded) } catch {
       note(error)
       throw error

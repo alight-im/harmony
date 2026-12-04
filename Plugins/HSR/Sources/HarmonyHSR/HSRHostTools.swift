@@ -1,5 +1,6 @@
 #if os(macOS) || os(Linux)
 import Foundation
+import HarmonyLocations
 import HSRAppPackage
 
 /// The executables installed Apps declare in `HostTools`, and whether this
@@ -10,7 +11,7 @@ import HSRAppPackage
 public enum HSRHostTools {
   /// The executable the host process router would use, or nil when absent.
   public static func locate(_ name: String) -> URL? {
-    locate(name, in: HSRLoginEnvironment.path, environment: ProcessInfo.processInfo.environment, home: .homeDirectory)
+    locate(name, in: HSRLoginEnvironment.path, environment: ProcessInfo.processInfo.environment, home: HarmonyLocations.home)
   }
 
   static func locate(_ name: String, in folders: [String], environment: [String: String], home: URL) -> URL? {
@@ -23,7 +24,7 @@ public enum HSRHostTools {
     }
     let special: (variable: String, installed: String)?
     switch name {
-    case "harmony": special = ("HARMONY_CLI_EXECUTABLE", ".local/share/harmony-cli/harmony")
+    case "harmony": special = ("HARMONY_CLI_EXECUTABLE", ".local/share/\(HarmonyLocations.commandName)/harmony")
     case "cairn": special = ("HARMONY_CAIRN_EXECUTABLE", "Applications/Cairn.app/Contents/Helpers/cairn")
     default: special = nil
     }

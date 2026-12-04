@@ -9,10 +9,22 @@ enum HookMutations {
 
   static let review = MutationFunction(name: HarmonyMutationName.hookReview.rawValue) { run, caller, arguments in
     let grant = try caller.hookGrant
-    guard grant.scopes.contains(HookGrant.reviewScope) else {
-      throw FunctionFailure.refused("hook-scope: the token does not grant \(HookGrant.reviewScope)")
+    guard grant.scopes == [HookGrant.reviewScope] else {
+      throw FunctionFailure.refused("hook-scope: a review requires only \(HookGrant.reviewScope)")
+    }
+    guard grant.actor == "cairn", let organization = grant.organization, !organization.isEmpty,
+          let seat = grant.seat, !seat.isEmpty else {
+      throw FunctionFailure.refused("hook-scope: a review requires a Cairn delegation through an organization seat")
     }
     let request = try Check.arguments(HookReviewRequest.self, from: arguments)
+    if let writer = request.writer {
+      guard !writer.isEmpty, writer.count <= 200 else { throw FunctionFailure.refused("invalid writer") }
+    }
+    if let sensitive = request.sensitive {
+      guard sensitive.count <= 50, sensitive.allSatisfy({ !$0.isEmpty && $0.count <= ReviewMutations.longestName }) else {
+        throw FunctionFailure.refused("invalid sensitive paths")
+      }
+    }
     guard !request.hook.isEmpty, request.hook.count <= longestHook else { throw FunctionFailure.refused("invalid hook") }
     try Check.id(request.review, "review")
     for (name, value) in [("system", request.system), ("repository", request.repository), ("change", request.change), ("revision", request.revision)] {
@@ -21,7 +33,7 @@ enum HookMutations {
     guard request.system == grant.actor else {
       throw FunctionFailure.refused("hook-scope: \(grant.actor) cannot ask for reviews in \(request.system)")
     }
-    guard grant.resource == "arn:alight:\(request.system):\(grant.organization ?? ""):repository/\(request.repository)" else {
+    guard grant.resource == "arn:alight:\(request.system):\(organization):repository/\(request.repository)" else {
       throw FunctionFailure.refused("hook-scope: the token is for \(grant.resource), not repository \(request.repository)")
     }
     guard request.callback.url.hasPrefix("https://") || request.callback.url.hasPrefix("http://localhost"),
@@ -53,20 +65,37 @@ enum HookMutations {
       try await rows.save(older)
     }
 
-    let saved = try await rows.find(ReviewSettingsRecord.Key(owner: owner))
-    let preferences = try await rows.find(PreferencesRecord.Key(owner: owner))
-    guard let settings = saved ?? ReviewSettingsRecord.defaults(owner: owner, preferences: preferences) else {
-      throw FunctionFailure.refused("no-review-settings: choose the review models in Harmony's Settings, Code Review, first")
+    // The person's settings for the calling app decide; what they did not
+    // pick by hand is chosen from the catalog's qualities.
+    let linked = try await rows.find(LinkedAppSettingsRecord.Key(owner: owner, app: grant.actor))
+    let sensitive = request.sensitive.map { !$0.isEmpty } == true
+    if let linked, linked.usageShare <= 0 {
+      throw FunctionFailure.refused("usage-limit: \(grant.actor) may use none of your limits (Harmony's Settings, Linked apps, \(grant.actor))")
     }
-    guard let folder = settings.folder,
+    guard let chosen = ReviewModelSelection.choose(
+      from: ReviewModelSelection.candidates(in: try await rows.all(ProviderRecord.self)),
+      reviewers: linked?.pick(feature: HookGrant.reviewFeature, part: LinkedAppParts.reviewers),
+      final: linked?.pick(feature: HookGrant.reviewFeature, part: LinkedAppParts.finalReviewer)?.first,
+      writer: request.writer, sensitive: sensitive, avoidWriter: request.avoidWriter != false)
+    else {
+      throw FunctionFailure.refused("no-review-models: no model that can review code is signed in; add a model login in Harmony's Settings, or pick the models in Settings, Linked apps, \(grant.actor)")
+    }
+    guard ReviewSettingsRecord.reviewerCounts.contains(chosen.reviewers.count) else {
+      throw FunctionFailure.refused("no-review-models: a review has one to five reviewers")
+    }
+    let ownFolder = try await rows.find(ReviewSettingsRecord.Key(owner: owner))?.folder
+    guard let folder = linked?.folder ?? ownFolder,
       try await rows.find(WorkFolderRecord.Key(owner: owner, folder: folder))?.device != nil
-    else { throw FunctionFailure.refused("no-work-folder: choose a Work folder on a computer in Harmony's Settings, Code Review, first") }
+    else { throw FunctionFailure.refused("no-work-folder: choose a Work folder on a computer in Harmony's Settings, Linked apps, \(grant.actor), first") }
+    let settings = ReviewSettingsRecord(owner: owner, reviewers: chosen.reviewers, judge: chosen.final, folder: folder, updated: request.at)
     guard try await rows.find(CodeReviewRecord.Key(owner: owner, review: request.review)) == nil else {
       throw FunctionFailure.refused("review already exists")
     }
     var review = CodeReviewRecord(
       owner: owner, review: request.review, reference: request.reference, settings: settings, folder: folder, at: request.at)
-    review.origin = HookOrigin(hook: request.hook, actor: grant.actor, subject: grant.subject, organization: grant.organization, seat: grant.seat)
+    review.origin = HookOrigin(
+      hook: request.hook, actor: grant.actor, subject: grant.subject, organization: grant.organization, seat: grant.seat,
+      writer: request.writer, sensitive: sensitive ? request.sensitive : nil)
     try await rows.save(review)
     try await rows.save(HookRequestRecord(
       owner: owner, hook: request.hook, actor: grant.actor, kind: "review", review: request.review,

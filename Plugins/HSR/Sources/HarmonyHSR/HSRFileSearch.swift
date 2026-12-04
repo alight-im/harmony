@@ -13,10 +13,15 @@
 /// Options are modifiers rather than labeled arguments so their order never
 /// matters. Without modifiers it searches every text file of the Work folder
 /// for the literal pattern, case-insensitively unless the pattern has an
-/// uppercase letter, and returns at most 50 matching lines (`total` is
-/// exact either way). Binary files (a NUL byte in their first 8 KB), invalid
-/// UTF-8, files not on this disk, and symlinks leaving the Work folder are
-/// skipped. Match and context lines are clipped to 200 characters.
+/// uppercase letter, and returns at most 50 matching lines (`total` still
+/// counts them all). Binary files (a NUL byte in their first 8 KB), invalid
+/// UTF-8 and symlinks leaving the Work folder are skipped. Folders and files
+/// that cannot be read, files whose content is not on this disk, and what 45
+/// seconds were not enough for do not end the search: the result's
+/// `unsearched` says what was passed over. Folders are looked into level by
+/// level, so a search of a large folder covers what is near its top; name the
+/// folder with ``in(_:)`` to cover it fully. Match and context lines are
+/// clipped to 200 characters.
 public struct HSRFileSearch: Sendable {
   let files: HSRFileSystem
   var request: HSRFileSearchRequest

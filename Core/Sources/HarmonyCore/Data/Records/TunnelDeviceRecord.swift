@@ -28,12 +28,27 @@ public struct TunnelDeviceRecord: Codable, Sendable, Equatable {
   /// running the standalone tunnel (docs/DATA.md, Where a conversation
   /// works); nil for every other computer.
   public var cloud: Bool?
+  /// Whether its agent makes mounts, from its last heartbeat, and the ones
+  /// it kept, each with why (docs/DATA.md, Mounts).
+  public var mounts: Bool?
+  public var keptMounts: [String]?
+  /// Whether its agent limits what a Bot may do there, from its last
+  /// heartbeat: a Bot is given no other computer (docs/DATA.md, Bots).
+  public var limitsBots: Bool?
+
+  /// Whether its agent reaches custom endpoints, from its last heartbeat.
+  public var customEndpoints: Bool?
 
   public init(
     owner: String, device: String, name: String, platform: TunnelPlatform, keyHash: String,
     seen: Int64? = nil, created: Int64, hostTools: [String]? = nil, missingTools: [String]? = nil,
-    cloud: Bool? = nil
+    cloud: Bool? = nil, mounts: Bool? = nil, keptMounts: [String]? = nil,
+    limitsBots: Bool? = nil, customEndpoints: Bool? = nil
   ) {
+    self.customEndpoints = customEndpoints
+    self.limitsBots = limitsBots
+    self.mounts = mounts
+    self.keptMounts = keptMounts
     self.cloud = cloud
     self.hostTools = hostTools
     self.missingTools = missingTools

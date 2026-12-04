@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 // Alight Build's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): runs
@@ -7,7 +11,7 @@ import HarmonyHSR
 HarmonyHSRPlugin.run { request in
   let input = try HSRWire.decode(HSRAlightBuildRequest.self, from: request.payload)
   let invocation = try AlightBuildInvocation.make(operation: request.operation, request: input)
-  return try HSRWire.encode(HSRProcess.run("alight", invocation.arguments, timeoutSeconds: invocation.timeoutSeconds))
+  return try HSRWire.encode(HSRProcess.run("alight", invocation.arguments, timeoutSeconds: invocation.timeoutSeconds, readOnly: request.operation == "list"))
 }
 
 /// The `alight` arguments of an operation and how long it may run.

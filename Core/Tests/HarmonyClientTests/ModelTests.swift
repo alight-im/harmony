@@ -38,7 +38,7 @@ struct ModelTests {
       try await until { model.conversation?.unread == false }
 
       // Editing the first message makes a second version.
-      #expect(await model.edit(user, to: "hey") == true)
+      #expect(await model.edit(user, to: "hey", attachments: user.attachments) == true)
       try await until { model.messages.map(\.text) == ["hey"] }
       #expect(model.messages[0].position.versions.count == 2)
       #expect(model.messages[0].position.index == 1)
@@ -124,6 +124,31 @@ struct ModelTests {
       try await until { model.sections.recent.count == saved.count }
       #expect(model.sections.recent.map(\.conversation) == saved.reversed().map(\.0))
       #expect(Set(model.sections.recent.map(\.kind)) == [.chat, .work])
+    }
+  }
+
+  @Test("an opened sub-agent stays out of the list", .timeLimit(.minutes(1)))
+  func openedSubagentIsUnlisted() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    try await harness.server.change { run in
+      let rows = HarmonyRows(run)
+      for id in ["detective", "main"] {
+        var record = ConversationRecord(
+          owner: ClientHarness.account, conversation: id, title: id, created: ClientHarness.at, updated: ClientHarness.at)
+        if id == "detective" { record.parent = "main" }
+        try await rows.save(record)
+      }
+    }
+    let list = ConversationListModel(connection: harness.connection)
+    let opened = ConversationModel(id: "detective", connection: harness.connection)
+    try await harness.running(alongside: [{ await list.run() }, { await opened.run() }]) {
+      try await harness.connection.trackConversation("detective")
+      try await until { opened.conversation?.parent == "main" && list.isSynced }
+      // Followed after the sub-agent, so its row arrives after it.
+      try await harness.connection.trackConversation("main")
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(list.conversations.map(\.conversation) == ["main"])
     }
   }
 

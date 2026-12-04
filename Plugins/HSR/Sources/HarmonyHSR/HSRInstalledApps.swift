@@ -1,5 +1,6 @@
 #if os(macOS) || os(Linux)
 import Foundation
+import HarmonyLocations
 import HSRAppPackage
 
 /// The Apps installed on this computer: the `.hsr` files in its plugins
@@ -14,8 +15,8 @@ public enum HSRInstalledApps {
       return [URL(filePath: configured, directoryHint: .isDirectory)]
     }
     return [
-      URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
-        .appending(path: ".harmony/plugins", directoryHint: .isDirectory)
+      HarmonyLocations.state(in: HarmonyLocations.home)
+        .appending(path: "plugins", directoryHint: .isDirectory)
     ]
   }
 
@@ -30,17 +31,35 @@ public enum HSRInstalledApps {
     public var hostTools: [String] = []
   }
 
-  /// The script interfaces of the Apps installed in `directories`, by App
-  /// id; Apps without one are left out.
-  ///
-  /// - Throws: When a `.hsr` there cannot be read or is invalid, naming it.
-  public static func interfaces(in directories: [URL]) throws -> [Interface] {
-    var found: [String: Interface] = [:]
-    for file in try files(in: directories) {
-      guard let interface = try interface(of: file), found[interface.app] == nil else { continue }
-      found[interface.app] = interface
+  /// What reading the installed Apps found. An App that cannot be read is
+  /// left out and named, and never takes the others away.
+  public struct Reading: Sendable, Equatable {
+    /// The script interfaces, by App id; Apps without one are left out.
+    public private(set) var interfaces: [Interface] = []
+    /// The files that could not be read, in the order they were met.
+    public private(set) var unreadable: [HSRInstalledAppsError] = []
+
+    public init() {}
+
+    /// Adds what reading one file gave; the first file of an App counts.
+    mutating func add(_ file: Result<Interface?, HSRInstalledAppsError>) {
+      switch file {
+      case .success(let interface):
+        guard let interface, !interfaces.contains(where: { $0.app == interface.app }) else { return }
+        let place = interfaces.firstIndex { interface.app < $0.app } ?? interfaces.endIndex
+        interfaces.insert(interface, at: place)
+      case .failure(let error): unreadable.append(error)
+      }
     }
-    return found.values.sorted { $0.app < $1.app }
+  }
+
+  /// Reads the Apps installed in `directories`.
+  ///
+  /// - Throws: When a folder cannot be listed.
+  public static func read(in directories: [URL]) throws -> Reading {
+    var reading = Reading()
+    for file in try files(in: directories) { reading.add(interface(of: file)) }
+    return reading
   }
 
   /// The `.hsr` files in `directories`, by name.
@@ -54,27 +73,35 @@ public enum HSRInstalledApps {
     return files
   }
 
-  /// The script interface of the App in `file`; nil when it has none.
-  ///
-  /// - Throws: When the file cannot be read or is invalid, naming it.
-  public static func interface(of file: URL) throws -> Interface? {
-    let package: HSRAppPackage
+  /// The script interface of the App in `file`, nil when it has none; a
+  /// failure names the file and why it cannot be read or is invalid.
+  static func interface(of file: URL) -> Result<Interface?, HSRInstalledAppsError> {
     do {
-      package = try HSRPluginRegistry.read(file)
+      let package = try HSRPluginRegistry.read(file)
+      return .success(
+        package.scriptInterface.map {
+          Interface(
+            app: package.id, name: package.name, summary: package.summary, interface: $0,
+            hostTools: package.hostTools ?? [])
+        })
+    } catch let error as HSRAppPackageError {
+      return .failure(.unreadable(file.lastPathComponent, error.errorDescription ?? "\(error)"))
     } catch {
-      throw HSRInstalledAppsError.unreadable(file.lastPathComponent, "\(error)")
-    }
-    return package.scriptInterface.map {
-      Interface(
-        app: package.id, name: package.name, summary: package.summary, interface: $0,
-        hostTools: package.hostTools ?? [])
+      return .failure(.unreadable(file.lastPathComponent, "\(error)"))
     }
   }
 }
 
-/// Why the installed Apps could not be read.
+/// Why an installed App could not be read.
 public enum HSRInstalledAppsError: Error, Equatable, Sendable, LocalizedError {
   case unreadable(String, String)
+
+  /// The name of the App's file.
+  public var file: String {
+    switch self {
+    case .unreadable(let file, _): file
+    }
+  }
 
   public var errorDescription: String? {
     switch self {

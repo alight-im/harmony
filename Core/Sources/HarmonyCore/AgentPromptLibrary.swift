@@ -11,6 +11,8 @@ public struct AgentPromptLibrary: Sendable {
   public static let defaultAgentSection = "agent"
 
   /// What every reply tool's added `description` argument asks the model for.
+  /// The whole of the instructions for a model too small for the others.
+  public static let smallContextSection = "agent.small-context"
   public static let toolCallDescriptionSection = "tool-call.description"
 
   /// Markdown heading of the paragraph that gives the model a project's
@@ -24,14 +26,27 @@ public struct AgentPromptLibrary: Sendable {
   public static let bashSection = "agent.bash"
   public static let loadedToolsSection = "agent.loaded-tools"
   public static let machinesSection = "agent.machines"
+  public static let workUpdateSection = "agent.work-update"
+  public static let cutOffContinueSection = "agent.cut-off-continue"
   public static let compactedSummarySection = "agent.compacted-summary"
+  /// The brief instructions of the light version of a reply.
+  public static let lightSection = "agent.light"
+  /// Its brief memory rules, around the main profile alone.
+  public static let lightMemorySection = "agent.light-memory"
+  /// What a Work folder's `AGENTS.md` and skills say: value `content`, built
+  /// from the sections under it.
+  public static let folderInstructionsSection = "agent.folder-instructions"
   public static let subagentSection = "agent.subagent"
+  /// Where a sub-agent with a mount of its own works: value `path`.
+  public static let subagentMountSection = "agent.subagent-mount"
   /// One event that is not the person's message (a sub-agent report, a
   /// monitor's output or end, a workspace sync), as the model reads it:
   /// values `kind` and `text` (docs/DATA.md, Conversation events).
   public static let eventSection = "agent.event"
   /// The user turn a reply continues with once its chat has switched to
   /// Work (docs/DATA.md, Chats that switch to Work).
+  /// What a reply that goes on from a failed one is told.
+  public static let failedReplyContinueSection = "agent.failed-reply-continue"
   public static let workSwitchContinueSection = "agent.work-switch-continue"
 
   /// Markdown heading of the memory instructions, the profile and the index of
@@ -42,6 +57,11 @@ public struct AgentPromptLibrary: Sendable {
   /// the index of work pages, which take `agent.memory`'s place in a Work
   /// conversation (docs/DATA.md, Work memory).
   public static let workMemorySection = "agent.work-memory"
+
+  /// Markdown heading of how the person wants to be talked to, which every
+  /// reply follows; it comes after the agent section
+  /// (``ConversationInstructions``).
+  public static let conversationInstructionsSection = "agent.conversation-instructions"
 
   /// Markdown heading of the part of the instructions that belongs to one
   /// conversation (its project and summary), which follows the agent
@@ -125,28 +145,24 @@ public struct AgentPromptLibrary: Sendable {
     self.sections = parsed
   }
 
-  /// Reads the Markdown resource shipped with the HarmonyCore Swift package.
+  /// Reads `AgentPrompts.md`, which is built into the program.
   public static func loadBundled() throws -> AgentPromptLibrary {
-    try loadBundled(named: "AgentPrompts")
+    try embedded(PackageResources.AgentPrompts_md)
   }
 
   /// Reads the memory librarian's prompts, `MemoryPrompts.md`, whose
   /// sections start at level-one headings.
   public static func loadMemoryPrompts() throws -> AgentPromptLibrary {
-    try loadBundled(named: "MemoryPrompts", heading: "# ")
+    try embedded(PackageResources.MemoryPrompts_md, heading: "# ")
   }
 
   /// The code review sessions' prompts (docs/REVIEW.md, The pipeline).
   public static func loadReviewPrompts() throws -> AgentPromptLibrary {
-    try loadBundled(named: "ReviewPrompts")
+    try embedded(PackageResources.ReviewPrompts_md)
   }
 
-  private static func loadBundled(named name: String, heading: String = "## ") throws -> AgentPromptLibrary {
-    guard let url = Bundle.module.url(forResource: name, withExtension: "md") else {
-      throw AgentHarnessError.missingPromptResource
-    }
-    let markdown = try String(contentsOf: url, encoding: .utf8)
-    return try AgentPromptLibrary(markdown: markdown, heading: heading)
+  private static func embedded(_ markdown: [UInt8], heading: String = "## ") throws -> AgentPromptLibrary {
+    try AgentPromptLibrary(markdown: String(decoding: markdown, as: UTF8.self), heading: heading)
   }
 
   /// Returns a prompt section after replacing its runtime placeholders.

@@ -30,9 +30,28 @@ public struct HSRAgents: Sendable {
   /// `HSR.models(matching:)` finds it) only when the person asked for
   /// another. Set `effort` only when the person asked for one: without it
   /// the sub-agent takes yours when its model has it, else its model's
-  /// default. Answers the sub-agent's id.
-  public func spawn(name: String, task: String, model: String? = nil, effort: String? = nil) throws -> String {
-    try call("agents.spawn", HSRAgentRequest(name: name, text: task, model: model, effort: effort), as: String.self)
+  /// default. It works in a mount of its own that starts with your local
+  /// changes, unless the account turned that off; `sharesFolder` true puts it
+  /// in your folder, false gives it a mount. Answers the sub-agent's id.
+  public func spawn(
+    name: String, task: String, model: String? = nil, effort: String? = nil, sharesFolder: Bool? = nil
+  ) throws -> String {
+    try call(
+      "agents.spawn",
+      HSRAgentRequest(name: name, text: task, model: model, effort: effort, sharesFolder: sharesFolder),
+      as: String.self)
+  }
+
+  /// The files in sub-agent `agent`'s own mount that differ from your folder,
+  /// deleted ones included, as paths in the folder.
+  public func changes(_ agent: String) throws -> [String] {
+    try call("agents.changes", HSRAgentRequest(agent: agent), as: [String].self)
+  }
+
+  /// The text of `path` in sub-agent `agent`'s own mount; nil when it is not
+  /// there.
+  public func read(_ agent: String, _ path: String) throws -> String? {
+    try call("agents.read", HSRAgentRequest(agent: agent, text: path), as: String?.self)
   }
 
   /// Waits until sub-agent `agent` is idle or `seconds` pass (30 by

@@ -1,6 +1,8 @@
 #if os(macOS) || os(Linux)
 import Foundation
 import KwiftLog
+import HarmonyLocations
+import HSRScriptPackage
 
 /// Compiles only the submitted Swift script with SwiftPM's debug settings.
 /// The HSR SDK source is copied to the cache once and SwiftPM keeps its object
@@ -14,9 +16,10 @@ public actor HSRScriptCompiler {
   private let swiftExecutable: URL?
   /// Where the installed Apps whose modules scripts import are.
   let pluginDirectories: [URL]
-  /// The installed Apps' interfaces by file, with the size and time they
-  /// were read at (``installedInterfaces()``).
-  var interfaceCache: [String: (stamp: String, interface: HSRInstalledApps.Interface?)] = [:]
+  /// What reading each installed App's file gave, with the size and time it
+  /// was read at (``installedApps()``).
+  var interfaceCache: [String: (stamp: String, interface: Result<HSRInstalledApps.Interface?, HSRInstalledAppsError>)] =
+    [:]
   private let setupError: HSRScriptCompilerError?
   private var building = false
   private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -105,6 +108,9 @@ public actor HSRScriptCompiler {
     guard source.utf8.count <= Self.maximumSourceBytes else {
       throw HSRScriptCompilerError.sourceTooLarge(source.utf8.count)
     }
+    // Only `Show` leaves a script (PLUGIN_ARCHITECTURE.md, Showing results).
+    let printing = HSRScriptOutputCheck.uses(in: source)
+    guard printing.isEmpty else { throw HSRScriptCompilerError.printsOutput(printing.map { "line \($0.line): `\($0.name)`" }) }
     let stamp = Self.hash(Self.buildStamp)
     // A script importing installed Apps' modules (`import HSRCairn`) links
     // them, each written from its App's interface and compiled the first
@@ -429,6 +435,7 @@ public actor HSRScriptCompiler {
       products.appending(path: "\(module).objlib/args.resp").path(percentEncoded: false)
     }
     guard FileManager.default.fileExists(atPath: responseFile("HarmonyHSR")),
+      FileManager.default.fileExists(atPath: responseFile("KtenCore")),
       FileManager.default.fileExists(atPath: responseFile("Kten")),
       FileManager.default.fileExists(atPath: responseFile("HSRICUData")),
       let sdk = Self.wasmSDKRoot(),
@@ -437,7 +444,7 @@ public actor HSRScriptCompiler {
     else { return nil }
     let wasi = sdk.appending(path: "WASI.sdk").path(percentEncoded: false)
     let resources = sdk.appending(path: "swift.xctoolchain/usr/lib/swift_static").path(percentEncoded: false)
-    let objects = ["HarmonyHSR", "Kten", "HSRICUData"]
+    let objects = ["HarmonyHSR", "Kten", "KtenCore", "HSRICUData"]
     return (
       swiftc,
       { main, output in
@@ -496,7 +503,7 @@ public actor HSRScriptCompiler {
 
   /// The WebAssembly Swift SDK's target folder, where SwiftPM installed it.
   private static func wasmSDKRoot() -> URL? {
-    let home = URL(filePath: NSHomeDirectory(), directoryHint: .isDirectory)
+    let home = HarmonyLocations.home
     let bundles = [
       home.appending(path: "Library/org.swift.swiftpm/swift-sdks"),
       home.appending(path: ".swiftpm/swift-sdks"),
@@ -539,7 +546,7 @@ public actor HSRScriptCompiler {
     }
     try log.close()
     guard process.terminationStatus == 0 else {
-      throw HSRScriptCompilerError.buildFailed(process.terminationStatus, try Self.tail(of: logURL))
+      throw HSRScriptCompilerError.buildFailed(process.terminationStatus, try explained(Self.tail(of: logURL)))
     }
   }
 
@@ -547,33 +554,6 @@ public actor HSRScriptCompiler {
   /// `failure`, and answers the error to throw.
   private static func close(_ log: FileHandle, after failure: any Error) -> any Error {
     HSRCleanup.error(after: failure, doing: "closing the compiler log") { try log.close() }
-  }
-
-  /// The first line of every `HarmonyHSR` file that is part of the script
-  /// SDK, the module every script imports.
-  public static let scriptSDKMarker = "// HSR script SDK"
-
-  /// The `HarmonyHSR` files, relative to `sourceRoot`, whose first line is
-  /// ``scriptSDKMarker``.
-  static func scriptSDKFiles(in sourceRoot: URL) throws -> [String] {
-    let names = try FileManager.default.contentsOfDirectory(atPath: sourceRoot.path(percentEncoded: false))
-      .filter { $0.hasSuffix(".swift") }.sorted()
-    return try names.filter { name in
-      let handle = try FileHandle(forReadingFrom: sourceRoot.appending(path: name))
-      defer {
-        do { try handle.close() } catch {
-          FileHandle.standardError.write(Data("HSR: closing \(name) failed: \(error)\n".utf8))
-        }
-      }
-      let head = try handle.read(upToCount: scriptSDKMarker.utf8.count) ?? Data()
-      return String(decoding: head, as: UTF8.self) == scriptSDKMarker
-    }
-  }
-
-  /// The Swift files of the module folder `root`, sorted.
-  static func swiftFiles(in root: URL) throws -> [String] {
-    try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))
-      .filter { $0.hasSuffix(".swift") }.sorted()
   }
 
   /// Writes the script package's SDK sources and manifest where they
@@ -585,25 +565,17 @@ public actor HSRScriptCompiler {
     let sources = packageDirectory.appending(path: "Sources")
     let executable = sources.appending(path: "HarmonyScript")
     try FileManager.default.createDirectory(at: executable, withIntermediateDirectories: true)
-    let sourceRoot = Self.packageRoot.appending(path: "Sources/HarmonyHSR")
     // The base SDK is one module, every file of `HarmonyHSR` that says it
-    // belongs to it (``scriptSDKMarker``), so a new script-facing file is
-    // never left out. Apps' modules are written from their interfaces.
-    let supportRoot = Self.packageRoot.appending(path: "ScriptSupport")
-    // Kten, the encoding of HSR's calls (``HSRWire``), from the same
-    // package the HSR package depends on.
-    let ktenRoot = Self.packageRoot.appending(path: "../../../../swift-packages/kten/Sources/Kten").standardizedFileURL
-    let modules: [(name: String, root: URL, files: [String])] = [
-      ("HarmonyHSR", sourceRoot, try Self.scriptSDKFiles(in: sourceRoot)),
-      ("Kten", ktenRoot, try Self.swiftFiles(in: ktenRoot)),
-      // ICU's data, empty: scripts keep Foundation without 34 MB of locales.
-      ("HSRICUData", supportRoot.appending(path: "HSRICUData"), ["HSRICUData.c", "include/HSRICUData.h"]),
-    ]
+    // belongs to it, so a new script-facing file is never left out; Kten is
+    // the encoding of HSR's calls (``HSRWire``). ICU's data is reduced:
+    // scripts keep Foundation without 34 MB of locales. Apps' modules are
+    // written from their interfaces.
+    let modules = Dictionary(grouping: HSRScriptPackageFile.all, by: \.module)
     // A file the SDK or Kten no longer has must not stay in the package.
-    for module in modules where module.name != "HSRICUData" {
-      let folder = sources.appending(path: module.name, directoryHint: .isDirectory)
+    for (module, files) in modules where module != "HSRICUData" {
+      let folder = sources.appending(path: module, directoryHint: .isDirectory)
       guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { continue }
-      let wanted = Set(module.files)
+      let wanted = Set(files.map(\.path))
       for name in try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) where !wanted.contains(name) {
         try FileManager.default.removeItem(at: folder.appending(path: name))
         changed = true
@@ -611,17 +583,17 @@ public actor HSRScriptCompiler {
     }
     // Only these modules are the package's: plugin modules earlier builds
     // copied from Harmony's own sources go.
-    let targets: Set<String> = ["HarmonyHSR", "Kten", "HSRICUData", "HarmonyScript"]
+    let targets = Set(modules.keys).union(["HarmonyScript"])
     for name in try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false))
     where !targets.contains(name) {
       try FileManager.default.removeItem(at: sources.appending(path: name))
       changed = true
     }
-    for module in modules {
-      let directory = sources.appending(path: module.name)
-      for name in module.files {
-        let bytes = try Data(contentsOf: module.root.appending(path: name))
-        let destination = directory.appending(path: name)
+    for (module, files) in modules {
+      let directory = sources.appending(path: module)
+      for file in files {
+        let bytes = file.contents
+        let destination = directory.appending(path: file.path)
         try FileManager.default.createDirectory(
           at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)),
@@ -647,7 +619,8 @@ public actor HSRScriptCompiler {
       let package = Package(
         name: "HarmonyScript",
         targets: [
-          .target(name: "Kten"),
+          .target(name: "KtenCore"),
+          .target(name: "Kten", dependencies: ["KtenCore"]),
           .target(name: "HarmonyHSR", dependencies: ["Kten"], swiftSettings: [.enableExperimentalFeature("Extern")]),
           .target(name: "HSRICUData"),
           .executableTarget(
@@ -700,23 +673,16 @@ public actor HSRScriptCompiler {
     else { waiters.removeFirst().resume() }
   }
 
-  private static var packageRoot: URL {
-    URL(fileURLWithPath: #filePath)
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-      .deletingLastPathComponent()
-  }
-
   /// Where HSR keeps what it builds on this computer: the script package,
   /// its modules and Wasmtime's builds (PLUGIN_ARCHITECTURE.md, Engine).
   static func cacheDirectory() -> URL? {
     #if os(Linux)
       let cacheHome = ProcessInfo.processInfo.environment["XDG_CACHE_HOME"]
-        ?? URL(filePath: NSHomeDirectory()).appending(path: ".cache", directoryHint: .isDirectory).path
-      return URL(filePath: cacheHome).appending(path: "Harmony/HSR", directoryHint: .isDirectory)
+        ?? HarmonyLocations.home.appending(path: ".cache", directoryHint: .isDirectory).path
+      return URL(filePath: cacheHome).appending(path: "\(HarmonyLocations.name)/HSR", directoryHint: .isDirectory)
     #else
     FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-      .appending(path: "Harmony/HSR")
+      .appending(path: "\(HarmonyLocations.name)/HSR")
     #endif
   }
 
@@ -779,6 +745,8 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
   case appModulesNeedSDK
   /// The system refused the script package's lock, with this `errno`.
   case packageNotLocked(Int32)
+  /// Where the script uses a printing function.
+  case printsOutput([String])
 
   public var errorDescription: String? {
     switch self {
@@ -796,6 +764,9 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
     case .packageNotLocked(let code):
       "Harmony could not reserve its script build folder: \(String(cString: strerror(code))). "
         + "Check that its cache folder can be written, then run the script again."
+    case .printsOutput(let uses):
+      "A script has no `print`, `debugPrint` or `dump` (\(uses.joined(separator: ", "))). Show values with `Show(value)`: "
+        + "the person sees it and you read it back. Add `.inChat()` for what answers the person."
     case .appModulesNeedSDK:
       "App modules need the swift-\(HSRScriptCompiler.swiftVersion)-RELEASE_wasm SDK and the prepared script package."
     }

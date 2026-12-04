@@ -44,10 +44,12 @@ harmony local status | logs | env           # a harmonyd on this computer, for t
 harmony server secrets list               # production harmonyd's keys in ACS Secrets
 ```
 
-Harmony's own Apps (HSR, Swift Tools, Cargo Tools, Cairn, Aven) build with
-`Plugins/Kit/scripts/build-harmony-apps.sh <version>`; the app carries none,
-every device downloads the enabled ones from the server. Paper, the pages
-editor, is not an App: it is native in the Harmony app.
+Build `hsr-package` from `Plugins/HSR`, then run
+`hsr-package build-apps Plugins/Kit [App folder names ...]` from this folder.
+Without names it packages the noninternal Apps. Set `HARMONY_WASM_SCRATCH`
+outside the checkout or use the temporary directory printed at startup.
+Devices download enabled Apps from the server. Paper, the pages editor,
+is built into Harmony.
 
 The server builds in release, the apps in debug. Run only the tests a change
 touches, `swift test --filter <Test>` in the package; CI runs every suite on

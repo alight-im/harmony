@@ -11,7 +11,6 @@
     <string key="Skill">Skill.md</string>
     <string key="Plugin">AWSHSR.wasm</string>
     <array key="CoreTools">
-        <string>HSRAWS.call</string>
         <string>HSRAWS.copy</string>
         <string>HSRAWS.presign</string>
         <string>HSRAWS.costSummary</string>

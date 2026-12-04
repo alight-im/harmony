@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 import HSRVersionControlAdapters
 
@@ -10,12 +14,12 @@ HSRVersionControlPlugin.run(
 ) { request in
   if request.operation == "stats" {
     let input = try HSRWire.decode(HSRCairnStatsRequest.self, from: request.payload)
-    let result = try HSRProcess.run("cairn", CairnArguments.statistics(input))
+    let result = try HSRProcess.run("cairn", CairnArguments.statistics(input), readOnly: true)
     return try HSRWire.encode(CairnPages.page(result, operation: "stats", page: input.page))
   }
   let input = try HSRWire.decode(HSRPackageRequest.self, from: request.payload)
   let arguments = try CairnArguments.arguments(for: request.operation, input)
-  let result = try HSRProcess.run("cairn", arguments)
+  let result = try HSRProcess.run("cairn", arguments, readOnly: CairnArguments.reads.contains(request.operation))
   return try HSRWire.encode(
     request.operation == "sync" ? result : CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
 }
@@ -40,6 +44,9 @@ enum CairnPages {
 
 /// The `cairn` argument arrays of the operations.
 enum CairnArguments {
+  /// The operations that only read.
+  static let reads: Set<String> = ["status", "diff", "changesets"]
+
   static func arguments(for operation: String, _ request: HSRPackageRequest) throws -> [String] {
     switch operation {
     case "status", "diff", "sync":

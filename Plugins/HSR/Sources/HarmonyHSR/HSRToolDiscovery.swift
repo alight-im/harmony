@@ -60,7 +60,7 @@ public struct HSRToolSearchAnswer: Codable, Sendable, Equatable {
   public static let limit = 30
 }
 
-/// The marker line `HSR.loadTools` prints, which the computer's agent takes
+/// The marker line `HSR.loadTools` writes, which the computer's agent takes
 /// out of the script's output and reports with the call's answer.
 public enum HSRLoadedToolsMarker {
   public static let prefix = "\u{1E}hsr-loaded-tools:"
@@ -68,10 +68,10 @@ public enum HSRLoadedToolsMarker {
 
 /// Tool discovery for a script (PLUGIN_ARCHITECTURE.md, Tool discovery).
 ///
-/// These print what they find, and why they failed, rather than throw: the
-/// model reads a script's output, and a call needs no `try`.
+/// These answer the model what they find, and why they failed, rather than
+/// throw, so a call needs no `try` and no ``Show``.
 extension HSR {
-  /// Prints the HSR functions and groups whose name or description holds
+  /// Answers the HSR functions and groups whose name or description holds
   /// every word of `query`, each with its header and description; a group
   /// is listed as one entry, loaded with ``loadTools(_:)`` by its name.
   public static func searchTools(_ query: String) {
@@ -90,7 +90,7 @@ extension HSR {
     }
   }
 
-  /// Prints the header and description of the function a script calls by
+  /// Answers the header and description of the function a script calls by
   /// `name`, or what the group `name` holds, without loading it.
   public static func describeTool(_ name: String) {
     do {
@@ -106,7 +106,7 @@ extension HSR {
   }
 
   /// Loads functions, or whole groups (`"HSRAWS.EC2"`), by name for the
-  /// rest of the conversation and prints each one's header (and a
+  /// rest of the conversation and answers each one's header (and a
   /// function's description); call them in a later script, importing their
   /// module. A name that is neither is reported and the others still load.
   public static func loadTools(_ names: [String]) {

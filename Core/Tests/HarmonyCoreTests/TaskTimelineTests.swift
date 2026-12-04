@@ -17,6 +17,7 @@ struct TaskTimelineTests {
     try await Self.subscribe("personal", harness: harness)
     let personal = try await harness.replica("personal")
     let work = try await harness.replica("work")
+    try await Self.pay(for: ["personal"], harness: harness)
     let send = SendMessage(command: "greet", conversation: BotRecord.chatConversationID,
       message: "one", parent: nil, text: "Hello", at: 100)
     _ = try await personal.mutate(name: HarmonyMutationName.send.rawValue, arguments: ValueEncoder().encode(send))
@@ -63,6 +64,7 @@ struct TaskTimelineTests {
     for owner in ["home", "office"] { try await Self.subscribe(owner, harness: harness) }
     let home = try await harness.replica("home")
     let office = try await harness.replica("office")
+    try await Self.pay(for: ["home", "office"], harness: harness)
     let text = String(repeating: "☀️⛅🌧", count: 8_000)
     for (account, body) in [(home, text), (office, "At work")] {
       let setup = BotSave(bot: BotRecord.chatID, kind: .chat, name: "Guide", instructions: "", enabled: true, at: 0)
@@ -91,6 +93,13 @@ struct TaskTimelineTests {
     }
     #expect(terms.isEmpty)
     await harness.close()
+  }
+
+  /// The Chat Bot comes with paid plans only.
+  private static func pay(for owners: [String], harness: SyncHarness) async throws {
+    try await harness.server.change { run in
+      for owner in owners { try await HarmonyRows(run).save(AccountRecord(owner: owner, tier: "pro", created: 1)) }
+    }
   }
 
   private static func history(_ replica: Replica, harness: SyncHarness, after: String? = nil) async throws -> BotHistoryPage {

@@ -37,7 +37,7 @@ extension HarmonyColumns {
           text("owner"), text("document"), number("version"), text("voice", optional: true),
           number("manualEdited", optional: true),
           number("updated", optional: true), document("backfill"), text("work", optional: true),
-          number("workVersion", optional: true),
+          number("workVersion", optional: true), text("conversationInstructions", optional: true),
         ],
         primaryKey: ["owner"]
       )

@@ -34,6 +34,8 @@ public final class MemoryModel {
 
   /// The profile as Markdown; empty while there is none.
   public var document: String { profile?.document ?? "" }
+  /// How the person wants to be talked to, as the librarian learned it.
+  public var conversationInstructions: String { profile?.conversationInstructions ?? "" }
   /// The state of the backfill over past conversations, if one ran.
   public var backfill: MemoryBackfill? { profile?.backfill }
 
@@ -52,23 +54,42 @@ public final class MemoryModel {
     do { try await subscription() } catch is CancellationError { return } catch { failure = error }
   }
 
+  private let liveProfile = LiveSnapshots()
+  private let liveMemories = LiveSnapshots()
+  private let livePages = LiveSnapshots()
+  private let liveHistory = LiveSnapshots()
   private func watchProfile() async throws {
     for try await snapshot in connection.memoryDocument() {
-      profile = snapshot.value
-      isSynced = snapshot.isSynced
+      let rows = snapshot.value.map { [LiveRow($0.document, $0.version)] } ?? []
+      liveProfile.apply(rows, isSynced: snapshot.isSynced) {
+        self.profile = snapshot.value
+        self.isSynced = snapshot.isSynced
+      }
     }
   }
 
   private func watchMemories() async throws {
-    for try await records in connection.memories().values { memories = records }
+    for try await snapshot in connection.memories() {
+      liveMemories.apply(snapshot.value.map { LiveRow($0.memory, $0.text) }, isSynced: snapshot.isSynced) {
+        self.memories = snapshot.value
+      }
+    }
   }
 
   private func watchPages() async throws {
-    for try await records in connection.memoryPages().values { pages = records }
+    for try await snapshot in connection.memoryPages() {
+      // The Bot's list leads.
+      let sorted = snapshot.value.filter(\.isBotList) + snapshot.value.filter { !$0.isBotList }
+      livePages.apply(sorted.map { LiveRow($0.page, $0.updated) }, isSynced: snapshot.isSynced) { self.pages = sorted }
+    }
   }
 
   private func watchHistory() async throws {
-    for try await records in connection.memoryHistory().values { history = records }
+    for try await snapshot in connection.memoryHistory() {
+      liveHistory.apply(snapshot.value.map { LiveRow($0.entry, $0.at) }, isSynced: snapshot.isSynced) {
+        self.history = snapshot.value
+      }
+    }
   }
 
   public func dismissFailure() { failure = nil }
@@ -79,6 +100,16 @@ public final class MemoryModel {
   @discardableResult
   public func saveProfile(_ document: String) async -> Bool {
     await attempt { try await connection.saveMemoryDocument(MemoryDocumentSave(document: document, at: minter.now())) }
+  }
+
+  /// Saves `instructions` as a hand edit of what the librarian learned about
+  /// how to talk with the person. Answers whether it was saved.
+  @discardableResult
+  public func saveConversationInstructions(_ instructions: String) async -> Bool {
+    await attempt {
+      try await connection.saveConversationInstructions(
+        ConversationInstructionsSave(instructions: instructions, at: minter.now()))
+    }
   }
 
   /// Deletes `memory`.

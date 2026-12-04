@@ -58,8 +58,8 @@ struct HSRCancellationTests {
       to: folder.appending(path: "big.txt"), atomically: true, encoding: .utf8)
 
     let script = """
-      print("starting the search")
-      print(try HSR.files.search("needle").in(".").limit(1).run().total)
+      Show("starting the search")
+      Show(try HSR.files.search("needle").in(".").limit(1).run().total)
       """
     let bytes = try await HSRScriptCompiler.shared.compile(script, timeoutSeconds: 600)
     let module = try HSRWasmModule(bytes: bytes)

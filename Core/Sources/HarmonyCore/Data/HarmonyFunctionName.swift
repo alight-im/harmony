@@ -22,6 +22,9 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case memoryHistory = "harmony-memory-history"
   case modelLogins = "harmony-model-logins"
   case modelLoginRequest = "harmony-model-login-request"
+  case endpointAddresses = "harmony-endpoint-addresses"
+  case modelEndpoints = "harmony-model-endpoints"
+  case modelEndpointRequest = "harmony-model-endpoint-request"
   case tunnelDevices = "harmony-tunnel-devices"
   /// The caller's Cloud computer: its sandbox's state and its tunnel.
   case cloud = "harmony-cloud"
@@ -32,6 +35,7 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case librarianAsk = "harmony-librarian-ask-state"
   case tunnelJobs = "harmony-tunnel-jobs"
   case subagents = "harmony-subagents"
+  case folderInstructions = "harmony-folder-instructions"
   case tunnelJob = "harmony-tunnel-job"
   /// The messages with every word searched for, newest first.
   case search = "harmony-search"
@@ -58,6 +62,9 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case codeReview = "harmony-code-review"
   /// The hooks other services called for the caller, newest first (docs/HOOKS.md).
   case hooks = "harmony-hooks"
+  case linkedApps = "harmony-linked-apps"
+  case linkedAppReviews = "harmony-linked-app-reviews"
+  case linkedAppUsage = "harmony-linked-app-usage"
   /// The caller's feedback reports, newest first (docs/CLI.md, Data).
   case feedbackReports = "harmony-feedback-reports"
   /// Raw rows of one of the caller's tables, secrets left out (docs/CLI.md, Data).
@@ -84,8 +91,12 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case conversationDismissFailure = "harmony-conversation-dismiss-failure"
   /// Records a title command: the worker names the conversation again.
   case conversationRetitle = "harmony-conversation-retitle"
+  /// Creates a chat of long messages to try the app with (docs/DATA.md, Test chats).
+  case testChatCreate = "harmony-test-chat-create"
   case send = "harmony-send"
   case stop = "harmony-stop"
+  /// Puts an emoji on a message's bubble, or takes it off.
+  case messageTapback = "harmony-message-tapback"
   case steer = "harmony-steer"
   case preferencesSave = "harmony-preferences-save"
   case artifactSave = "harmony-artifact-save"
@@ -105,6 +116,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case workFolderSave = "harmony-work-folder-save"
   case workFolderDelete = "harmony-work-folder-delete"
   case memoryDocumentSave = "harmony-memory-document-save"
+  /// A person's edit of the conversation instructions the librarian keeps.
+  case conversationInstructionsSave = "harmony-conversation-instructions-save"
   case memoryDelete = "harmony-memory-delete"
   case memoryPageSave = "harmony-memory-page-save"
   case memoryPageDelete = "harmony-memory-page-delete"
@@ -120,12 +133,17 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case publisherMembers = "harmony-publisher-members"
   case modelLoginStart = "harmony-model-login-start"
   case modelLoginKey = "harmony-model-login-key"
+  case modelEndpointAdd = "harmony-model-endpoint-add"
+  case modelEndpointContext = "harmony-model-endpoint-context"
+  case modelEndpointLight = "harmony-model-endpoint-light"
+  case modelEndpointRemove = "harmony-model-endpoint-remove"
   case modelLoginFinish = "harmony-model-login-finish"
   case modelLoginDelete = "harmony-model-login-delete"
   case modelLoginOrder = "harmony-model-login-order"
   case tunnelDeviceSave = "harmony-tunnel-device-save"
   /// Starts, pauses or deletes the caller's Cloud computer.
   case cloudSet = "harmony-cloud-set"
+  case tunnelDeviceRename = "harmony-tunnel-device-rename"
   case tunnelDeviceDelete = "harmony-tunnel-device-delete"
   case tunnelSeen = "harmony-tunnel-seen"
   case tunnelCallClaim = "harmony-tunnel-call-claim"
@@ -133,6 +151,10 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case tunnelCallProgress = "harmony-tunnel-call-progress"
   case tunnelJobStop = "harmony-tunnel-job-stop"
   case tunnelRelay = "harmony-tunnel-relay"
+  /// List a folder on one of the caller's computers.
+  case tunnelFolders = "harmony-tunnel-folders"
+  /// Makes the call of a button in a list a script showed.
+  case tunnelShownPress = "harmony-tunnel-shown-press"
   /// Queues a Swift script on one of the caller's computers, outside any
   /// conversation (docs/CLI.md, `harmony work run`).
   case tunnelScriptRun = "harmony-tunnel-script-run"
@@ -162,6 +184,7 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case reviewRequest = "harmony-review-request"
   /// Hook sessions only: a review another Alight service asked for (docs/HOOKS.md).
   case hookReview = "harmony-hook-review"
+  case linkedAppSave = "harmony-linked-app-save"
   /// Creates or changes one of the caller's bots (docs/BOTS.md, Definitions).
   case botSave = "harmony-bot-save"
   /// Edit the supplied fields on the latest saved Bot.
@@ -170,4 +193,6 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case botStart = "harmony-bot-start"
   /// Change an Agent Bot's timer.
   case botSchedule = "harmony-bot-schedule"
+  /// Choose the computer the Chat Bot runs on, or none.
+  case botComputer = "harmony-bot-computer"
 }

@@ -1,7 +1,7 @@
 #if os(macOS) || os(Linux)
 import Foundation
 
-/// Collects what a script prints through a pipe: the last ``limit`` bytes
+/// Collects what a script writes through a pipe: the last ``limit`` bytes
 /// for its answer, and every chunk as it arrives for the live output
 /// (docs/DATA.md, Background jobs).
 ///
@@ -12,7 +12,7 @@ import Foundation
 final class HSRWasmOutputCapture: @unchecked Sendable {
   private let pipe: Pipe
   private let limit: Int
-  /// Hears each chunk as the script prints it.
+  /// Hears each chunk as the script writes it.
   private let live: (@Sendable (Data) -> Void)?
 
   init(pipe: Pipe, limit: Int, live: (@Sendable (Data) -> Void)?) {
@@ -30,7 +30,8 @@ final class HSRWasmOutputCapture: @unchecked Sendable {
     var bytes = Data()
     var didTruncate = false
     while true {
-      let chunk = pipe.fileHandleForReading.readData(ofLength: 16 * 1024)
+      // What is there now: `readData(ofLength:)` would wait for the full length.
+      let chunk = pipe.fileHandleForReading.availableData
       guard !chunk.isEmpty else { break }
       live?(chunk)
       bytes.append(chunk)

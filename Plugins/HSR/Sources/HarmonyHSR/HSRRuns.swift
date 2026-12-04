@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// A delayed run of the current App's plugin that has not fired yet
 /// (PLUGIN_ARCHITECTURE.md, Delayed runs).

@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 
 /// Entry point for a prebuilt App HSR plugin. The App implements operations
 /// once here; both its UI helper and Work scripts use the same typed handler.

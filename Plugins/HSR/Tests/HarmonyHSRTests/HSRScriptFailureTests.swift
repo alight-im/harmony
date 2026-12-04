@@ -5,7 +5,7 @@ import Testing
 /// How a script's run ends when its own code fails or is stopped.
 @Suite("HSR script failures")
 struct HSRScriptFailureTests {
-  @Test("an uncaught error keeps everything the script printed")
+  @Test("an uncaught error keeps everything the script showed")
   func uncaughtErrorKeepsOutput() async throws {
     let folder = URL.temporaryDirectory.appending(path: "hsr-failure-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -15,7 +15,7 @@ struct HSRScriptFailureTests {
       }
     }
     let script = """
-      print("marker before the failure")
+      Show("marker before the failure")
       _ = try HSR.files.search("needle").in("missing-folder").run()
       """
     let timeout: Int64 = 600

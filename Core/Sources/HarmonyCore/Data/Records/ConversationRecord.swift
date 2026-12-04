@@ -46,6 +46,9 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// The computer the conversation works on: a tunnel device id, or nil for
   /// Cloud (docs/DATA.md, Where a conversation works).
   public var device: String?
+  /// Its own mount of the folder picked for it, wanted or made; nil when it
+  /// works in the folder itself (docs/DATA.md, Mounts).
+  public var mount: ConversationMount? = nil
   /// Whether experimental bash mode is on (docs/BASH_MODE.md); nil when off.
   public var bashMode: Bool?
   /// Why the last reply failed, shown in the composer on every device until
@@ -55,6 +58,8 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// device puts it back in the composer. Nil when nothing failed, and when
   /// the failed reply was a retry of a message that stays.
   public var unsent: UnsentMessage?
+  /// Set with `failure` when a provider's safeguards stopped the reply.
+  public var safeguardStop: SafeguardStop? = nil
   /// Set while the conversation is temporary: it is left out of history
   /// and its replies teach memory nothing. Nil once saved, and for every
   /// ordinary conversation.
@@ -83,7 +88,7 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// Whether it is in the person's lists (sidebar, Chat, Work, projects,
   /// search): not a temporary chat, and not a sub-agent, which shows only
   /// inside its parent's Tasks (docs/DATA.md, Sub-agents).
-  public var isListed: Bool { temporary == nil && parent == nil && botID == nil }
+  public var isListed: Bool { temporary == nil && parent == nil && botID == nil && linkedApp == nil }
 
   /// The Bot whose timeline owns this private conversation, if any.
   public var botID: String? { BotRecord.id(forConversation: conversation) }
@@ -101,6 +106,11 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// The code review this conversation is a session of; nil for every other
   /// (docs/REVIEW.md, Review sessions).
   public var review: String?
+  /// The linked app whose work this conversation does, such as `cairn` for
+  /// a review Cairn asked for; nil for every other. Such a conversation is
+  /// found with the app's work, not in the person's lists
+  /// (docs/LINKED_APPS.md, Code review).
+  public var linkedApp: String? = nil
   /// When the conversation's messages have been archived out of KwiftDB into
   /// an immutable cold blob (ACS Storage Vault / FileStore); nil while hot.
   public var coldBlob: ColdBlobRef?

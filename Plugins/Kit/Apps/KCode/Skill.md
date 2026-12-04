@@ -1,3 +1,3 @@
-HSRKcode: build, run and test Swift packages with `kcode`, build the KiOS SDK, list SDKs and run `kcode doctor`. Load `HSRKcode.build` or `HSRKcode.test`, then `import HSRKcode`.
+HSRKCode: build, run and test Swift packages with `kcode`, build the KiOS SDK, list SDKs and run `kcode doctor`. Load `HSRKCode.build` or `HSRKCode.test`, then `import HSRKCode`.
 
-Each call takes the package's path relative to the Work folder and returns an `HSRCommandResult`: `exitCode`, `output`, and `succeeded`. Print `output` when a build or test fails, so you see the compiler's errors. The App needs `kcode` on PATH on the machine the call runs on.
+Options go in one request, in any order: `try HSRKCode.build(HSRKCode.Build().package("tools/x").product("x").configuration(.release))`. The package's path is relative to the Work folder. Each call returns an `HSRCommandResult`: `exitCode`, `output`, and `succeeded`. `Show(result)` shows its output and exit code, so you see the compiler's errors. `on:` runs a call on another of the person's computers; the App needs `kcode` on PATH there.

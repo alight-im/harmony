@@ -1,6 +1,8 @@
+import Foundation
 import KwiftDB
 
-/// `harmony-memory-document-save`, `-delete`, `harmony-memory-page-save` and `-page-delete`.
+/// `harmony-memory-document-save`, `harmony-conversation-instructions-save`,
+/// `harmony-memory-delete`, `harmony-memory-page-save` and `-page-delete`.
 ///
 /// A person's edit of the profile or of a page, and a page's deletion, also
 /// adds an entry to the `memory_history` trail (docs/DATA.md), numbered after
@@ -22,7 +24,8 @@ public enum MemoryMutations {
       owner: owner, document: save.document, version: (existing?.version ?? 0) + 1,
       voice: existing?.voice,
       manualEdited: save.at, updated: save.at, backfill: existing?.backfill,
-      work: existing?.work, workVersion: existing?.workVersion
+      work: existing?.work, workVersion: existing?.workVersion,
+      conversationInstructions: existing?.conversationInstructions
     )
     try await rows.save(record)
     try await appendHistory(
@@ -31,6 +34,46 @@ public enum MemoryMutations {
         changes: MemoryLineChanges.between(existing?.document ?? "", save.document)),
       in: rows)
     return try Check.answer(record)
+  }
+
+  static let saveInstructions = MutationFunction(
+    name: HarmonyMutationName.conversationInstructionsSave.rawValue
+  ) { run, caller, arguments in
+    let owner = try caller.owner
+    let save = try Check.arguments(ConversationInstructionsSave.self, from: arguments)
+    guard save.instructions.count <= ConversationInstructions.limit else {
+      throw FunctionFailure.refused("the instructions are too long: at most \(ConversationInstructions.limit) characters")
+    }
+    let rows = HarmonyRows(run)
+    var record = try await rows.find(MemoryDocumentRecord.Key(owner: owner))
+      ?? MemoryDocumentRecord(owner: owner, document: "", version: 0)
+    guard try await setInstructions(
+      save.instructions, on: &record,
+      noting: MemoryHistoryRecord(
+        owner: owner, entry: 0, at: save.at, kind: MemoryHistoryRecord.instructionsKind, detail: editedByHand),
+      in: rows)
+    else { return try Check.answer(record) }
+    // A librarian at work on the version it read starts over on this one.
+    record.version += 1
+    record.updated = save.at
+    try await rows.save(record)
+    return try Check.answer(record)
+  }
+
+  /// Puts `text` on `record` as its conversation instructions and adds
+  /// `note`, with the lines that changed, to the trail. Answers false, having
+  /// done nothing, when they already say that.
+  public static func setInstructions(
+    _ text: String, on record: inout MemoryDocumentRecord, noting note: MemoryHistoryRecord, in rows: HarmonyRows
+  ) async throws -> Bool {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let before = record.conversationInstructions ?? ""
+    guard text != before else { return false }
+    record.conversationInstructions = text.isEmpty ? nil : text
+    var note = note
+    note.changes = MemoryLineChanges.between(before, text)
+    try await appendHistory(note, in: rows)
+    return true
   }
 
   static let delete = MutationFunction(name: HarmonyMutationName.memoryDelete.rawValue) { run, caller, arguments in
@@ -66,6 +109,7 @@ public enum MemoryMutations {
     let rows = HarmonyRows(run)
     let key = MemoryPageRecord.Key(owner: owner, page: target.page)
     guard let page = try await rows.find(key) else { return .bool(true) }
+    guard !page.isBotList else { throw FunctionFailure.refused("This page is your Bot's, so it can't be deleted. You can edit it.") }
     try await rows.remove(key)
     try await appendHistory(
       MemoryHistoryRecord(

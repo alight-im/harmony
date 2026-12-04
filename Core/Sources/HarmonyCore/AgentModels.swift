@@ -11,9 +11,6 @@ public struct AgentProfile: Sendable {
   /// The heading name of the system prompt in `AgentPrompts.md`.
   public var promptSection: String
 
-  /// The output-token limit for each model response, when the provider supports it.
-  public var maximumOutputTokens: Int?
-
   /// How hard the model reasons, as the person chose for the conversation;
   /// nil leaves the model's default.
   public var reasoningEffort: ReasoningEffort?
@@ -33,6 +30,11 @@ public struct AgentProfile: Sendable {
   /// The history policy used before each model request.
   public var contextPolicy: AgentContextPolicy
 
+  /// The model's context in tokens when it is too small for the whole
+  /// history: each request then holds only the newest turns that fit; nil
+  /// sends the history whole.
+  public var smallContext: Int?
+
   /// The description of the project the conversation belongs to, given to the
   /// model through the `agent.project` prompt section; nil outside a project.
   public var projectDescription: String?
@@ -40,6 +42,10 @@ public struct AgentProfile: Sendable {
   /// What Harmony remembers about the person, given to the model through the
   /// `agent.memory` prompt section; nil leaves memory out.
   public var memory: AgentMemory?
+
+  /// How the person wants to be talked to, given through the
+  /// `agent.conversation-instructions` prompt section; nil leaves it out.
+  public var conversationInstructions: ConversationInstructions?
 
   /// The HSR functions of a Work reply, given through the `agent.work`
   /// section (with the cached instructions) and the `agent.loaded-tools`
@@ -51,6 +57,16 @@ public struct AgentProfile: Sendable {
   /// Whether the conversation is a sub-agent's: its replies get the
   /// `agent.subagent` prompt (docs/DATA.md, Sub-agents).
   public var isSubagent = false
+  /// The mount of its own a sub-agent works in, which its prompt names
+  /// (docs/DATA.md, Mounts); nil when it shares the main agent's folder.
+  public var ownMountPath: String?
+  /// What the Work folder's `AGENTS.md` and skills tell the model, given
+  /// through the `agent.folder-instructions` section at the end of the cached
+  /// instructions; nil leaves it out (docs/DATA.md, Folder instructions).
+  public var folderInstructions: FolderInstructions.Contents?
+  /// Instructions after every other cached one, so they have the last word:
+  /// what a Bot's computer is for.
+  public var closing: String?
   /// Takes the events waiting for the reply's next step (messages sent
   /// into it, sub-agent reports, monitor output and endings), clearing them;
   /// nil when nothing can be (docs/DATA.md, Conversation events).
@@ -103,14 +119,12 @@ public struct AgentProfile: Sendable {
   public init(
     model: ModelBoard.Model,
     promptSection: String = AgentPromptLibrary.defaultAgentSection,
-    maximumOutputTokens: Int? = nil,
     maximumToolRounds: Int? = 24,
     contextPolicy: AgentContextPolicy? = nil,
     projectDescription: String? = nil
   ) {
     self.model = model
     self.promptSection = promptSection
-    self.maximumOutputTokens = maximumOutputTokens
     self.maximumToolRounds = maximumToolRounds.map { max(1, $0) }
     self.contextPolicy = contextPolicy ?? AgentContextPolicy.forModel(model.identity)
     self.projectDescription = projectDescription
@@ -140,6 +154,34 @@ public struct AgentContextPolicy: Sendable {
 
   /// The maximum transcript size passed into the summarization prompt.
   public var maximumTranscriptCharacters: Int
+
+  /// The most of a summary that is kept.
+  public var maximumSummaryCharacters = 80_000
+
+  /// Whether the window is so little larger than the compaction target that
+  /// every request is fitted to it: counted whole before it is sent, long
+  /// tool results shortened, and the history compacted once more when the
+  /// model says it is full (docs/apps Data, Custom endpoints).
+  public var fitsWindow = false
+
+  /// The policy of a custom endpoint's model of `tokens` whose reply takes
+  /// the whole prompt or the light version: a fitted window up to
+  /// ``EndpointContext/largestFitted``, else compaction at seven tenths.
+  public static func endpoint(tokens: Int, summaryModels: [ModelBoard.Model]) -> AgentContextPolicy {
+    guard tokens <= EndpointContext.largestFitted else {
+      return AgentContextPolicy(
+        contextLimitTokens: tokens, compactAtTokens: tokens / 10 * 7, summaryModels: summaryModels)
+    }
+    var policy = AgentContextPolicy(
+      contextLimitTokens: tokens, compactAtTokens: tokens * EndpointContext.fittedCompaction / 100,
+      summaryModels: summaryModels,
+      // What the model itself can be asked to summarize.
+      maximumTranscriptCharacters: tokens * 2)
+    // At most an eighth of the window; less where the prompt leaves less.
+    policy.maximumSummaryCharacters = tokens * 3 / 8
+    policy.fitsWindow = true
+    return policy
+  }
 
   /// Creates a bounded history policy.
   public init(
@@ -284,6 +326,9 @@ public enum AgentEvent: Codable, Sendable {
   /// receives the finished result.
   case toolOutput(round: Int, callID: String, text: String)
 
+  /// Adds the lists a tool showed the person, before its result.
+  case toolShown(round: Int, callID: String, lists: [ShownList])
+
   /// Reports a typed tool result.
   case toolFinished(round: Int, callID: String, output: KtenValue)
 
@@ -384,17 +429,27 @@ public enum AgentHarnessError: Error, Sendable, Equatable, LocalizedError {
   /// The run exhausted its configured number of model responses.
   case toolRoundLimit(Int)
 
+  /// The model reached its length limit several times in a row without a
+  /// tool call or a finished answer.
+  case answerTooLong
+
+  /// The model's window is full and compacting does not make room.
+  case contextFull
+
+  /// The newest message alone is longer than a small model takes.
+  case messageTooLong(tokens: Int)
+
   /// A provider stream ended without a completed response.
   case missingCompletion
+
+  /// The provider's safeguards stopped the named model's answer.
+  case stoppedBySafeguards(SafeguardStop)
 
   /// The requested prompt section does not exist in the Markdown library.
   case missingPromptSection(String)
 
   /// A Markdown prompt still contains an unresolved interpolation marker.
   case unresolvedPromptValue(String)
-
-  /// The bundled Markdown prompt resource could not be loaded.
-  case missingPromptResource
 
   /// A tool has no matching description section in the prompt library.
   case missingToolDescription(String)
@@ -413,10 +468,16 @@ public enum AgentHarnessError: Error, Sendable, Equatable, LocalizedError {
       "Conversation history has \(count) messages and requires a summary model."
     case .emptySummary: "The summary model returned no text; conversation history was preserved."
     case .toolRoundLimit(let count): "The turn reached its limit of \(count) model rounds."
+    case .answerTooLong:
+      "The model reached its answer length limit several times in a row. Try again, or ask for a smaller part."
+    case .contextFull:
+      "This chat is more than the model can hold. Start a new chat or ask for a smaller part."
+    case .messageTooLong(let tokens):
+      "This message is longer than the model can hold (\(tokens) tokens). Send less, or choose a model with a larger context."
     case .missingCompletion: "The model stream ended without a completed response."
+    case .stoppedBySafeguards(let stop): stop.text
     case .missingPromptSection(let name): "The Markdown prompt section \(name) does not exist."
     case .unresolvedPromptValue(let name): "The Markdown prompt still contains \(name)."
-    case .missingPromptResource: "The harness-owned Markdown prompt resource is unavailable."
     case .missingToolDescription(let name): "The Markdown prompt library has no description for \(name)."
     }
   }

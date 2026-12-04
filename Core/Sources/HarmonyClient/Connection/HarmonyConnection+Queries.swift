@@ -140,6 +140,21 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .modelLogins, arguments: NoArguments())
   }
 
+  /// The custom endpoint addresses `device` may be asked to connect to.
+  public nonisolated func endpointAddresses(_ device: String) -> LiveQuery<[String]> {
+    LiveQuery(connection: self, name: .endpointAddresses, arguments: TunnelDeviceTarget(device: device))
+  }
+
+  /// The account's custom endpoints; empty from a server from before them.
+  public nonisolated func modelEndpoints() -> LiveQuery<[ModelEndpoint]> {
+    LiveQuery(connection: self, name: .modelEndpoints, arguments: NoArguments())
+  }
+
+  /// One custom endpoint being checked.
+  public nonisolated func modelEndpointRequest(_ request: String) -> LiveQuery<ModelEndpointRequestRecord?> {
+    LiveQuery(connection: self, name: .modelEndpointRequest, arguments: ModelEndpointTarget(endpoint: request))
+  }
+
   /// The caller's tunnel computers, oldest first, without their key hashes.
   public nonisolated func tunnelDevices() -> LiveQuery<[TunnelDevice]> {
     LiveQuery(connection: self, name: .tunnelDevices, arguments: NoArguments())
@@ -164,6 +179,12 @@ extension HarmonyConnection {
   /// The sub-agents a conversation started, newest first (docs/DATA.md, Sub-agents).
   public nonisolated func subagents(_ conversation: String) -> LiveQuery<[ConversationRecord]> {
     LiveQuery(connection: self, name: .subagents, arguments: SubagentsTarget(conversation: conversation))
+  }
+
+  /// What the conversation's folder told the agent; nil when nothing was
+  /// loaded (docs/DATA.md, Folder instructions).
+  public nonisolated func folderInstructions(_ conversation: String) -> LiveQuery<FolderInstructions.Loaded?> {
+    LiveQuery(connection: self, name: .folderInstructions, arguments: FolderInstructionsQuery(conversation: conversation))
   }
 
   /// The newest script call a job name (the start of its id) names.

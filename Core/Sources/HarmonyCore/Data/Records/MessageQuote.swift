@@ -8,10 +8,13 @@ public struct MessageQuote: Codable, Sendable, Equatable {
   /// Plain display text or the name of the first attachment.
   public let excerpt: String
 
-  init(_ source: MessageRecord) {
+  /// An app makes one only to draw a message before the server has stored it.
+  public init(_ source: MessageRecord) {
     message = source.message
     role = source.role
-    let content = source.text.isEmpty ? source.attachments.first?.filename ?? "" : source.text
+    let content = source.text.isEmpty
+      ? source.attachments.first?.filename ?? ""
+      : source.role == .assistant ? BotMutations.bubbles(of: source.text).joined(separator: "\n\n") : source.text
     excerpt = String(decoding: content.utf8.prefix(2048), as: UTF8.self)
   }
 }

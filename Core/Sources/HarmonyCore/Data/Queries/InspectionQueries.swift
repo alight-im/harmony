@@ -8,6 +8,10 @@ enum InspectionQueries {
   /// The most rows `harmony-rows` answers.
   static let rowLimit = 500
 
+  /// Tables `harmony-rows` refuses outright. A query's rows sync to the device
+  /// that runs it, so hiding columns would not keep these off it.
+  static let serverOnly: Set<HarmonyTable> = [.modelSecrets]
+
   /// The columns `harmony-rows` never answers, per table: a login's tokens,
   /// a sign-in in progress's PKCE and OAuth secrets, and a tunnel device's
   /// key hash.
@@ -71,6 +75,10 @@ enum InspectionQueries {
     let query = try Check.arguments(RowsQuery.self, from: arguments)
     guard let known = HarmonyTable(rawValue: query.table) else {
       throw FunctionFailure.refused("no table \(query.table)")
+    }
+    // Before anything is read: what a query reads is what syncs.
+    guard !serverOnly.contains(known) else {
+      throw FunctionFailure.refused("\(known.name) is kept on the server")
     }
     guard let table = try await run.tables().table(named: known.name) else {
       throw FunctionFailure.missingTable(known.name)

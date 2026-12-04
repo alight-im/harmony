@@ -26,6 +26,16 @@ public enum ConversationEventDelivery {
     guard var record = try await rows.find(ConversationRecord.Key(owner: owner, conversation: conversation)) else {
       return false
     }
+    // A sub-agent whose chat, or one above it, was deleted answers nobody:
+    // nothing wakes it again.
+    var above = record.parent
+    for _ in 0..<TunnelCallRequester.deepestParent {
+      guard let parent = above else { break }
+      guard let found = try await rows.find(ConversationRecord.Key(owner: owner, conversation: parent)) else {
+        return false
+      }
+      above = found.parent
+    }
     if record.runState != .idle {
       record.events = adding(event, to: record.events ?? [])
       record.updated = max(record.updated, event.at)

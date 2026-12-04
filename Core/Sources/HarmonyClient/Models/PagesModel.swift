@@ -27,13 +27,18 @@ public final class PagesModel {
     pages.filter { $0.parent == parent }
   }
 
+  private let live = LiveSnapshots()
+
   /// Subscribes to the pages until the calling task is cancelled.
   public func run() async {
     do {
       for try await snapshot in connection.pages() {
         guard !Task.isCancelled else { return }
-        pages = Self.reconciled(previous: pages, incoming: snapshot.value, synced: snapshot.isSynced)
-        isSynced = snapshot.isSynced
+        let next = Self.reconciled(previous: pages, incoming: snapshot.value, synced: snapshot.isSynced)
+        live.apply(next.map { LiveRow($0.page, $0.version) }, isSynced: snapshot.isSynced) {
+          self.pages = next
+          self.isSynced = snapshot.isSynced
+        }
       }
     } catch is CancellationError {
       return

@@ -8,4 +8,4 @@ let result = try HSRSwift.build(
     .toolchain(.swiftly("6.4.2")).sdk("x86_64-swift-linux-musl"))
 ```
 
-The package path is relative to the Work folder (`"."` by default). Omit the toolchain to use the first `swift` on the computer's login `PATH`; choose `.swiftly("version")` or `.xcode("version")` to select one. `HSRSwift.toolchains()` lists installed toolchains and `HSRSwift.sdks()` lists SDKs. A build, run or test returns an `HSRCommandResult`: `exitCode`, `output`, and `succeeded`. Print `output` when it fails. `HSRSwift.describe` and `HSRSwift.showDependencies` list targets and dependencies.
+The package path is relative to the Work folder (`"."` by default). Omit the toolchain to use the first `swift` on the computer's login `PATH`; choose `.swiftly("version")` or `.xcode("version")` to select one. `HSRSwift.toolchains()` lists installed toolchains and `HSRSwift.sdks()` lists SDKs. A build, run or test returns an `HSRCommandResult`: `exitCode`, `output`, and `succeeded`. `Show(result)` shows its output and exit code. `HSRSwift.describe` and `HSRSwift.showDependencies` list targets and dependencies.

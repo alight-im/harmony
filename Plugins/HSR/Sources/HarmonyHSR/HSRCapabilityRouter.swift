@@ -11,9 +11,9 @@ public struct HSRCapabilityRouter: Sendable {
   private let files: HSRFileSystem
   private let pluginDirectories: [URL]
   /// The installed Apps' interfaces when the caller already read them
-  /// (``HSRScriptCompiler/installedInterfaces()`` keeps them); nil to read
+  /// (``HSRScriptCompiler/installedApps()`` keeps them); nil to read
   /// them from ``pluginDirectories`` for each discovery call.
-  private let installedApps: [HSRInstalledApps.Interface]?
+  private let installedApps: HSRInstalledApps.Reading?
   /// Present only on the router that runs an authenticated local Work script.
   private let botData: (@Sendable (Data) throws -> Data)?
   private let appData: (@Sendable (String, String, Data) throws -> Data)?
@@ -23,13 +23,22 @@ public struct HSRCapabilityRouter: Sendable {
   private let relay: (@Sendable (_ machine: String, _ request: Data) throws -> Data)?
   /// This computer's machine id: a request `on` it runs here.
   private let localMachine: String?
-  /// Hears the live output of the run: what the script prints and what the
+  /// Hears the live output of the run: what the script shows and what the
   /// host processes its App plugins run print, as it comes (docs/DATA.md,
   /// Background jobs); nil when nobody follows it.
   public let liveOutput: (@Sendable (Data) -> Void)?
+  /// Hears each list the script shows the person (PLUGIN_ARCHITECTURE.md,
+  /// Showing results); nil where nobody can see one.
+  private let shows: (@Sendable (HSRShownList) throws -> Void)?
+  /// Launches the Work folder's skill of a name (PLUGIN_ARCHITECTURE.md,
+  /// Skills); nil where no model would read it.
+  private let launchesSkill: (@Sendable (String) throws -> Void)?
   public let cancellation: HSRCancellationToken
 
   /// Creates a host. Forwarded calls and App-only hosts must omit `botData`.
+  /// False for a Bot's call: no App may run a program for it.
+  private let runsPrograms: Bool
+
   public init(
     workFolder: URL, timeoutSeconds: Int64, pluginDirectory: URL? = nil,
     botData: (@Sendable (Data) throws -> Data)? = nil,
@@ -38,8 +47,14 @@ public struct HSRCapabilityRouter: Sendable {
     localMachine: String? = nil,
     liveOutput: (@Sendable (Data) -> Void)? = nil,
     cancellation: HSRCancellationToken = HSRCancellationToken(),
-    installedApps: [HSRInstalledApps.Interface]? = nil
+    installedApps: HSRInstalledApps.Reading? = nil,
+    runsPrograms: Bool = true,
+    shows: (@Sendable (HSRShownList) throws -> Void)? = nil,
+    launchesSkill: (@Sendable (String) throws -> Void)? = nil
   ) {
+    self.launchesSkill = launchesSkill
+    self.shows = shows
+    self.runsPrograms = runsPrograms
     self.installedApps = installedApps
     self.liveOutput = liveOutput
     self.relay = relay
@@ -68,8 +83,10 @@ public struct HSRCapabilityRouter: Sendable {
 
   /// Decodes and executes one bounded capability request. `app` is the App
   /// whose HSR plugin made it, nil for the script: only App plugins may run
-  /// host processes (PLUGIN_ARCHITECTURE.md, Host processes).
-  private func respond(to bytes: Data, fromApp app: String?, plugins: HSRPluginModuleSession) -> Data {
+  /// host processes (PLUGIN_ARCHITECTURE.md, Host processes), and only the
+  /// ACS App's plugin reaches the computer's ACS sign-in. `app` is set by
+  /// this host alone, from the plugin it loaded, never from a request.
+  func respond(to bytes: Data, fromApp app: String?, plugins: HSRPluginModuleSession) -> Data {
     do {
       guard !cancellation.isCancelled else { throw HSRCapabilityError.cancelled }
       guard bytes.count <= 256 * 1024 else { throw HSRCapabilityError.requestTooLarge }
@@ -103,11 +120,27 @@ public struct HSRCapabilityRouter: Sendable {
         let replacements = try HSRWire.decode([HSRTextReplacement].self, from: request.payload)
         return try HSRWire.encode(HSRHostResponse.success(try StringReplaceBatch.apply(replacements, in: files)))
       }
+      if request.plugin == "HSR", request.operation == "show" {
+        // Only the script speaks to the person; a plugin answers the script.
+        guard app == nil, request.appID == nil else { throw HSRCapabilityError.showNotAllowed }
+        let list = try HSRWire.decode(HSRShownList.self, from: request.payload)
+        try shows?(list)
+        return try HSRWire.encode(HSRHostResponse.success(shows != nil))
+      }
+      if request.plugin == "HSR", request.operation == "skills.launch" {
+        // A skill instructs the model, so only its own script launches one.
+        guard app == nil, request.appID == nil, let launchesSkill else { throw HSRCapabilityError.skillNotAllowed }
+        guard let name = try HSRWire.decode([String].self, from: request.payload).first else {
+          throw HSRCapabilityError.invalidName("")
+        }
+        try launchesSkill(name)
+        return try HSRWire.encode(HSRHostResponse.success(true))
+      }
       if request.plugin == "HSR", request.operation.hasPrefix("tools.") {
         // Tool discovery finds what this computer's Apps provide
         // (PLUGIN_ARCHITECTURE.md, Tool discovery).
         let arguments = try HSRWire.decode([String].self, from: request.payload)
-        let catalog = HSRToolCatalog(installed: try installedApps ?? HSRInstalledApps.interfaces(in: pluginDirectories))
+        let catalog = HSRToolCatalog(try installedApps ?? HSRInstalledApps.read(in: pluginDirectories))
         return try HSRWire.encode(HSRHostResponse(payload: try catalog.answer(request.operation, arguments), error: nil))
       }
       if request.plugin == "HSR",
@@ -127,7 +160,7 @@ public struct HSRCapabilityRouter: Sendable {
       if request.plugin == "HSR", request.operation == "hostTools" {
         // Required host tools (PLUGIN_ARCHITECTURE.md): checked live, here.
         let app = try HSRWire.decode([String].self, from: request.payload).first
-        let installed = try installedApps ?? HSRInstalledApps.interfaces(in: pluginDirectories)
+        let installed = try (installedApps ?? HSRInstalledApps.read(in: pluginDirectories)).interfaces
         return try HSRWire.encode(HSRHostResponse.success(HSRHostTools.statuses(of: installed, app: app)))
       }
       if request.plugin == "HSR", request.operation.hasPrefix("acs.") {
@@ -140,6 +173,9 @@ public struct HSRCapabilityRouter: Sendable {
       if request.plugin == "HSR", request.operation == "process.run" {
         guard let app, app != "acs" else { throw HSRCapabilityError.processNotAllowed }
         let process = try HSRWire.decode(HSRProcessRequest.self, from: request.payload)
+        // A program runs as the person, outside every folder, so a Bot gets
+        // only the runs the App marks as reading.
+        guard runsPrograms || process.readOnly == true else { throw HSRCapabilityError.botProcess }
         return try HSRWire.encode(HSRHostResponse.success(run(process, for: app)))
       }
       var failure: Error?
@@ -173,10 +209,11 @@ public struct HSRCapabilityRouter: Sendable {
     }
     for (name, value) in request.environment ?? [:] { environment[try safeName(name)] = value }
     let seconds = min(timeoutSeconds, max(1, request.timeoutSeconds ?? timeoutSeconds))
+    let live = request.showsOutput == false ? nil : liveOutput
     guard request.inputAsFile == true, let input = request.input else {
       return try execute(
         executable, arguments: request.arguments, in: directory, environment: environment, input: request.input,
-        timeoutSeconds: seconds)
+        timeoutSeconds: seconds, liveOutput: live)
     }
     // The input as a file only the person can read, named in the arguments.
     let file = URL.temporaryDirectory.appending(path: "harmony-hsr-input-\(UUID().uuidString)")
@@ -188,7 +225,9 @@ public struct HSRCapabilityRouter: Sendable {
     }
     let result: HSRCommandResult
     do {
-      result = try execute(executable, arguments: arguments, in: directory, environment: environment, input: nil, timeoutSeconds: seconds)
+      result = try execute(
+        executable, arguments: arguments, in: directory, environment: environment, input: nil,
+        timeoutSeconds: seconds, liveOutput: live)
     } catch {
       throw HSRCleanup.error(after: error, doing: "removing \(file.lastPathComponent)") {
         try FileManager.default.removeItem(at: file)
@@ -210,7 +249,7 @@ public struct HSRCapabilityRouter: Sendable {
 
   private func execute(
     _ executable: URL, arguments: [String], in directory: URL, environment: [String: String], input: Data?,
-    timeoutSeconds: Int64
+    timeoutSeconds: Int64, liveOutput: (@Sendable (Data) -> Void)?
   ) throws -> HSRCommandResult {
     let outputURL = URL.temporaryDirectory.appending(path: "harmony-hsr-\(UUID().uuidString).log")
     guard FileManager.default.createFile(atPath: outputURL.path(percentEncoded: false), contents: nil) else {
@@ -220,7 +259,7 @@ public struct HSRCapabilityRouter: Sendable {
     do {
       result = try capture(
         executable, arguments: arguments, in: directory, environment: environment, input: input,
-        timeoutSeconds: timeoutSeconds, into: outputURL)
+        timeoutSeconds: timeoutSeconds, into: outputURL, liveOutput: liveOutput)
     } catch {
       throw HSRCleanup.error(after: error, doing: "removing \(outputURL.lastPathComponent)") {
         try FileManager.default.removeItem(at: outputURL)
@@ -231,10 +270,10 @@ public struct HSRCapabilityRouter: Sendable {
   }
 
   /// Runs `executable`, which writes its output to the file at `outputURL`,
-  /// and reads the output back.
+  /// and reads the output back; `liveOutput` hears it as it comes.
   private func capture(
     _ executable: URL, arguments: [String], in directory: URL, environment: [String: String], input: Data?,
-    timeoutSeconds: Int64, into outputURL: URL
+    timeoutSeconds: Int64, into outputURL: URL, liveOutput: (@Sendable (Data) -> Void)?
   ) throws -> HSRCommandResult {
     let output = try FileHandle(forWritingTo: outputURL)
     let process = Process()
@@ -401,6 +440,9 @@ public enum HSRCapabilityError: Error, Equatable, Sendable, LocalizedError {
   case packageManifestMissing(String, String)
   case invalidName(String)
   case processNotAllowed
+  case showNotAllowed
+  case skillNotAllowed
+  case botProcess
   case appNotEnabled(String)
   case cannotForward(String)
   case executableUnavailable(String)
@@ -419,7 +461,10 @@ public enum HSRCapabilityError: Error, Equatable, Sendable, LocalizedError {
     case .packageDirectoryMissing(let path): "There is no package folder at \(path)."
     case .packageManifestMissing(let manifest, let path): "\(manifest) is missing from \(path)."
     case .invalidName(let value): "The name is invalid: \(value)."
+    case .showNotAllowed: "Only a script can show the person a list; an App's HSR plugin answers the script instead."
+    case .skillNotAllowed: "Only a script of the conversation, on the computer its Work folder is on, can launch a skill."
     case .processNotAllowed: "Only an App's HSR plugin can run host processes; a script cannot."
+    case .botProcess: "A Bot can only use tools marked read only, and this one isn't."
     case .appNotEnabled(let app): "\(app) is not enabled on this device."
     case .cannotForward(let machine): "This computer cannot send calls to machine \(machine)."
     case .executableUnavailable(let name): "The required tool is unavailable: \(name)."

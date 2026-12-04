@@ -1,7 +1,7 @@
 import KwiftDB
 
 /// The bot queries (docs/DATA.md, Queries).
-enum BotQueries {
+public enum BotQueries {
   static var all: [QueryFunction] { [bot, tasks, status, history] }
 
   static let bot = QueryFunction(name: HarmonyQueryName.bot.rawValue) { run, caller, arguments in
@@ -67,26 +67,49 @@ enum BotQueries {
   }
 
   static let tasks = QueryFunction(name: HarmonyQueryName.botTasks.rawValue) { run, caller, arguments in
-    let owner = try caller.owner
     let request = try Check.arguments(BotTaskQuery.self, from: arguments)
-    let size = 25
-    let rows = HarmonyRows(run)
+    return try Check.answer(try await taskPage(request, owner: caller.owner, size: 25, rows: HarmonyRows(run)))
+  }
+
+  /// One page of `owner`'s tasks, at most `size`, most recently updated
+  /// first. The Chat Bot's `check_tasks` tool reads it too.
+  public static func taskPage(
+    _ request: BotTaskQuery, owner: String, size: Int, rows: HarmonyRows
+  ) async throws -> BotTaskPage {
     let positions = try await rows.taskPositions(owner: owner, request: request, size: size + 1)
     var items: [BotTask] = []
     for entry in positions.prefix(size) {
       guard let bot = try await rows.find(BotRecord.Key(owner: owner, bot: entry.bot)), bot.kind == .agent else { continue }
       items.append(try await summary(bot, rows: rows, previewOnly: true))
     }
-    return try Check.answer(BotTaskPage(items: items, next: positions.count > size ? positions[size - 1].position : nil))
+    return BotTaskPage(items: items, next: positions.count > size ? positions[size - 1].position : nil)
+  }
+
+  /// One of `owner`'s tasks with the whole of its thread's last message; nil
+  /// when there is no such task.
+  public static func task(
+    _ bot: String, owner: String, rows: HarmonyRows
+  ) async throws -> (task: BotTask, lastMessage: String)? {
+    guard let record = try await rows.find(BotRecord.Key(owner: owner, bot: bot)), record.kind == .agent else { return nil }
+    let thread = try await rows.find(ConversationRecord.Key(owner: owner, conversation: record.conversationID))
+    return (try await summary(record, rows: rows), try await lastText(of: record, in: thread, rows: rows))
+  }
+
+  /// The text of the thread's last message, or the assignment when it has none.
+  private static func lastText(
+    of bot: BotRecord, in thread: ConversationRecord?, rows: HarmonyRows
+  ) async throws -> String {
+    guard let leaf = thread?.activeLeaf,
+      let message = try await rows.find(MessageRecord.Key(owner: bot.owner, conversation: bot.conversationID, message: leaf)),
+      !message.text.isEmpty
+    else { return bot.instructions }
+    return message.text
   }
 
   private static func summary(_ bot: BotRecord, rows: HarmonyRows, previewOnly: Bool = false) async throws -> BotTask {
     let owner = bot.owner
     let thread = try await rows.find(ConversationRecord.Key(owner: owner, conversation: bot.conversationID))
-    var text = bot.instructions
-    if let leaf = thread?.activeLeaf,
-       let message = try await rows.find(MessageRecord.Key(owner: owner, conversation: bot.conversationID, message: leaf)),
-       !message.text.isEmpty { text = message.text }
+    let text = try await lastText(of: bot, in: thread, rows: rows)
     let timer = try await rows.find(TimerRecord.Key(owner: owner, timer: bot.conversationID))
     let active = timer?.target == .bot && timer?.state == .active
     var definition = bot

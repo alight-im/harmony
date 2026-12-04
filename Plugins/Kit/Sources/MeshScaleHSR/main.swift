@@ -1,4 +1,8 @@
-import Foundation
+#if os(WASI)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
 import HarmonyHSR
 
 // MeshScale's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): controls
@@ -9,7 +13,7 @@ import HarmonyHSR
 HarmonyHSRPlugin.run { request in
   let input = try HSRWire.decode(HSRMeshScaleRequest.self, from: request.payload)
   let command = try MeshScaleCommands.command(for: request.operation, input)
-  let result = try HSRProcess.run("meshscale", command.arguments, environment: command.environment)
+  let result = try HSRProcess.run("meshscale", command.arguments, environment: command.environment, readOnly: command.readOnly)
   return try HSRWire.encode(
     MeshScalePages.page(result, operation: request.operation, page: input.page ?? 1))
 }
@@ -19,6 +23,9 @@ HarmonyHSRPlugin.run { request in
 struct MeshScaleInvocation {
   var arguments: [String]
   var environment: [String: String]
+  /// Whether it only reads, from the mesh this computer is in: a call to a
+  /// management server the script names would carry a sign-in there.
+  var readOnly: Bool { [["status"], ["peers"], ["federation", "list"]].contains(arguments) && environment.isEmpty }
 }
 
 /// The `meshscale` argument arrays and environments of the operations.
@@ -69,7 +76,7 @@ enum MeshScalePages {
     guard pages > 1 else { return result }
     let current = min(max(1, page), pages)
     let shown = all[((current - 1) * lines)..<min(all.count, current * lines)].joined(separator: "\n")
-    let name = operation.replacingOccurrences(of: ".", with: "")
+    let name = operation.split(separator: ".", omittingEmptySubsequences: false).joined()
     var footer = "\n[Page \(current) of \(pages), \(all.count) lines"
     footer += current < pages ? ": call HSRMeshScale.\(name)(…, page: \(current + 1)) for more]" : "]"
     return HSRCommandResult(exitCode: result.exitCode, output: shown + footer)

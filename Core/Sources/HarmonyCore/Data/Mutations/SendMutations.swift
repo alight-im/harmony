@@ -59,7 +59,8 @@ public enum SendMutations {
     let answered: String
     if let retry = send.retry {
       guard let target = try await rows.find(MessageRecord.Key(owner: owner, conversation: send.conversation, message: retry)),
-            target.role == .user else {
+            target.role == .user || target.parts.contains(where: { $0.event != nil })
+              || (target.role == .assistant && target.state == .failed) else {
         throw FunctionFailure.refused("no such message to retry")
       }
       answered = target.message
@@ -114,6 +115,7 @@ public enum SendMutations {
     conversation.runState = .queued
     conversation.failure = nil
     conversation.unsent = nil
+    conversation.safeguardStop = nil
     conversation.activeLeaf = answered
     conversation.updated = send.at
     try await rows.save(conversation)
@@ -201,6 +203,32 @@ public enum SendMutations {
     return folders.first?.device
   }
 
+  /// The mount a new conversation wants: of its picked Work folder, unless
+  /// the folder itself was chosen, for this chat or for the account
+  /// (docs/DATA.md, Mounts). Only a Work folder of the owner's is mounted.
+  private static func mount(
+    for record: ConversationRecord, place: WorkPlaceChoice?, owner: String, rows: HarmonyRows
+  ) async throws -> ConversationMount? {
+    guard let folder = record.folder else { return nil }
+    let preferred = try await rows.find(PreferencesRecord.Key(owner: owner))?.workPlace
+    guard (place ?? preferred ?? .mount) == .mount else { return nil }
+    let folders = try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
+    guard folders.contains(where: { $0.path == folder && $0.device == record.device }),
+      try await makesMounts(record.device, owner: owner, rows: rows)
+    else { return nil }
+    return ConversationMount(source: folder)
+  }
+
+  /// Whether the computer a conversation's `device` names (nil for Cloud)
+  /// reported that it makes mounts.
+  private static func makesMounts(_ device: String?, owner: String, rows: HarmonyRows) async throws -> Bool {
+    if let device {
+      return try await rows.find(TunnelDeviceRecord.Key(owner: owner, device: device))?.mounts == true
+    }
+    return try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)])
+      .contains { $0.isCloud && $0.mounts == true }
+  }
+
   /// The conversation `send` goes to, made from `newConversation` when it is new.
   private static func conversation(_ send: SendMessage, owner: String, rows: HarmonyRows) async throws -> ConversationRecord {
     if let id = BotRecord.id(forConversation: send.conversation) {
@@ -236,6 +264,22 @@ public enum SendMutations {
       record.folder = main.folder
       record.device = main.device
       record.temporary = nil
+      // A mount of its own, starting from what the main agent has, unless it
+      // is to share the main agent's folder (docs/DATA.md, Mounts).
+      // None under a Bot, which works in its own folder alone.
+      if try await BotPlace.isBots(parent, owner: owner, rows: rows) { return record }
+      let own = try await rows.find(PreferencesRecord.Key(owner: owner))?.subagentMounts ?? true
+      let folders = try await rows.all(WorkFolderRecord.self, where: [.equals("owner", owner)])
+      if (new.place ?? (own ? .mount : .folder)) == .mount, let folder = main.folder, let source = main.shownFolder,
+        main.mayWork(in: folder, on: main.device, folders: folders),
+        try await makesMounts(main.device, owner: owner, rows: rows)
+      {
+        record.mount = ConversationMount(source: source, from: folder)
+      } else {
+        record.mount = main.mount
+      }
+    } else if BotRecord.id(forConversation: record.conversation) == nil {
+      record.mount = try await mount(for: record, place: new.place, owner: owner, rows: rows)
     }
     return record
   }

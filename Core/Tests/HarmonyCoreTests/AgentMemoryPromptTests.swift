@@ -17,6 +17,22 @@ struct AgentMemoryPromptTests {
     #expect(text.contains("Memory pages (read with read_memory_page):\n- [[harmony]] Harmony: The assistant app\n- [[notes]] Notes"))
   }
 
+  @Test("how to talk with the person says who wrote what, and the librarian has a place for it outside the profile")
+  func conversationInstructions() throws {
+    let library = try AgentPromptLibrary.loadBundled()
+    let wishes = ConversationInstructions(written: " Be blunt.\n", learned: nil)
+    #expect(!wishes.isEmpty && ConversationInstructions(written: " ", learned: "").isEmpty)
+    let text = try library.render(
+      section: AgentPromptLibrary.conversationInstructionsSection, values: ["written": wishes.written, "learned": "- No lists."])
+    #expect(text.contains("Written by the person:\nBe blunt.") && text.contains("conversations:\n- No lists."))
+    let memory = try AgentPromptLibrary.loadMemoryPrompts()
+    let place = try memory.render(
+      section: "memory.librarian.conversation-instructions", values: ["learned": "- No lists.", "written": "Be blunt."])
+    #expect(place.contains("update_conversation_instructions"))
+    #expect(!(try memory.render(section: "memory.librarian", values: ["task": "", "voice": ""])).contains("## Communication"))
+    #expect(try memory.render(section: "memory.librarian.pages", values: [:]).contains("NEVER create or update a page that is a profile"))
+  }
+
   @Test("the librarian's prompts keep the profile's level-two domains inside one section")
   func librarianPrompts() throws {
     let library = try AgentPromptLibrary.loadMemoryPrompts()
@@ -44,7 +60,7 @@ struct AgentMemoryPromptTests {
   @Test("every memory tool has its description")
   func toolDescriptions() throws {
     let library = try AgentPromptLibrary.loadBundled()
-    for name in ["read_memory_page", "search_memories", "remember", "revise_memory", "save_memory_page", "update_memory_page", "file_memories"] {
+    for name in ["read_memory_page", "search_memories", "remember", "revise_memory", "save_memory_page", "update_memory_page", "file_memories", "update_conversation_instructions", "watch_list", "check_tasks"] {
       #expect(!(try library.toolDescription(named: name)).isEmpty)
     }
   }
