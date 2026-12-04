@@ -18,13 +18,17 @@ struct AppsScreen: View {
 
   var body: some View {
     PageStack {
-      Form {
-        switch kind {
-        case .apps: PluginsHome(query: query)
-        case .skills: SkillsHome(query: query)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          switch kind {
+          case .apps: PluginsHome(query: query)
+          case .skills: SkillsHome(query: query)
+          }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
       }
-      .formStyle(.grouped)
+      .alightSurface(.page)
       .harmonyPageSearchable(text: $query, prompt: kind.searchPrompt)
       .navigationTitle(kind.title)
       .toolbar { toolbar }

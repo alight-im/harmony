@@ -65,8 +65,7 @@ struct ExpandingSidebarShellView: View {
       }
       .onChange(of: pinned, initial: true) { _, now in sidebarIsPinned = now }
       // iOS can temporarily change appearance for app switcher snapshots.
-      // Compare active layouts across interruptions. Dropping the image
-      // while the sidebar covers the page would lose its variable blur.
+      // Invalidate captures on layout changes and interruptions.
       #if os(iOS)
         .onChange(of: scenePhase == .active ? layout : nil, initial: true) { _, current in
           guard let current else { return }
@@ -99,8 +98,12 @@ struct ExpandingSidebarShellView: View {
     .task(id: settleRequest) { await settle() }
     .task(id: pendingNavigation) { await commitNavigation() }
     #if os(iOS)
-      .task(id: backdrop.imageID) { await backdrop.prepare() }
+      .task(id: backdrop.generation) { await backdrop.prepare() }
       .onChange(of: model.route) { backdrop.clear() }
+      .onChange(of: model.selectedTab) { backdrop.clear() }
+      .onChange(of: scenePhase) { _, phase in
+        if phase != .active { backdrop.clear() }
+      }
     #endif
     .onDisappear { playback.stop() }
     // A finished reply taps wherever the person is, to tell them it is ready.
@@ -507,7 +510,12 @@ struct ExpandingSidebarShellView: View {
   /// keyboard separately because it renders outside the page window.
   private func capturePageIfNeeded() {
     #if os(iOS)
-      guard playback.interaction == .page else { return }
+      // A quick reopen may arrive before the previous close settles. Never
+      // recapture an overlay or replay its frozen page in a new gesture.
+      guard playback.interaction == .page else {
+        if playback.interaction == .locked && playback.motion.progress() < 0.01 { backdrop.clear() }
+        return
+      }
       backdrop.capture(appearance: colorScheme)
     #endif
   }
@@ -542,12 +550,13 @@ struct ExpandingSidebarShellView: View {
 
       func body(content: Content) -> some View {
         let visible = playback.interaction != .page
-        let useLiveBlur = visible && backdrop.imageID == nil
+        let useLiveBlur = visible && backdrop.prepared == nil
         content
           .blur(radius: useLiveBlur ? 15 * playback.frame.leadingBlur : 0)
           .overlay {
             if visible, let page = backdrop.prepared {
               SidebarPageBlur(page: page, frame: playback.frame, pageBackground: Color(uiColor: .systemBackground))
+                .id(backdrop.generation)
                 .environment(\.colorScheme, backdrop.appearance)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -558,7 +567,7 @@ struct ExpandingSidebarShellView: View {
             // during the handoff back to the real keyboard after closing.
             if let keyboard {
               let frame = playback.frame
-              let scheme = backdrop.imageID == nil ? colorScheme : backdrop.appearance
+              let scheme = !backdrop.hasImage ? colorScheme : backdrop.appearance
               KeyboardSnapshotView(facade: keyboard)
                 .id(ObjectIdentifier(keyboard))
                 .frame(width: keyboard.frame.width, height: keyboard.frame.height)

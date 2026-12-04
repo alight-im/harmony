@@ -7,10 +7,13 @@ struct SkillListPage: View {
   let skills: [Skill]
 
   var body: some View {
-    Form {
-      ForEach(skills) { SkillRow(skill: $0) }
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(skills) { SkillRow(skill: $0) }
+      }
+      .padding(.horizontal, 20)
     }
-    .formStyle(.grouped)
+    .alightSurface(.page)
     .navigationTitle(title)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

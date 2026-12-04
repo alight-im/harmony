@@ -26,8 +26,10 @@ struct PaperSelectionBar: View {
         button("Copy", "doc.on.doc") {
           MessageClipboard.copy(document.markdown(of: selected) { document.library.page($0)?.title })
         }
-        button("Delete", "trash") { document.delete(selected) }
-          .foregroundStyle(.red)
+        Button(role: .destructive) { document.delete(selected) } label: {
+          icon("trash").foregroundStyle(.red)
+        }
+        .accessibilityLabel("Delete")
         Divider().frame(height: 24)
         Button("Done") { document.isSelecting = false }
           .font(.body.weight(.semibold))

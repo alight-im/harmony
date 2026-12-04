@@ -40,8 +40,8 @@ struct ProfilePictureSheet: View {
             Label("Choose Photo", systemImage: "photo.on.rectangle")
           }
           if app.preferences.avatar != nil {
-            Button("Remove Photo", systemImage: "trash", role: .destructive) {
-              confirmingRemoval = true
+            Button(role: .destructive) { confirmingRemoval = true } label: {
+              Label("Remove Photo", systemImage: "trash").foregroundStyle(.red)
             }
           }
         }

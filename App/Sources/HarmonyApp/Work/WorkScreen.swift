@@ -64,15 +64,18 @@ struct WorkScreen: View {
         WorkFilterMenu(filter: preferences.binding, machines: machines, folders: folders)
           .equatable()
       })
+      #if os(iOS)
+        // When pushed from More the navigation bar and its search field
+        // live above this page's keyboard cover.
+        .toolbar(composing && presentedChat == nil ? .hidden : .automatic, for: .navigationBar)
+      #endif
       .navigationDestination(item: $presentedChat) { chat in
         PushedChatDestination(chat: chat)
       }
     }
     #if os(iOS)
       // While composing the page is the new chat's: the page background
-      // covers the whole page, bar included, leaving the composer and its
-      // Work controls. Nothing under it changes (hiding the bar would slide
-      // the page up), so the list comes back exactly as it was.
+      // covers the list, leaving the composer and its Work controls.
       .overlay {
         if presentedChat == nil {
           WorkKeyboardFade(dock: dock, cover: composing)
@@ -324,8 +327,6 @@ private struct PushedChatDestination: View {
 
     final class Cover: UIView {
       var composing = false
-      private var maximumLift: CGFloat = 0
-      private var progress: CGFloat = 0
       private var animation: (TimeInterval, UInt)?
       private var focusTask: Task<Void, Never>?
 
@@ -333,14 +334,11 @@ private struct PushedChatDestination: View {
         guard let window, let frame else { return }
         let end = window.convert(frame, from: window.screen.coordinateSpace)
         let lift = max(0, window.bounds.maxY - end.minY - window.safeAreaInsets.bottom)
-        maximumLift = max(lift, maximumLift)
-        progress = maximumLift > 0 ? min(1, lift / maximumLift) : 0
         animation = (duration, curve)
         if composing || alpha > 0 {
           focusTask?.cancel()
-          fade(to: progress)
+          fade(to: composing ? (lift > 0 ? 1 : 0) : 0)
         }
-        if lift == 0 { maximumLift = 0 }
       }
 
       func followFocus() {

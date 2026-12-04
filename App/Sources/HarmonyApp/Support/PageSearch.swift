@@ -30,9 +30,11 @@ struct EmptyPageSymbol: View {
   let systemImage: String
 
   var body: some View {
-    Image(systemName: systemImage)
-      .font(.largeTitle)
-      .foregroundStyle(.secondary)
-      .accessibilityLabel(label)
+    VStack(spacing: 10) {
+      Image(systemName: systemImage).font(.largeTitle).accessibilityHidden(true)
+      Text(label).font(.subheadline).multilineTextAlignment(.center)
+    }
+    .foregroundStyle(.secondary)
+    .padding(.horizontal)
   }
 }

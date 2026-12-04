@@ -5,27 +5,48 @@ struct PluginRow: View {
   @Environment(AppModel.self) private var app
 
   var body: some View {
-    NavigationLink {
-      AppsDestinationView(destination: .plugin(plugin.id))
-    } label: {
-      Label {
-        VStack(alignment: .leading) {
-          Text(plugin.name)
-          Text(plugin.tagline).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+    HStack(spacing: 12) {
+      NavigationLink {
+        AppsDestinationView(destination: .plugin(plugin.id))
+      } label: {
+        HStack(spacing: 14) {
+          PluginIconView(icon: plugin.icon, size: AppsStyle.rowIcon)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(plugin.name).font(.body)
+            Text(plugin.tagline).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
-      } icon: {
-        PluginIconView(icon: plugin.icon, size: 30)
+        .frame(minHeight: 72)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      if plugin.isInstalled {
+        Menu {
+          NavigationLink {
+            AppsDestinationView(destination: .plugin(plugin.id))
+          } label: { Label("Details", systemImage: "info.circle") }
+          if plugin.hasPlugin {
+            NavigationLink {
+              AppsDestinationView(destination: .pluginHSR(plugin.id))
+            } label: { Label("HSR", systemImage: "curlybraces") }
+          }
+          actions
+        } label: {
+          Image(systemName: "ellipsis").font(.headline)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("\(plugin.name) actions")
+      } else {
+        Button { app.apps.install(plugin.id) } label: {
+          Image(systemName: "plus").font(.title2)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Install \(plugin.name)")
       }
     }
-    .contextMenu {
-      if plugin.isInstalled && plugin.hasPlugin {
-        NavigationLink {
-          AppsDestinationView(destination: .pluginHSR(plugin.id))
-        } label: { Label("HSR", systemImage: "curlybraces") }
-      }
-      actions
-    }
-    .swipeActions(allowsFullSwipe: false) { actions }
+    .buttonStyle(.plain)
+    .contextMenu { actions }
   }
 
   @ViewBuilder private var actions: some View {

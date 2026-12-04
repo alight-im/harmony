@@ -42,13 +42,12 @@ private struct PaperPageEditor: View {
     @State private var picker = PaperImport()
   #endif
   @Environment(\.scenePhase) private var scenePhase
-  @Environment(\.dismiss) private var dismiss
 
   init(page: PageRecord, navigation: PaperNavigation, library: PaperLibrary, onAskAI: @escaping (PageRecord?) -> Void) {
     self.navigation = navigation
     self.library = library
     self.onAskAI = onAskAI
-    _document = State(initialValue: PaperDocument(page: page, library: library))
+    _document = State(initialValue: navigation.document(for: page, library: library))
   }
 
   var body: some View {
@@ -79,6 +78,7 @@ private struct PaperPageEditor: View {
         .padding(.horizontal, 20)
         .readableColumn()
       }
+      .containerBackground(.clear, for: .navigation)
       .scrollDismissesKeyboard(.interactively)
       // The page's large heading is its title: the bar shows it only once
       // the heading has scrolled away, never twice (PAPER.md, A page).
@@ -96,7 +96,6 @@ private struct PaperPageEditor: View {
     .safeAreaInset(edge: .bottom, spacing: 0) { bottomAccessory }
     .overlay { PaperPageStatusBanner(document: document) }
     #if os(iOS)
-      .navigationBarBackButtonHidden(navigation.isCompact)
       .modifier(PaperPickers(document: document, picker: picker))
     #endif
     .toolbar { toolbar }
@@ -123,7 +122,7 @@ private struct PaperPageEditor: View {
       }
     }
     .task(id: document.revision) { await document.saveAfterPause() }
-    .onChange(of: library.page(document.pageID)) { _, record in
+    .onChange(of: library.page(document.pageID), initial: true) { _, record in
       if library.isSynced || (record?.version ?? 0) > document.stored.version {
         document.receive(record)
       }
@@ -135,7 +134,10 @@ private struct PaperPageEditor: View {
       if phase != .active { Task { await document.save() } }
     }
     .onAppear { library.noteOpened(document.pageID) }
-    .onDisappear { Task { await document.save() } }
+    .onDisappear {
+      endEditing()
+      navigation.saveOnExit(document)
+    }
   }
 
   // MARK: Blocks
@@ -254,16 +256,6 @@ private struct PaperPageEditor: View {
 
   @ToolbarContentBuilder
   private var toolbar: some ToolbarContent {
-    ToolbarItem(placement: .cancellationAction) {
-      Button("Close", systemImage: "xmark") {
-        endEditing()
-        Task {
-          await document.save()
-          guard !document.isDirty else { return }
-          if navigation.isCompact { dismiss() } else { navigation.selection = nil }
-        }
-      }
-    }
     if document.canUndo {
       ToolbarItem(placement: .topBarLeading) {
         Button("Undo", systemImage: "arrow.uturn.backward", action: document.undo)
@@ -278,18 +270,15 @@ private struct PaperPageEditor: View {
           SidebarProfileButton.picture(for: user)
             .frame(width: 32, height: 32)
             .clipShape(Circle())
+            .frame(width: 44, height: 44)
         } else {
           Image(systemName: "person.crop.circle")
         }
       }
+      .menuIndicator(.hidden)
+      .buttonBorderShape(.circle)
+      .contentShape(Circle())
       .accessibilityLabel("Page options")
-    }
-    ToolbarItem(placement: .confirmationAction) {
-      Button("Done") {
-        endEditing()
-        Task { await document.save() }
-      }
-      .buttonStyle(.borderedProminent)
     }
   }
 

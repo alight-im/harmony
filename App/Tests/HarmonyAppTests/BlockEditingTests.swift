@@ -10,6 +10,22 @@ import UIKit
 
 @MainActor
 struct BlockEditingTests {
+  @Test func backPreservesThePageHistoryAcrossLayoutChanges() {
+    let navigation = PaperNavigation(page: "parent")
+    navigation.open("child")
+    navigation.adapt(toCompact: false)
+    #expect(navigation.selection == "child")
+    navigation.path.removeLast()
+    #expect(navigation.current == "parent")
+    navigation.open("sibling")
+    navigation.adapt(toCompact: true)
+    #expect(navigation.path == ["parent", "sibling"])
+    navigation.path.removeLast()
+    #expect(navigation.current == "parent")
+    navigation.path.removeLast()
+    #expect(navigation.current == nil)
+  }
+
   @Test func returnSplitsAtSelectionAndWaitsForTheDestination() async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

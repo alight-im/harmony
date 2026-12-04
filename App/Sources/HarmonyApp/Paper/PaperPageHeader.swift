@@ -31,7 +31,7 @@ struct PaperPageHeader: View {
             document.didFocus(.title)
           }
         }
-        // Done in the navigation bar takes the keyboard from the title too.
+        // Leaving the page or asking AI also dismisses the title keyboard.
         .onChange(of: document.isTitleFocused) { _, focused in
           if !focused { isTitleFocused = false }
         }

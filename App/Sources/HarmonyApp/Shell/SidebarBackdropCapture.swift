@@ -15,9 +15,11 @@
     private(set) var prepared: SidebarBlurPyramid?
     private(set) var appearance: ColorScheme = .light
 
-    var imageID: ObjectIdentifier? { pixels.map(ObjectIdentifier.init) }
+    private(set) var generation: UInt64 = 0
+    var hasImage: Bool { pixels != nil }
 
     func clear() {
+      generation &+= 1
       pixels = nil
       prepared = nil
     }
@@ -32,16 +34,17 @@
     /// the sidebar's hosting controller while the scene is inactive.
     func prepare() async {
       guard let pixels, prepared == nil else { return }
+      let requested = generation
       do {
         let result = try await SidebarBlurPyramid.prepare(pixels)
         try Task.checkCancellation()
-        guard pixels === self.pixels else { return }
+        guard generation == requested, pixels === self.pixels else { return }
         prepared = result
       } catch is CancellationError {
         Self.logger.debug("Sidebar backdrop preparation cancelled")
       } catch {
         Self.logger.error("Preparing sidebar blur failed: \(error); blurring the live page")
-        if pixels === self.pixels { clear() }
+        if generation == requested, pixels === self.pixels { clear() }
       }
     }
 
@@ -57,7 +60,7 @@
       let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
       var drawn = false
       let page = renderer.image { _ in
-        drawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+        drawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
       }
       guard drawn, let pixels = page.cgImage else {
         Self.logger.warning("Could not capture the sidebar backdrop; blurring the live page")

@@ -13,7 +13,7 @@ struct PaperPageCard: View {
   /// The title the attachment carries, for a page not loaded or deleted.
   let fallbackTitle: String
   var width: CGFloat = 150
-  var height: CGFloat = 150
+  var height: CGFloat = 112.5
   /// Whether a tap opens the page (not in the composer, where it waits).
   var opens = true
   @Environment(AppModel.self) private var app

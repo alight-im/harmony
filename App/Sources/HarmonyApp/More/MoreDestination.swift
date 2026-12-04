@@ -30,7 +30,17 @@ enum MoreDestination: String, CaseIterable, Hashable, Identifiable {
     }
   }
 
-  var color: Color { .primary }
+  var color: Color {
+    switch self {
+    case .paper: .orange
+    case .projects: .blue
+    case .plugins: .purple
+    case .space: .teal
+    case .work: .indigo
+    case .images: .pink
+    case .customize: .secondary
+    }
+  }
 
   var isVisible: Bool { self != .images && self != .customize }
 

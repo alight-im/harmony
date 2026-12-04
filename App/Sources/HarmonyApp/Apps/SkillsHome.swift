@@ -16,7 +16,8 @@ struct SkillsHome: View {
       ContentUnavailableView.search(text: query)
     } else {
       if !installed.isEmpty {
-        Section("Installed") {
+        Text("Installed").font(.headline).foregroundStyle(.secondary).padding(.vertical, 12)
+        Group {
           ForEach(installed.prefix(4)) { SkillRow(skill: $0) }
           if installed.count > 4 {
             NavigationLink("See All") { SkillListPage(title: "Installed", skills: installed) }
@@ -24,7 +25,8 @@ struct SkillsHome: View {
         }
       }
       if !own.isEmpty {
-        Section("Created by Me") { ForEach(own) { SkillRow(skill: $0) } }
+        Text("Created by Me").font(.headline).foregroundStyle(.secondary).padding(.vertical, 12)
+        ForEach(own) { SkillRow(skill: $0) }
       }
     }
   }

@@ -66,13 +66,11 @@ struct PaperScreen: View {
       NavigationStack { home }
         .frame(width: 320)
       Divider().ignoresSafeArea()
-      NavigationStack {
-        if let page = navigation.selection {
-          PaperPageView(pageID: page, navigation: navigation, library: library, onAskAI: askAI)
-            .id(page)
-        } else {
-          ContentUnavailableView("No Page Open", systemImage: "doc.text")
-        }
+      NavigationStack(path: Bindable(navigation).path) {
+        ContentUnavailableView("No Page Open", systemImage: "doc.text")
+          .navigationDestination(for: String.self) { page in
+            PaperPageView(pageID: page, navigation: navigation, library: library, onAskAI: askAI)
+          }
       }
       .frame(maxWidth: .infinity)
     }

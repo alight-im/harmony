@@ -19,6 +19,7 @@
     }
 
     func updateUIView(_ uiView: SidebarOpenPanHostView, context: Context) {
+      backdrop.host = uiView
       configure(uiView)
     }
 

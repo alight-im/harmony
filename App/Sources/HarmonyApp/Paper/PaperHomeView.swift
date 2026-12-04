@@ -27,6 +27,7 @@ struct PaperHomeView: View {
             }
           }
         }
+        let recents = self.recents
         if !recents.isEmpty {
           Section("Recents") {
             ForEach(recents) { page in
@@ -62,6 +63,7 @@ struct PaperHomeView: View {
       // them for, so an inset grouped list only pushed them inward.
       .listStyle(.plain)
     #endif
+    .scrollContentBackground(isInSheet ? .hidden : .automatic)
     .searchable(text: $query, isPresented: $navigation.isSearching, prompt: "Search pages")
     .task(id: query) {
       results = await PaperSearch.results(for: query, in: library.pages)
@@ -90,7 +92,10 @@ struct PaperHomeView: View {
   // MARK: Content
 
   private var favorites: [PageRecord] { library.favorites.compactMap(library.page) }
-  private var recents: [PageRecord] { library.recents.compactMap(library.page) }
+  private var recents: [PageRecord] {
+    guard library.pages.count > 6 else { return [] }
+    return Array(library.recents.lazy.compactMap(library.page).prefix(3))
+  }
 
   /// The tree, flattened: each page at its depth, followed by its children
   /// while it is expanded.

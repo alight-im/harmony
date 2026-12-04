@@ -11,6 +11,7 @@ struct MoreScreen: View {
   @Environment(\.presentFromShell) private var presentFromShell
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Namespace private var cardZoom
   @State private var showingCustomize = false
   @State private var openedDestination: Item?
   @State private var editing: [String]?
@@ -110,7 +111,17 @@ struct MoreScreen: View {
       .navigationDestination(for: Step.self) { step in
         Group {
           switch step {
-          case .shortcut(let item): destinationView(item)
+          case .shortcut(let item):
+            #if os(iOS)
+              if reduceMotion {
+                destinationView(item)
+              } else {
+                destinationView(item)
+                  .navigationTransition(.zoom(sourceID: item.id, in: cardZoom))
+              }
+            #else
+              destinationView(item)
+            #endif
           case .paperPage(let id): PaperScreen(navigation: app.paperNavigation, pushedPage: id)
           }
         }
@@ -126,10 +137,11 @@ struct MoreScreen: View {
     let card = MoreDestination(rawValue: item.id)
     let plugin = card == nil ? app.apps.plugin(String(item.id.dropFirst(4))) : nil
     let label = MoreCard(title: card?.title ?? plugin?.name ?? item.id,
-                         systemImage: card?.symbol ?? "app", color: .primary, icon: plugin?.icon) {
+                         systemImage: card?.symbol ?? "app", color: card?.color ?? .primary, icon: plugin?.icon) {
       guard editing == nil else { return }
       openedDestination = item
     }
+    .matchedTransitionSource(id: item.id, in: cardZoom) { $0.clipShape(MoreCard.shape) }
     .modifier(MoreJiggle(active: editing != nil && !reduceMotion && dragged != item.id))
     .accessibilityAction(named: "Reorder") { beginEditing() }
     .onDrag {

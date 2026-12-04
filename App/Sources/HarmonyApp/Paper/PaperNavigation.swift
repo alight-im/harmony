@@ -11,10 +11,10 @@ import Observation
 @MainActor
 @Observable
 final class PaperNavigation {
-  /// The pages pushed over Home, in a compact width.
+  /// The same history backs a phone stack and a regular-width detail column.
   var path: [String] = []
   /// The page shown beside Home, in a regular width.
-  var selection: String?
+  var selection: String? { path.last }
   /// Whether Paper shows one column.
   var isCompact = true
   /// The tree's expanded pages.
@@ -27,22 +27,17 @@ final class PaperNavigation {
   init(page: String? = nil) {
     if let page {
       path = [page]
-      selection = page
     }
   }
 
   /// The page on screen.
-  var current: String? { isCompact ? path.last : selection }
+  var current: String? { path.last }
 
   /// Shows `page`, scrolled to `block` when given.
   func open(_ page: String, block: String? = nil) {
     revealBlock = block
     isSearching = false
-    if isCompact {
-      if path.last != page { path.append(page) }
-    } else {
-      selection = page
-    }
+    if path.last != page { path.append(page) }
   }
 
   /// Shows `page` with `ancestors` under it on the stack, as a breadcrumb or
@@ -50,24 +45,46 @@ final class PaperNavigation {
   func show(_ page: String, ancestors: [String]) {
     revealBlock = nil
     path = ancestors + [page]
-    selection = page
   }
 
   /// Keeps the stack and the selection showing the same page when the
   /// width changes.
   func adapt(toCompact compact: Bool) {
-    guard compact != isCompact else { return }
-    if compact {
-      path = selection.map { [$0] } ?? []
-    } else {
-      selection = path.last
-    }
     isCompact = compact
+  }
+
+  // Back can finish before the server acknowledges an edit. Reopening
+  // the page in this stack must continue editing the same document.
+  @ObservationIgnored private var pending: [String: PaperDocument] = [:]
+
+  func document(for page: PageRecord, library: PaperLibrary) -> PaperDocument {
+    if let document = pending[page.page], document.library === library, document.stored.owner == page.owner {
+      return document
+    }
+    return PaperDocument(page: page, library: library)
+  }
+
+  func saveOnExit(_ document: PaperDocument) {
+    let id = document.pageID
+    guard !document.isDeleted, document.isDirty else {
+      if pending[id] === document { pending.removeValue(forKey: id) }
+      return
+    }
+    pending[id] = document
+    Task {
+      await document.save()
+      guard pending[id] === document else { return }
+      if !document.isDirty || document.isDeleted {
+        pending.removeValue(forKey: id)
+      } else if let failure = document.failure {
+        document.library.failure = "Couldn’t save the page: \(failure)"
+      }
+    }
   }
 
   /// Forgets a page that was deleted.
   func forget(_ page: String) {
     path.removeAll { $0 == page }
-    if selection == page { selection = nil }
+    pending.removeValue(forKey: page)
   }
 }
