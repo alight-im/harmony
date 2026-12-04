@@ -18,7 +18,7 @@ struct DataControlsView: View {
         .disabled(true)
         Button(role: .destructive) {
         } label: {
-          Label("Delete account", systemImage: "trash")
+          Label("Delete account", systemImage: "trash").foregroundStyle(.red)
         }
         .disabled(true)
       }

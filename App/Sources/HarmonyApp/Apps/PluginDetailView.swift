@@ -106,6 +106,7 @@ struct PluginDetailView: View {
       if !plugin.isBuiltIn {
         Divider()
         Button("Remove", systemImage: "trash", role: .destructive) { app.apps.uninstall(plugin.id) }
+          .tint(.red)
       }
     } else {
       Button("Add", systemImage: "plus") { app.apps.install(plugin.id) }

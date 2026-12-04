@@ -33,5 +33,6 @@ struct ConversationMenuItems: View {
       Task { await app.list.setArchived(conversation.archived == nil, conversation) }
     }
     Button("Delete", systemImage: "trash", role: .destructive) { prompt = .delete }
+      .tint(.red)
   }
 }

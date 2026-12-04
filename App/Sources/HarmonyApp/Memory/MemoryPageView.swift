@@ -68,8 +68,9 @@ struct MemoryPageView: View {
           Button(role: .destructive) {
             deleteRequests += 1
           } label: {
-            Image(systemName: "trash")
+            Label("Delete", systemImage: "trash").labelStyle(.iconOnly).foregroundStyle(.red)
           }
+          .tint(.red)
         }
       }
     }

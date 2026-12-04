@@ -25,6 +25,12 @@ enum SidebarInteractionPolicy {
     abs(size.width) > abs(size.height) * horizontalDominanceRatio
   }
 
+  /// Only horizontal motion from the leading side can dismiss a shortcut.
+  static func isBackSwipe(velocity: CGSize, rightToLeft: Bool) -> Bool {
+    let towardBack = rightToLeft ? -velocity.width : velocity.width
+    return towardBack > abs(velocity.height)
+  }
+
   /// Whether a conversation swipe should begin opening the sidebar.
   static func shouldBeginOpenPan(isGestureEnabled: Bool, progress: CGFloat, velocity: CGSize) -> Bool {
     guard isGestureEnabled, progress <= closedProgress else { return false }

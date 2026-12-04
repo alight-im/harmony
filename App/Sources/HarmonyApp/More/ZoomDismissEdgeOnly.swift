@@ -13,7 +13,8 @@
     }
 
     func source(for id: String) -> UIView? {
-      views.object(forKey: id as NSString)
+      guard let view = views.object(forKey: id as NSString), !view.bounds.isEmpty else { return nil }
+      return view
     }
   }
 
@@ -49,20 +50,43 @@
 
     final class Host: UIViewController {
       var source: (() -> UIView?)?
+      private weak var configuredPage: UIViewController?
+      private weak var configuredTransition: UIViewController.Transition?
 
       override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // UIKit calls this again when an interactive pop is cancelled.
+        // Leave the active zoom and its navigation bar transaction intact.
+        if let coordinator = transitionCoordinator,
+           coordinator.animate(alongsideTransition: nil, completion: { [weak self] _ in
+             self?.configureReturn()
+           }) { return }
+        configureReturn()
+      }
+
+      private func configureReturn() {
         guard let navigationController, let page = navigationController.topViewController,
               page !== navigationController.viewControllers.first,
-              view.isDescendant(of: page.view) else { return }
+              !page.isMovingFromParent, !page.isBeingDismissed,
+              let container = page.viewIfLoaded, view.window != nil,
+              view.isDescendant(of: container) else { return }
+        if configuredPage === page, let configuredTransition,
+           page.preferredTransition === configuredTransition { return }
         let options = UIViewController.Transition.ZoomOptions()
-        options.interactiveDismissShouldBegin = { interaction in
-          interaction.willBegin && interaction.location.x <= 40
-            && interaction.velocity.dx > abs(interaction.velocity.dy)
+        options.interactiveDismissShouldBegin = { [weak page] interaction in
+          // The location is sampled after movement starts, so a fast edge
+          // swipe can be far inside the page. UIKit owns hit testing.
+          let rtl = page?.viewIfLoaded?.effectiveUserInterfaceLayoutDirection == .rightToLeft
+          return interaction.willBegin && SidebarInteractionPolicy.isBackSwipe(
+            velocity: CGSize(width: interaction.velocity.dx, height: interaction.velocity.dy),
+            rightToLeft: rtl)
         }
-        page.preferredTransition = .zoom(options: options, sourceViewProvider: { [weak self] _ in
+        let transition = UIViewController.Transition.zoom(options: options, sourceViewProvider: { [weak self] _ in
           self?.source?()
         })
+        page.preferredTransition = transition
+        configuredPage = page
+        configuredTransition = transition
       }
     }
   }

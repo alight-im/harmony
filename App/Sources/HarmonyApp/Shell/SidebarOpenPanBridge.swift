@@ -74,7 +74,8 @@
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-      guard SidebarPanTouchFilter.accepts(touch, in: window) else { return false }
+      guard SidebarPanTouchFilter.accepts(touch, in: window),
+            !SidebarPanTouchFilter.navigationOwnsGesture(from: touch.view) else { return false }
       if gestureRecognizer.state == .possible { touchStart = touch.location(in: window) }
       return true
     }
@@ -159,7 +160,8 @@
           width: translation.width + velocityPoint.x * 0.20,
           height: translation.height + velocityPoint.y * 0.20
         ),
-        velocity: CGSize(width: velocityPoint.x, height: velocityPoint.y)
+        velocity: CGSize(width: velocityPoint.x, height: velocityPoint.y),
+        cancelled: recognizer.state == .cancelled || recognizer.state == .failed
       )
     }
   }

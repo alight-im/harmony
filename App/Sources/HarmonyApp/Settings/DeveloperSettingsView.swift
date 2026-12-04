@@ -19,6 +19,7 @@ struct DeveloperSettingsView: View {
   @State private var accountChangeFailure: String?
   @State private var recordingChangeFailure: String?
   @AppStorage("developer.diagnostics") private var diagnostics = false
+  @AppStorage(ConnectionBanner.statusKey) private var showConnectionBanners = false
   @AppStorage(AddMenuStyle.nativeKey) private var nativeAddMenu = false
 
   /// How many entitlements are forced on or off.
@@ -195,6 +196,7 @@ struct DeveloperSettingsView: View {
       DevButtonRow(title: "Log test error") {}
         .disabled(true)
       DevToggleRow(title: "Diagnostics", isOn: $diagnostics)
+      DevToggleRow(title: "Sync and Connection Banners", isOn: $showConnectionBanners)
       DevToggleRow(
         title: "Native + menu", detail: "iOS's own menu instead of Harmony's card", isOn: $nativeAddMenu)
     }

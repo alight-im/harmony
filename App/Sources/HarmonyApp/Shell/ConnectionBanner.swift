@@ -6,6 +6,8 @@ import SwiftUI
 /// offline, reconnecting or catching up with the server, and shows the last
 /// failure of the conversation list with a way to dismiss it.
 struct ConnectionBanner: View {
+  static let statusKey = "developer.syncAndConnectionBanners"
+  @AppStorage(ConnectionBanner.statusKey) private var showStatus = false
   @Environment(AppModel.self) private var model
 
   var body: some View {
@@ -33,7 +35,8 @@ struct ConnectionBanner: View {
 
   /// What to show for the connection, or `nil` when everything is current.
   private var status: ConnectionStatus? {
-    ConnectionStatus.make(for: model.connectionState, isSynced: model.list.isSynced)
+    guard showStatus else { return nil }
+    return ConnectionStatus.make(for: model.connectionState, isSynced: model.list.isSynced)
   }
 
   private static func message(for error: any Error) -> String {

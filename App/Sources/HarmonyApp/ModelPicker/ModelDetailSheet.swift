@@ -91,7 +91,7 @@ struct ModelDetailSheet: View {
               onDismiss()
               dismiss()
             } label: {
-              Label("Remove from Favorites", systemImage: "trash")
+              Label("Remove from Favorites", systemImage: "trash").foregroundStyle(.red)
             }
           }
         }

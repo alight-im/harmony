@@ -60,6 +60,7 @@ struct PluginRow: View {
       }
       if !plugin.isBuiltIn {
         Button("Uninstall", systemImage: "trash", role: .destructive) { app.apps.uninstall(plugin.id) }
+          .tint(.red)
       }
     }
   }

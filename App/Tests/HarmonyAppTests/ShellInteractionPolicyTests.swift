@@ -263,6 +263,20 @@ import Testing
     }
   }
 
+  @Test func shortcutBackRejectsPullDownAndRespectsReadingDirection() {
+    for rtl in [true, false] {
+      let forward: CGFloat = rtl ? -1 : 1
+      func accepts(_ x: CGFloat, _ y: CGFloat) -> Bool {
+        SidebarInteractionPolicy.isBackSwipe(velocity: CGSize(width: x * forward, height: y), rightToLeft: rtl)
+      }
+      #expect(accepts(180, 8))
+      #expect(accepts(1200, -180))
+      #expect(!accepts(100, 300))
+      #expect(!accepts(-180, 5))
+      #expect(!accepts(0, 0))
+    }
+  }
+
   @Test func openPanNeedsAClearlyHorizontalRightwardSwipe() {
     #expect(
       SidebarInteractionPolicy.shouldBeginOpenPan(

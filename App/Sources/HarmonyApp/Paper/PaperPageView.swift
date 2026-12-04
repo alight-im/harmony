@@ -333,6 +333,7 @@ private struct PaperPageEditor: View {
     Button("Ask AI About This Page", systemImage: "sparkles", action: askAI)
     Divider()
     Button("Delete", systemImage: "trash", role: .destructive) { action = PaperPageAction(kind: .delete, page: page) }
+      .tint(.red)
   }
 
   // MARK: Actions

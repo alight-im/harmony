@@ -5,4 +5,5 @@ struct SidebarOpenPanValue {
   var translation: CGSize
   var predictedEndTranslation: CGSize
   var velocity: CGSize
+  var cancelled = false
 }

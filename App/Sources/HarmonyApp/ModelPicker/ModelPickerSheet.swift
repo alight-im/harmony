@@ -172,7 +172,7 @@ struct ModelPickerSheet: View {
         Button(role: .destructive) {
           submitFavorite(FavoriteAction(.remove(favorite.route)))
         } label: {
-          Label("Remove from Favorites", systemImage: "trash")
+          Label("Remove from Favorites", systemImage: "trash").foregroundStyle(.red)
         }
       }
     }

@@ -48,7 +48,7 @@ struct StartPage: View {
             ForEach(browser.library.visible(in: space).filter { !BrowserAddress.internalPage($0.url) }) { page in
               Button(page.title) { context = page }
             }
-            if context != nil { Button("Remove Tab") { context = nil } }
+            if context != nil { Button("Remove Tab", role: .destructive) { context = nil } }
           } label: { Label(context?.title ?? "Add Tab Link", systemImage: "link").lineLimit(1) }
           .disabled(context == nil && !browser.library.visible(in: space).contains { !BrowserAddress.internalPage($0.url) })
           Spacer()

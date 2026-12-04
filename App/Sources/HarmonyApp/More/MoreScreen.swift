@@ -160,6 +160,7 @@ struct MoreScreen: View {
       }
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
       #endif
       .navigationDestination(isPresented: $showingCustomize) {
         MoreCustomizeScreen()
@@ -183,16 +184,21 @@ struct MoreScreen: View {
           }
         }
         .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
-        #if os(iOS)
-          .toolbar(.hidden, for: .tabBar)
-        #endif
       }
     }
+    #if os(iOS)
+      // One owner for both sides of a zoom. A cancelled pop keeps the
+      // shortcut path, and a completed pop restores the grid's tab bar.
+      .toolbar(openedDestination == nil ? .visible : .hidden, for: .tabBar)
+    #endif
   }
 
   @ViewBuilder private func cardView(_ item: Item) -> some View {
     let label = MoreCard(title: item.title, systemImage: item.symbol, color: item.color, icon: item.icon) {
-      guard editing == nil else { return }
+      guard editing == nil, openedDestination == nil, !showingCustomize else { return }
+      #if os(iOS)
+        guard !SidebarPanTouchFilter.navigationOwnsGesture(from: zoomSources.source(for: item.id)) else { return }
+      #endif
       openedDestination = item
     }
     #if os(iOS)

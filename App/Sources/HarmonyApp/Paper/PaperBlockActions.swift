@@ -23,5 +23,6 @@ struct PaperBlockActions: View {
     }
     Divider()
     Button("Delete", systemImage: "trash", role: .destructive) { document.delete(lineIDs) }
+      .tint(.red)
   }
 }

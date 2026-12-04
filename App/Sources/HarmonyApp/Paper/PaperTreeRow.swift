@@ -118,5 +118,6 @@ struct PaperTreeRow: View {
     Button("Move To…", systemImage: "arrow.right.doc.on.clipboard") { onAction(PaperPageAction(kind: .move, page: page)) }
     Divider()
     Button("Delete", systemImage: "trash", role: .destructive) { onAction(PaperPageAction(kind: .delete, page: page)) }
+      .tint(.red)
   }
 }

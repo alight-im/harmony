@@ -23,5 +23,6 @@ struct ProjectMenuItems: View {
       Task { await app.list.update(project) { $0.archived = project.archived == nil } }
     }
     Button("Delete", systemImage: "trash", role: .destructive) { prompt = .delete }
+      .tint(.red)
   }
 }

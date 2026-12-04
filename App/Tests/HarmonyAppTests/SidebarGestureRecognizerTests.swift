@@ -58,6 +58,20 @@
       #expect(!openPan.isEnabled)
     }
 
+    @Test func zoomPagesKeepTheSwipeUntilBackCompletes() {
+      let grid = UIViewController()
+      let navigation = UINavigationController(rootViewController: grid)
+      navigation.loadViewIfNeeded()
+      #expect(!SidebarPanTouchFilter.navigationOwnsGesture(from: grid.view))
+      let page = UIViewController()
+      navigation.pushViewController(page, animated: false)
+      let content = UIScrollView()
+      page.view.addSubview(content)
+      #expect(SidebarPanTouchFilter.navigationOwnsGesture(from: content))
+      navigation.popViewController(animated: false)
+      #expect(!SidebarPanTouchFilter.navigationOwnsGesture(from: grid.view))
+    }
+
     @Test func selectedReadOnlyTextKeepsItsDrag() {
       let text = UITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
       text.isEditable = false

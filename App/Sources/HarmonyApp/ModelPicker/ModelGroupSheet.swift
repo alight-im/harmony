@@ -46,7 +46,7 @@ struct ModelGroupSheet: View {
                 Button(role: .destructive) {
                   submitFavorite(FavoriteAction(.remove(entry.route)))
                 } label: {
-                  Label("Remove from Favorites", systemImage: "trash")
+                  Label("Remove from Favorites", systemImage: "trash").foregroundStyle(.red)
                 }
               } else {
                 Button {

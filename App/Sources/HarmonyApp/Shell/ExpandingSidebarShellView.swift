@@ -374,6 +374,11 @@ struct ExpandingSidebarShellView: View {
 
   private func handleSidebarOpenPanEnded(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     guard activeSidebarDragSource == .openPan else { return }
+    if value.cancelled {
+      activeSidebarDragSource = nil
+      transition(open: false, releaseVelocity: 0)
+      return
+    }
     // The final touch can travel beyond the last .changed event.
     updateRenderedSidebarProgress(translationWidth: value.translation.width, geometry: geometry)
     activeSidebarDragSource = nil
@@ -414,6 +419,10 @@ struct ExpandingSidebarShellView: View {
   private func handleSurfacePanEnded(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     guard activeSidebarDragSource == .surface else { return }
     activeSidebarDragSource = nil
+    if value.cancelled {
+      transition(open: true, releaseVelocity: 0)
+      return
+    }
     finishSidebarGesture(
       translationWidth: value.translation.width,
       predictedEndTranslationWidth: value.predictedEndTranslation.width,
