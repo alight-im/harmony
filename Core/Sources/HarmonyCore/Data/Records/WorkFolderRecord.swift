@@ -1,5 +1,8 @@
 /// One row of the `work_folders` table: a folder Work conversations can act in.
 public struct WorkFolderRecord: Codable, Sendable, Equatable, Identifiable {
+  /// The managed Work directory inside the owner's persistent Cloud sandbox.
+  public static let cloudDefault = "/data/work"
+
   public var owner: String
   /// The folder id.
   public var folder: String

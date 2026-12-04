@@ -16,7 +16,40 @@ public struct HSRNavigationLayout: Codable, Equatable, Sendable {
   }
 }
 
+/// A Work folder registered by the owner. A nil device identifies Cloud.
+public struct HSRWorkFolder: Codable, Equatable, Sendable {
+  public let id: String
+  public let device: String?
+  public let path: String
+
+  /// Identifies the selected path and machine as well as the registration.
+  public init(id: String, device: String?, path: String) {
+    self.id = id
+    self.device = device
+    self.path = path
+  }
+}
+
+/// Selects a folder for a failed mount without submitting the message.
+public struct HSRMountRepair: Codable, Sendable {
+  public let conversation: String
+  public let folder: HSRWorkFolder
+}
+
 public struct HSRSettings: Sendable {
+  /// Lists the account's registered Work folders, including Cloud.
+  public func workFolders() throws -> [HSRWorkFolder] {
+    try HSRRemoteCall.call(
+      plugin: "HSR", operation: "settings.workFolders", request: HSRPackageRequest(), as: [HSRWorkFolder].self)
+  }
+
+  /// Repairs a failed mount on the same computer. The owner retries separately.
+  public func setMountFolder(_ folder: HSRWorkFolder, in conversation: String) throws {
+    _ = try HSRRemoteCall.call(
+      plugin: "HSR", operation: "settings.setMountFolder",
+      request: HSRMountRepair(conversation: conversation, folder: folder), as: Bool.self)
+  }
+
   /// Whether a completed, idle Work turn automatically syncs its folder.
   public func autoSyncWorkspaces() throws -> Bool {
     try HSRRemoteCall.call(

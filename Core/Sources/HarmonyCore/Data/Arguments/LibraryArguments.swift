@@ -108,6 +108,29 @@ public struct WorkFolderSave: Codable, Sendable, Equatable {
   }
 }
 
+/// Replace a failed mount's source with a saved Work folder. Both the
+/// failed selection and the replacement are checked against the live rows.
+public struct WorkFolderRepair: Codable, Sendable, Equatable {
+  public let conversation: String
+  public let device: String?
+  public let source: String
+  public let revision: Int64
+  public let folder: String
+  public let path: String
+  public let at: Int64
+
+  /// Targets the exact failure the person saw and the path they selected.
+  public init(conversation: String, device: String?, source: String, revision: Int64, folder: String, path: String, at: Int64) {
+    self.conversation = conversation
+    self.device = device
+    self.source = source
+    self.revision = revision
+    self.folder = folder
+    self.path = path
+    self.at = at
+  }
+}
+
 /// Arguments of `harmony-work-folder-delete`.
 public struct WorkFolderTarget: Codable, Sendable, Equatable {
   public var folder: String

@@ -34,6 +34,7 @@ public enum HarmonyFunctions {
         PluginRunMutations.cancel,
         WorkFolderMutations.save,
         WorkFolderMutations.delete,
+        WorkFolderMutations.repair,
         MemoryMutations.saveDocument,
         MemoryMutations.saveInstructions,
         MemoryMutations.delete,

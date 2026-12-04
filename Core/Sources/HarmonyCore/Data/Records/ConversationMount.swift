@@ -47,6 +47,13 @@ extension ConversationRecord {
   /// in its folder yet.
   public var awaitsMount: Bool { kind == .work && mount?.source != nil && mount?.made == nil }
 
+  /// Only a stalled top-level Work mount can change its source. A sub-agent
+  /// inherits its parent's folder, and a completed mount can contain edits.
+  public var canRepairMount: Bool {
+    awaitsMount && runState == .idle && failure != nil && safeguardStop == nil && parent == nil && botID == nil
+      && review == nil && linkedApp == nil && mount?.from == nil && folder == mount?.source && coldBlob == nil
+  }
+
   /// Whether calls of this conversation may run in `path` on `device`: a
   /// Work folder of the owner's there, or the mount that computer made for
   /// this conversation. Never while ``awaitsMount``.

@@ -8,9 +8,10 @@ extension HarmonyConnection {
   ///
   /// - Throws: ``FolderListingError``, or the server's refusal for a computer
   ///   which is offline.
-  public func folders(on device: String, machine: String, in path: String?) async throws -> FolderListing.Answer {
+  /// - Parameter checkOnly: Check the resolved path and access without reading its children.
+  public func folders(on device: String, machine: String, in path: String?, checkOnly: Bool = false) async throws -> FolderListing.Answer {
     let bytes = try await withThrowingTaskGroup(of: Data.self) { group in
-      group.addTask { try await self.folderBytes(device: device, machine: machine, path: path) }
+      group.addTask { try await self.folderBytes(device: device, machine: machine, path: path, checkOnly: checkOnly) }
       group.addTask {
         try await Task.sleep(for: .seconds(FolderListing.seconds + 5))
         throw FolderListingError.noAnswer
@@ -24,15 +25,15 @@ extension HarmonyConnection {
     return try FolderListing.decode(FolderListing.Answer.self, from: bytes)
   }
 
-  private func folderBytes(device: String, machine: String, path: String?) async throws -> Data {
+  private func folderBytes(device: String, machine: String, path: String?, checkOnly: Bool) async throws -> Data {
     let call = UUID().uuidString.lowercased()
     do {
-      try await listFolders(TunnelFolderList(call: call, device: device, path: path, at: Minter.system.now()))
+      try await listFolders(TunnelFolderList(call: call, device: device, path: path, checkOnly: checkOnly, at: Minter.system.now()))
     } catch let error where FolderListingError.isMissingFunction(error) {
       // A server from before the listing had a function of its own takes it
       // as a forwarded call.
       return try await relayToMachine(
-        machine, request: try FolderListing.encode(FolderListing.Request(path: path)), conversation: nil,
+        machine, request: try FolderListing.encode(FolderListing.Request(path: path, checkOnly: checkOnly)), conversation: nil,
         timeout: FolderListing.seconds, now: { Minter.system.now() })
     }
     return try await hostAnswer(to: call, on: machine, within: .seconds(FolderListing.seconds + 5))

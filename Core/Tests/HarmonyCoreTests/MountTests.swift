@@ -107,6 +107,63 @@ struct MountTests {
     await harness.close()
   }
 
+  @Test("repair keeps the draft and waits for a new mount on the original computer", .timeLimit(.minutes(1)))
+  func repairFailedMount() async throws {
+    let (harness, replica) = try await Self.start()
+    let waiting = try await Self.send("c1", on: harness, replica)
+    #expect(!waiting.canRepairMount)
+    let draft = UnsentMessage(text: "hello")
+    let replacement = WorkFolderRecord(owner: "ada", folder: "replacement", path: "/work/new", device: "mac")
+    try await harness.server.change { run in
+      let rows = HarmonyRows(run)
+      var failed = waiting
+      failed.runState = .idle
+      failed.failure = "mount failed"
+      failed.unsent = draft
+      try await rows.save(failed)
+      try await rows.save(replacement)
+      try await rows.save(WorkFolderRecord(owner: "ada", folder: "cloud", path: replacement.path))
+      try await rows.save(WorkFolderRecord(owner: "bob", folder: "foreign", path: replacement.path, device: "mac"))
+    }
+    func repair(_ folder: String, path: String = "/work/new", revision: Int64? = nil) async throws
+      -> SyncMutationOutcome?
+    {
+      let choice = WorkFolderRepair(
+        conversation: "c1", device: "mac", source: "/work/app", revision: revision ?? waiting.updated,
+        folder: folder, path: path, at: waiting.updated + 1)
+      let number = try await replica.mutate(
+        name: HarmonyMutationName.workFolderRepair.rawValue, arguments: try ValueEncoder().encode(choice))
+      return SyncHarness.outcome(number, in: try await harness.sync(replica))
+    }
+    for id in ["cloud", "foreign", "missing"] {
+      #expect(try await repair(id) == .failure("mount_folder_unavailable"))
+    }
+    #expect(try await repair("replacement", path: "/work/New") == .failure("mount_folder_unavailable"))
+    #expect(try await repair("replacement", path: "/unexpected") == .failure("mount_folder_unavailable"))
+    #expect(try await repair("replacement", revision: waiting.updated - 1) == .failure("mount_changed"))
+    #expect(try await repair("replacement") == .value(.bool(true)))
+    #expect(try await repair("replacement") == .failure("mount_changed"))
+    let repaired = try await Self.find("c1", on: harness)
+    #expect(repaired.device == waiting.device)
+    #expect(repaired.folder == replacement.path && repaired.shownFolder == replacement.path)
+    #expect(repaired.unsent == draft && repaired.failure != nil && repaired.runState == .idle)
+    #expect(!repaired.mayWork(in: replacement.path, on: "mac", folders: [replacement]))
+    try await Self.answer(MountAnswer(made: Self.made), to: "c1", on: harness, replica)
+    #expect(try await Self.find("c1", on: harness).awaitsMount)
+    var retry = SendMessage(
+      command: "retry", conversation: "c1", message: "retried", parent: nil,
+      text: draft.text, at: waiting.updated + 2)
+    retry.restoringUnsent = true
+    try await Self.mutate(.send, retry, on: harness, replica)
+    let queued = try await Self.find("c1", on: harness)
+    #expect(queued.awaitsMount && queued.runState == .queued && queued.unsent == nil)
+    try await Self.answer(MountAnswer(made: Self.made), to: "c1", folder: replacement.path, on: harness, replica)
+    let mounted = try await Self.find("c1", on: harness)
+    #expect(!mounted.canRepairMount)
+    #expect(mounted.mayWork(in: Self.made.path, on: "mac", folders: [replacement]))
+    await harness.close()
+  }
+
   @Test("a folder with nothing to mount is used itself", .timeLimit(.minutes(1)))
   func plainFolder() async throws {
     let (harness, replica) = try await Self.start()

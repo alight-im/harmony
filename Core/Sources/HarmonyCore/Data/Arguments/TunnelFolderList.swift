@@ -6,12 +6,15 @@ public struct TunnelFolderList: Codable, Sendable, Equatable {
   public var device: String
   /// Nil for the home folder.
   public var path: String?
+  /// Request a bounded path check without returning directory entries.
+  public var checkOnly: Bool?
   public var at: Int64
 
-  public init(call: String, device: String, path: String?, at: Int64) {
+  public init(call: String, device: String, path: String?, checkOnly: Bool? = nil, at: Int64) {
     self.call = call
     self.device = device
     self.path = path
+    self.checkOnly = checkOnly
     self.at = at
   }
 }

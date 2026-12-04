@@ -191,6 +191,16 @@ extension HarmonyConnection {
     _ = try await perform(.workFolderSave, folder)
   }
 
+  /// Changes only the source of an idle failed mount. The unsent turn stays
+  /// intact until the person retries it.
+  public func repairWorkFolder(in chat: ConversationRecord, folder: String, path: String) async throws {
+    guard chat.canRepairMount, let source = chat.folder else { throw HarmonyError.mountChanged }
+    let choice = WorkFolderRepair(
+      conversation: chat.conversation, device: chat.device, source: source, revision: chat.updated,
+      folder: folder, path: path, at: Minter.system.now())
+    _ = try await perform(.workFolderRepair, choice)
+  }
+
   /// Forgets a Work folder.
   public func deleteWorkFolder(_ target: WorkFolderTarget) async throws {
     _ = try await perform(.workFolderDelete, target)

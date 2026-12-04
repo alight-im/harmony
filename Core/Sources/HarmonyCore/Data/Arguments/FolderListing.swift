@@ -20,7 +20,12 @@ public enum FolderListing {
     /// The folder to list, a full path the computer answered; nil is the
     /// home folder.
     public var path: String?
-    public init(path: String?) { self.path = path }
+    /// Inspect only the path and its accessibility without listing its children.
+    public var checkOnly: Bool?
+    public init(path: String?, checkOnly: Bool? = nil) {
+      self.path = path
+      self.checkOnly = checkOnly
+    }
   }
 
   public struct Folder: Codable, Sendable, Equatable, Identifiable {

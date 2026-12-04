@@ -18,6 +18,10 @@ public enum HarmonyError: Error, LocalizedError, Sendable, Equatable {
   case emptyMessage
   /// The message text is longer than the server accepts.
   case messageTooLong
+  /// The pending mount changed before a replacement could be saved.
+  case mountChanged
+  /// The selected Work folder is no longer registered on this computer.
+  case mountFolderUnavailable
   /// The server refused for a reason with no case of its own.
   case refused(String)
   /// The server's answer was not what the mutation returns.
@@ -37,6 +41,10 @@ public enum HarmonyError: Error, LocalizedError, Sendable, Equatable {
       "Write something to send."
     case .messageTooLong:
       "That message is too long."
+    case .mountChanged:
+      "This conversation changed. Reopen it before choosing a folder."
+    case .mountFolderUnavailable:
+      "Choose an available Work folder on this conversation’s computer."
     case .refused(let reason):
       "The server refused the request: \(reason)."
     case .unexpectedAnswer:
@@ -66,6 +74,8 @@ public enum HarmonyError: Error, LocalizedError, Sendable, Equatable {
   init(refusal reason: String) {
     switch reason {
     case "a reply is already running": self = .replyAlreadyRunning
+    case "mount_changed": self = .mountChanged
+    case "mount_folder_unavailable": self = .mountFolderUnavailable
     case "sign in required": self = .signInRequired
     case "no such conversation": self = .notFound(.conversation)
     case "no such project": self = .notFound(.project)

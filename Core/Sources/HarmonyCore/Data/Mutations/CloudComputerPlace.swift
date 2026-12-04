@@ -5,7 +5,7 @@ import KwiftDB
 /// (docs/DATA.md, Where a conversation works).
 enum CloudComputerPlace {
   /// The folder a Cloud starts with, under the sandbox's persistent `/data`.
-  static let defaultFolder = "/data/work"
+  static let defaultFolder = WorkFolderRecord.cloudDefault
 
   /// Makes `cloud` the account's only Cloud: any other device marked Cloud
   /// (a sandbox deleted and made again) is removed with its calls, and the

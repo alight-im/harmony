@@ -114,6 +114,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case pluginRunSchedule = "harmony-plugin-run-schedule"
   case pluginRunCancel = "harmony-plugin-run-cancel"
   case workFolderSave = "harmony-work-folder-save"
+  /// Select a different saved folder on the same machine after a mount failed.
+  case workFolderRepair = "harmony-work-folder-repair"
   case workFolderDelete = "harmony-work-folder-delete"
   case memoryDocumentSave = "harmony-memory-document-save"
   /// A person's edit of the conversation instructions the librarian keeps.

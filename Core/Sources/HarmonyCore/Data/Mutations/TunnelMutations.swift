@@ -266,7 +266,7 @@ enum TunnelMutations {
       throw FunctionFailure.refused("no computer \(listing.device)")
     }
     guard device.isOnline(at: listing.at) else { throw FunctionFailure.refused("\(device.name) is offline.") }
-    let request = try FolderListing.encode(FolderListing.Request(path: listing.path))
+    let request = try FolderListing.encode(FolderListing.Request(path: listing.path, checkOnly: listing.checkOnly))
     try await rows.save(TunnelCallRecord(
       owner: owner, call: listing.call, device: device.device, conversation: "",
       input: TunnelCallInput(tool: .hostCall, timeout: FolderListing.seconds, request: request), folder: "",
