@@ -7,8 +7,8 @@ import Logging
 /// by a ``SyncTransport``, with typed live queries and mutations on top.
 ///
 /// ``run()`` keeps a session up until its task is cancelled. When a session
-/// ends it asks `credentials` for a fresh token and dials again after a capped
-/// exponential backoff with jitter. Mount it once, for example in the app's
+/// ends it asks `credentials` for a fresh token and dials again after a short,
+/// fixed interval. Mount it once, for example in the app's
 /// `.task`:
 ///
 /// ```swift
@@ -30,8 +30,8 @@ public actor HarmonyConnection {
   private let transport: any SyncTransport
   private let credentials: Credentials
   private let clock: any Clock<Duration>
-  private let backoff: BackoffPolicy
-  private let jitter: @Sendable () -> Double
+  /// Time between attempts to restore the account or reconnect its replica.
+  public static let retryDelay: Duration = .seconds(3)
 
   private var state = ConnectionState.idle
   private var stateObservers: [UUID: AsyncStream<ConnectionState>.Continuation] = [:]
@@ -83,25 +83,19 @@ public actor HarmonyConnection {
   ///   - transport: Carries the replica to the server.
   ///   - credentials: Called before every session for a fresh token; the app
   ///     passes its Alight Account access token getter.
-  ///   - backoff: The wait between sessions.
   ///   - clock: Sleeps between sessions; tests pass a fast or manual clock.
-  ///   - jitter: A value in 0...1 for each wait; random by default.
   public init(
     replica: Replica,
     tracking: ConversationTracking,
     transport: any SyncTransport,
     credentials: @escaping Credentials,
-    backoff: BackoffPolicy = BackoffPolicy(),
-    clock: any Clock<Duration> = ContinuousClock(),
-    jitter: @escaping @Sendable () -> Double = { Double.random(in: 0...1) }
+    clock: any Clock<Duration> = ContinuousClock()
   ) {
     self.replica = replica
     self.tracking = tracking
     self.transport = transport
     self.credentials = credentials
-    self.backoff = backoff
     self.clock = clock
-    self.jitter = jitter
     (housekeepingInbox, housekeeping) = AsyncStream.makeStream(of: Housekeeping.self, bufferingPolicy: .unbounded)
   }
 
@@ -187,10 +181,10 @@ public actor HarmonyConnection {
         // People read the reason in the app: its readable description, with
         // the full error in the log.
         Self.logger.notice("session credentials failed", metadata: ["error": "\(error)"])
-        reason = "can't sign in: \(error.localizedDescription)"
+        reason = (error as? any LocalizedError)?.errorDescription ?? "Sign-in is unavailable."
       }
       if Task.isCancelled { break }
-      let delay = backoff.delay(afterAttempt: failures, jitter: jitter())
+      let delay = Self.retryDelay
       setState(.waiting(attempt: failures, delay: delay, reason: reason))
       do { try await clock.sleep(for: delay) } catch { break }
     }

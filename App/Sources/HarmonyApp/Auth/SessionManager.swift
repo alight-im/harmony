@@ -1,5 +1,6 @@
 import AlightAccount
 import Foundation
+import HarmonyClient
 import Logging
 import Observation
 
@@ -132,7 +133,6 @@ final class SessionManager {
 
   /// Links the current selection, retrying while the server is unreachable.
   func link(_ request: LinkRequest) async {
-    var delay = Duration.seconds(2)
     while !Task.isCancelled, let profile, request == linkRequest(base: request.base) {
       var binding: Data?
       do {
@@ -178,11 +178,10 @@ final class SessionManager {
         recordFailure(error, request: request, binding: binding)
         if needsSignIn { return }
       }
-      do { try await Task.sleep(for: delay) } catch {
+      do { try await Task.sleep(for: HarmonyConnection.retryDelay) } catch {
         Self.logger.debug("account link stopped", metadata: ["reason": "\(error)"])
         return
       }
-      delay = min(delay * 2, .seconds(60))
     }
   }
 

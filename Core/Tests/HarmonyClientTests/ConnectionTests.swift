@@ -5,16 +5,8 @@ import Testing
 
 @Suite("Connection")
 struct ConnectionTests {
-  @Test("backoff doubles up to the cap and jitter trims up to half")
-  func backoffDelays() {
-    let policy = BackoffPolicy(initial: .seconds(1), maximum: .seconds(10), multiplier: 2)
-    #expect((1...6).map { policy.delay(afterAttempt: $0, jitter: 1) } == [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(10), .seconds(10)])
-    #expect(policy.delay(afterAttempt: 3, jitter: 0) == .seconds(2))
-    #expect(policy.delay(afterAttempt: 1000, jitter: 1) == .seconds(10))
-  }
-
-  @Test("refused sessions are retried with growing waits and fresh credentials", .timeLimit(.minutes(1)))
-  func retriesWithBackoff() async throws {
+  @Test("refused sessions are retried at a steady interval and fresh credentials", .timeLimit(.minutes(1)))
+  func retriesAtFixedIntervals() async throws {
     let clock = RecordingClock()
     // The first three tokens are empty, which the server refuses.
     let harness = try await ClientHarness(token: { $0 <= 3 ? "" : "ada" }, clock: clock)
@@ -22,7 +14,9 @@ struct ConnectionTests {
     try await harness.running {
       _ = try await firstValue(of: await harness.connection.states()) { $0 == .connected }
     }
-    #expect(await clock.log.delays == [.seconds(1), .seconds(2), .seconds(4)])
+    let delays = await clock.log.delays
+    #expect(delays.count == 3)
+    #expect(delays.allSatisfy { $0 == HarmonyConnection.retryDelay && $0 > .zero })
     #expect(await harness.tokens.requests == 4)
   }
 

@@ -34,9 +34,16 @@ enum AccountOwnerLookup {
 }
 
 /// Why the server's account for an Alight Account is not known.
-enum AccountOwnerLookupError: Error, Equatable {
+enum AccountOwnerLookupError: LocalizedError, Equatable {
   /// The server refused the sign-in, saying why.
   case refused(String)
   /// The server could not be reached; trying again may work.
   case unavailable(String)
+
+  var errorDescription: String? {
+    switch self {
+    case .refused: "Sign in again to verify this account."
+    case .unavailable: "Harmony couldn’t reach the server."
+    }
+  }
 }

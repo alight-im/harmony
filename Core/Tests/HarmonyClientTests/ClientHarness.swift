@@ -26,7 +26,6 @@ struct ClientHarness: Sendable {
 
   init(
     token: @escaping @Sendable (Int) throws -> String = { _ in ClientHarness.account },
-    backoff: BackoffPolicy = BackoffPolicy(),
     clock: any Clock<Duration> = ContinuousClock()
   ) async throws {
     root = FileManager.default.temporaryDirectory.appending(path: "harmony-client-\(UUID().uuidString)")
@@ -45,7 +44,7 @@ struct ClientHarness: Sendable {
     connection = HarmonyConnection(
       replica: replica, tracking: try ConversationTracking(directory: root.appending(path: "replica")), transport: transport,
       credentials: { try token(await tokens.next()) },
-      backoff: backoff, clock: clock, jitter: { 1 }
+      clock: clock
     )
   }
 
@@ -65,7 +64,7 @@ struct ClientHarness: Sendable {
     connection = HarmonyConnection(
       replica: replica, tracking: try ConversationTracking(directory: root.appending(path: "replica")), transport: transport,
       credentials: { _ = await tokens.next(); return ClientHarness.account },
-      backoff: BackoffPolicy(), clock: ContinuousClock(), jitter: { 1 }
+      clock: ContinuousClock()
     )
   }
 

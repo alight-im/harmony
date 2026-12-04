@@ -10,8 +10,8 @@ extension ConnectionStatus {
       ConnectionStatus(text: "Offline", isBusy: false)
     case .connecting(let attempt):
       ConnectionStatus(text: attempt > 1 ? "Reconnecting…" : "Connecting…", isBusy: true)
-    case .waiting(_, _, let reason):
-      ConnectionStatus(text: reason.map { "Offline: \($0)" } ?? "Offline", isBusy: false)
+    case .waiting:
+      ConnectionStatus(text: "Offline · Reconnecting…", isBusy: false)
     case .connected:
       isSynced ? nil : ConnectionStatus(text: "Syncing…", isBusy: true)
     }

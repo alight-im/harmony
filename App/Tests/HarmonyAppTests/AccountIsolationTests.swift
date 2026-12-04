@@ -328,4 +328,28 @@ struct AccountIsolationTests {
     #expect(lookups == 1)
     print("Verified \(requests) transfer credentials in \(elapsed)")
   }
+
+  @Test func unavailableOwnerKeepsSameLocalAccountUntilVerificationSucceeds() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    account.activeProfile = person
+    account.signIn = UUID().uuidString
+    var online = true
+    let session = SessionManager(account: account, defaults: defaults) { _, _ in
+      guard online else { throw AccountOwnerLookupError.unavailable("offline") }
+      return "owner"
+    }
+    session.select(person)
+    await session.link(try #require(session.linkRequest(base: base)))
+    guard case .signedIn(let user) = session.state else { Issue.record("Expected an open account"); return }
+    account.token = UUID().uuidString
+    online = false
+    await #expect(throws: AccountOwnerLookupError.self) { _ = try await session.token(for: user) }
+    #expect(session.state == .signedIn(user))
+    #expect(session.linkRequest(base: base) == nil)
+    online = true
+    #expect(try await session.token(for: user) == account.token)
+  }
 }

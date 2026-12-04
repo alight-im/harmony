@@ -1,4 +1,4 @@
-/// A clock whose sleeps return at once and are recorded, so backoff tests
+/// A clock whose sleeps return at once and are recorded, so reconnection tests
 /// run instantly and can check the delays asked for.
 struct RecordingClock: Clock {
   struct Instant: InstantProtocol {
