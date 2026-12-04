@@ -1,5 +1,5 @@
 {
-  "originHash" : "fd90b697123f871b3280a27020469a69867d3470e909271981569f84d5d4fc39",
+  "originHash" : "c215885de3fe9cfe5b4c974b4f2342bbfd0a8cc999d12914086b7437da057852",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -69,8 +69,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-collections.git",
       "state" : {
-        "revision" : "a0cb0954ecb21e4e31b0070e6ed5674e8556685a",
-        "version" : "1.6.0"
+        "revision" : "c423e344e9d88520855da70b8e51c38624895e8b",
+        "version" : "1.7.8"
       }
     },
     {
@@ -132,8 +132,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-network-evolution",
       "state" : {
-        "revision" : "cd6339a4b29b9770e294327f0ebbf59180885012",
-        "version" : "0.5.0"
+        "revision" : "35a86f9b773709bd92915675d794afd149577521",
+        "version" : "0.9.0"
       }
     },
     {
@@ -168,8 +168,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio-quic.git",
       "state" : {
-        "revision" : "3c6da3b11d583cc0d0392a6f0e172d7406947bd8",
-        "version" : "0.7.0"
+        "revision" : "f9c315305518e96680e413d255553878d3e3e49f",
+        "version" : "0.9.1"
       }
     },
     {
@@ -177,8 +177,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-nio-quic-helpers.git",
       "state" : {
-        "revision" : "e456909e3f6b157a0f1d410e77fe8a96da5dab69",
-        "version" : "0.1.2"
+        "revision" : "4e8df89a545eedb38d1dd2c5ac0abcc84c3ce2e8",
+        "version" : "0.1.3"
       }
     },
     {
@@ -249,8 +249,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-tls",
       "state" : {
-        "revision" : "e1d59537852388f444a761a4e8733386a5c603c8",
-        "version" : "0.1.2"
+        "revision" : "3d7ab16f905aee6c629e8a70d3bb1c10e61e2fee",
+        "version" : "0.2.1"
       }
     }
   ],
