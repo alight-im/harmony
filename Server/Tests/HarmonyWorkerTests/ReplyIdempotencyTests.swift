@@ -17,6 +17,33 @@ struct ReplyIdempotencyTests {
     return (rig, command)
   }
 
+  @Test("only the owner's assistant message can resume a transcript, even when a user message has the same id")
+  func transcriptOwnership() async throws {
+    let harness = try await SyncHarness()
+    let server = harness.server
+    func reply(owner: String, message: String, parent: String?, answer: String) async throws -> ReplyStart {
+      let send = SendMessage(
+        command: message, conversation: "shared-id",
+        newConversation: parent == nil ? NewConversation(title: "Chat") : nil,
+        message: message, parent: parent, text: "Question", at: Chat.now())
+      try await server.change { run in
+        _ = try await SendMutations.record(send, owner: owner, rows: HarmonyRows(run))
+      }
+      let command = try #require(try await harness.find(CommandRecord.Key(owner: owner, command: message)))
+      let start = try #require(try await ReplySteps.claim(command, reply: answer, instance: "a", at: Chat.now(), on: server))
+      try await ReplySteps.finish(start, as: .completed(text: "Done", usage: nil, model: nil, charge: nil), at: Chat.now(), on: server)
+      return start
+    }
+
+    let personal = try await reply(owner: "personal", message: "first", parent: nil, answer: "personal-reply")
+    let work = try await reply(owner: "work", message: personal.reply, parent: nil, answer: "work-reply")
+    let collision = try await reply(owner: "work", message: "second", parent: personal.reply, answer: "another-reply")
+    #expect(collision.base == nil)
+    let continued = try await reply(owner: "work", message: "third", parent: work.reply, answer: "continued-reply")
+    #expect(continued.base == work.reply)
+    await harness.close()
+  }
+
   @Test("of many claims of one command exactly one wins")
   func oneClaimWins() async throws {
     let (rig, command) = try await Self.queued()

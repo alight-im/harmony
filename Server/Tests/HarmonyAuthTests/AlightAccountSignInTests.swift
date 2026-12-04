@@ -25,6 +25,21 @@ struct AlightAccountSignInTests {
     #expect(await rig.store.saves == 0)
   }
 
+  @Test("switching between subjects with a shared email preserves each account's owner")
+  func personalAndWorkAccounts() async throws {
+    let rig = try Rig(newOwner: AlightAccountSignIn.makeOwner)
+    var personal = AlightAccountTokenVerifierTests.claims()
+    personal["email"] = "shared@example.invalid"
+    var work = personal
+    work["sub"] = "work-subject"
+    let personalOwner = try await rig.signIn(claims: personal)
+    let workOwner = try await rig.signIn(claims: work)
+    #expect(personalOwner != workOwner)
+    #expect(try await rig.signIn(claims: personal) == personalOwner)
+    #expect(try await rig.signIn(claims: work) == workOwner)
+    #expect(try await rig.linker.existingOwner(ofSubject: "work-subject") == workOwner)
+  }
+
   @Test("the first link of a subject holds over a racing one")
   func firstLinkWins() async throws {
     let rig = try Rig()
@@ -61,15 +76,29 @@ struct AlightAccountSignInTests {
     #expect(await rig.store.links.isEmpty)
   }
 
-  @Test("operator links parse as subject=owner pairs, refusing malformed text and repeated subjects")
+  @Test("operator links reject malformed pairs and either kind of ambiguous account mapping")
   func operatorLinksParse() {
     let links = AlightAccountOperatorLinks(" 8a1b-c2=user_3Jlmy , 9c=account_x")
     #expect(links?.links.map(\.subject) == ["8a1b-c2", "9c"])
     #expect(links?.links.map(\.owner) == ["user_3Jlmy", "account_x"])
     #expect(AlightAccountOperatorLinks("") == nil)
     #expect(AlightAccountOperatorLinks("sub-only") == nil)
+    #expect(AlightAccountOperatorLinks("=personal=account_a") == nil)
     #expect(AlightAccountOperatorLinks("a=b,a=c") == nil)
+    #expect(AlightAccountOperatorLinks("personal=account_a,work= account_a ") == nil)
     #expect(AlightAccountOperatorLinks("a=b/../c") == nil)
+  }
+
+  @Test("operator link validation detects an owner collision at the end of a large directory")
+  func largeDirectory() throws {
+    let directory = (0..<10_000).map { "subject_\($0)=account_\($0)" }.joined(separator: ",")
+    let collision = directory + ",work=account_0"
+    let clock = ContinuousClock()
+    let start = clock.now
+    let parsed = try #require(AlightAccountOperatorLinks(directory))
+    let ambiguous = AlightAccountOperatorLinks(collision)
+    print("Validated two operator directories of \(parsed.links.count) links in \(start.duration(to: clock.now))")
+    #expect(ambiguous == nil)
   }
 }
 
@@ -79,11 +108,11 @@ private struct Rig {
   let linker: AlightAccountSignIn
   let store = MemoryLinkStore()
 
-  init(createsAccounts: Bool = true) throws {
+  init(createsAccounts: Bool = true, newOwner: @escaping @Sendable () -> String = { "account_new" }) throws {
     signer = try AccessTokenSigner()
     linker = AlightAccountSignIn(
       verifier: signer.verifier(), logger: Logger(label: "test"), createsAccounts: createsAccounts,
-      now: { AlightAccountTokenVerifierTests.now }, newOwner: { "account_new" })
+      now: { AlightAccountTokenVerifierTests.now }, newOwner: newOwner)
   }
 
   func signIn(claims: [String: any Sendable] = AlightAccountTokenVerifierTests.claims()) async throws -> String {

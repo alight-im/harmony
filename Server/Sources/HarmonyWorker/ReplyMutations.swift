@@ -138,14 +138,20 @@ enum ReplyMutations {
     conversation.activeLeaf = claim.reply
     conversation.updated = claim.at
     try await rows.save(conversation)
-    // A `system` message (events, docs/DATA.md, Conversation events) holds
-    // no transcript: the reply continues the assistant message before it.
-    var base = message.parent
-    while let id = base,
-      let above = try await rows.find(MessageRecord.Key(owner: claim.owner, conversation: current.conversation, message: id)),
-      above.role == .system
-    {
-      base = above.parent
+    // Only a server-issued assistant message in this branch authorizes a
+    // transcript read. A user can choose a message id that happens to be
+    // another account's reply id. System events carry no transcript.
+    var parent = message.parent
+    var base: String?
+    while let id = parent {
+      let key = MessageRecord.Key(owner: current.owner, conversation: current.conversation, message: id)
+      guard let above = try await rows.find(key) else { break }
+      if above.role == .assistant {
+        base = above.message
+        break
+      }
+      guard above.role == .system else { break }
+      parent = above.parent
     }
     let events = message.role == .system ? message.parts.compactMap(\.event) : nil
     return ReplyStart(

@@ -15,13 +15,17 @@ public struct AlightAccountOperatorLinks: Sendable, Equatable {
     public let owner: String
   }
 
-  /// The pairs `text` lists; nil when one is malformed or a subject repeats.
+  /// Parses one-to-one links. A repeated owner would grant two Alight
+  /// accounts access to the same Harmony data.
   public init?(_ text: String) {
     var pairs: [Pair] = []
+    var subjects: Set<String> = []
+    var owners: Set<String> = []
     for item in text.split(separator: ",") {
-      let parts = item.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+      let parts = item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        .map { $0.trimmingCharacters(in: .whitespaces) }
       guard parts.count == 2, Self.isID(parts[0]), Self.isID(parts[1]),
-        !pairs.contains(where: { $0.subject == parts[0] })
+        subjects.insert(parts[0]).inserted, owners.insert(parts[1]).inserted
       else { return nil }
       pairs.append(Pair(subject: parts[0], owner: parts[1]))
     }
