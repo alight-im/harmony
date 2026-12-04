@@ -14,7 +14,6 @@ struct TouchTabView: View {
       VStack(spacing: 0) {
         tabPages
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .zIndex(1)
         if !KeyboardVisibility.shared.isUp {
           lensStrip
             .padding(.bottom, max(0, metrics.resolvedBottomInset - container.safeAreaInsets.bottom))
