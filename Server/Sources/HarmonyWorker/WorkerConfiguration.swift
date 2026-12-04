@@ -51,14 +51,19 @@ public struct WorkerConfiguration: Sendable {
   /// (`HARMONY_EXPORTS_DIRECTORY`; docs/DATA.md, Context export); nil records
   /// nothing.
   public var exportsDirectory: URL?
+  /// Archives idle conversations out of KwiftDB into cold blob storage; nil disables archival.
+  public var archiver: ConversationArchiver?
+  /// Inactivity period in milliseconds before an idle conversation is archived
+  /// to cold storage (`0` disables automatic background archival).
+  public var coldAfterMs: Int64
 
   public init(
     instance: String,
     liveMembers: @escaping @Sendable () async -> [String],
     profile: @escaping @Sendable (CommandRecord, ConversationRecord?) async throws -> AgentProfile,
     now: @escaping @Sendable () -> Int64 = { Int64((Date().timeIntervalSince1970 * 1000).rounded()) },
-    leaseRenewal: Duration = .milliseconds(1_500),
-    leaseExpiry: Int64 = 4_500,
+    leaseRenewal: Duration = .seconds(5),
+    leaseExpiry: Int64 = 30_000,
     takeoverDelay: Int64 = 1_500,
     flushInterval: Duration = .milliseconds(50),
     librarian: MemoryLibrarian? = nil,
@@ -69,10 +74,14 @@ public struct WorkerConfiguration: Sendable {
     prices: ModelPrices? = nil,
     harmonyServes: Bool = false,
     resolveModel: (@Sendable (ModelRoute) throws -> ModelBoard.Model)? = nil,
-    exportsDirectory: URL? = nil
+    exportsDirectory: URL? = nil,
+    archiver: ConversationArchiver? = nil,
+    coldAfterMs: Int64 = 0
   ) {
     self.resolveModel = resolveModel
     self.exportsDirectory = exportsDirectory
+    self.archiver = archiver
+    self.coldAfterMs = coldAfterMs
     self.prices = prices
     self.harmonyServes = harmonyServes
     self.instance = instance

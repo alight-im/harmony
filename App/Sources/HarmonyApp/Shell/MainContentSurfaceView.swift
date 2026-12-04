@@ -26,7 +26,7 @@ struct MainContentSurfaceView: View {
   @ViewBuilder
   private var content: some View {
     if Platform.isTouchDevice {
-      // The native tab bar navigation; it sits inside the surface so it
+      // The native Alight tab bar navigation; it sits inside the surface so it
       // slides away with the page when the sidebar opens.
       TouchTabView()
     } else {
@@ -55,7 +55,10 @@ struct RoutedSurfaceContent: View {
       }
       .id(id)
     case .bot:
-      Color.clear.alightSurface(.page)
+      NavigationStack {
+        HomeView()
+      }
+      .id(model.homeVisit)
     case .customize:
       SettingsView { model.select(.more) }
     case .overview:

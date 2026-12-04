@@ -11,6 +11,8 @@ struct SteerBubble: View {
   /// Whether it goes in at once rather than at the reply's next step.
   var interrupts = true
 
+  @Environment(\.colorScheme) private var colorScheme
+
   var body: some View {
     VStack(alignment: .trailing, spacing: 4) {
       HStack {
@@ -18,10 +20,14 @@ struct SteerBubble: View {
         Text(verbatim: text)
           .font(.system(size: ChatTypography.bodySize))
           .lineSpacing(ChatTypography.lineSpacing)
+          .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.horizontal, 14)
           .padding(.vertical, 10)
-          .alightSurface(.bubble, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+          .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+              .fill(colorScheme == .dark ? Color.white : Color.black)
+          )
           .opacity(isWaiting ? 0.6 : 1)
           .textSelection(.enabled)
       }

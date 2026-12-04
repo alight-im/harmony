@@ -54,18 +54,28 @@ public final class ConversationModel {
   public private(set) var isStopping = false
 
   private var tree = MessageTree([])
+  private var coldTree: MessageTree?
+  private var loadedColdSHA256: String?
   /// Model choices waiting to be saved on the conversation, in order.
   private let modelChoices: AsyncStream<ConversationSave>
   private let modelChoiceSink: AsyncStream<ConversationSave>.Continuation
   private static let logger = Logger(label: "harmony.conversation")
   private let connection: HarmonyConnection
+  private let files: FileTransfer?
   private let minter: Minter
 
   /// Creates the model of conversation `id`.
-  public init(id: String, project: String? = nil, connection: HarmonyConnection, minter: Minter = .system) {
+  public init(
+    id: String,
+    project: String? = nil,
+    connection: HarmonyConnection,
+    files: FileTransfer? = nil,
+    minter: Minter = .system
+  ) {
     self.id = id
     self.project = project
     self.connection = connection
+    self.files = files
     self.minter = minter
     (modelChoices, modelChoiceSink) = AsyncStream.makeStream(of: ConversationSave.self, bufferingPolicy: .unbounded)
     // A warm conversation shows at once; the subscription takes over when
@@ -182,6 +192,12 @@ public final class ConversationModel {
 
   private func watchMessages() async throws {
     for try await snapshot in connection.messages(in: id) {
+      if conversation?.isCold == true, snapshot.value.isEmpty, let coldTree {
+        tree = coldTree
+        isSynced = true
+        rebuild()
+        continue
+      }
       let built = await MessageTree.building(snapshot.value)
       isSynced = snapshot.isSynced
       tree = built
@@ -201,14 +217,53 @@ public final class ConversationModel {
       ])
       conversation = record
       if let record { WarmConversations.store(record) }
+      if let coldBlob = record?.coldBlob {
+        if loadedColdSHA256 != coldBlob.sha256 {
+          await loadColdSnapshot(coldBlob)
+        }
+      } else {
+        coldTree = nil
+        loadedColdSHA256 = nil
+      }
       settleModelChoice()
       rebuild()
       if conversation?.unread == true { await markRead() }
     }
   }
 
+  /// Loads an archived conversation's immutable cold snapshot for read-only
+  /// viewing without hydrating KwiftDB or resetting its inactivity timer.
+  private func loadColdSnapshot(_ ref: ColdBlobRef) async {
+    guard let files else { return }
+    do {
+      let snapshot = try await files.coldSnapshot(conversation: id, ref: ref)
+      let built = await MessageTree.building(snapshot.messages)
+      loadedColdSHA256 = ref.sha256
+      coldTree = built
+      tree = built
+      isSynced = true
+      WarmConversations.store(built, isSynced: true, for: id)
+      rebuild()
+    } catch {
+      Self.logger.error("cold snapshot load failed", metadata: ["conversation": "\(id)", "error": "\(error)"])
+      record(error)
+    }
+  }
+
+  /// Whether this conversation currently lives in read-only cold blob storage.
+  public var isCold: Bool { conversation?.isCold == true }
+
+  /// Hydrates a cold conversation back into KwiftDB before an interactive write.
+  private func hydrateIfCold() async throws {
+    guard conversation?.isCold == true, let files else { return }
+    try await files.hydrateConversation(id)
+  }
+
   private func rebuild() {
-    messages = tree.visible(activeLeaf: conversation?.activeLeaf)
+    messages = tree.visible(
+      activeLeaf: conversation?.activeLeaf,
+      skipTrailingFailed: (conversation?.runState ?? .idle) != .idle
+    )
     if isStopping, !isReplying { isStopping = false }
   }
 
@@ -328,7 +383,12 @@ public final class ConversationModel {
   /// sibling `version` (one of ``BranchPosition/versions``).
   public func show(version: String) async {
     let save = ConversationSave(conversation: id, activeLeaf: tree.leaf(below: version), at: minter.now())
-    do { try await connection.saveConversation(save) } catch { record(error) }
+    do {
+      try await hydrateIfCold()
+      try await connection.saveConversation(save)
+    } catch {
+      record(error)
+    }
   }
 
   private func markRead() async {
@@ -345,6 +405,7 @@ public final class ConversationModel {
 
   private func submit(_ request: SendMessage) async -> Bool {
     do {
+      try await hydrateIfCold()
       try await connection.send(request)
       return true
     } catch {

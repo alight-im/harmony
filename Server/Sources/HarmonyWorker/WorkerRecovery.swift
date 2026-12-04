@@ -34,12 +34,16 @@ enum WorkerRecovery {
           if id == message.textStream.flatMap(Self.id) { message.text = read.content }
           if read.state == .open { try await streams.fail(id, reason: "the server stopped") }
         }
-        message.state = .failed
-        message.failure = "the server stopped while replying"
-        message.textStream = nil
-        message.thinkingStream = nil
-        message.updated = now
-        try await rows.save(message)
+        if message.text.allSatisfy(\.isWhitespace) && message.parts.isEmpty {
+          try await rows.remove(message.key)
+        } else {
+          message.state = .failed
+          message.failure = "the server stopped while replying"
+          message.textStream = nil
+          message.thinkingStream = nil
+          message.updated = now
+          try await rows.save(message)
+        }
         failed.insert(message.message)
       }
       command.state = .queued

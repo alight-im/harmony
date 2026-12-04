@@ -23,7 +23,9 @@ struct ImagesScreen: View {
       }
     }
     .onAppear {
-      if model == nil { model = ConversationModel(id: app.minter.id(), connection: app.connection, minter: app.minter) }
+      if model == nil {
+        model = ConversationModel(id: app.minter.id(), connection: app.connection, files: app.files, minter: app.minter)
+      }
     }
   }
 }
@@ -51,6 +53,7 @@ private struct ImagesContent: View {
   /// does not move.
   @State private var heldKeyboardHeight: CGFloat?
   @Environment(\.isKeyboardHeld) private var isKeyboardHeld
+  @Environment(\.popMoreDestination) private var popMoreDestination
   @State private var errorMessage: String?
   @Namespace private var tabPill
   @Environment(DockedComposerMetrics.self) private var composerMetrics
@@ -85,15 +88,25 @@ private struct ImagesContent: View {
       .padding(.horizontal, 18)
       .padding(.top, topInset + 64)
     }
+    .scrollDismissesKeyboard(.interactively)
     .scrollIndicators(.hidden)
     .overlay(alignment: .top) { topBar }
     .safeAreaInset(edge: .bottom) {
       VStack(spacing: 6) {
         composer
       }
-      // The resting composer clears the tab bar; the keyboard, taller,
-      // covers it, so only the safe area's own height lifts for it.
-      .padding(.bottom, max(0, max(bottomInset + composerMetrics.tabBarLift, heldKeyboardHeight ?? keyboardHeight) - spaceBelowPage) + 8)
+      // The resting composer clears the tab bar when visible; in modal/sheet
+      // presentations (no tab bar) only the safe area or keyboard lifts it.
+      .padding(
+        .bottom,
+        max(
+          0,
+          max(
+            bottomInset + (popMoreDestination == nil ? composerMetrics.tabBarLift : 0),
+            heldKeyboardHeight ?? keyboardHeight
+          ) - spaceBelowPage
+        ) + 8
+      )
       .animation(.interactiveSpring, value: heldKeyboardHeight ?? keyboardHeight)
     }
     .onGeometryChange(for: CGFloat.self) { proxy in
@@ -141,13 +154,24 @@ private struct ImagesContent: View {
       Text("Images").font(.headline)
       HStack {
         if Platform.isTouchDevice {
-          Button { openSidebar() } label: {
-            SidebarGlyph()
-              .frame(width: 44, height: 44)
+          if let popMoreDestination {
+            Button { popMoreDestination() } label: {
+              Image(systemName: "chevron.left")
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .glassCircle()
+            .accessibilityLabel("Back to More")
+          } else {
+            Button { openSidebar() } label: {
+              SidebarGlyph()
+                .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .glassCircle()
+            .accessibilityLabel("Open sidebar")
           }
-          .buttonStyle(.plain)
-          .glassCircle()
-          .accessibilityLabel("Open sidebar")
         }
         Spacer()
       }
@@ -191,6 +215,14 @@ private struct ImagesContent: View {
       placeholder: "Describe an image"
     )
     .padding(.horizontal, 8)
+    .simultaneousGesture(
+      DragGesture(minimumDistance: 12)
+        .onEnded { value in
+          if value.translation.height > 18 && value.translation.height > abs(value.translation.width) {
+            editorProxy.blur()
+          }
+        }
+    )
   }
 
   private func send() {

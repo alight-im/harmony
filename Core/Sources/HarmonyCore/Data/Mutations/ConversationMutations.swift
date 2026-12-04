@@ -35,6 +35,9 @@ enum ConversationMutations {
     if let route = save.modelRoute { record.modelRoute = route.v2 }
     if let thinking = save.thinking { record.thinking = thinking.isEmpty ? nil : thinking }
     if let leaf = save.activeLeaf {
+      guard record.coldBlob == nil else {
+        throw FunctionFailure.refused("conversation is archived in cold storage; hydrate first")
+      }
       guard try await rows.find(MessageRecord.Key(owner: owner, conversation: save.conversation, message: leaf)) != nil else {
         throw FunctionFailure.refused("no such message")
       }

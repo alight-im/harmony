@@ -11,7 +11,7 @@ import SwiftUI
   struct ComposerTextView: View {
     @Binding var text: String
     var proxy: ComposerEditorProxy?
-    var placeholder = "Ask anything"
+    var placeholder = "Ask Harmony"
     /// Return sends; shift-Return inserts a newline.
     var onSend: (() -> Void)?
     /// Room kept at the start of the first line for what sits inline
@@ -237,7 +237,7 @@ import SwiftUI
   struct ComposerTextView: View {
     @Binding var text: String
     var proxy: ComposerEditorProxy?
-    var placeholder = "Ask anything"
+    var placeholder = "Ask Harmony"
     var onSend: (() -> Void)?
     /// The Mac shows mentions above the field, not inline.
     var leadingWidth: CGFloat = 0

@@ -1,57 +1,55 @@
 import SwiftUI
 
 /// A destination available in the More grid and as a pinned tab.
-enum MoreDestination: String, CaseIterable, Hashable {
-  case space, projects, images, plugins, customize, library, memory, work
+enum MoreDestination: String, CaseIterable, Hashable, Identifiable {
+  case paper, projects, images, plugins, customize, space, work
+
+  var id: String { rawValue }
 
   var title: String {
     switch self {
     case .work: "Work"
-    case .space: "Space"
+    case .paper: "Paper"
     case .projects: "Projects"
     case .images: "Images"
     case .plugins: "Plugins"
     case .customize: "Customize"
-    case .library: "Library"
-    case .memory: "Memory"
+    case .space: "Space"
     }
   }
 
   var symbol: String {
     switch self {
     case .work: "hammer"
-    case .space: "doc.on.doc.fill"
+    case .paper: "doc.on.doc.fill"
     case .projects: "folder.fill"
     case .images: "photo.stack.fill"
     case .plugins: "puzzlepiece.extension.fill"
     case .customize: "slider.horizontal.3"
-    case .library: "books.vertical.fill"
-    case .memory: "brain.head.profile"
+    case .space: "books.vertical.fill"
     }
   }
 
   var color: Color {
     switch self {
     case .work: .orange
-    case .space: .yellow
-    case .projects, .library: .blue
+    case .paper: .yellow
+    case .projects, .space: .blue
     case .images: .cyan
     case .plugins: .mint
     case .customize: .purple
-    case .memory: .pink
     }
   }
 
   var route: AppRoute {
     switch self {
     case .work: .work
-    case .space: .paper
+    case .paper: .paper
     case .projects: .projects
     case .images: .images
     case .plugins: .apps
     case .customize: .customize
-    case .library: .library
-    case .memory: .memory
+    case .space: .library
     }
   }
 

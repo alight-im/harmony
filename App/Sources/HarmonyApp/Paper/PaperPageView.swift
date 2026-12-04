@@ -141,16 +141,6 @@ private struct PaperPageEditor: View {
       .accessibilityAddTraits(.isButton)
   }
 
-  /// When the page was last changed, and by which App's plugin: a line at
-  /// the end of the "…" menu, not on the page (PAPER.md, A page).
-  private var lastEdited: Text {
-    let stored = document.stored
-    let edited = Date(timeIntervalSince1970: Double(stored.updated) / 1_000)
-    let when = Text("Edited \(edited, format: .relative(presentation: .named))")
-    guard let app = stored.changedBy else { return when }
-    return Text("\(when) by \(app)")
-  }
-
   // MARK: Bottom
 
   @ViewBuilder
@@ -174,7 +164,7 @@ private struct PaperPageEditor: View {
           onOpenPage: { navigation.open($0) },
           onHideKeyboard: endEditing)
       } else if navigation.isCompact, !document.isTitleFocused {
-        PaperBottomBar(onAskAI: askAI, onNewPage: newPage)
+        PaperBottomBar(onNewPage: newPage)
       }
     }
     .animation(.snappy, value: menu)
@@ -282,8 +272,6 @@ private struct PaperPageEditor: View {
     Button("Ask AI About This Page", systemImage: "sparkles", action: askAI)
     Divider()
     Button("Delete", systemImage: "trash", role: .destructive) { action = PaperPageAction(kind: .delete, page: page) }
-    Divider()
-    lastEdited
   }
 
   // MARK: Actions

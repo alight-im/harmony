@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyAuth
+import HarmonyWorker
 
 /// The server's settings, read from the environment.
 struct ServerConfiguration: Sendable {
@@ -58,6 +59,14 @@ struct ServerConfiguration: Sendable {
   /// with their callback origins (`HARMONY_HOOK_CALLERS`,
   /// `cairn=https://cairn.example`); nil turns hooks off.
   var hooks: HookConfiguration? = nil
+  /// Inactivity period in milliseconds before an idle conversation's messages
+  /// are archived out of KwiftDB into immutable cold blob storage
+  /// (`HARMONY_COLD_AFTER_SECONDS`, default 7 days; `0` disables archival).
+  var coldAfterMs: Int64 = 7 * 86_400 * 1_000
+  /// Optional ACS Storage Vault target for cold conversation blobs
+  /// (`ACS_VAULT_URL`, `ACS_VAULT_ID`, `ACS_VAULT_TOKEN`, optional `ACS_VAULT_TIER`).
+  /// When nil, cold blobs are stored in the server's local `FileStore`.
+  var acsVault: ACSVaultConfiguration? = nil
 
   /// Reads the configuration, failing on a missing required setting.
   static func load(from environment: [String: String] = ProcessInfo.processInfo.environment) throws -> ServerConfiguration {
@@ -115,7 +124,9 @@ struct ServerConfiguration: Sendable {
       accountTokens: accountTokens,
       parallelKey: environment["PARALLEL_API_KEY"].flatMap { $0.isEmpty ? nil : $0 },
       harmonyOpenRouterKey: environment["HARMONY_OPENROUTER_KEY"].flatMap { $0.isEmpty ? nil : $0 },
-      hooks: try hookConfiguration(environment)
+      hooks: try hookConfiguration(environment),
+      coldAfterMs: try coldAfterSetting(environment),
+      acsVault: try acsVaultConfiguration(environment)
     )
   }
 }
@@ -160,6 +171,34 @@ extension ServerConfiguration {
     } catch {
       throw ConfigurationError.invalid("HARMONY_CLERK_SIGN_IN_ENDS (\(error))")
     }
+  }
+
+  /// `HARMONY_COLD_AFTER_SECONDS`: idle duration before archiving a conversation
+  /// into cold blob storage (default 7 days; `0` disables automatic archival).
+  static func coldAfterSetting(_ environment: [String: String]) throws -> Int64 {
+    guard let text = environment["HARMONY_COLD_AFTER_SECONDS"], !text.isEmpty else {
+      return 7 * 86_400 * 1_000
+    }
+    guard let seconds = Int64(text), seconds >= 0 else {
+      throw ConfigurationError.invalid("HARMONY_COLD_AFTER_SECONDS")
+    }
+    return seconds * 1_000
+  }
+
+  /// ACS Storage Vault configuration (`ACS_VAULT_URL`, `ACS_VAULT_ID`,
+  /// `ACS_VAULT_TOKEN`, optional `ACS_VAULT_TIER`), or nil when unset.
+  static func acsVaultConfiguration(_ environment: [String: String]) throws -> ACSVaultConfiguration? {
+    let urlText = environment["ACS_VAULT_URL"].flatMap { $0.isEmpty ? nil : $0 }
+    let vaultID = environment["ACS_VAULT_ID"].flatMap { $0.isEmpty ? nil : $0 }
+    let token = environment["ACS_VAULT_TOKEN"].flatMap { $0.isEmpty ? nil : $0 }
+    if urlText == nil && vaultID == nil && token == nil { return nil }
+    guard let urlText, let baseURL = URL(string: urlText), baseURL.scheme == "https" || baseURL.host() == "localhost" else {
+      throw ConfigurationError.invalid("ACS_VAULT_URL")
+    }
+    guard let vaultID else { throw ConfigurationError.missing("ACS_VAULT_ID") }
+    guard let token else { throw ConfigurationError.missing("ACS_VAULT_TOKEN") }
+    let tier = environment["ACS_VAULT_TIER"].flatMap { $0.isEmpty ? nil : $0 } ?? "cold"
+    return ACSVaultConfiguration(baseURL: baseURL, vaultID: vaultID, token: token, tier: tier)
   }
 }
 

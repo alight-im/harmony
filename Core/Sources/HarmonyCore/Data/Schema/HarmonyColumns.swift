@@ -49,6 +49,7 @@ enum HarmonyColumns {
           text("parent", optional: true), list("steering", optional: true), list("events", optional: true),
           document("upgrade"), text("device", optional: true),
           text("review", optional: true),
+          document("coldBlob"),
         ],
         primaryKey: ["owner", "conversation"],
         indexes: [byProject]

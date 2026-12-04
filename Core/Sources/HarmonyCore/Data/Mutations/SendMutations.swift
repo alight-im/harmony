@@ -20,6 +20,9 @@ public enum SendMutations {
     guard send.text.count <= Check.maximumText else { throw FunctionFailure.refused("message too long") }
 
     var conversation = try await conversation(send, owner: owner, rows: rows)
+    guard conversation.coldBlob == nil else {
+      throw FunctionFailure.refused("conversation is archived in cold storage; hydrate first")
+    }
     guard conversation.runState == .idle else { throw FunctionFailure.refused("a reply is already running") }
     guard try await rows.find(CommandRecord.Key(owner: owner, command: send.command)) == nil else {
       throw FunctionFailure.refused("request already exists")

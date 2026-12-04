@@ -227,11 +227,20 @@ struct PaperBlockRow: View {
     Button {
       if linked != nil { onOpenPage(line.text) }
     } label: {
-      HStack(spacing: 6) {
-        PaperPageIcon(icon: linked?.icon)
-        Text(linked?.title ?? "Deleted page")
-          .underline(linked != nil, color: .secondary)
-          .foregroundStyle(linked == nil ? .secondary : .primary)
+      HStack(spacing: 0) {
+        HStack(spacing: 6) {
+          PaperPageIcon(icon: linked?.icon)
+          Text(linked?.title ?? "Deleted page")
+            .font(.body.weight(.medium))
+            .foregroundStyle(linked == nil ? .secondary : .primary)
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+          RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(Color.alightRaised)
+        )
         Spacer(minLength: 0)
       }
       .frame(minHeight: firstLineHeight)

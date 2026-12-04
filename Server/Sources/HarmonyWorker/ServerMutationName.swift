@@ -116,6 +116,10 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case reviewPublished = "harmony-review-published"
   /// Ends a review as failed.
   case reviewFail = "harmony-review-fail"
+  /// Moves an idle conversation's messages out of KwiftDB into an immutable cold blob.
+  case conversationArchive = "harmony-conversation-archive"
+  /// Restores a cold conversation's messages back into KwiftDB and resets its timer.
+  case conversationHydrate = "harmony-conversation-hydrate"
 }
 
 /// The identity worker mutations run as.

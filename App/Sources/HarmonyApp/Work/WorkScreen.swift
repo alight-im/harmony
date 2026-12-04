@@ -129,7 +129,7 @@ struct WorkScreen: View {
   /// A next Work chat to write, made once per page.
   private func prepareNextChat() {
     guard nextChat == nil else { return }
-    let model = ConversationModel(id: app.minter.id(), connection: app.connection, minter: app.minter)
+    let model = ConversationModel(id: app.minter.id(), connection: app.connection, files: app.files, minter: app.minter)
     model.newKind = .work
     model.newFolder = app.newConversationFolder
     model.newDevice = app.workDevice

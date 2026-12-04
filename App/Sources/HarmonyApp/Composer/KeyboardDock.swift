@@ -21,6 +21,7 @@
     func updateUIView(_ view: DockView, context: Context) {
       view.link = link
       view.metrics = metrics
+      view.isAboveTabBar = context.environment.popMoreDestination == nil
       view.setHeld(context.environment.isKeyboardHeld)
       var plain = Transaction()
       plain.disablesAnimations = true
@@ -44,6 +45,7 @@
       let host = UIHostingController<AnyView>(rootView: AnyView(EmptyView()))
       weak var link: ComposerDockLink?
       var metrics: DockedComposerMetrics?
+      var isAboveTabBar = true
       private let backdrop = ComposerEdgeBackdrop()
       private weak var glassMarker: UIView?
       private var glassRadius: CGFloat = 0
@@ -203,11 +205,30 @@
         if !resigning { syncMeasured() }
       }
 
+      /// True when this dock is inside a modal sheet or full-screen cover
+      /// (where the tab bar is not visible beneath it).
+      private var isPresentedInModal: Bool {
+        var responder: UIResponder? = next
+        while let current = responder {
+          if let vc = current as? UIViewController {
+            var ancestor: UIViewController? = vc
+            while let parent = ancestor {
+              if parent.presentingViewController != nil { return true }
+              ancestor = parent.parent
+            }
+            return false
+          }
+          responder = current.next
+        }
+        return false
+      }
+
       /// From the dock's bottom to the composer's resting bottom edge: the
       /// safe area (never less than the gap, so a flat-bottomed window still
-      /// clears the tab bar), the gap, and the tab bar's lift.
+      /// clears the tab bar), the gap, and the tab bar's lift when above a tab bar.
       private var restingGap: CGFloat {
-        let windowGap = max(window?.safeAreaInsets.bottom ?? 0, gap) + gap + (metrics?.tabBarLift ?? 0)
+        let lift = (isAboveTabBar && !isPresentedInModal) ? (metrics?.tabBarLift ?? 0) : 0
+        let windowGap = max(window?.safeAreaInsets.bottom ?? 0, gap) + gap + lift
         guard let window else { return windowGap }
         let spaceBelowDock = max(0, window.bounds.maxY - convert(bounds, to: window).maxY)
         return max(gap, windowGap - spaceBelowDock)

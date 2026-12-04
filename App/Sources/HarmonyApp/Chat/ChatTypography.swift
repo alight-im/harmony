@@ -4,18 +4,17 @@ import SwiftUI
 /// both Markdown renderers (the attributed-text one and the SwiftUI one), so
 /// a reply reads the same wherever it is drawn.
 ///
-/// 17 pt is the iOS body size; the spacing gives about a 24 pt line pitch and
-/// a clear break between paragraphs, the airy rhythm of Apple's and the big
-/// chat apps' reading text, not the tight default of a label.
+/// 16 pt with 3.5 pt line spacing gives a ~22.6 pt line pitch, matching the
+/// exact body typography measured from the reference chat rendering.
 enum ChatTypography {
-  static let bodySize: CGFloat = 17
-  static let headingSizes: [CGFloat] = [24, 21, 19, 18, 17, 16]
+  static let bodySize: CGFloat = 16
+  static let headingSizes: [CGFloat] = [22, 20, 18, 17, 16, 15]
   /// Extra space between the lines of one paragraph.
-  static let lineSpacing: CGFloat = 4
+  static let lineSpacing: CGFloat = 3.5
   /// Space between paragraphs.
-  static let paragraphSpacing: CGFloat = 16
+  static let paragraphSpacing: CGFloat = 14
   /// Space above a heading that follows other text.
-  static let headingSpacing: CGFloat = 22
+  static let headingSpacing: CGFloat = 20
   /// Space between the items of a list.
-  static let listItemSpacing: CGFloat = 6
+  static let listItemSpacing: CGFloat = 5
 }

@@ -64,19 +64,22 @@ struct HomeOverviewView: View {
   private var askBar: some View {
     HStack(spacing: 0) {
       Button(action: openChat) {
-        HStack {
-          Image(systemName: "plus").font(.title3.weight(.medium))
-          Text(draft.isEmpty ? "Ask anything" : draft)
+        HStack(spacing: 0) {
+          Image(systemName: "plus")
+            .font(.title3.weight(.medium))
+            .frame(width: 44, height: 44)
+          Text(draft.isEmpty ? "Ask Harmony" : draft)
             .foregroundStyle(.secondary)
             .lineLimit(1)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, 14)
         .frame(minHeight: 44)
         .contentShape(Rectangle())
       }
       #if os(iOS)
         microphone("mic").frame(width: 44)
+      #else
+        Color.clear.frame(width: 44, height: 44)
       #endif
     }
     .buttonStyle(.plain)

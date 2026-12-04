@@ -58,7 +58,7 @@ private struct LibraryContent: View {
         }
         .padding(.bottom, 24)
       }
-      .navigationTitle("Library")
+      .navigationTitle("Space")
       #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
       #endif

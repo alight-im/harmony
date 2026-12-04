@@ -7,6 +7,7 @@ struct UserMessageText: View {
   var text: String
   var padding: CGFloat
 
+  @Environment(\.colorScheme) private var colorScheme
   private static let collapsedHeight: CGFloat = 240
   @State private var textHeight: CGFloat = 0
   @State private var expanded = false
@@ -48,7 +49,7 @@ struct UserMessageText: View {
     Text(verbatim: text.isEmpty ? " " : text)
       .font(.system(size: ChatTypography.bodySize))
       .lineSpacing(ChatTypography.lineSpacing)
-      .foregroundStyle(Color.alightAccent)
+      .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
       .fixedSize(horizontal: false, vertical: true)
   }
 }

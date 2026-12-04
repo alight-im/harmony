@@ -4,29 +4,14 @@ import AlightUIOutsiderUI
 import SwiftUI
 
 /// The actions floating over Home and a page in a compact width (PAPER.md,
-/// Home): a narrow **New page** capsule at the trailing edge, filled like
-/// Claude's new-session button, and on a page an **Ask AI** glass capsule
-/// before it. Search is the field at the top of Home, not a button here.
+/// Home): a narrow **New page** capsule at the trailing edge.
 struct PaperBottomBar: View {
-  /// Asks AI about the open page; nil on Home, which has no page to ask about.
-  var onAskAI: (() -> Void)?
   let onNewPage: () -> Void
 
   var body: some View {
     GlassEffectContainer(spacing: 12) {
       HStack(spacing: 12) {
         Spacer(minLength: 0)
-        if let onAskAI {
-          Button(action: onAskAI) {
-            Label("Ask AI", systemImage: "sparkles")
-              .font(.body.weight(.semibold))
-              .padding(.horizontal, 16)
-              .frame(height: 44)
-          }
-          .buttonStyle(.plain)
-          .foregroundStyle(.primary)
-          .alightSurface(.glass(interactive: true), in: Capsule())
-        }
         Button(action: onNewPage) {
           Label("New page", systemImage: "plus")
             .font(.body.weight(.semibold))

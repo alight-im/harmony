@@ -52,6 +52,7 @@ let package = Package(
         .product(name: "AI", package: "ai-core"),
         .product(name: "ModelBoard", package: "model-board"),
         .product(name: "Logging", package: "swift-log"),
+        .product(name: "Crypto", package: "swift-crypto"),
       ],
       resources: [.process("Resources")],
       swiftSettings: languageSettings,

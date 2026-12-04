@@ -109,13 +109,16 @@ extension PaperDocument {
     if !previous.isTextual {
       // A divider or page link above goes; the block stays.
       change { lines.remove(at: above) }
+      deleteReferencedPages([previous])
       focus(.line(lineID), caret: .start)
       return
     }
     // The block above that shows: a closed toggle's hidden children do not.
     let target = PaperOutline.visibleIndices(of: lines).last { $0 < index } ?? above
     guard lines[target].isTextual else {
+      let removedLine = lines[target]
       change { lines.remove(at: target) }
+      deleteReferencedPages([removedLine])
       focus(.line(lineID), caret: .start)
       return
     }

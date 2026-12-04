@@ -27,8 +27,16 @@ enum HarmonyServerMain {
     try FileManager.default.createDirectory(at: configuration.dataDirectory, withIntermediateDirectories: true)
 
     let database = try await openDatabase(configuration)
-    // Creates the file store's root now so a bad path fails at start.
-    let fileStore = try LocalFileStore(root: configuration.filesDirectory)
+    // AsyncHTTPClient streams on Linux, where URLSession cannot.
+    let network = HTTPClientTransport()
+    // Store attachments in ACS Storage Vault when configured so local EBS
+    // stays bounded; fall back to LocalFileStore for standalone boxes.
+    let fileStore: any FileStore = try {
+      if let vault = configuration.acsVault {
+        return ACSVaultFileStore(configuration: vault, transport: network)
+      }
+      return try LocalFileStore(root: configuration.filesDirectory)
+    }()
     let alight = configuration.alightAccount.map { pool in
       AlightAccountSignIn(
         verifier: AlightAccountTokenVerifier(pool: pool),
@@ -73,8 +81,6 @@ enum HarmonyServerMain {
       )
     }
 
-    // AsyncHTTPClient streams on Linux, where URLSession cannot.
-    let network = HTTPClientTransport()
     let loginRows = ModelLoginRows(server: server, database: database)
     // Requests to the mock model's host are answered here (docs/DATA.md,
     // Mock model); every other one goes to the network.
@@ -107,6 +113,10 @@ enum HarmonyServerMain {
       model: { chosen in try resolver.backgroundModel(chosen: chosen) }
     )
     let instance = configuration.instance
+    let coldBlobStore: any ColdBlobStore = configuration.acsVault.map { vault in
+      ACSVaultColdBlobStore(configuration: vault, transport: network)
+    } ?? FileStoreColdBlobStore(store: fileStore)
+    let archiver = ConversationArchiver(server: server, database: database, store: coldBlobStore)
     let worker = ReplyWorker(
       server: server,
       database: database,
@@ -128,7 +138,9 @@ enum HarmonyServerMain {
         prices: prices,
         harmonyServes: configuration.harmonyOpenRouterKey != nil,
         resolveModel: { route in try resolver.model(for: route) },
-        exportsDirectory: configuration.exportsDirectory
+        exportsDirectory: configuration.exportsDirectory,
+        archiver: archiver,
+        coldAfterMs: configuration.coldAfterMs
       )
     )
     let host = try await SyncHost.bind(server: server, port: configuration.syncPort, certificate: certificate)
@@ -136,6 +148,7 @@ enum HarmonyServerMain {
     let router = Hummingbird.Router()
     router.get("health") { _, _ in "ok" }
     FileRoutes(signIn: signIn, store: fileStore).add(to: router)
+    ColdBlobRoutes(signIn: signIn, archiver: archiver).add(to: router)
     AccountRoutes(signIn: signIn).add(to: router)
     ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows, usage: usageLedger).add(to: router)
     let application = Application(

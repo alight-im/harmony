@@ -24,7 +24,7 @@ struct ComposerBar: View {
   var onDismissNotice: () -> Void = {}
   /// Retries what the notice reports as failed; nil when there is nothing to retry.
   var onRetryNotice: (() -> Void)?
-  var placeholder = "Ask anything"
+  var placeholder = "Ask Harmony"
   /// The files waiting to go with the message; nil where the composer takes none.
   var attachments: ComposerAttachments?
   /// The Apps mentioned in the message, shown as chips above the field.
@@ -163,11 +163,13 @@ struct ComposerBar: View {
         ModelPickerChip(model: model, editor: editorProxy)
           .opacity(isComposing ? 1 : 0)
           .allowsHitTesting(isComposing)
+          .animation(.easeOut(duration: 0.1), value: isComposing)
         HStack(spacing: 0) {
           // Only once a reply has measured the context: before that there
           // is nothing to show (a new chat, or one no reply has finished in).
           if isComposing, ContextIndicator.isAvailable(for: model.conversation) {
             ContextIndicator(conversation: model.conversation)
+              .transition(.opacity)
           }
           // At rest the trailing control is the microphone alone, as the
           // reference composer has it. Once there is something to send (or

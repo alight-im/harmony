@@ -77,22 +77,41 @@ extension PaperDocument {
     }
   }
 
-  /// Deletes blocks with what is nested under them.
+  /// Deletes blocks with what is nested under them. Deleting a sub-page
+  /// reference deletes the referenced child page as well.
   func delete(_ lineIDs: Set<String>) {
     guard !lineIDs.isEmpty else { return }
     let firstIndex = lines.firstIndex { lineIDs.contains($0.id) }
+    var removedLines: [PaperLine] = []
     change {
       var removed = IndexSet()
       for index in lines.indices where lineIDs.contains(lines[index].id) {
         removed.insert(integersIn: PaperOutline.subtree(at: index, in: lines))
       }
+      removedLines = removed.map { lines[$0] }
       lines = lines.indices.filter { !removed.contains($0) }.map { lines[$0] }
     }
+    deleteReferencedPages(removedLines)
     selection.subtract(lineIDs)
     if let firstIndex {
       let visible = PaperOutline.visibleIndices(of: lines)
       if let above = visible.last(where: { $0 < firstIndex && lines[$0].isTextual }) {
         focus(.line(lines[above].id), caret: .end)
+      }
+    }
+  }
+
+  /// Deletes child pages whose `.page` reference blocks were removed from this page.
+  func deleteReferencedPages(_ removedLines: [PaperLine]) {
+    let childIDs = Set(removedLines.filter { $0.kind == .page }.map(\.text))
+    guard !childIDs.isEmpty else { return }
+    let library = library
+    let parentID = pageID
+    let children = childIDs.compactMap { library.page($0) }.filter { $0.parent == parentID }
+    guard !children.isEmpty else { return }
+    Task {
+      for child in children {
+        await library.delete(child)
       }
     }
   }

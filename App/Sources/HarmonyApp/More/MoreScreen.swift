@@ -10,66 +10,119 @@ struct MoreScreen: View {
   @Environment(\.presentFromShell) private var presentFromShell
 
   @AppStorage("harmony.more.cardOrder") private var savedOrder = ""
-  @State private var reordering = false
+  @State private var showingCustomize = false
+  @State private var openedDestination: MoreDestination?
+  @Namespace private var cardZoom
   private var cards: [MoreDestination] { MoreDestination.ordered(savedOrder) }
 
-  private let columns = [
-    GridItem(.flexible(), spacing: 14),
-    GridItem(.flexible(), spacing: 14),
-  ]
+  private var cardRows: [[MoreDestination]] {
+    stride(from: 0, to: cards.count, by: 2).map { index in
+      Array(cards[index..<min(index + 2, cards.count)])
+    }
+  }
 
   var body: some View {
-    ZStack(alignment: .top) {
+    NavigationStack {
       ScrollView {
-        LazyVGrid(columns: columns, spacing: 14) {
-          ForEach(cards, id: \.self) { card in
-            MoreCard(title: card.title, systemImage: card.symbol, color: card.color) {
-              if card == .customize { presentFromShell(.settings) } else { app.route = card.route }
-            }
-            .contextMenu {
-              Button("Reorder", systemImage: "arrow.up.arrow.down") { reordering = true }
-              let pinned = app.pinnedDestination == card
-              Button(pinned ? "Unpin from tab bar" : "Pin to tab bar", systemImage: pinned ? "pin.slash" : "pin") {
-                app.pin(pinned ? nil : card)
+        VStack(spacing: 14) {
+          ForEach(Array(cardRows.enumerated()), id: \.offset) { _, row in
+            HStack(spacing: 14) {
+              ForEach(row, id: \.self) { card in
+                cardView(card)
+              }
+              if row.count == 1 {
+                Color.clear.frame(maxWidth: .infinity)
               }
             }
           }
         }
         .padding(.horizontal, 22)
-        .padding(.top, 60)
-        .padding(.bottom, 112)
+        .padding(.top, 12)
+        .padding(.bottom, 24)
       }
       .scrollIndicators(.hidden)
       .alightSurface(.page)
       .safeAreaInset(edge: .bottom, spacing: 0) { searchSurface }
-
-      header
-    }
-    .sheet(isPresented: $reordering) {
-      NavigationStack {
-        SheetList {
-          ForEach(cards, id: \.self) { card in
-            Label(card.title, systemImage: card.symbol)
-          }
-          .onMove { offsets, destination in
-            var order = cards
-            order.move(fromOffsets: offsets, toOffset: destination)
-            savedOrder = order.map(\.rawValue).joined(separator: ",")
-          }
+      .toolbar {
+        ToolbarItem(placement: .navigation) {
+          Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
+            .accessibilityLabel("Open sidebar")
         }
-        #if os(iOS)
-          .environment(\.editMode, .constant(.active))
-        #endif
-        .navigationTitle("Reorder")
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { reordering = false }
+        ToolbarItem(placement: .primaryAction) {
+          Button { showingCustomize = true } label: {
+            Image(systemName: "gearshape")
+              .font(.body.weight(.medium))
           }
+          .accessibilityLabel("Customize More & Tab Bar")
         }
       }
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .navigationDestination(isPresented: $showingCustomize) {
+        MoreCustomizeScreen(savedOrder: $savedOrder)
+      }
     }
+    #if os(iOS)
+      .fullScreenCover(item: $openedDestination) { destination in
+        nestedDestination(destination)
+          .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
+          .zoomDismissEdgeOnly()
+          .navigationTransition(.zoom(sourceID: destination, in: cardZoom))
+      }
+    #else
+      .sheet(item: $openedDestination) { destination in
+        nestedDestination(destination)
+          .environment(\.popMoreDestination, MoreDestinationDismissAction { openedDestination = nil })
+          .frame(minWidth: 640, minHeight: 480)
+      }
+    #endif
   }
 
+  private func cardView(_ card: MoreDestination) -> some View {
+    let view = MoreCard(title: card.title, systemImage: card.symbol, color: card.color) {
+      openedDestination = card
+    }
+    .contextMenu {
+      if app.isPinned(card) {
+        Button("Remove from Tab Bar", systemImage: "pin.slash") {
+          app.unpin(card)
+        }
+      } else {
+        Button("Add to Tab Bar", systemImage: "pin") {
+          app.pin(card)
+        }
+      }
+      Button("Customize & Reorder", systemImage: "slider.horizontal.3") {
+        showingCustomize = true
+      }
+    }
+    #if os(iOS)
+      return view.matchedTransitionSource(id: card, in: cardZoom)
+    #else
+      return view
+    #endif
+  }
+
+  @ViewBuilder
+  private func nestedDestination(_ destination: MoreDestination) -> some View {
+    switch destination {
+    case .paper:
+      PaperScreen(navigation: app.paperNavigation)
+    case .projects:
+      ProjectsScreen()
+    case .images:
+      ImagesScreen()
+    case .plugins:
+      AppsScreen()
+    case .customize:
+      SettingsView { openedDestination = nil }
+    case .space:
+      LibraryScreen()
+    case .work:
+      WorkScreen()
+    }
+  }
 
   /// The grid's search capsule. It opens Harmony's real cross-conversation
   /// search rather than filtering only the eight cards, so the control is a
@@ -87,41 +140,14 @@ struct MoreScreen: View {
           .font(.title3)
       }
       .foregroundStyle(.primary)
-      .padding(.horizontal, 20)
-      .frame(height: 48)
-      .alightSurface(.glass(interactive: true), in: Capsule())
+      .padding(.horizontal, 18)
+      .frame(height: 46)
+      .composerGlass(radius: 23, resting: true)
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
     .padding(.horizontal, 24)
-    .padding(.bottom, 10)
+    .padding(.bottom, DockedComposerMetrics.tabBarSpacing)
     .accessibilityLabel("Search Harmony")
-  }
-
-  /// Floating circular chrome, matching the conversation surface's sidebar
-  /// button and giving settings the same weight it has in the reference grid.
-  private var header: some View {
-    HStack {
-      Button { openSidebar() } label: {
-        SidebarGlyph()
-          .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
-          .glassCircle()
-          .contentShape(Circle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Open sidebar")
-      Spacer()
-      Button { presentFromShell(.settings) } label: {
-        Image(systemName: "gearshape")
-          .font(.body.weight(.medium))
-          .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
-          .glassCircle()
-          .contentShape(Circle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Settings")
-    }
-    .padding(.horizontal, 22)
-    .padding(.top, 8)
   }
 }

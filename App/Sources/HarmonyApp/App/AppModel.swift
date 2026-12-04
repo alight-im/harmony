@@ -382,33 +382,62 @@ final class AppModel {
   /// The last selected section, used while the conversation kind is unknown.
   private(set) var sectionTab: HarmonyTab = .home
 
-  /// The optional shortcut tab, persisted on this device.
-  private(set) var pinnedDestination = UserDefaults.standard.string(forKey: "harmony.more.pinned")
-    .flatMap(MoreDestination.init(rawValue:))
+  /// Optional shortcut tabs, persisted on this device (up to 2 alongside Home, Bot, and More).
+  private(set) var pinnedDestinations: [MoreDestination] = {
+    if let saved = UserDefaults.standard.string(forKey: "harmony.more.pinnedList") {
+      return saved.split(separator: ",").compactMap { MoreDestination(rawValue: String($0)) }
+    }
+    if let legacy = UserDefaults.standard.string(forKey: "harmony.more.pinned"),
+       let destination = MoreDestination(rawValue: legacy)
+    {
+      return [destination]
+    }
+    return []
+  }()
+
+  static let maxPinnedTabs = 2
 
   var visibleTabs: [HarmonyTab] {
-    var tabs: [HarmonyTab] = [.home, .bot]
-    if let pinnedDestination { tabs.append(.pinned(pinnedDestination)) }
-    tabs.append(.more)
-    return tabs
+    [.home, .bot] + pinnedDestinations.map(HarmonyTab.pinned) + [.more]
   }
 
-  func pin(_ destination: MoreDestination?) {
-    if let previous = pinnedDestination { tabRoutes.removeValue(forKey: .pinned(previous)) }
-    pinnedDestination = destination
-    UserDefaults.standard.set(destination?.rawValue, forKey: "harmony.more.pinned")
+  func isPinned(_ destination: MoreDestination) -> Bool {
+    pinnedDestinations.contains(destination)
+  }
+
+  func pin(_ destination: MoreDestination) {
+    guard !pinnedDestinations.contains(destination) else { return }
+    var next = pinnedDestinations
+    while next.count >= Self.maxPinnedTabs, let removed = next.first {
+      next.removeFirst()
+      tabRoutes.removeValue(forKey: .pinned(removed))
+    }
+    next.append(destination)
+    setPinnedDestinations(next)
+  }
+
+  func unpin(_ destination: MoreDestination) {
+    guard pinnedDestinations.contains(destination) else { return }
+    tabRoutes.removeValue(forKey: .pinned(destination))
+    setPinnedDestinations(pinnedDestinations.filter { $0 != destination })
+  }
+
+  private func setPinnedDestinations(_ next: [MoreDestination]) {
+    pinnedDestinations = next
+    UserDefaults.standard.set(next.map(\.rawValue).joined(separator: ","), forKey: "harmony.more.pinnedList")
+    UserDefaults.standard.set(next.first?.rawValue, forKey: "harmony.more.pinned")
   }
 
   /// The tab that owns the current route. Secondary pages stay reachable
   /// through the sidebar, with the related primary destination selected.
   var selectedTab: HarmonyTab {
-    let workTab: HarmonyTab = pinnedDestination == .work ? .pinned(.work) : .more
+    let workTab: HarmonyTab = isPinned(.work) ? .pinned(.work) : .more
     switch route {
     case .overview: return .home
     case .bot: return .bot
     case .more: return .more
     case .work, .projects, .library, .apps, .images, .paper, .memory, .customize:
-      if let card = pinnedDestination, card.route == route { return .pinned(card) }
+      if let card = pinnedDestinations.first(where: { $0.route == route }) { return .pinned(card) }
       return .more
     case .home: return Platform.isTouchDevice || newChatKind != .work ? .home : workTab
     case .conversation(let id, _):
@@ -418,7 +447,7 @@ final class AppModel {
       guard let record else { return sectionTab == .pinned(.work) ? workTab : .home }
       return record.kind == .work ? workTab : .home
     case nil:
-      if case .pinned(let card) = sectionTab, card != pinnedDestination { return .more }
+      if case .pinned(let card) = sectionTab, !isPinned(card) { return .more }
       return sectionTab
     }
   }

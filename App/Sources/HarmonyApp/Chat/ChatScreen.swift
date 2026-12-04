@@ -61,7 +61,7 @@ private struct ChatContent: View {
     self.pinnedKind = pinnedKind
     _model = State(
       initialValue: ConversationModel(
-        id: conversation, project: project, connection: app.connection, minter: app.minter))
+        id: conversation, project: project, connection: app.connection, files: app.files, minter: app.minter))
   }
 
   var body: some View {
@@ -92,7 +92,10 @@ private struct ChatContent: View {
       let offersBashMode = app.account?.allows(.hostMachine) == true && knownConversation?.kind == .work
       if let conversation = knownConversation, conversation.temporary == nil {
         ToolbarItemGroup(placement: .primaryAction) {
-          Button { app.startNewConversation() } label: {
+          Button {
+            app.mode = .chat
+            app.startNewConversation()
+          } label: {
             // A pushed chat has no sidebar button: this one reports the
             // bar's row for toasts instead.
             Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
@@ -108,7 +111,10 @@ private struct ChatContent: View {
         // An existing conversation not loaded yet: its buttons from the
         // start, options waiting for its row, so none snaps in later.
         ToolbarItemGroup(placement: .primaryAction) {
-          Button { app.startNewConversation() } label: {
+          Button {
+            app.mode = .chat
+            app.startNewConversation()
+          } label: {
             Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
           }
           Button {} label: { Label("Chat options", systemImage: "ellipsis") }

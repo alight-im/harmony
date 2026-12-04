@@ -1,4 +1,5 @@
 import Foundation
+import HarmonyCore
 import Logging
 
 #if canImport(FoundationNetworking)
@@ -38,7 +39,12 @@ public actor FileTransfer {
   /// (docs/DATA.md, Moving bytes): the box's sync host is served as
   /// `harmony.sunday-cloud.com`; any other server answers on its HTTP port.
   public static func base(forSyncHost host: String) -> URL {
-    if host == "sync.harmony.sunday-cloud.com" { return URL(string: "https://harmony.sunday-cloud.com")! }
+    if host.hasPrefix("sync.") {
+      let webHost = String(host.dropFirst("sync.".count))
+      if !webHost.isEmpty, let url = URL(string: "https://\(webHost)") {
+        return url
+      }
+    }
     var components = URLComponents()
     components.scheme = "http"
     components.host = host
@@ -111,6 +117,60 @@ public actor FileTransfer {
     remember(data, for: name)
     keepOnDisk(data, for: name)
     return data
+  }
+
+  /// Reads an archived conversation's immutable cold snapshot from memory,
+  /// disk cache, or the server (`GET /cold/<conversation>/<sha256>`),
+  /// verifying its SHA-256 checksum. Does not hydrate KwiftDB or reset the
+  /// conversation's inactivity timer.
+  public func coldSnapshot(conversation: String, ref: ColdBlobRef) async throws -> ConversationColdSnapshot {
+    let valid = { (value: String) in !value.isEmpty && !value.contains("/") && value != "." && value != ".." }
+    guard valid(conversation), valid(ref.sha256) else {
+      throw FileTransferError.invalidFile("cold/\(conversation)/\(ref.sha256)")
+    }
+    let cacheName = "cold-\(ref.sha256.lowercased())"
+    if let data = memory[cacheName] {
+      return try ConversationColdSnapshot.decode(
+        data, expectedSHA256: ref.sha256, expectedConversation: conversation
+      )
+    }
+    let cached = cacheURL(for: cacheName)
+    if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
+      let data = try Data(contentsOf: cached)
+      let snapshot = try ConversationColdSnapshot.decode(
+        data, expectedSHA256: ref.sha256, expectedConversation: conversation
+      )
+      remember(data, for: cacheName)
+      return snapshot
+    }
+    var request = URLRequest(
+      url: base.appending(path: "cold").appending(path: conversation).appending(path: ref.sha256.lowercased())
+    )
+    request.setValue("Bearer \(try await credentials())", forHTTPHeaderField: "Authorization")
+    let (data, response) = try await session.data(for: request)
+    try Self.check(response, expecting: 200)
+    let snapshot = try ConversationColdSnapshot.decode(
+      data, expectedSHA256: ref.sha256, expectedConversation: conversation
+    )
+    remember(data, for: cacheName)
+    keepOnDisk(data, for: cacheName)
+    return snapshot
+  }
+
+  /// Hydrates an archived conversation back into KwiftDB on the server
+  /// (`POST /cold/<conversation>/hydrate`), restoring its `MessageRecord` rows
+  /// and resetting its inactivity timer so interactive writes can proceed.
+  public func hydrateConversation(_ conversation: String) async throws {
+    guard !conversation.isEmpty, !conversation.contains("/"), conversation != ".", conversation != ".." else {
+      throw FileTransferError.invalidFile("cold/\(conversation)/hydrate")
+    }
+    var request = URLRequest(
+      url: base.appending(path: "cold").appending(path: conversation).appending(path: "hydrate")
+    )
+    request.httpMethod = "POST"
+    request.setValue("Bearer \(try await credentials())", forHTTPHeaderField: "Authorization")
+    let (_, response) = try await session.data(for: request)
+    try Self.check(response, expecting: 200)
   }
 
   /// Writes `data` to the disk cache. The bytes are already stored on the

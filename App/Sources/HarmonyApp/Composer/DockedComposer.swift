@@ -200,7 +200,7 @@ struct DockedComposer: View {
       onSend: { submit() }, onSendAtNextStep: { submit(steering: .nextStep) }, onStop: { stopRequests += 1 },
       notice: notice, onDismissNotice: dismissNotice,
       onRetryNotice: retryAction,
-      placeholder: placeholder ?? (model.conversation == nil ? "Ask anything" : "Send a message"),
+      placeholder: placeholder ?? "Ask Harmony",
       attachments: attachments,
       mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
       isExpanded: open

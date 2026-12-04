@@ -98,8 +98,15 @@ public struct ConversationRecord: Codable, Sendable, Equatable, Identifiable {
   /// The code review this conversation is a session of; nil for every other
   /// (docs/REVIEW.md, Review sessions).
   public var review: String?
+  /// When the conversation's messages have been archived out of KwiftDB into
+  /// an immutable cold blob (ACS Storage Vault / FileStore); nil while hot.
+  public var coldBlob: ColdBlobRef?
 
   public var id: String { conversation }
+
+  /// Whether this conversation's messages currently live in cold blob storage
+  /// rather than KwiftDB.
+  public var isCold: Bool { coldBlob != nil }
 
   /// Whether the conversation is a code review's session, which Work lists
   /// only when asked to (docs/REVIEW.md, Review sessions).

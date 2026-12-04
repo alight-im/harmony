@@ -75,7 +75,7 @@ struct MessageBubbleView: View {
           .alightSurface(level: .raised) {
             let hidden = flight?.hides(message.id) == true
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-              .fill(colorScheme == .dark ? Color.alightAccent.opacity(0.28) : Color.alightAccent.opacity(0.12))
+              .fill(colorScheme == .dark ? Color.white : Color.black)
               .opacity(hidden ? 0 : 1)
               .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
           }
@@ -178,7 +178,13 @@ struct MessageBubbleView: View {
             }
           }
         } else if isEmptyFinishedReply || isEmptyFailedReply {
-          Text(isEmptyFailedReply ? "The reply failed." : "Couldn't generate a reply.")
+          let failedLabel: String = {
+            if let reason = message.record.failure?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty {
+              return "Reply failed: \(reason)"
+            }
+            return "The reply failed."
+          }()
+          Text(isEmptyFailedReply ? failedLabel : "Couldn't generate a reply.")
             .font(.body)
             .foregroundStyle(.tertiary)
             .modifier(FadeIn(animated: message.isStreaming))
@@ -258,7 +264,7 @@ struct MessageBubbleView: View {
       moreMenu
     }
     .font(.subheadline.weight(.medium))
-    .foregroundStyle(.tertiary)
+    .foregroundStyle(Color.primary.opacity(0.62))
     .buttonStyle(.plain)
     .padding(.leading, -8)
     .frame(maxWidth: .infinity, alignment: .leading)

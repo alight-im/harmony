@@ -27,7 +27,7 @@ struct SidebarLayerView: View {
   /// How many pinned conversations show before "Show more".
   private static let pinnedShown = 5
   /// How many locally loaded rows are drawn; the server pages separately.
-  @State private var recentsShown = 40
+  @State private var recentsShown = 50
 
   var body: some View {
     ScrollView {
@@ -72,7 +72,7 @@ struct SidebarLayerView: View {
     // device: the list model already pages them all in, newest first.
     let pinned = sections.pinned
     let recent = sections.recent
-    LazyVStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: 4) {
       if let temporary = model.temporaryConversation {
         SidebarSectionTitle(title: "Temporary")
         row(temporary)
@@ -98,12 +98,23 @@ struct SidebarLayerView: View {
         let shown = Array(recent.prefix(recentsShown))
         ForEach(shown) { conversation in
           row(conversation)
-            .onAppear {
-              if conversation.id == shown.last?.id {
-                if recentsShown < recent.count { recentsShown += 40 }
-                else { model.list.loadMoreConversations() }
-              }
+        }
+        if !model.list.isLoadingMore && (recentsShown < recent.count || model.list.hasMoreConversations) {
+          Button {
+            if recentsShown < recent.count {
+              recentsShown += 50
+            } else {
+              model.list.loadMoreConversations()
             }
+          } label: {
+            Text("Load more")
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+              .padding(.horizontal, 10)
+              .frame(maxWidth: .infinity, minHeight: AlightMetrics.minimumTapTarget, alignment: .leading)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
         }
       }
       if model.list.isLoadingMore {
@@ -138,14 +149,13 @@ struct SidebarLayerView: View {
   /// assistant, Codex opens computer work and More holds every secondary
   /// surface. The Mac's sidebar remains its complete navigation.
   private var pages: some View {
-    LazyVStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: 3) {
       if Platform.isTouchDevice {
-        navButton(title: "Home", icon: "house") { navigate(.page(.overview)) }
-        navButton(title: "AlightBot", icon: "cloud") {
+        navButton(title: "Home", icon: "house") {
           model.mode = .chat
           navigate(.newConversation)
         }
-        navButton(title: "Codex", icon: "chevron.left.forwardslash.chevron.right") {
+        navButton(title: "Work", icon: "chevron.left.forwardslash.chevron.right") {
           model.mode = .work
           navigate(.page(.work))
         }
@@ -224,28 +234,27 @@ struct SidebarLayerView: View {
   /// them (``DockedComposerMetrics/rowCenter``), so both rows read as one.
   private var buttonsBottom: CGFloat {
     #if os(iOS) && !targetEnvironment(macCatalyst)
-      return max(0, composerMetrics.rowCenter - AlightMetrics.floatingButtonSize / 2)
+      return max(0, composerMetrics.rowCenter - 24)
     #else
       return 12
     #endif
   }
 
-  /// Search and settings in one floating capsule, as in the reference
-  /// sidebar. They remain separate 44-point controls inside the shared glass.
+  /// Search and settings in one floating capsule, at standard 48pt liquid-glass size.
   private var quickControls: some View {
     HStack(spacing: 0) {
       Button { presentFromShell(.search) } label: {
         Image(systemName: "magnifyingglass")
-          .font(.body.weight(.medium))
-          .frame(width: 48, height: AlightMetrics.floatingButtonSize)
+          .font(.title3.weight(.medium))
+          .frame(width: 50, height: 48)
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Search chats")
       Button { presentFromShell(.settings) } label: {
         Image(systemName: "gearshape")
-          .font(.body.weight(.medium))
-          .frame(width: 48, height: AlightMetrics.floatingButtonSize)
+          .font(.title3.weight(.medium))
+          .frame(width: 50, height: 48)
           .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
@@ -256,8 +265,7 @@ struct SidebarLayerView: View {
     .clipShape(Capsule())
   }
 
-  /// The new-chat button: labeled and capsule-shaped, large enough to
-  /// read as the sidebar's primary action rather than a bare circular icon.
+  /// The new-chat button: labeled and capsule-shaped at standard 48pt liquid-glass size.
   private var newChatButton: some View {
     Button {
       model.mode = .chat
@@ -265,13 +273,13 @@ struct SidebarLayerView: View {
     } label: {
       HStack(spacing: 8) {
         Image(systemName: "square.and.pencil")
-          .font(.body.weight(.semibold))
+          .font(.title3.weight(.semibold))
         Text("New")
           .font(.body.weight(.semibold))
       }
       .foregroundStyle(Color.alightOnPrimary)
       .padding(.horizontal, 18)
-      .frame(height: AlightMetrics.floatingButtonSize)
+      .frame(height: 48)
       .glassPrimaryCapsule()
       .contentShape(Capsule())
       .expandedTapArea(Constants.floatingButtonTapOutset)

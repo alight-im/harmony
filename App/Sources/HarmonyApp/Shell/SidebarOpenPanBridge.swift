@@ -91,11 +91,13 @@
       Self.isBackSwipe(otherGestureRecognizer)
     }
 
-    /// Whether `recognizer` is a navigation controller's edge or content pop.
+    /// Whether `recognizer` is a navigation controller's edge or content pop
+    /// with a pushed view controller to pop.
     private static func isBackSwipe(_ recognizer: UIGestureRecognizer) -> Bool {
       var responder: UIResponder? = recognizer.view
       while let current = responder {
         if let navigation = current as? UINavigationController {
+          guard navigation.viewControllers.count > 1 else { return false }
           return recognizer === navigation.interactivePopGestureRecognizer
             || recognizer === navigation.interactiveContentPopGestureRecognizer
         }

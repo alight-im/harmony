@@ -10,7 +10,7 @@ import NIOFoundationCompat
 /// `hello`, and every key is under the caller's own `files/<owner>/`.
 struct FileRoutes: Sendable {
   let signIn: SignIn
-  let store: LocalFileStore
+  let store: any FileStore
 
   /// The largest file an app may store, V1's limit.
   static let maximumSize = 50 * 1024 * 1024

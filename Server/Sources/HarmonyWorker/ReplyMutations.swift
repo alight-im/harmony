@@ -73,6 +73,8 @@ public enum ServerFunctions {
       function(.reviewDecide, ReviewWorkerMutations.decide),
       function(.reviewPublished, ReviewWorkerMutations.published),
       function(.reviewFail, ReviewWorkerMutations.fail),
+      function(.conversationArchive, ColdBlobWorkerMutations.archive),
+      function(.conversationHydrate, ColdBlobWorkerMutations.hydrate),
     ]
   }
 

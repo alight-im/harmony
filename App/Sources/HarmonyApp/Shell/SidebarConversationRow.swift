@@ -15,6 +15,7 @@ struct SidebarConversationRow: View {
   /// The menu's prompts are presented by the shell, over the whole window,
   /// not from inside the sidebar (``ShellPresentation``).
   @Environment(\.presentFromShell) private var presentFromShell
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     HStack(spacing: 12) {
@@ -57,7 +58,11 @@ struct SidebarConversationRow: View {
     .padding(.horizontal, 10)
     .frame(minHeight: AlightMetrics.minimumTapTarget)
     .alightSurface(
-      .tinted(isSelected ? Color.primary.opacity(0.2) : .clear),
+      .tinted(
+        isSelected
+          ? (colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.06))
+          : .clear
+      ),
       in: RoundedRectangle(cornerRadius: 14, style: .continuous)
     )
     .animation(.snappy(duration: 0.18), value: isSelected)

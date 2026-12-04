@@ -54,8 +54,10 @@ struct MessageTree: Sendable {
   ///
   /// The path ends at `activeLeaf` and then follows the newest child of each
   /// message, so a reply the worker adds below the leaf shows up without the
-  /// leaf being moved. Without a usable leaf, the newest message is the leaf.
-  func visible(activeLeaf: String?) -> [ChatMessage] {
+  /// leaf being moved. When `skipTrailingFailed` is true (a reply is queued or
+  /// running for `activeLeaf`), do not descend into a prior `.failed` attempt
+  /// left by recovery so the waiting indicator shows instead.
+  func visible(activeLeaf: String?, skipTrailingFailed: Bool = false) -> [ChatMessage] {
     let start = activeLeaf.flatMap { byID[$0] } ?? byID.values.max { ($0.created, $0.message) < ($1.created, $1.message) }
     guard let start else { return [] }
     var path = [start]
@@ -64,7 +66,10 @@ struct MessageTree: Sendable {
       path.append(record)
     }
     path.reverse()
-    while let next = children[path.last?.message]?.last, seen.insert(next.message).inserted { path.append(next) }
+    while let next = children[path.last?.message]?.last, seen.insert(next.message).inserted {
+      if skipTrailingFailed && next.state == .failed { break }
+      path.append(next)
+    }
     return path.map { ChatMessage(record: $0, position: position(of: $0)) }
   }
 
