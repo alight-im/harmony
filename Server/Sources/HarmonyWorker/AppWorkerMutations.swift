@@ -28,20 +28,28 @@ enum AppWorkerMutations {
       changed += 1
     }
     for app in publication.apps {
-      let record = AppCatalogRecord(
+      var record = AppCatalogRecord(
         app: app.app, version: app.version, file: app.fileKey, size: app.size, sha256: app.sha256,
         details: app.details, sections: app.sections, updated: publication.at)
       let stored = try await rows.find(record.key)
+      // The publication time changes on every boot. It is the time of a
+      // content change, never part of the decision to rewrite the catalog.
+      record.updated = stored?.updated ?? publication.at
       if stored != record {
+        record.updated = publication.at
         try await rows.save(record)
         changed += 1
       }
       // A new version's functions, or a version published before they were kept.
       if let functions = app.functions, !functions.isEmpty {
-        let kept = try await rows.all(AppFunctionRecord.self, where: [
-          .equals("app", app.app), .equals("version", app.version),
-        ])
-        if stored != record || kept.isEmpty { changed += try await storeFunctions(functions, of: app, rows: rows) }
+        let changedPackage = stored?.version != app.version || stored?.sha256 != app.sha256
+        if !changedPackage {
+          let kept = try await rows.all(AppFunctionRecord.self, where: [
+            .equals("app", app.app), .equals("version", app.version),
+          ], limit: 1)
+          if !kept.isEmpty { continue }
+        }
+        changed += try await storeFunctions(functions, of: app, rows: rows)
       }
     }
 
