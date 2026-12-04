@@ -1,9 +1,8 @@
 import Foundation
 
 /// Asks the server which Harmony account an Alight Account signs in as
-/// (`GET /account`, docs/DATA.md, Sign-in). The first time someone signs in
-/// with an Alight Account, this is where the server links it to the account
-/// they had through Clerk, by verified email.
+/// (`GET /account`, docs/DATA.md, Sign-in): the account the server linked
+/// that Alight Account to, or a new one at the person's first sign-in.
 enum AccountOwnerLookup {
   /// The Harmony account `token` signs in as on the server at `base`.
   static func owner(base: URL, token: String, session: URLSession = .shared) async throws(AccountOwnerLookupError) -> String {

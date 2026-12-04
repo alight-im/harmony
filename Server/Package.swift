@@ -52,7 +52,7 @@ let package = Package(
     .package(path: "../../../swift-packages/alight-account"),
   ],
   targets: [
-    // Verifies Alight Account and Clerk tokens, on swift-crypto so it runs everywhere.
+    // Verifies Alight Account sign-in tokens and outside providers' ID tokens, on swift-crypto so it runs everywhere.
     .target(
       name: "HarmonyAuth",
       dependencies: [
@@ -75,6 +75,8 @@ let package = Package(
         .product(name: "ModelBoard", package: "model-board"),
         .product(name: "Kten", package: "kten"),
         .product(name: "Logging", package: "swift-log"),
+        // Names a secret's keys by SHA-256 fingerprint, never by value (SecretKeys).
+        .product(name: "Crypto", package: "swift-crypto"),
         // The HSR functions a Work reply's prompt names (PLUGIN_ARCHITECTURE.md, Tool discovery).
         .product(name: "HSRToolList", package: "hsr"),
       ],

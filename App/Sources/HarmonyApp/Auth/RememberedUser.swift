@@ -8,12 +8,6 @@ struct RememberedUser {
   let defaults: UserDefaults
   private let key = "session.user"
 
-  /// Sign-in hint for people who used Clerk. It never authorizes a replica.
-  var previousEmail: String? {
-    guard let fields = defaults.dictionary(forKey: key), fields["subject"] == nil else { return nil }
-    return fields["email"] as? String
-  }
-
   /// Keep only a one-way fingerprint of the credential in preferences.
   static func fingerprint(_ token: String) -> Data {
     Data(SHA256.hash(data: Data(token.utf8)))

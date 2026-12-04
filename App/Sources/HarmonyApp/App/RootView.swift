@@ -37,9 +37,6 @@ struct RootView: View {
     }
     // After a password sign-in or a new Alight Account, offer a passkey once.
     .alightAccountPasskeyOffer(account: DeviceAccount.device.client)
-    .onChange(of: session.state, initial: true) {
-      if case .signedIn = session.state { ClerkKeychainItems.removeOnce(defaults: .standard) }
-    }
     .environment(accounts)
     .environment(pictures)
     .task(id: phase == .background) {

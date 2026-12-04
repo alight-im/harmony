@@ -2,7 +2,10 @@ import Foundation
 import HarmonyAuth
 import HarmonyWorker
 
-/// The server's settings, read from the environment.
+/// The server's settings, read from the environment once `ServerSecrets` has
+/// put the newest key of each ACS secret into it (`ServerSecret.all`). Only
+/// whether a secret is set is read from here; what sends or checks a key asks
+/// `ServerKeys`, which the reload keeps current.
 struct ServerConfiguration: Sendable {
   /// Where the database of record lives.
   var dataDirectory: URL
@@ -30,13 +33,6 @@ struct ServerConfiguration: Sendable {
   /// The Alight Account user pool whose access tokens sign apps in
   /// (`ALIGHT_ACCOUNT_ISSUER`, `ALIGHT_ACCOUNT_CLIENT_IDS`), or nil.
   var alightAccount: AlightAccountPool? = nil
-  /// The Clerk instance whose session tokens signed apps in before Alight
-  /// Account (`CLERK_PUBLISHABLE_KEY`, the key older apps ship with).
-  var clerk: ClerkIssuer?
-  /// When Clerk session tokens stop being accepted
-  /// (`HARMONY_CLERK_SIGN_IN_ENDS`, a UTC date such as `2027-03-01`); nil
-  /// accepts them for as long as `clerk` is set.
-  var clerkSignInEnds: Date? = nil
   /// The operator's links of Alight Accounts to existing accounts
   /// (`HARMONY_ACCOUNT_LINKS`, `subject=owner` pairs), written once at start.
   var accountLinks: AlightAccountOperatorLinks? = nil
@@ -44,13 +40,15 @@ struct ServerConfiguration: Sendable {
   /// (`HARMONY_ALIGHT_NEW_ACCOUNTS`, `on` by default; `off` refuses it and
   /// logs its subject, so the operator can link it first).
   var alightNewAccounts = true
-  /// Fixed accounts allowed to sign in by token (`AccountTokens`), for
-  /// development and service clients.
+  /// The newest line of fixed account tokens (`AccountTokens`), for
+  /// development and service clients; set when any are.
   var accountTokens: String?
-  /// The Parallel API key the web tools use (`PARALLEL_API_KEY`); without
-  /// one, replies cannot search the web.
+  /// The newest Parallel API key (`PARALLEL_API_KEY`, from ACS secret
+  /// `harmony-parallel-api-key`); without one at start, replies cannot search
+  /// the web.
   var parallelKey: String?
-  /// Harmony's own OpenRouter key (`HARMONY_OPENROUTER_KEY`), which serves
+  /// Harmony's own newest OpenRouter key (`HARMONY_OPENROUTER_KEY`, from ACS
+  /// secret `harmony-openrouter-key`), which serves
   /// OpenRouter's free models to every account (docs/DATA.md, Accounts:
   /// Harmony-served models); without one, Harmony serves none.
   var harmonyOpenRouterKey: String? = nil
@@ -69,7 +67,9 @@ struct ServerConfiguration: Sendable {
   var acsVault: ACSVaultConfiguration? = nil
 
   /// Reads the configuration, failing on a missing required setting.
-  static func load(from environment: [String: String] = ProcessInfo.processInfo.environment) throws -> ServerConfiguration {
+  /// `environment` is the process environment with the secrets resolved
+  /// (`ServerSecrets.resolve`).
+  static func load(from environment: [String: String]) throws -> ServerConfiguration {
     func required(_ name: String) throws -> String {
       guard let value = environment[name], !value.isEmpty else { throw ConfigurationError.missing(name) }
       return value
@@ -79,13 +79,7 @@ struct ServerConfiguration: Sendable {
       guard let value = Int(text), (0...65_535).contains(value) else { throw ConfigurationError.invalid(name) }
       return value
     }
-    var clerk: ClerkIssuer?
-    if let key = environment["CLERK_PUBLISHABLE_KEY"], !key.isEmpty {
-      guard let issuer = ClerkIssuer(publishableKey: key) else { throw ConfigurationError.invalid("CLERK_PUBLISHABLE_KEY") }
-      clerk = issuer
-    }
     let alightAccount = try alightAccountPool(environment)
-    let clerkSignInEnds = try clerkSignInEndDate(environment)
     var accountLinks: AlightAccountOperatorLinks?
     if let text = environment["HARMONY_ACCOUNT_LINKS"], !text.isEmpty {
       guard alightAccount != nil else { throw ConfigurationError.missing("ALIGHT_ACCOUNT_ISSUER (HARMONY_ACCOUNT_LINKS needs it)") }
@@ -93,8 +87,8 @@ struct ServerConfiguration: Sendable {
       accountLinks = links
     }
     let accountTokens = environment["HARMONY_ACCOUNT_TOKENS"].flatMap { $0.isEmpty ? nil : $0 }
-    guard alightAccount != nil || clerk != nil || accountTokens != nil else {
-      throw ConfigurationError.missing("ALIGHT_ACCOUNT_ISSUER, CLERK_PUBLISHABLE_KEY or HARMONY_ACCOUNT_TOKENS")
+    guard alightAccount != nil || accountTokens != nil else {
+      throw ConfigurationError.missing("ALIGHT_ACCOUNT_ISSUER or HARMONY_ACCOUNT_TOKENS")
     }
     let instance = environment["HARMONY_INSTANCE"] ?? ProcessInfo.processInfo.hostName
     let replication = try ReplicationSettings.load(from: environment, instance: instance)
@@ -117,8 +111,6 @@ struct ServerConfiguration: Sendable {
       httpPort: try port("HARMONY_HTTP_PORT", default: 3000),
       replication: replication,
       alightAccount: alightAccount,
-      clerk: clerk,
-      clerkSignInEnds: clerkSignInEnds,
       accountLinks: accountLinks,
       alightNewAccounts: try alightNewAccountsSetting(environment),
       accountTokens: accountTokens,
@@ -160,16 +152,6 @@ extension ServerConfiguration {
     case "", "on": true
     case "off": false
     default: throw ConfigurationError.invalid("HARMONY_ALIGHT_NEW_ACCOUNTS (on or off)")
-    }
-  }
-
-  /// Midnight UTC of `HARMONY_CLERK_SIGN_IN_ENDS`, or nil when unset.
-  static func clerkSignInEndDate(_ environment: [String: String]) throws -> Date? {
-    guard let text = environment["HARMONY_CLERK_SIGN_IN_ENDS"], !text.isEmpty else { return nil }
-    do {
-      return try Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day().parse(text)
-    } catch {
-      throw ConfigurationError.invalid("HARMONY_CLERK_SIGN_IN_ENDS (\(error))")
     }
   }
 

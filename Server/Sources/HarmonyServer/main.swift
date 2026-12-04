@@ -23,12 +23,17 @@ enum HarmonyServerMain {
       handler.logLevel = level
       return handler
     }
-    let configuration = try ServerConfiguration.load()
+    // AsyncHTTPClient streams on Linux, where URLSession cannot.
+    let network = HTTPClientTransport()
+    // API keys and tokens come from ACS Secrets, not from the env file; the
+    // configuration and everything after it read this environment, and what
+    // sends or checks a key asks `secrets.keys`, which the reload keeps current.
+    let secrets = try await ServerSecrets.resolve(ProcessInfo.processInfo.environment, transport: network)
+    let environment = secrets.environment
+    let configuration = try ServerConfiguration.load(from: environment)
     try FileManager.default.createDirectory(at: configuration.dataDirectory, withIntermediateDirectories: true)
 
     let database = try await openDatabase(configuration)
-    // AsyncHTTPClient streams on Linux, where URLSession cannot.
-    let network = HTTPClientTransport()
     // Store attachments in ACS Storage Vault when configured so local EBS
     // stays bounded; fall back to LocalFileStore for standalone boxes.
     let fileStore: any FileStore = try {
@@ -47,9 +52,7 @@ enum HarmonyServerMain {
     let signIn = SignIn(
       alight: alight,
       hooks: configuration.hooks.map { HookTokenVerifier(keysURL: $0.keysURL, callers: $0.callers) },
-      clerk: configuration.clerk.map { ClerkSessionVerifier(issuer: $0) },
-      clerkEnds: configuration.clerkSignInEnds,
-      tokens: try configuration.accountTokens.map(AccountTokens.init),
+      tokens: try configuration.accountTokens.map { _ in try AccountTokens(keys: secrets.keys) },
       database: database,
       logger: Logger(label: "harmony.sign-in")
     )
@@ -85,9 +88,9 @@ enum HarmonyServerMain {
     // Requests to the mock model's host are answered here (docs/DATA.md,
     // Mock model); every other one goes to the network.
     let modelTransport = ModelLoginTransport(
-      base: MockModelTransport(base: network), rows: loginRows,
+      base: HarmonyOpenRouterKeyTransport(base: MockModelTransport(base: network), keys: secrets.keys), rows: loginRows,
       sessions: ModelLoginSessions(rows: loginRows, transport: network),
-      harmonyOpenRouterKey: configuration.harmonyOpenRouterKey)
+      harmonyOpenRouterKey: configuration.harmonyOpenRouterKey.map { _ in HarmonyOpenRouterKeyTransport.placeholder })
     let gateway = GatewayFactory.make(transport: modelTransport)
     let prices = ModelPrices(transport: network)
     let signIns = ModelSignInWorker(
@@ -134,7 +137,7 @@ enum HarmonyServerMain {
           server: server, database: database, harness: harness, prompts: prompts,
           model: { route in try resolver.model(for: route) }),
         files: fileStore,
-        web: configuration.parallelKey.map { WebTools(key: $0) },
+        web: configuration.parallelKey.map { _ in WebTools(keys: secrets.keys) },
         prices: prices,
         harmonyServes: configuration.harmonyOpenRouterKey != nil,
         resolveModel: { route in try resolver.model(for: route) },
@@ -169,7 +172,7 @@ enum HarmonyServerMain {
       // then replies and model sign-ins run side by side.
       ShutdownOnCancel("workers") {
         try await ServerSetup.prepare(server, providers: providers)
-        try await ServerSetup.markOwner(server, environment: ProcessInfo.processInfo.environment)
+        try await ServerSetup.markOwner(server, environment: environment)
         // The operator's links go in before any Alight sign-in, so a first
         // sign-in can never give a linked person a new account.
         if let alight {
@@ -180,7 +183,7 @@ enum HarmonyServerMain {
           }
           await alight.attach(identityLinks)
         }
-        await ClaudeLoginImport(environment: ProcessInfo.processInfo.environment)?
+        await ClaudeLoginImport(environment: environment, refreshes: secrets.keys.keys(of: .claudeImport))?
           .run(rows: loginRows, transport: network, logger: Logger(label: "harmony.model-login-import"))
         try await withThrowingTaskGroup(of: Void.self) { group in
           group.addTask { try await worker.run() }
@@ -202,7 +205,7 @@ enum HarmonyServerMain {
           group.addTask {
             await AppCatalogPublisher(
               dataDirectory: configuration.dataDirectory,
-              owner: ProcessInfo.processInfo.environment["HARMONY_OWNER"], server: server
+              owner: environment["HARMONY_OWNER"], server: server
             ).run()
           }
           try await group.waitForAll()
@@ -211,6 +214,10 @@ enum HarmonyServerMain {
       ShutdownOnCancel("memory-librarian") { await librarian.run() },
       ShutdownOnCancel("device-logs") { await DeviceLogPrinter(server: server, database: database).run() },
     ]
+    if let reload = secrets.reload {
+      // Keys added or removed in ACS take effect without a restart.
+      services.append(ShutdownOnCancel("secrets-reload") { await reload.run() })
+    }
     if let replicationHost {
       services.append(ShutdownOnCancel("replication-host") { await replicationHost.run() })
       // Applies the log and serves forwarded mutations.

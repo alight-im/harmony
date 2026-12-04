@@ -13,17 +13,17 @@ public actor IDTokenVerifier {
   public static let leeway: Int64 = 60
 
   private let issuer: String
-  private let source: any ClerkKeySource
+  private let source: any SigningKeySource
   private let now: @Sendable () -> Date
   private var keys: [String: _RSA.Signing.PublicKey] = [:]
 
   /// A verifier for tokens `issuer` signs with the keys at `keySet`.
   public init(issuer: String, keySet: URL, now: @escaping @Sendable () -> Date = Date.init) {
-    self.init(issuer: issuer, source: ClerkKeySetEndpoint(url: keySet), now: now)
+    self.init(issuer: issuer, source: PublishedKeySet(url: keySet), now: now)
   }
 
   /// A verifier whose keys come from `source`.
-  public init(issuer: String, source: any ClerkKeySource, now: @escaping @Sendable () -> Date = Date.init) {
+  public init(issuer: String, source: any SigningKeySource, now: @escaping @Sendable () -> Date = Date.init) {
     self.issuer = issuer
     self.source = source
     self.now = now

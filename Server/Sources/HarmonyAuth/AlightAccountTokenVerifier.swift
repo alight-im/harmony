@@ -22,7 +22,7 @@ public actor AlightAccountTokenVerifier {
   public static let refetchInterval: Duration = .seconds(60)
 
   public nonisolated let pool: AlightAccountPool
-  private let source: any ClerkKeySource
+  private let source: any SigningKeySource
   private let grants: AlightTokenVerifier?
   private let now: @Sendable () -> Date
   private var keys: [String: _RSA.Signing.PublicKey] = [:]
@@ -40,13 +40,13 @@ public actor AlightAccountTokenVerifier {
   ///   - workKeys: Key listing from that authority, injectable for testing.
   public init(
     pool: AlightAccountPool,
-    source: (any ClerkKeySource)? = nil,
+    source: (any SigningKeySource)? = nil,
     now: @escaping @Sendable () -> Date = Date.init,
     workIssuer: String? = ProcessInfo.processInfo.environment["ALIGHT_ACCOUNT_URL"],
     workKeys: (any AlightTokenKeyFetching)? = nil
   ) {
     self.pool = pool
-    self.source = source ?? ClerkKeySetEndpoint(url: pool.keySetURL)
+    self.source = source ?? PublishedKeySet(url: pool.keySetURL)
     self.now = now
     let deviceIssuer = pool.claim == AlightDeviceDirectory.pool ? AlightDeviceDirectory.issuer : nil
     grants = (workIssuer ?? deviceIssuer).map { origin in
@@ -85,6 +85,9 @@ public actor AlightAccountTokenVerifier {
     }
     let parsed = try ParsedToken(token)
     guard parsed.header.alg == "RS256" else { throw .unsupportedAlgorithm }
+    // Checked before the signature, so a token from any other issuer
+    // never makes the verifier fetch the pool's keys.
+    guard parsed.claims.iss == pool.claim else { throw .wrongIssuer }
     let key = try await key(id: parsed.header.kid ?? "")
     let signature = _RSA.Signing.RSASignature(rawRepresentation: parsed.signature)
     guard key.isValidSignature(signature, for: SHA256.hash(data: parsed.signedPart), padding: .insecurePKCS1v1_5) else {
@@ -94,7 +97,6 @@ public actor AlightAccountTokenVerifier {
     guard let expiry = claims.exp, expiry + Self.leeway.components.seconds >= Int64(now().timeIntervalSince1970) else {
       throw .expired
     }
-    guard claims.iss == pool.claim else { throw .wrongIssuer }
     guard claims.tokenUse == "access" else { throw .notAnAccessToken }
     guard let client = claims.clientID, pool.clientIDs.contains(client) else { throw .wrongClient }
     guard let subject = claims.sub, !subject.isEmpty, subject.utf8.count <= 128 else { throw .invalidSubject }

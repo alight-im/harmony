@@ -61,11 +61,16 @@ struct AlightAccountTokenVerifierTests {
     }
   }
 
-  @Test("the unverified issuer picks the verifier and nothing more")
-  func unverifiedIssuer() throws {
-    let signer = try AccessTokenSigner()
-    #expect(try UnverifiedTokenIssuer.issuer(of: signer.token(Self.claims())) == Self.pool.issuer.absoluteString)
-    #expect(throws: ClerkTokenError.malformed) { try UnverifiedTokenIssuer.issuer(of: "plain-account-token") }
+  @Test("a token from another issuer is refused without fetching the pool's keys")
+  func otherIssuerFetchesNoKeys() async throws {
+    let signer = try TokenSigner()
+    let source = CountingKeySource(keys: [signer.id: signer.key.publicKey])
+    let verifier = AlightAccountTokenVerifier(pool: Self.pool, source: source, now: { Self.now })
+    var claims = Self.claims()
+    claims["iss"] = "https://issuer.example"
+    let token = try signer.token(claims)
+    await #expect(throws: AlightAccountTokenError.wrongIssuer) { try await verifier.subject(for: token) }
+    #expect(await source.fetches == 0)
   }
 
   static func claims() -> [String: any Sendable] {

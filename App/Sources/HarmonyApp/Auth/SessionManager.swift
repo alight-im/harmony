@@ -56,7 +56,6 @@ final class SessionManager {
     return state
   }
 
-  var previousEmail: String? { remembered.previousEmail }
   var userId: String? { linked?.id }
 
   func linkRequest(base: URL) -> LinkRequest? {
