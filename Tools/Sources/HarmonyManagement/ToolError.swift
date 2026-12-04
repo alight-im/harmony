@@ -30,7 +30,7 @@ public enum ToolError: Error, LocalizedError, Equatable {
     case .unsupportedPlatform(let what):
       "\(what) is not supported on this platform."
     case .serverNotBuilt(let url):
-      "harmonyd is not built (\(url.path)); run `harmony-server build server`."
+      "harmonyd is not built (\(url.path)); run `alight build harmony --platform server`."
     case .serverExitedAtStartup(let log, let lines):
       "harmonyd exited right after starting; see \(log.path)."
         + (lines.isEmpty ? "" : "\n" + lines.map { "  " + $0 }.joined(separator: "\n"))

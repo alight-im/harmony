@@ -11,10 +11,11 @@ credential (see `../docs/DATA.md`, Sign-in).
   input, `Settings/` the settings and `Auth/` sign-in.
 - `Sources/Harmony` is the executable with the `@main` app.
 - `Sources/HarmonyAppMain` is the iOS app's `@main`, behind the `HarmonyiOS`
-  library product. The iOS app's identity, permissions and entitlements are
-  described in Swift in `../Tools` (`HarmonyiOSApp`).
+  library product. The apps' identities, permissions and entitlements are
+  Harmony's manifest in Alight Build's catalog
+  (`swift-packages/alight-build/Sources/AlightBuild/Catalog/Harmony.swift`).
 
-Build with `harmony build mac` and `harmony build ios` (`--ipa` for the
-unsigned IPA). The server to dial is a device setting
+Build with `alight build harmony --platform mac` and `alight build harmony
+--platform ios` (`--ipa` for the unsigned IPA). The server to dial is a device setting
 (Settings > Server), seeded from `HARMONY_SYNC_HOST`, `HARMONY_SYNC_PORT` and
 `HARMONY_SYNC_TRUST` when the app starts from a shell.

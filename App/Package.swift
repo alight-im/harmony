@@ -29,9 +29,9 @@ let package = Package(
   name: "HarmonyApp",
   platforms: [.iOS("27.0"), .macOS("27.0")],
   products: [
-    // `harmony build ios` links the iOS app's executable from the package's
-    // one library product, whose target holds the `@main` app. `harmony build
-    // mac` builds the executable product SwiftPM makes for the `Harmony` target.
+    // Alight Build links the iOS app's executable from the package's one
+    // library product, whose target holds the `@main` app, and builds the
+    // executable product SwiftPM makes for the `Harmony` target for the Mac.
     .library(name: "HarmonyiOS", targets: ["HarmonyAppMain"]),
   ],
   dependencies: [
@@ -79,14 +79,14 @@ let package = Package(
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),
-    // The iOS app's `@main`, which `harmony build ios` links into the app.
+    // The iOS app's `@main`, which Alight Build links into the app.
     .target(
       name: "HarmonyAppMain",
       dependencies: ["HarmonyApp"],
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),
-    // The Mac app's `@main`, which `harmony build mac` bundles.
+    // The Mac app's `@main`, which Alight Build bundles.
     .executableTarget(
       name: "Harmony",
       dependencies: ["HarmonyApp"],

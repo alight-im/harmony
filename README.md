@@ -31,13 +31,16 @@ reference only.
 
 ## Build and run
 
-Everything builds with SwiftPM; there is no Xcode project. The `harmony`
-CLI (`Tools`; its spec is Harmony CLI, daemon and HSRHarmony) manages it all:
+Everything builds with SwiftPM; there is no Xcode project. Alight Build
+(`../../swift-packages/alight-build`) builds and installs the apps and
+harmonyd; the `harmony` CLI (`Tools`; its spec is Harmony CLI, daemon and
+HSRHarmony) manages the rest:
 
 ```sh
-harmony build [server|mac|catalyst|ios]   # rebuild without restarting
-harmony install [mac|catalyst|ios]        # rebuild and install the apps here
-harmony local status | logs | env         # a harmonyd on this computer, for testing
+alight build harmony --platform ios --ipa   # the unsigned IPA in iCloud Drive
+alight install harmony --platform mac       # build and install the Mac app (or catalyst)
+alight install harmony --platform server    # build harmonyd and restart the local one
+harmony local status | logs | env           # a harmonyd on this computer, for testing
 harmony server secrets list               # production harmonyd's keys in ACS Secrets
 ```
 

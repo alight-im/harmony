@@ -35,30 +35,6 @@ public struct HarmonyTool: Sendable {
     ServerSupervisor(directories: directories, executable: executable, control: control, console: console)
   }
 
-  /// The build and deploy orchestrator over server, mac, Catalyst and iOS,
-  /// building in `configuration`.
-  public func deployer(configuration: BuildConfiguration = .debug, scratchPath: URL? = nil) throws -> Deployer {
-    // Saved settings first, the real environment overriding them.
-    let environment = try store.load().values.merging(ProcessInfo.processInfo.environment) { $1 }
-    return Deployer(
-      targets: [
-        ServerTarget(
-          workspace: workspace, configuration: configuration,
-          supervisor: supervisor(executable: workspace.serverExecutable(configuration)), console: console),
-        MacTarget(workspace: workspace, environment: environment, configuration: configuration, console: console),
-        CatalystTarget(workspace: workspace, environment: environment, configuration: configuration, console: console),
-        iosTarget(configuration: configuration, scratchPath: scratchPath),
-      ],
-      console: console
-    )
-  }
-
-  /// The iOS target alone, for the IPA packaging `--ipa` asks for; it
-  /// builds under `scratchPath` when given.
-  public func iosTarget(configuration: BuildConfiguration = .debug, scratchPath: URL? = nil) -> IOSTarget {
-    IOSTarget(workspace: workspace, configuration: configuration, console: console, scratchPath: scratchPath)
-  }
-
   /// The current status of harmonyd.
   public func status() async throws -> ServerStatus {
     ServerStatus.gather(

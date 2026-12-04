@@ -50,6 +50,4 @@ public struct HarmonyWorkspace: Sendable, Equatable {
       return built.max { $0.1 < $1.1 }?.0 ?? serverExecutable(.release)
     }
   }
-  /// The app package manifest, absent until the app is a SwiftPM package.
-  public var appManifest: URL { app.appending(path: "Package.swift", directoryHint: .notDirectory) }
 }

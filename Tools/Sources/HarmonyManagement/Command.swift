@@ -29,14 +29,6 @@ public struct Command: Sendable, Equatable {
     self.inheritsTerminal = inheritsTerminal
   }
 
-  /// `swift` with `arguments`, from Xcode's toolchain (`xcrun swift`): the
-  /// Apple apps need its SwiftUI cross-import overlays (PhotosUI,
-  /// AuthenticationServices), which a toolchain first on `PATH`, such as
-  /// swiftly's, does not load.
-  public static func xcodeSwift(_ arguments: [String], directory: URL? = nil) -> Command {
-    Command(executable: "xcrun", arguments: ["swift"] + arguments, directory: directory)
-  }
-
   /// The command as a user would type it, for messages.
   public var display: String {
     ([URL(fileURLWithPath: executable).lastPathComponent] + arguments).joined(separator: " ")

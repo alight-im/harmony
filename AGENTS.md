@@ -17,13 +17,13 @@ Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. 
 
 **Pure Swift, no Xcode.** Everything builds with SwiftPM. No `.xcodeproj`, no xcodegen, no `project.yml`, no `xcodebuild`, no `devicectl`, no Xcode IDE. Never touch plists by hand; `harmony` generates what a bundle needs.
 
-Always use the `harmony` CLI (`Tools`) to build Harmony and to manage a local `harmonyd`: building, installing, starting, stopping, restarting, logs and env. Never start, stop or kill `harmonyd` any other way.
+Build and install Harmony with Alight Build (`swift-packages/alight-build`, the `alight` command line), and manage a local `harmonyd` with the `harmony` CLI (`Tools`): starting, stopping, restarting, logs and env. Never start, stop or kill `harmonyd` any other way.
 
 ## Building and the local server
 
-- `harmony build [target...]` rebuilds without restarting anything. Targets: `server`, `mac`, `catalyst`, `ios`. Use it to check that your changes compile.
-- `harmony install [target...]` rebuilds and installs the named apps on this computer (`mac`, `catalyst`; never `ios`, below); `server` restarts the local `harmonyd`.
-- With no target, `build` acts on everything.
+- `alight build harmony --platform <p>` builds without restarting anything. Platforms: `ios`, `mac`, `catalyst`, `server` (harmonyd for this computer), `linux` (harmonyd for Linux). Use it to check that your changes compile. Build `alight` with `swift build --package-path swift-packages/alight-build --product alight`.
+- `alight install harmony --platform mac|catalyst` builds and installs the app in `~/Applications`; `--platform server` builds harmonyd and restarts the local one (`harmony local restart`). Never `ios` (below).
+- Harmony's apps and server are described in Alight Build's catalog (`Sources/AlightBuild/Catalog/Harmony.swift`): identities, permissions, entitlements, the tunnel agent the Mac app carries. Change them there, never with per-app build code.
 - `harmony local status` shows what is running. `harmony local logs [-f]` shows the local server's log. `harmony local env` lists and sets the variables it runs with. `harmony local start`, `stop` and `restart` control it.
 
 ## Production
@@ -34,9 +34,9 @@ The other `harmony server` commands (`status`, `logs`, `deploy`, `restart`, `sto
 
 ## Putting the iOS app on the iPhone
 
-No certificate is required. Never ask for an Apple ID or password, and never sign with a developer identity. Build the unsigned IPA with `harmony build ios --ipa` (the binary is `Tools/.build/debug/harmony`; build it with `swift build --package-path Tools --product harmony`; pass `--scratch-path` to build outside the source tree). It lands in iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`, and the user installs it from there.
+No certificate is required. Never ask for an Apple ID or password, and never sign with a developer identity. Build the unsigned IPA with `alight build harmony --platform ios --ipa` (pass `--scratch-path` to build outside the source tree). It lands in iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`, and the user installs it from there.
 
-`harmony build ios` builds with SwiftPM and KwiftBundle (`swift-packages/kwift-bundle`), never Xcode. The app's identity, version, permissions, URL schemes and entitlements are Swift in `Tools` (`HarmonyiOSApp`); the `Info.plist` and entitlements are generated from it. The app is sealed ad hoc (no certificate) so it carries its entitlements to whatever signs it on install.
+Alight Build builds it with SwiftPM and KwiftBundle (`swift-packages/kwift-bundle`), never Xcode. The `Info.plist` and entitlements are generated from Harmony's manifest in Alight Build's catalog. The app is sealed ad hoc (no certificate) so it carries its entitlements to whatever signs it on install.
 
 ## UX first
 
@@ -78,8 +78,8 @@ Handle every single error. An error is either thrown on to the caller or caught 
 
 A Harmony agent run lives inside `harmonyd`; stopping it ends the run.
 
-- Never run `harmony local stop`, `harmony local restart` or `harmony install server` in the foreground. `harmonyd` waits for active runs to finish, your own included, so a foreground command hangs forever.
-- After changing server code, run `harmony build server`, and when it succeeds:
+- Never run `harmony local stop`, `harmony local restart` or `alight install harmony --platform server` in the foreground. `harmonyd` waits for active runs to finish, your own included, so a foreground command hangs forever.
+- After changing server code, run `alight build harmony --platform server`, and when it succeeds:
 
   ```sh
   nohup harmony local restart > ~/.harmony/logs/restart.log 2>&1 &
