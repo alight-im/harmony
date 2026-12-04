@@ -117,7 +117,7 @@ struct SidebarLayerView: View {
 
   @ViewBuilder
   private var conversations: some View {
-    let sections = model.list.sections
+    let sections = ConversationSections(model.list.conversations)
     // Every conversation the account has, chats and work alike, on every
     // device: the list model already pages them all in, newest first.
     let pinned = sections.pinned
@@ -154,8 +154,8 @@ struct SidebarLayerView: View {
           .frame(maxWidth: .infinity)
           .padding(.vertical, 12)
       }
-      if !model.list.isSynced && model.list.conversations.isEmpty {
-        ProgressView()
+      if !model.list.isSynced && !model.list.isLoadingMore {
+        ProgressView().accessibilityLabel("Syncing chats")
           .frame(maxWidth: .infinity)
           .padding(.top, 24)
       }

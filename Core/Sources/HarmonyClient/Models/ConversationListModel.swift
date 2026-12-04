@@ -64,7 +64,7 @@ public final class ConversationListModel {
     (recentIDs, recentIDsContinuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
   }
 
-  /// The conversations in no project, in sections: what the sidebar lists.
+  /// The conversations in no project, in sections.
   public var sections: ConversationSections {
     ConversationSections(conversations.filter { $0.project == nil })
   }
@@ -122,19 +122,37 @@ public final class ConversationListModel {
     }
   }
 
+  // A local replica may know only the open chat during reconnection.
+  // Only a confirmed page can remove titles or move a confirmed cursor.
+  static func reconciled(previous: ConversationPage?, incoming: ConversationPage, synced: Bool) -> ConversationPage {
+    guard !synced, let previous, let owner = previous.conversations.first?.owner,
+          previous.conversations.allSatisfy({ $0.owner == owner }),
+          incoming.conversations.allSatisfy({ $0.owner == owner }) else { return incoming }
+    guard !incoming.conversations.isEmpty else { return previous }
+    var rows = Dictionary(previous.conversations.map { ($0.conversation, $0) }, uniquingKeysWith: { first, _ in first })
+    for row in incoming.conversations {
+      if let known = rows[row.conversation], known.updated >= row.updated { continue }
+      rows[row.conversation] = row
+    }
+    let ordered = rows.values.sorted {
+      $0.updated == $1.updated ? $0.conversation < $1.conversation : $0.updated > $1.updated
+    }
+    return ConversationPage(conversations: Array(ordered.prefix(50)), next: previous.next ?? incoming.next)
+  }
+
   private func watchPage(after cursor: String?) async throws {
     let key = cursor ?? ""
     for try await snapshot in connection.conversationPage(after: cursor) {
-      pages[key] = snapshot.value
+      pages[key] = Self.reconciled(previous: pages[key], incoming: snapshot.value, synced: snapshot.isSynced)
       Self.logger.debug("conversation page", metadata: [
         "after": "\(cursor ?? "-")", "rows": "\(snapshot.value.conversations.count)", "synced": "\(snapshot.isSynced)",
       ])
       if !pageOrder.contains(key) { pageOrder.append(key) }
-      if snapshot.isSynced, cursor == nil { isSynced = true }
+      if cursor == nil { isSynced = snapshot.isSynced }
       // Rows the replica already holds show at once; a page it has none of
       // waits for the server.
       if cursor != nil, snapshot.isSynced || !snapshot.value.conversations.isEmpty { isLoadingMore = false }
-      hasMoreConversations = pageOrder.last.flatMap { pages[$0]?.next } != nil
+      hasMoreConversations = isSynced && pageOrder.last.flatMap { pages[$0]?.next } != nil
       await rebuildConversations()
     }
   }

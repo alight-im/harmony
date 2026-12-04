@@ -68,7 +68,9 @@ final class AppsLibrary {
   @ObservationIgnored private var icons: [String: Data] = [:]
 
   func retryDownloads(files: FileTransfer) async {
+    async let icons: Void = loadIcons(of: listings, files: files)
     await downloads.sync(listings, files: files)
+    await icons
   }
 
   private func showListings() {

@@ -3,6 +3,8 @@ import SwiftUI
 
 /// A More shortcut is also the source of its return transition.
 struct MoreCard: View {
+  static let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
+
   let title: String
   let systemImage: String
   let color: Color
@@ -11,27 +13,33 @@ struct MoreCard: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 10) {
-        if let icon {
-          PluginIconView(icon: icon, size: 30)
-        } else {
-          Image(systemName: systemImage)
-          .font(.title3.weight(.medium))
-          .foregroundStyle(color)
-          .frame(width: 26)
-        }
+      VStack(alignment: .leading, spacing: 0) {
         Text(title)
           .font(.headline)
           .foregroundStyle(.primary)
           .lineLimit(1)
           .minimumScaleFactor(0.82)
+        Spacer(minLength: 0)
+        Group {
+          if let icon {
+            PluginIconView(icon: icon, size: 36)
+          } else {
+            Image(systemName: systemImage)
+              .font(.system(size: 30, weight: .regular))
+              .foregroundStyle(color)
+          }
+        }
+        .frame(width: 42, height: 42, alignment: .leading)
       }
-      .padding(.horizontal, 12)
-      .frame(maxWidth: .infinity, minHeight: 60)
-      .contentShape(Capsule())
+      .padding(.horizontal, 18)
+      .padding(.top, 15)
+      .padding(.bottom, 12)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: 116)
+      .contentShape(Self.shape)
     }
     .buttonStyle(MoreCardButtonStyle())
-    .alightSurface(.glass, in: Capsule())
+    .alightSurface(.raised, in: Self.shape)
     .accessibilityLabel(title)
   }
 }

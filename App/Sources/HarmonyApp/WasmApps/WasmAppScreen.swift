@@ -38,13 +38,14 @@ struct WasmAppScreen: View {
               Text(reason)
             } actions: {
               if let files = model.files {
-                Button("Try Again") {
+                AppsActionButton(title: "Try Again") {
                   Task { await model.apps.retryDownloads(files: files) }
-                }.buttonStyle(.borderedProminent)
+                }
+                .frame(maxWidth: 210)
               }
             }
           case .downloading, nil:
-            ProgressView("\(name) is still being installed on this device.")
+            ProgressView().accessibilityLabel("Installing \(name)")
               .frame(maxWidth: .infinity, maxHeight: .infinity)
           case .ready:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

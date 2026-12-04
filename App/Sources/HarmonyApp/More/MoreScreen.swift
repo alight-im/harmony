@@ -41,7 +41,7 @@ struct MoreScreen: View {
   var body: some View {
     NavigationStack {
       ScrollView {
-        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 14) {
           ForEach(items) { item in cardView(item) }
         }
         .padding(.horizontal, 22)
@@ -58,12 +58,14 @@ struct MoreScreen: View {
         }
         ToolbarItem(placement: .primaryAction) {
           if editing != nil {
-            Button("Done") {
+            Button {
               app.reorderMore(items.map(\.id))
               withAnimation(.snappy) { editing = nil; dragged = nil }
+            } label: {
+              Text("Done").foregroundStyle(Color.alightOnPrimary)
             }
             .buttonStyle(.glassProminent)
-            .tint(.primary)
+            .tint(Color.alightPrimaryFill)
           } else {
             Button { showingCustomize = true } label: { Image(systemName: "gearshape") }
               .accessibilityLabel("Customize More & Tab Bar")
@@ -103,7 +105,7 @@ struct MoreScreen: View {
       withAnimation(.snappy) { openedDestination = item }
     }
     .matchedTransitionSource(id: item.id, in: cardZoom) {
-      $0.clipShape(RoundedRectangle(cornerRadius: 30))
+      $0.clipShape(MoreCard.shape)
     }
     .modifier(MoreJiggle(active: editing != nil && !reduceMotion && dragged != item.id))
     .accessibilityAction(named: "Reorder") { beginEditing() }
