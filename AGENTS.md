@@ -15,16 +15,22 @@ Scope: the AI assistant only. Harmony is Swift end to end (Swift 6.4):
 
 Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (../../docs/apps/Sources/HarmonyDocumentation/Data.swift, Model requests through the tunnel). No JSON in anything Harmony owns: data and sync are KwiftDB values, and HSR's calls between scripts, App plugins, the tunnel agent and the server are Kten. JSON appears only in traffic with services outside Harmony (AI providers through the AI SDK, cloud and code-host APIs and the CLIs that only speak JSON). Prompts live in Markdown files.
 
-**Pure Swift, no Xcode.** Everything builds with SwiftPM. No `.xcodeproj`, no xcodegen, no `project.yml`, no `xcodebuild`, no `devicectl`, no Xcode IDE. Never touch plists by hand; `harmony-server` generates what a bundle needs.
+**Pure Swift, no Xcode.** Everything builds with SwiftPM. No `.xcodeproj`, no xcodegen, no `project.yml`, no `xcodebuild`, no `devicectl`, no Xcode IDE. Never touch plists by hand; `harmony` generates what a bundle needs.
 
-Always use `harmony-server` to manage Harmony: building, starting, stopping, restarting, logs and env. Never start, stop or kill `harmonyd` any other way.
+Always use the `harmony` CLI (`Tools`) to build Harmony and to manage a local `harmonyd`: building, installing, starting, stopping, restarting, logs and env. Never start, stop or kill `harmonyd` any other way.
 
-## harmony-server
+## Building and the local server
 
-- `harmony-server build [target...]` rebuilds without restarting anything. Targets: `server`, `mac`, `catalyst`, `ios`. Use it to check that your changes compile.
-- `harmony-server deploy [target...]` rebuilds, restarts the server and installs the named apps.
-- With no target, `build` and `deploy` act on everything.
-- `harmony-server status` shows what is running. `harmony-server logs [-f]` shows the server's log. `harmony-server env` lists and sets the variables the server runs with.
+- `harmony build [target...]` rebuilds without restarting anything. Targets: `server`, `mac`, `catalyst`, `ios`. Use it to check that your changes compile.
+- `harmony install [target...]` rebuilds and installs the named apps on this computer (`mac`, `catalyst`; never `ios`, below); `server` restarts the local `harmonyd`.
+- With no target, `build` acts on everything.
+- `harmony local status` shows what is running. `harmony local logs [-f]` shows the local server's log. `harmony local env` lists and sets the variables it runs with. `harmony local start`, `stop` and `restart` control it.
+
+## Production
+
+Production `harmonyd` runs on ACS in eu-west-3, in the staging environment, as `harmony-eu`, behind `harmony.alight.im`. Harmony runs and keeps its data only in the EU: never start it, store its data or copy it in another region. Its API keys and tokens are in ACS Secrets, each a list of keys (one per line, newest first), managed with `harmony server secrets list|add|remove`. Moving it to a properly managed ACS workload whose settings are `secret://` references, with nothing in plain text, is planned and not done yet.
+
+The other `harmony server` commands (`status`, `logs`, `deploy`, `restart`, `stop`, `start`, `rollback`, `health`, `env`, `device-logs`), `harmony app publish`, `unpublish` and `built-in`, and `harmony get feedback --every-account` ssh to a box, and no box exists any more: they have nothing to act on until they move to ACS.
 
 ## Putting the iOS app on the iPhone
 
@@ -70,11 +76,11 @@ Handle every single error. An error is either thrown on to the caller or caught 
 
 A Harmony agent run lives inside `harmonyd`; stopping it ends the run.
 
-- Never run `harmony-server stop`, `restart` or `deploy server` in the foreground. `harmonyd` waits for active runs to finish, your own included, so a foreground command hangs forever.
-- After changing server code, run `harmony-server build server`, and when it succeeds:
+- Never run `harmony local stop`, `harmony local restart` or `harmony install server` in the foreground. `harmonyd` waits for active runs to finish, your own included, so a foreground command hangs forever.
+- After changing server code, run `harmony build server`, and when it succeeds:
 
   ```sh
-  nohup harmony-server restart > ~/.harmony/logs/restart.log 2>&1 &
+  nohup harmony local restart > ~/.harmony/logs/restart.log 2>&1 &
   ```
 
   It returns at once and restarts `harmonyd` as soon as no runs are active.

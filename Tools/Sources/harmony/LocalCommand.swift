@@ -1,8 +1,8 @@
 import ArgumentParser
 import HarmonyManagement
 
-/// `harmony local …`: a harmonyd running on this computer, for testing (the
-/// box is production). What `harmony-server` did before `harmony`.
+/// `harmony local …`: a harmonyd running on this computer, for testing
+/// (production runs on ACS). What `harmony-server` did before `harmony`.
 struct LocalCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "local",

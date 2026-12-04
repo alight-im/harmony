@@ -1,7 +1,9 @@
 import ArgumentParser
 
-/// `harmony server …`: harmonyd on the production box (docs/CLI.md, Server
-/// and box).
+/// `harmony server …`: production harmonyd (Harmony CLI spec, Server).
+/// `secrets` acts on ACS Secrets; the other commands reach a box over ssh,
+/// and the Lightsail box they were written for no longer exists: production
+/// harmonyd runs on ACS as `harmony-eu`.
 struct ServerCommand: AsyncParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "server",

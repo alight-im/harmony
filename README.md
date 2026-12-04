@@ -8,10 +8,12 @@ that keep a replica of it in sync.
 | --- | --- |
 | `Core/` | Shared by the server and the apps: the data model and its functions (`HarmonyCore`), the agent harness, and the apps' data layer (`HarmonyClient`) |
 | `Server/` | `harmonyd`: the database of record (KwiftDB, replicated across instances), sync to the apps over QUIC, the reply worker, Alight Account sign-in, Hummingbird for HTTP. `Server/Dockerfile` builds its container image |
-| `App/` | The SwiftUI app for iOS and macOS, and the `harmony-tunnel` launch agent that runs Work tools on a Mac |
-| `Tools/` | `harmony-server`, which builds, deploys and runs everything |
+| `App/` | The SwiftUI app for iOS and macOS |
+| `Tunnel/` | Harmony Tunnel: the agent that runs Work tools on a person's computer, and its `harmony-tunnel` executable, with no UI, for macOS, Linux and Windows. The Mac app embeds it; `harmony tunnel install` runs it standalone |
+| `Tools/` | `harmony`, the command line that builds, installs and drives everything |
 | `Plugins/` | Plugin apps: logic compiled to WebAssembly, drawn with native components |
-| `docs/` | The specs. `DATA.md` is the data model, functions, worker, sign-in and server setup |
+
+The specs are in the monorepo's documentation site (`docs/apps/Sources/HarmonyDocumentation/`): Harmony data covers the data model, functions, worker, sign-in and server setup.
 
 Apps and server talk only through KwiftDB sync over QUIC bidirectional
 streams: no WebSocket, no HTTP API for app data, and no JSON except at the
@@ -25,25 +27,24 @@ reference only.
   several per provider, rotated when one reaches its limit.
 - Web tools, file uploads and memory on the server.
 - Work runs an agent with real tools on a chosen target: the cloud, or the
-  user's Mac through the tunnel, as that user.
+  user's computer through the tunnel, as that user.
 
 ## Build and run
 
 Everything builds with SwiftPM; there is no Xcode project. The `harmony`
-CLI (`Tools`, docs/CLI.md) manages it all:
+CLI (`Tools`; its spec is Harmony CLI, daemon and HSRHarmony) manages it all:
 
 ```sh
 harmony build [server|mac|catalyst|ios]   # rebuild without restarting
 harmony install [mac|catalyst|ios]        # rebuild and install the apps here
-harmony server deploy                     # build harmonyd, install it on the box, roll back if unhealthy
-harmony server status | logs | env        # the box's harmonyd
-harmony app publish <App>.hsr [--built-in] [--section popular|new]   # one section
+harmony local status | logs | env         # a harmonyd on this computer, for testing
+harmony server secrets list               # production harmonyd's keys in ACS Secrets
 ```
 
 Harmony's own Apps (HSR, Swift Tools, Cargo Tools, Cairn, Aven) build with
 `Plugins/Kit/scripts/build-harmony-apps.sh <version>`; the app carries none,
 every device downloads the enabled ones from the server. Paper, the pages
-editor (docs/PAPER.md), is not an App: it is native in the Harmony app.
+editor, is not an App: it is native in the Harmony app.
 
 The server builds in release, the apps in debug. Run only the tests a change
 touches, `swift test --filter <Test>` in the package; CI runs every suite on

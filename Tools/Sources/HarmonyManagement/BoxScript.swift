@@ -2,7 +2,8 @@ import Foundation
 
 /// The commands `harmony` runs on the box: a fixed set, each built from typed
 /// arguments that are quoted, never from a string a caller supplies
-/// (docs/CLI.md, Server and box).
+/// (Harmony CLI spec, Server). The Lightsail box they were written for no
+/// longer exists.
 public struct BoxScript: Sendable, Equatable {
   /// What the script does, for messages.
   public var name: String

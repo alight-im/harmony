@@ -1,7 +1,9 @@
 import Foundation
 
-/// The production box, reached by plain ssh over NetBird (`ssh` to a peer
-/// name, never a raw address or Tailscale; docs/CLI.md, Server and box).
+/// A box reached by plain ssh over NetBird (`ssh` to a peer name, never a
+/// raw address or Tailscale; Harmony CLI spec, Server). It was written for
+/// the Lightsail box harmonyd used to run on, which no longer exists:
+/// production harmonyd runs on ACS as `harmony-eu`, which this cannot reach.
 ///
 /// Every call has a timeout and its own standard input (empty unless given),
 /// so a remote command can never wait on a terminal.
@@ -13,8 +15,8 @@ public struct BoxConnection: Sendable {
     self.destination = destination
   }
 
-  /// The configured box (docs/DATA.md, Running it on the box): `HARMONY_BOX`
-  /// when set, else the one line `login@peer` in `~/.harmony/box`.
+  /// The configured box: `HARMONY_BOX` when set, else the one line
+  /// `login@peer` in `~/.harmony/box`.
   public static func production(
     directories: HarmonyDirectories = .standard(),
     environment: [String: String] = ProcessInfo.processInfo.environment

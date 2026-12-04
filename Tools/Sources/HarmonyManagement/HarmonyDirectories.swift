@@ -25,7 +25,8 @@ public struct HarmonyDirectories: Sendable, Equatable {
   public var serverLog: URL { logs.appending(path: "harmonyd.log", directoryHint: .notDirectory) }
   /// The pid of the running `harmonyd`.
   public var serverPidFile: URL { run.appending(path: "harmonyd.pid", directoryHint: .notDirectory) }
-  /// The ssh destination (`login@peer`) of the production box, one line.
+  /// The ssh destination (`login@peer`) of the box `harmony server` reaches,
+  /// one line. The Lightsail box it named no longer exists.
   public var boxFile: URL { root.appending(path: "box", directoryHint: .notDirectory) }
 
   /// Creates the root, logs and run directories (private to the user).

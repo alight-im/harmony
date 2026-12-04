@@ -2,14 +2,18 @@ import Foundation
 
 /// Deploys harmonyd to the box: builds it for Linux, installs it keeping the
 /// running one for rollback, waits until it is healthy, and rolls back when
-/// it is not (docs/CLI.md, Server and box).
+/// it is not (Harmony CLI spec, Server).
+///
+/// It was written for the Lightsail box harmonyd used to run on, which no
+/// longer exists: production harmonyd runs on ACS as `harmony-eu`, so this
+/// has nothing to deploy to.
 public struct BoxDeployer: Sendable {
   public let box: BoxConnection
   public let workspace: HarmonyWorkspace
   public let console: Console
   /// How long a new harmonyd has to start listening.
   /// How long harmonyd has to come up: it runs pending database migrations
-  /// before it listens (docs/DATA.md, Database migrations), and on a large
+  /// before it listens (Harmony data, Database migrations), and on a large
   /// store reading every block first alone takes a minute.
   public var healthWindow = Duration.seconds(600)
 
@@ -19,8 +23,8 @@ public struct BoxDeployer: Sendable {
     self.console = console
   }
 
-  /// The Swift SDK harmonyd is built with for the box (x86_64: the box is
-  /// an x86-64 Lightsail instance).
+  /// The Swift SDK harmonyd is built with for the box (x86_64: the box it
+  /// was written for was x86-64).
   static let linuxSDK = "x86_64-swift-linux-musl"
   static let scratch = ".build-linux-x86_64"
 

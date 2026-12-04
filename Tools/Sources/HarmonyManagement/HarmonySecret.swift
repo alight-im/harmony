@@ -1,5 +1,5 @@
 /// A secret harmonyd reads from ACS Secrets by a fixed name: a list of keys,
-/// one per line, newest first (docs/CLI.md, Server and box; the server's
+/// one per line, newest first (Harmony CLI spec, Server; the server's
 /// `ServerSecret` table, which this one matches entry for entry).
 public struct HarmonySecret: Sendable, Hashable, Codable {
   /// The environment variable harmonyd's configuration reads it as.

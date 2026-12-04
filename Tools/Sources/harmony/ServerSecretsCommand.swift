@@ -6,7 +6,7 @@ import Foundation
 import HarmonyManagement
 
 /// `harmony server secrets …`: the API keys and tokens harmonyd reads from
-/// ACS Secrets (docs/CLI.md, Server and box). Each secret holds a list of
+/// ACS Secrets (Harmony CLI spec, Server). Each secret holds a list of
 /// keys, newest first, so a key can be rotated: add the new one, wait for
 /// harmonyd to reload, then remove the old one by its fingerprint. A key is
 /// read from standard input, shown only by fingerprint and never printed.
