@@ -17,9 +17,9 @@ struct RootView: View {
     let request = session.linkRequest(base: base)
     Group {
       switch session.state(on: base) {
-      case .restoring, .signedOut:
-        // The sign-in screen is usable while the account is read. A first
-        // launch must not wait forever on a branded launch view.
+      case .restoring:
+        LocalOpeningProgress()
+      case .signedOut:
         SignInView()
       case .linking(let profile):
         AccountLinkingView(profile: profile)

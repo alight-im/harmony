@@ -31,9 +31,7 @@ struct SignedInRoot: View {
           .foregroundStyle(.secondary)
           .padding()
       } else {
-        ProgressView("Opening Harmony…")
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .alightSurface(.page)
+        LocalOpeningProgress()
       }
     }
     .task(id: endpoint) {

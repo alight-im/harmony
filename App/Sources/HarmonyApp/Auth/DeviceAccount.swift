@@ -8,6 +8,7 @@ protocol SessionAccount {
   func changes() -> AsyncStream<DeviceAccountProfile?>
   func accessToken(forSubject subject: String) async throws(SessionError) -> String
   func signOut() async
+  func localBinding(for profile: DeviceAccountProfile) throws(SessionError) -> Data?
 }
 
 /// The device's Alight Account, the one account every Alight app shares
@@ -20,16 +21,31 @@ struct DeviceAccount: Sendable, SessionAccount {
     let shared = AlightAccountConfiguration.development
     let group = AlightAccountKeychainGroup.usable()
     guard group != AlightAccountConfiguration.sharedKeychainAccessGroup else {
-      return DeviceAccount(client: AlightAccountClient(configuration: shared))
+      let store = KeychainAlightAccountCredentialStore(accessGroup: group)
+      return DeviceAccount(client: AlightAccountClient(configuration: shared, store: store), store: store)
     }
     // Harmony's own group: no other app wrote a legacy item there.
     let configuration = AlightAccountConfiguration(region: shared.region, clientID: shared.clientID, keychainAccessGroup: group)
     let store = KeychainAlightAccountCredentialStore(accessGroup: group, legacyAccessGroup: nil)
-    return DeviceAccount(client: AlightAccountClient(configuration: configuration, store: store))
+    return DeviceAccount(client: AlightAccountClient(configuration: configuration, store: store), store: store)
   }()
 
   /// The account client, for the sign-in form.
   let client: AlightAccountClient
+  private let store: any AlightAccountCredentialStore
+
+  /// Bind local access to the saved sign-in, even while the short-lived app
+  /// token is being renewed. Never use a display name or email as authority.
+  func localBinding(for profile: DeviceAccountProfile) throws(SessionError) -> Data? {
+    do throws(AlightAccountError) {
+      guard let credential = try store.load(), let secret = credential.tokens.refreshToken,
+            !secret.isEmpty else { return nil }
+      let person = credential.profile.subject
+      let work = try store.linkedSelection(for: person)
+      guard (work?.id ?? person) == profile.subject, work?.organization == profile.organization else { return nil }
+      return RememberedUser.binding(person: person, profile: profile, secret: secret)
+    } catch { throw .account(error) }
+  }
 
   /// The signed-in person, or nil when the device has no account.
   func profile() async -> DeviceAccountProfile? {

@@ -28,7 +28,32 @@ struct RememberedUser {
     return owner
   }
 
-  func save(_ user: HarmonyUser, fingerprint: Data) {
+  /// A new sign-in, switching the person behind a work account or changing
+  /// the organization must all require fresh online verification.
+  static func binding(person: String, profile: DeviceAccountProfile, secret: String) -> Data {
+    var hash = SHA256()
+    for field in [person, profile.subject, profile.organization ?? "", secret] {
+      hash.update(data: Data("\(field.utf8.count):\(field)".utf8))
+    }
+    return Data(hash.finalize())
+  }
+
+  private func bindingKey(_ request: LinkRequest, _ binding: Data) -> String {
+    "session.owner." + Self.fingerprint(request.base.absoluteString + ":" + binding.base64EncodedString()).base64EncodedString()
+  }
+
+  func owner(for request: LinkRequest, binding: Data) -> String? {
+    guard let id = defaults.string(forKey: bindingKey(request, binding)), !id.isEmpty else { return nil }
+    return id
+  }
+
+  func revoke(_ request: LinkRequest, binding: Data?) {
+    if let binding { defaults.removeObject(forKey: bindingKey(request, binding)) }
+    clear()
+  }
+
+  func save(_ user: HarmonyUser, fingerprint: Data, binding: Data? = nil) {
+    if let binding { defaults.set(user.id, forKey: bindingKey(user.request, binding)) }
     defaults.set([
       "id": user.id, "subject": user.request.subject,
       "base": user.request.base.absoluteString, "fingerprint": fingerprint,

@@ -16,6 +16,12 @@ struct AccountIsolationTests {
     var token = UUID().uuidString
     var failure: SessionError?
     var activeProfile: DeviceAccountProfile?
+    var signIn: String?
+
+    func localBinding(for profile: DeviceAccountProfile) throws(SessionError) -> Data? {
+      guard let signIn, activeProfile == profile else { return nil }
+      return RememberedUser.binding(person: "person", profile: profile, secret: signIn)
+    }
 
     func profile() async -> DeviceAccountProfile? { activeProfile }
 
@@ -46,10 +52,7 @@ struct AccountIsolationTests {
     await session.link(try #require(session.linkRequest(base: base)))
     #expect(session.userId == nil)
     #expect(session.state == .linking(work))
-    let message = try #require(session.linkFailure)
-    #expect(message.contains("Team"))
-    #expect(!message.contains("malformed"))
-    #expect(!message.contains("Sign in again"))
+    #expect(session.needsSignIn)
     session.select(person)
     #expect(session.linkFailure == nil)
   }
@@ -125,6 +128,40 @@ struct AccountIsolationTests {
     #expect(switched.state(on: other) == .linking(person))
     await switched.link(try #require(switched.linkRequest(base: other)))
     #expect(lookups == 3)
+  }
+
+  @Test func offlineOpenIsBoundToTheVerifiedSignInAndSelection() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    account.activeProfile = person
+    account.signIn = UUID().uuidString
+    let initial = SessionManager(account: account, defaults: defaults) { _, _ in "personal" }
+    initial.select(person)
+    let request = try #require(initial.linkRequest(base: base))
+    await initial.link(request)
+    let binding = try #require(try account.localBinding(for: person))
+    let cache = RememberedUser(defaults: defaults)
+    let other = LinkRequest(subject: person.subject, base: URL(string: "https://other.example")!, selection: UUID())
+    #expect(cache.owner(for: other, binding: binding) == nil)
+    account.failure = .account(.unavailable)
+    let reopened = SessionManager(account: account, defaults: defaults) { _, _ in
+      Issue.record("Opening a verified replica required the network")
+      throw AccountOwnerLookupError.unavailable("offline")
+    }
+    reopened.select(person)
+    await reopened.link(try #require(reopened.linkRequest(base: base)))
+    await reopened.resume()
+    #expect(reopened.userId == "personal")
+    let work = DeviceAccountProfile(subject: person.subject, email: person.email, name: nil, organization: "org")
+    account.activeProfile = work
+    await reopened.resume()
+    #expect(reopened.userId == nil)
+    #expect(cache.owner(for: request, binding: try #require(try account.localBinding(for: work))) == nil)
+    account.activeProfile = person
+    account.signIn = UUID().uuidString
+    #expect(cache.owner(for: request, binding: try #require(try account.localBinding(for: person))) == nil)
   }
 
   @Test func aLateOwnerLookupCannotReopenAPreviousSelection() async throws {

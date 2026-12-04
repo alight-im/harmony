@@ -37,7 +37,10 @@ final class SessionManager {
   private var selection = UUID()
   private var linked: HarmonyUser?
   @ObservationIgnored private var verifiedFingerprint: Data?
-  private(set) var linkFailure: String?
+  @ObservationIgnored private var verifiedBinding: Data?
+  enum LinkFailure { case unavailable, rejected }
+  private(set) var linkFailure: LinkFailure?
+  var needsSignIn: Bool { linkFailure == .rejected }
 
   var state: State {
     guard loaded else { return .restoring }
@@ -74,6 +77,7 @@ final class SessionManager {
     selection = UUID()
     linked = nil
     verifiedFingerprint = nil
+    verifiedBinding = nil
     linkFailure = nil
     self.profile = profile
     loaded = true
@@ -112,7 +116,17 @@ final class SessionManager {
   func link(_ request: LinkRequest) async {
     var delay = Duration.seconds(2)
     while !Task.isCancelled, let profile, request == linkRequest(base: request.base) {
+      var binding: Data?
       do {
+        binding = try account.localBinding(for: profile)
+        if let binding, let owner = remembered.owner(for: request, binding: binding) {
+          // A verified local session opens immediately. The sync transport
+          // still has to verify its own current token before sending anything.
+          verifiedBinding = binding
+          linked = HarmonyUser(owner: owner, request: request, profile: profile)
+          linkFailure = nil
+          return
+        }
         let token = try await account.accessToken(forSubject: request.subject)
         guard !Task.isCancelled, request == linkRequest(base: request.base) else { return }
         let fingerprint = RememberedUser.fingerprint(token)
@@ -120,13 +134,14 @@ final class SessionManager {
         if let cached = remembered.owner(for: request, fingerprint: fingerprint) {
           owner = cached
         } else {
-          remembered.clear()
           owner = try await lookup(request.base, token)
           guard try await account.accessToken(forSubject: request.subject) == token else { continue }
         }
         guard !Task.isCancelled, request == linkRequest(base: request.base) else { return }
         let user = HarmonyUser(owner: owner, request: request, profile: profile)
-        remembered.save(user, fingerprint: fingerprint)
+        guard try account.localBinding(for: profile) == binding else { continue }
+        remembered.save(user, fingerprint: fingerprint, binding: binding)
+        verifiedBinding = binding
         verifiedFingerprint = fingerprint
         linked = user
         linkFailure = nil
@@ -138,11 +153,12 @@ final class SessionManager {
         guard !Task.isCancelled, request == linkRequest(base: request.base) else { return }
         Self.logger.notice("account link failed", metadata: ["error": "\(error)"])
         if case SessionError.signedOut = error {
+          remembered.revoke(request, binding: binding)
           await recoverSelection(after: request)
           return
         }
-        linkFailure = (error as? AccountOwnerLookupError)?.message(for: profile) ?? error.localizedDescription
-        if case AccountOwnerLookupError.refused = error { return }
+        recordFailure(error, request: request, binding: binding)
+        if needsSignIn { return }
       }
       do { try await Task.sleep(for: delay) } catch {
         Self.logger.debug("account link stopped", metadata: ["reason": "\(error)"])
@@ -152,7 +168,36 @@ final class SessionManager {
     }
   }
 
+  private func recordFailure(_ error: any Error, request: LinkRequest, binding: Data?) {
+    switch error {
+    case AccountOwnerLookupError.refused, SessionError.account(.rejected), SessionError.account(.signedOut):
+      remembered.revoke(request, binding: binding)
+      linkFailure = .rejected
+    default:
+      linkFailure = .unavailable
+    }
+  }
+
+  /// A network failure has no authority to unlock a different local account.
+  private func keepLocal(_ user: HarmonyUser, after error: any Error) -> Bool {
+    switch error {
+    case AccountOwnerLookupError.unavailable, SessionError.account(.unavailable),
+         SessionError.account(.rateLimited), SessionError.account(.cancelled): break
+    case SessionError.account(.sessionFailed(let status, _)) where status >= 500: break
+    default: return false
+    }
+    guard let profile, let verifiedBinding, linked == user else { return false }
+    do {
+      return try account.localBinding(for: profile) == verifiedBinding
+        && remembered.owner(for: user.request, binding: verifiedBinding) == user.id
+    } catch {
+      Self.logger.notice("Could not verify local account selection")
+      return false
+    }
+  }
+
   func signOut() async {
+    if let linked { remembered.revoke(linked.request, binding: verifiedBinding) }
     select(nil)
     await account.signOut()
   }
@@ -170,12 +215,14 @@ final class SessionManager {
       guard linked == user else { throw SessionError.signedOut }
       switch error {
       case .signedOut:
+        remembered.revoke(request, binding: verifiedBinding)
         await recoverSelection(after: request)
       case .account:
-        // The sync transport cannot renew the device sign-in. Give the
-        // link task ownership of recovery and close the previous replica.
-        select(profile)
-        linkFailure = error.localizedDescription
+        if !keepLocal(user, after: error) {
+          let binding = verifiedBinding
+          select(profile)
+          recordFailure(error, request: request, binding: binding)
+        }
       }
       throw error
     }
@@ -189,10 +236,16 @@ final class SessionManager {
       } catch {
         // A different credential with no verified owner cannot leave the
         // previous account on screen while the linking task retries.
-        if linked == user, verifiedFingerprint != fingerprint { select(profile) }
+        if linked == user, verifiedFingerprint != fingerprint, !keepLocal(user, after: error) {
+          remembered.revoke(request, binding: verifiedBinding)
+          select(profile)
+        }
         throw error
       }
-      remembered.save(user, fingerprint: fingerprint)
+      guard let profile else { throw SessionError.signedOut }
+      let binding = try account.localBinding(for: profile)
+      remembered.save(user, fingerprint: fingerprint, binding: binding)
+      verifiedBinding = binding
       verifiedFingerprint = fingerprint
     }
     return token
