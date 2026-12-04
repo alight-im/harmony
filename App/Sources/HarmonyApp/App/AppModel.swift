@@ -403,16 +403,17 @@ final class AppModel {
     pendingLayout ?? preferences.preferences?.navigationLayout ?? NavigationLayout(order: [], pins: [])
   }
 
-  var moreOrder: [String] { layout.order }
+  var moreOrder: [String] { MoreOrder(saved: layout.order).visible }
+  var hiddenShortcuts: Set<String> { MoreOrder(saved: layout.order).hidden }
   var pinnedDestinations: [MoreDestination] {
     var seen = Set<MoreDestination>()
     return Array(layout.pins.compactMap(MoreDestination.init(rawValue:))
       .filter { $0.isVisible && seen.insert($0).inserted }.prefix(Self.maxPinnedTabs))
   }
 
-  func reorderMore(_ order: [String]) {
-    let next = NavigationLayout(order: order, pins: pinnedDestinations.map(\.rawValue))
-    saveLayout(next)
+  func reorderMore(_ order: [String], hidden: Set<String>? = nil) {
+    let cards = MoreOrder(visible: order, hidden: hidden ?? hiddenShortcuts)
+    saveLayout(NavigationLayout(order: cards.saved, pins: pinnedDestinations.map(\.rawValue)))
   }
 
   private func saveLayout(_ value: NavigationLayout) {
@@ -460,7 +461,8 @@ final class AppModel {
   private func setPinnedDestinations(_ next: [MoreDestination]) {
     var order = moreOrder
     for card in MoreDestination.ordered("") where !order.contains(card.rawValue) { order.append(card.rawValue) }
-    saveLayout(NavigationLayout(order: order, pins: next.map(\.rawValue)))
+    let cards = MoreOrder(visible: order, hidden: hiddenShortcuts)
+    saveLayout(NavigationLayout(order: cards.saved, pins: next.map(\.rawValue)))
   }
 
   /// The tab that owns the current route. Secondary pages stay reachable

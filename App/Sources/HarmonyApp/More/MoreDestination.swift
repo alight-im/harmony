@@ -63,3 +63,41 @@ enum MoreDestination: String, CaseIterable, Hashable, Identifiable {
       .filter { $0.isVisible && seen.insert($0).inserted }
   }
 }
+
+/// The account's shortcut order keeps hidden IDs after a divider so that
+/// pinned tabs can stay pinned and newly installed apps can still appear.
+/// Built-ins have enum IDs and installed apps always use the "app/" prefix.
+struct MoreOrder: Equatable {
+  private static let divider = "-"
+  let visible: [String]
+  let hidden: Set<String>
+
+  init(visible: [String], hidden: Set<String>) {
+    self.visible = visible.filter { !hidden.contains($0) }
+    self.hidden = hidden
+  }
+
+  init(saved: [String]) {
+    let split = saved.firstIndex(of: Self.divider) ?? saved.endIndex
+    visible = Array(saved[..<split])
+    hidden = Set(saved[split...].dropFirst())
+  }
+
+  /// Moves the selected cards relative to a stable ID, including nonadjacent selections.
+  func moving(_ sources: [String], before target: String?) -> [String] {
+    let moving = Set(sources)
+    let lifted = visible.filter { moving.contains($0) }
+    var order = visible.filter { !moving.contains($0) }
+    if let target {
+      guard let index = order.firstIndex(of: target) else { return visible }
+      order.insert(contentsOf: lifted, at: index)
+    } else {
+      order.append(contentsOf: lifted)
+    }
+    return order
+  }
+
+  var saved: [String] {
+    hidden.isEmpty ? visible : visible + [Self.divider] + hidden.sorted()
+  }
+}

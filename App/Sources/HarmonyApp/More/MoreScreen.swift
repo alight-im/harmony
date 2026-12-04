@@ -1,6 +1,5 @@
 import AlightUIOutsiderUI
 import HarmonyCore
-import UniformTypeIdentifiers
 import SwiftUI
 
 /// The touch More tab: a two-column grid of the secondary surfaces, drawn as
@@ -15,11 +14,36 @@ struct MoreScreen: View {
   @State private var showingCustomize = false
   @State private var openedDestination: Item?
   @State private var editing: [String]?
-  @State private var dragged: String?
+  @State private var hidden = Set<String>()
+  #if os(iOS)
+    @State private var zoomSources = MoreZoomSources()
+  #endif
 
   private enum Item: Identifiable, Hashable {
     case page(MoreDestination)
     case plugin(Plugin)
+
+    var title: String {
+      switch self {
+      case .page(let value): value.title
+      case .plugin(let plugin): plugin.name
+      }
+    }
+
+    var symbol: String {
+      if case .page(let value) = self { return value.symbol }
+      return "app"
+    }
+
+    var color: Color {
+      if case .page(let value) = self { return value.color }
+      return .primary
+    }
+
+    var icon: PluginIcon? {
+      if case .plugin(let plugin) = self { return plugin.icon }
+      return nil
+    }
 
     var id: String {
       switch self {
@@ -29,13 +53,18 @@ struct MoreScreen: View {
     }
   }
 
-  private var items: [Item] {
+  private var shortcuts: [Item] {
     let builtins = MoreDestination.ordered("").map(Item.page)
     let installed = app.apps.installedPlugins.filter { $0.isEnabled && $0.hasUI }.map(Item.plugin)
     let all = builtins + installed
     var remaining = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
     let ordered = (editing ?? app.moreOrder).compactMap { remaining.removeValue(forKey: $0) }
     return ordered + all.filter { remaining[$0.id] != nil }
+  }
+
+  private var items: [Item] {
+    let removed = editing == nil ? app.hiddenShortcuts : hidden
+    return shortcuts.filter { !removed.contains($0.id) }
   }
 
   private enum Step: Hashable {
@@ -73,6 +102,18 @@ struct MoreScreen: View {
       ScrollView {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 2), spacing: 14) {
           ForEach(items) { item in cardView(item) }
+            .reorderable()
+        }
+        .reorderContainer(for: Item.self) { change in
+          beginEditing()
+          let order = MoreOrder(visible: items.map(\.id), hidden: hidden)
+          switch change.destination.position {
+          case .before(let target): editing = order.moving(change.sources, before: target)
+          case .end: editing = order.moving(change.sources, before: nil)
+          }
+        }
+        .onDragSessionUpdated { session in
+          if session.phase == .active { beginEditing() }
         }
         .padding(.horizontal, 22)
         .padding(.top, 12)
@@ -83,21 +124,34 @@ struct MoreScreen: View {
       .safeAreaInset(edge: .bottom, spacing: 0) { searchSurface }
       .toolbar {
         ToolbarItem(placement: .navigation) {
-          Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
-            .accessibilityLabel("Open sidebar")
+          if editing != nil {
+            Menu {
+              Button { showingCustomize = true } label: { Label("Customize Tab Bar", systemImage: "slider.horizontal.3") }
+              ForEach(shortcuts.filter { hidden.contains($0.id) }) { item in
+                Button { withAnimation(.snappy) { _ = hidden.remove(item.id) } } label: {
+                  Label("Show \(item.title)", systemImage: "plus")
+                }
+              }
+            } label: { Image(systemName: "plus").frame(minWidth: 42) }
+            .accessibilityLabel("Customize shortcuts")
+          } else {
+            Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
+              .accessibilityLabel("Open sidebar")
+          }
         }
         ToolbarItem(placement: .primaryAction) {
           if editing != nil {
             Button {
-              app.reorderMore(items.map(\.id))
-              withAnimation(.snappy) { editing = nil; dragged = nil }
+              app.reorderMore(items.map(\.id), hidden: hidden)
+              withAnimation(.snappy) { editing = nil }
             } label: {
-              Text("Done").foregroundStyle(Color.alightOnPrimary)
+              Image(systemName: "checkmark").fontWeight(.semibold).frame(minWidth: 42)
             }
-            .buttonStyle(.glassProminent)
-            .tint(Color.alightPrimaryFill)
+            .accessibilityLabel("Done")
           } else {
-            Button { showingCustomize = true } label: { Image(systemName: "gearshape") }
+            Button {
+              if items.isEmpty { beginEditing() } else { showingCustomize = true }
+            } label: { Image(systemName: "gearshape") }
               .accessibilityLabel("Customize More & Tab Bar")
           }
         }
@@ -117,6 +171,7 @@ struct MoreScreen: View {
                 destinationView(item)
               } else {
                 destinationView(item)
+                  .background(ZoomDismissEdgeOnly(sources: zoomSources, id: item.id).allowsHitTesting(false))
                   .navigationTransition(.zoom(sourceID: item.id, in: cardZoom))
               }
             #else
@@ -134,42 +189,42 @@ struct MoreScreen: View {
   }
 
   @ViewBuilder private func cardView(_ item: Item) -> some View {
-    let card = MoreDestination(rawValue: item.id)
-    let plugin = card == nil ? app.apps.plugin(String(item.id.dropFirst(4))) : nil
-    let label = MoreCard(title: card?.title ?? plugin?.name ?? item.id,
-                         systemImage: card?.symbol ?? "app", color: card?.color ?? .primary, icon: plugin?.icon) {
+    let label = MoreCard(title: item.title, systemImage: item.symbol, color: item.color, icon: item.icon) {
       guard editing == nil else { return }
       openedDestination = item
     }
+    #if os(iOS)
+      .background(MoreZoomSource(sources: zoomSources, id: item.id))
+    #endif
     .matchedTransitionSource(id: item.id, in: cardZoom) { $0.clipShape(MoreCard.shape) }
-    .modifier(MoreJiggle(active: editing != nil && !reduceMotion && dragged != item.id))
+    .contentShape(.dragPreview, MoreCard.shape)
     .accessibilityAction(named: "Reorder") { beginEditing() }
-    .onDrag {
-      beginEditing()
-      dragged = item.id
-      return NSItemProvider(object: item.id as NSString)
-    }
-    .onDrop(of: [.plainText], delegate: MoreDrop(id: item.id, order: $editing, dragging: $dragged))
     .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in beginEditing() })
-    ZStack(alignment: .topTrailing) {
-      label
-      if let card, editing != nil {
-        Button {
-          if app.isPinned(card) { app.unpin(card) } else { app.pin(card) }
-        } label: {
-          Image(systemName: app.isPinned(card) ? "pin.slash.circle.fill" : "pin.circle.fill")
-            .font(.title2)
-            .symbolRenderingMode(.hierarchical)
-            .frame(width: 44, height: 44)
+    label
+      .overlay(alignment: .topLeading) {
+        if editing != nil {
+          Button {
+            withAnimation(.snappy) { _ = hidden.insert(item.id) }
+          } label: {
+            Image(systemName: "minus")
+              .font(.system(size: 12, weight: .bold))
+              .foregroundStyle(.primary)
+              .frame(width: 24, height: 24)
+              .background(.regularMaterial, in: Circle())
+              .frame(width: 44, height: 44)
+              .contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .offset(x: -16, y: -16)
+          .accessibilityLabel("Remove \(item.title) from More")
         }
-        .offset(x: 10, y: -12)
-        .accessibilityLabel(app.isPinned(card) ? "Remove from Tab Bar" : "Add to Tab Bar")
       }
-    }
+      .modifier(MoreJiggle(active: editing != nil && !reduceMotion))
   }
 
   private func beginEditing() {
     guard editing == nil else { return }
+    hidden = app.hiddenShortcuts
     withAnimation(.snappy) { editing = items.map(\.id) }
   }
 
@@ -203,7 +258,7 @@ struct MoreScreen: View {
 
   /// The grid's search capsule. It opens Harmony's real cross-conversation
   /// search rather than filtering only the eight cards, so the control is a
-  /// search surface, not decorative chrome.
+  /// search surface.
   private var searchSurface: some View {
     Button { presentFromShell(.search) } label: {
       HStack {
@@ -240,25 +295,5 @@ private struct MoreJiggle: ViewModifier {
           withAnimation(.easeInOut(duration: 0.13).repeatForever(autoreverses: true)) { alternate = true }
         } else { alternate = false }
       }
-  }
-}
-
-private struct MoreDrop: DropDelegate {
-  let id: String
-  @Binding var order: [String]?
-  @Binding var dragging: String?
-
-  func dropEntered(info: DropInfo) {
-    guard var items = order, let dragging, dragging != id,
-          let from = items.firstIndex(of: dragging), let to = items.firstIndex(of: id) else { return }
-    items.move(fromOffsets: [from], toOffset: to > from ? to + 1 : to)
-    withAnimation(.snappy) { order = items }
-  }
-
-  func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-  func performDrop(info: DropInfo) -> Bool {
-    guard dragging != nil else { return false }
-    dragging = nil
-    return true
   }
 }

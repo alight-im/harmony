@@ -3,7 +3,9 @@ import SwiftUI
 
 /// A shortcut on the More grid.
 struct MoreCard: View {
-  static let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
+  static let cornerRadius: CGFloat = 25
+  static let height: CGFloat = 116
+  static let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
   let title: String
   let systemImage: String
@@ -35,7 +37,7 @@ struct MoreCard: View {
       .padding(.top, 15)
       .padding(.bottom, 12)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .frame(height: 116)
+      .frame(height: Self.height)
       .contentShape(Self.shape)
     }
     .buttonStyle(MoreCardButtonStyle())

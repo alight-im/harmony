@@ -1,125 +1,68 @@
-import SwiftUI
-
 #if os(iOS)
+  import SwiftUI
   import UIKit
 
-  extension View {
-    /// Keeps the zoom transition's left-edge swipe-to-dismiss while disabling
-    /// vertical pull-down dismissal so scrolling inside an app never pulls it down.
-    func zoomDismissEdgeOnly() -> some View {
-      background(ZoomDismissEdgeOnlyBridge().allowsHitTesting(false))
+  /// Scoped to one More grid. Lazy rows can disappear or be recreated while
+  /// their destination is open, so resolve the source at the time of the pop.
+  @MainActor
+  final class MoreZoomSources {
+    private let views = NSMapTable<NSString, UIView>.strongToWeakObjects()
+
+    func register(_ view: UIView, for id: String) {
+      views.setObject(view, forKey: id as NSString)
+    }
+
+    func source(for id: String) -> UIView? {
+      views.object(forKey: id as NSString)
     }
   }
 
-  private struct ZoomDismissEdgeOnlyBridge: UIViewControllerRepresentable {
-    func makeCoordinator() -> Coordinator { Coordinator() }
+  struct MoreZoomSource: UIViewRepresentable {
+    let sources: MoreZoomSources
+    let id: String
 
-    func makeUIViewController(context: Context) -> BridgeViewController {
-      let vc = BridgeViewController()
-      vc.coordinator = context.coordinator
-      return vc
+    func makeUIView(context: Context) -> UIView {
+      let view = UIView()
+      view.isUserInteractionEnabled = false
+      view.layer.cornerCurve = .continuous
+      view.layer.cornerRadius = MoreCard.cornerRadius
+      return view
     }
 
-    func updateUIViewController(_ uiViewController: BridgeViewController, context: Context) {
-      uiViewController.installIfNeeded()
+    func updateUIView(_ view: UIView, context: Context) {
+      sources.register(view, for: id)
+    }
+  }
+
+  /// SwiftUI's matched zoom handles entry. Give just the pushed controller
+  /// a directional UIKit zoom for the return trip. Its scrolling and the
+  /// gestures of the tab controller and of deeper pages stay untouched.
+  struct ZoomDismissEdgeOnly: UIViewControllerRepresentable {
+    let sources: MoreZoomSources
+    let id: String
+
+    func makeUIViewController(context: Context) -> Host { Host() }
+
+    func updateUIViewController(_ host: Host, context: Context) {
+      host.source = { sources.source(for: id) }
     }
 
-    final class BridgeViewController: UIViewController {
-      weak var coordinator: Coordinator?
+    final class Host: UIViewController {
+      var source: (() -> UIView?)?
 
       override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        installIfNeeded()
-      }
-
-      override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        installIfNeeded()
-      }
-
-      func installIfNeeded() {
-        guard let coordinator else { return }
-        var current: UIViewController? = self
-        while let parent = current?.parent {
-          current = parent
+        guard let navigationController, let page = navigationController.topViewController,
+              page !== navigationController.viewControllers.first,
+              view.isDescendant(of: page.view) else { return }
+        let options = UIViewController.Transition.ZoomOptions()
+        options.interactiveDismissShouldBegin = { interaction in
+          interaction.willBegin && interaction.location.x <= 40
+            && interaction.velocity.dx > abs(interaction.velocity.dy)
         }
-        guard let presented = current, presented.presentingViewController != nil else { return }
-        coordinator.attach(to: presented)
-      }
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-      private var hooked: [ObjectIdentifier: WeakDelegate] = [:]
-
-      private struct WeakDelegate {
-        weak var value: (any UIGestureRecognizerDelegate)?
-      }
-
-      func attach(to presented: UIViewController) {
-        let views = [presented.view, presented.view.superview].compactMap { $0 }
-        for view in views {
-          for recognizer in view.gestureRecognizers ?? [] {
-            guard let pan = recognizer as? UIPanGestureRecognizer,
-                  !(pan is UIScreenEdgePanGestureRecognizer)
-            else { continue }
-            let id = ObjectIdentifier(pan)
-            if hooked[id] != nil { continue }
-            if pan.delegate === self { continue }
-            hooked[id] = WeakDelegate(value: pan.delegate)
-            pan.delegate = self
-          }
-        }
-      }
-
-      func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view {
-          let location = pan.location(in: view)
-          let velocity = pan.velocity(in: view)
-          let isLeftEdgeHorizontal = location.x <= 40 && velocity.x > abs(velocity.y)
-          if !isLeftEdgeHorizontal {
-            return false
-          }
-        }
-        let id = ObjectIdentifier(gestureRecognizer)
-        if let original = hooked[id]?.value,
-           let allowed = original.gestureRecognizerShouldBegin?(gestureRecognizer)
-        {
-          return allowed
-        }
-        return true
-      }
-
-      func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-      ) -> Bool {
-        let id = ObjectIdentifier(gestureRecognizer)
-        return hooked[id]?.value?.gestureRecognizer?(
-          gestureRecognizer, shouldRecognizeSimultaneouslyWith: otherGestureRecognizer) ?? false
-      }
-
-      func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
-      ) -> Bool {
-        let id = ObjectIdentifier(gestureRecognizer)
-        return hooked[id]?.value?.gestureRecognizer?(
-          gestureRecognizer, shouldRequireFailureOf: otherGestureRecognizer) ?? false
-      }
-
-      func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
-      ) -> Bool {
-        let id = ObjectIdentifier(gestureRecognizer)
-        return hooked[id]?.value?.gestureRecognizer?(
-          gestureRecognizer, shouldBeRequiredToFailBy: otherGestureRecognizer) ?? false
-      }
-
-      func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        let id = ObjectIdentifier(gestureRecognizer)
-        return hooked[id]?.value?.gestureRecognizer?(gestureRecognizer, shouldReceive: touch) ?? true
+        page.preferredTransition = .zoom(options: options, sourceViewProvider: { [weak self] _ in
+          self?.source?()
+        })
       }
     }
   }
