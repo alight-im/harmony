@@ -53,39 +53,14 @@ struct ComposerBar: View {
       NSFont.preferredFont(forTextStyle: .body).boundingRectForFont.height
     #endif
   }
-  /// Inside the glass at rest: the compact bar, 48 points tall, that sits
-  /// with the small tab bar as ChatGPT's does.
+  /// Insets and button row of the compact composer.
   static let restingPadding: CGFloat = 4
-  /// The row's height at rest.
-  static let restingRowHeight: CGFloat = 40
-  /// From the resting composer's bottom edge to the middle of its row,
-  /// where the sidebar lines up its buttons (the sidebar only opens over a
-  /// resting composer).
+  static let restingRowHeight: CGFloat = 44
+  /// The resting button row's center measured from the bottom edge.
   static let rowCenterFromBottom: CGFloat = restingPadding + restingRowHeight / 2
 
-  /// The resting bar's corners: half its height (the row and the padding
-  /// around it), so it is a true capsule.
-  static let restingCornerRadius: CGFloat = restingPadding + restingRowHeight / 2
-  /// How far the composer sits in from each side of the screen: narrower at
-  /// rest, the screen's width while composing. Measured off ChatGPT's
-  /// composer on a 428-point iPhone: 377 points wide at rest (25.5 a side),
-  /// 403 points open (12.5 a side).
-  static let restingSideInset: CGFloat = 25.5
-  static let composingSideInset: CGFloat = 12.5
-  /// The composing bar's corners.
-  static let composingCornerRadius: CGFloat = 24
-
-  /// The bar opening out into its composing shape and closing back: a
-  /// critically damped spring that is done by about 250 ms, inside the
-  /// keyboard's rise, so the bar never keeps growing after the keyboard has
-  /// stopped (ChatGPT's is open by about 135 ms). It runs inside the
-  /// keyboard dock's own view tree (``ComposerOpenReader``).
+  /// The bar expands inside the keyboard's own animation.
   static let morph = Animation.spring(response: 0.2, dampingFraction: 1)
-
-  /// How long after the field takes the keyboard the bar opens out: it
-  /// rides the keyboard up compact first and opens about two thirds of the
-  /// way up (ChatGPT's opens 90 ms in), then rides the rest of the way
-  /// open.
   static let openDelay: Duration = .milliseconds(60)
 
   /// Whether the composer the bar is in has settled into composing (the
@@ -94,7 +69,7 @@ struct ComposerBar: View {
   var isExpanded: Bool?
 
   private var cornerRadius: CGFloat {
-    isComposing ? Self.composingCornerRadius : Self.restingCornerRadius
+    isComposing ? 24 : 20
   }
 
   /// Whether the bar takes its composing shape (the field on top, the
@@ -136,8 +111,7 @@ struct ComposerBar: View {
           leadingWidth: Platform.isMac || mentions.isEmpty ? 0 : inlineMentionsWidth,
           onDeleteAtStart: mentions.last.map { last in { onRemoveMention(last) } }
         )
-        // Mentioned Apps sit inline before the text, the text flowing after
-        // them (ChatGPT's way), never a row of capsules above it.
+        // The text flows after inline app mentions.
         .overlay(alignment: .topLeading) {
           if !Platform.isMac, !mentions.isEmpty {
             HStack(spacing: 8) {
@@ -168,10 +142,8 @@ struct ComposerBar: View {
           if ContextIndicator.isAvailable(for: model.conversation) {
             ContextIndicator(conversation: model.conversation)
           }
-          // At rest the trailing control is the microphone alone, as the
-          // reference composer has it. Once there is something to send (or
-          // a reply to stop) it gives its place to send/stop with the same
-          // 44-point frame, so the glass never jumps.
+          // Voice, send and stop share one frame, so their transitions
+          // leave the rest of the bar in place.
           ZStack {
             if ComposerRules.stops(isReplying: model.isReplying, draft: text) || canSend {
               actionButton
@@ -194,6 +166,11 @@ struct ComposerBar: View {
         .onTapGesture { editorProxy.focus() }
     }
     .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    .overlay {
+      RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        .strokeBorder(isComposing && Platform.isTouchDevice ? Color.alightAccentSoft : .clear)
+        .allowsHitTesting(false)
+    }
     // The glass's frame, which the add menu lines up with.
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glassFrame = $0 }
     // The change of shape rides the keyboard's own spring, so the bar grows

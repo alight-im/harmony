@@ -2,8 +2,7 @@ import AlightUI
 import HarmonyCore
 import SwiftUI
 
-/// The touch More tab: a two-column grid of the secondary surfaces, drawn as
-/// quiet floating cards rather than another settings-style list.
+/// The sidebar's More destination, a grid of the account's secondary surfaces.
 struct MoreScreen: View {
   @Environment(AppModel.self) private var app
   @Environment(\.openSidebar) private var openSidebar

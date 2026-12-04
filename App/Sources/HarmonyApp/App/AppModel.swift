@@ -324,7 +324,7 @@ final class AppModel {
     temporaryConversation = nil
     newChatKind = mode == .work ? .work : .chat
     homeVisit += 1
-    if Platform.isTouchDevice { sectionTab = .assistant }
+    if Platform.isTouchDevice { sectionTab = .chat }
     route = .home
   }
 
@@ -334,34 +334,19 @@ final class AppModel {
     startNewConversation()
   }
 
-  /// Shows a conversation in its kind's part of the app: a chat stays in
-  /// the touch section it was opened from (Home when it came from the Home
-  /// recap, AlightBot when it came from the assistant or sidebar), while a
-  /// Work conversation belongs to Codex. Without a kind the loaded list
-  /// decides, which only holds its first page; the sidebar and search pass
-  /// the kind.
-  ///
-  /// On touch devices a Work conversation opens on the Codex tab's own stack,
-  /// pushed over the Work list (``workOpenRequest``), so its back button
-  /// returns to the list like any conversation opened from it.
+  /// Opens a conversation in Chat, or pushes it onto Work's own stack on
+  /// touch devices so Back returns to the Work list. Sidebar and search
+  /// supply the kind even for conversations outside the loaded list.
   func show(conversation id: String, project: String?, kind: ConversationKind?) {
-    if Platform.isTouchDevice, kind == .work {
-      sectionTab = .work
+    if kind == .work, Platform.isTouchDevice {
       mode = .work
       route = .work
       workOpenRequest = WorkOpenRequest(conversation: id, project: project)
       return
     }
     if let kind {
-      if kind == .work {
-        sectionTab = .work
-      } else if Platform.isTouchDevice, selectedTab == .home {
-        sectionTab = .home
-      } else if Platform.isTouchDevice {
-        sectionTab = .assistant
-      } else {
-        sectionTab = .assistant
-      }
+      sectionTab = kind == .work ? .work : .chat
+      if Platform.isTouchDevice { mode = sectionTab == .work ? .work : .chat }
     }
     route = .conversation(id: id, project: project)
   }
@@ -390,81 +375,54 @@ final class AppModel {
 
   // MARK: Tabs
 
-  /// The tab the bar falls back to when the route is not one of the tabs'
-  /// own roots: the last one picked, or the kind of the conversation just
-  /// opened.
-  private(set) var sectionTab: HarmonyTab = Platform.isTouchDevice ? .home : .assistant
+  /// The last selected section, used while the conversation kind is unknown.
+  private(set) var sectionTab: HarmonyTab = .chat
 
-  /// Which bottom-bar tab is lit for the current route.
+  /// The tab that owns the current route. Secondary pages stay reachable
+  /// through the sidebar, with the related primary destination selected.
   var selectedTab: HarmonyTab {
     switch route {
-    case .overview: return .home
+    case .overview: return .chat
+    case .projects: return .projects
     case .work: return .work
-    case .projects, .library, .apps, .images, .paper, .memory, .more: return .more
-    // On touch devices the new-chat screen belongs to AlightBot: new Work
-    // chats start from the Codex list's composer.
-    case .home: return Platform.isTouchDevice || newChatKind != .work ? .assistant : .work
+    case .apps: return .apps
+    case .library, .images, .paper, .memory, .more: return .library
+    case .home: return Platform.isTouchDevice || newChatKind != .work ? .chat : .work
     case .conversation(let id, _):
       let record =
         list.conversations.first { $0.conversation == id }
         ?? (temporaryConversation?.conversation == id ? temporaryConversation : nil)
       guard let record else { return sectionTab }
-      if record.kind == .work { return .work }
-      return sectionTab == .home ? .home : .assistant
+      return record.kind == .work ? .work : .chat
     case nil:
       return sectionTab
     }
   }
 
-  /// What `tab` shows: the route when it is the live tab, else where it was
-  /// left, else its root. Every tab stays loaded on its own page, so
-  /// switching tabs never rebuilds a conversation.
+  /// Returns a tab's live route, last route, or root, in that order.
   func route(for tab: HarmonyTab) -> AppRoute {
     if tab == selectedTab, let route { return route }
-    if let last = tabRoutes[tab] { return last }
+    return tabRoutes[tab] ?? tab.root
+  }
+
+  /// Restores a switched tab's place. Reselecting a tab takes it to its
+  /// root, keeping the draft when the new-chat screen is already there.
+  func select(_ tab: HarmonyTab) {
+    let last = tab == selectedTab ? nil : tabRoutes[tab]
+    sectionTab = tab
     switch tab {
-    case .home: return .overview
-    case .assistant: return .home
-    case .work: return .work
-    case .more: return .more
+    case .chat: mode = .chat
+    case .work: mode = .work
+    case .projects, .apps, .library: break
+    }
+    if let last {
+      if last == .home { temporaryConversation = nil }
+      route = last
+    } else if tab == .chat {
+      if route != .home { startNewConversation() }
+    } else {
+      route = tab.root
     }
   }
 
-  /// Switches to a bottom-bar tab. Another tab returns to where it was last
-  /// (its root the first time); tapping the tab you are already on goes to
-  /// its root, and on AlightBot's new-chat screen keeps what is there (its
-  /// draft included).
-  func select(_ tab: HarmonyTab) {
-    if tab != selectedTab, let last = tabRoutes[tab] {
-      sectionTab = tab
-      switch tab {
-      case .home: mode = .chat
-      case .assistant: mode = .chat
-      case .work: mode = .work
-      case .more: break
-      }
-      if last == .home {
-        // The assistant's new-chat screen; the same visit, so it is not a
-        // fresh new chat.
-        temporaryConversation = nil
-        newChatKind = .chat
-      }
-      route = last
-      return
-    }
-    sectionTab = tab
-    switch tab {
-    case .home:
-      mode = .chat
-      route = .overview
-    case .assistant:
-      mode = .chat
-      if route != .home { startNewConversation() }
-    case .work:
-      mode = .work
-      route = .work
-    case .more:
-      route = .more
-    }
-  }
 }

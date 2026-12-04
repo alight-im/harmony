@@ -36,7 +36,7 @@ import Testing
   }
 
   @Test func releasedDragOpensPastTheThreshold() {
-    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400, maxCornerRadius: 34))
+    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400))
     #expect(
       controller.shouldOpenSidebar(
         translationWidth: 200, predictedEndTranslationWidth: 220, currentProgress: 0.7, startedOpen: false))
@@ -48,7 +48,7 @@ import Testing
   /// A short leftward flick closes an open sidebar even while it is still
   /// mostly open; a drag that barely moved leaves it open.
   @Test func shortFlickClosesAnOpenSidebar() {
-    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400, maxCornerRadius: 34))
+    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400))
     #expect(
       !controller.shouldOpenSidebar(
         translationWidth: -60, predictedEndTranslationWidth: -160, currentProgress: 0.83, startedOpen: true))

@@ -18,6 +18,9 @@ struct ChatOptionsMenu: View {
 
   var body: some View {
     Menu {
+      if Platform.isTouchDevice {
+        Button("New chat", systemImage: "square.and.pencil") { app.startNewConversation() }
+      }
       Section(conversation.title) {
         ConversationMenuItems(conversation: conversation, prompt: $prompt)
       }
@@ -37,7 +40,7 @@ struct ChatOptionsMenu: View {
         }
       }
     } label: {
-      Label("Chat options", systemImage: "ellipsis")
+      Label("Chat options", systemImage: "ellipsis").reportsToolbarButtonRow()
     }
     .conversationPrompts(for: conversation, prompt: $prompt) {
       app.startNewConversation()

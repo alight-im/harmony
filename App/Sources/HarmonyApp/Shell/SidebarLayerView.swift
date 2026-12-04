@@ -7,7 +7,7 @@ import SwiftUI
   import UIKit
 #endif
 
-/// The sidebar: the four top-level destinations, the conversations in a
+/// The sidebar's primary destinations, the conversations in a
 /// folding Pinned group and in Chats, and the floating bottom controls for a
 /// new chat, search and settings.
 struct SidebarLayerView: View {
@@ -15,6 +15,8 @@ struct SidebarLayerView: View {
   var navigate: (PendingNavigation) -> Void
   /// Asks the shell to show something behind the sidebar, leaving it open.
   var show: (PendingNavigation) -> Void
+  /// Closes the full-window sidebar. The adjacent sidebar has no close row.
+  var onClose: (() -> Void)? = nil
   @Environment(AppModel.self) private var model
   @Environment(DockedComposerMetrics.self) private var composerMetrics
   /// Settings, search and the conversations' prompts are presented by the
@@ -32,15 +34,14 @@ struct SidebarLayerView: View {
   var body: some View {
     ScrollView {
       VStack(spacing: 10) {
-        if !Platform.isTouchDevice {
+        if let onClose {
+          compactHeader(onClose: onClose)
+        } else if !Platform.isTouchDevice {
           SidebarHeaderView(
             // Switching between Chat and Work keeps the sidebar open, so the
             // new mode's conversations can be picked straight away.
             onSwitch: { show(.newConversation) })
         }
-        // The touch sidebar leads with the same four sections as the tab
-        // bar; its first section title brings its own space above it, as it
-        // does between Pinned and Chats.
         VStack(spacing: 0) {
           pages
           conversations
@@ -50,9 +51,7 @@ struct SidebarLayerView: View {
       .padding(.top, topInset)
     }
     .scrollIndicators(.hidden)
-    // The system's soft edge: rows blur away under the buttons, as in
-    // Apple's and Claude's sidebars. The bar also keeps the last rows
-    // scrollable clear of the buttons.
+    // Keep the last rows scrollable clear of the floating actions.
     .scrollEdgeEffectStyle(.soft, for: .bottom)
     .safeAreaBar(edge: .bottom) { bottomArea }
     // No outer safe area at all, the keyboard's included: the page's
@@ -138,23 +137,47 @@ struct SidebarLayerView: View {
 
   // MARK: Pages
 
-  /// The top-level destinations. On touch they mirror the new four-part
-  /// navigation exactly: Home recaps existing chats, AlightBot starts the
-  /// assistant, Codex opens computer work and More holds every secondary
-  /// surface. The Mac's sidebar remains its complete navigation.
+  private func compactHeader(onClose: @escaping () -> Void) -> some View {
+    HStack {
+      Text(Constants.appName)
+        .font(.title2.weight(.semibold))
+        .fontDesign(.serif)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 8)
+      Button(action: onClose) {
+        Image(systemName: "xmark")
+          .font(.subheadline.weight(.semibold))
+          .frame(width: Constants.minimumTapTarget, height: Constants.minimumTapTarget)
+          .contentShape(Circle())
+      }
+      .buttonStyle(.plain)
+      .glassEffect(.regular.interactive(), in: Circle())
+      .accessibilityLabel("Close sidebar")
+    }
+    .padding(.leading, 10)
+    .padding(.bottom, 6)
+  }
+
   private var pages: some View {
-    LazyVStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: 2) {
       if Platform.isTouchDevice {
-        navButton(title: "Home", icon: "house") { navigate(.page(.overview)) }
-        navButton(title: "AlightBot", icon: "cloud") {
-          model.mode = .chat
-          navigate(.newConversation)
+        ForEach(HarmonyTab.allCases, id: \.self) { tab in
+          navButton(title: tab.title, icon: tab.systemImage, isSelected: tab == model.selectedTab) {
+            navigate(.tab(tab))
+          }
         }
-        navButton(title: "Codex", icon: "chevron.left.forwardslash.chevron.right") {
-          model.mode = .work
-          navigate(.page(.work))
+        Menu {
+          Button("Recent chats overview", systemImage: "clock") { navigate(.page(.overview)) }
+          Button("More in Harmony", systemImage: "ellipsis.circle") { navigate(.page(.more)) }
+        } label: {
+          Label("Explore", systemImage: "sparkle.magnifyingglass")
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 10)
+            .frame(minHeight: Constants.minimumTapTarget, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        navButton(title: "More", icon: "circle.grid.2x2") { navigate(.page(.more)) }
+        .foregroundStyle(.secondary)
+        .buttonStyle(.plain)
       } else {
         navButton(title: "Projects", icon: "folder") { navigate(.page(.projects)) }
         navButton(title: "Library", icon: "books.vertical") { navigate(.page(.library)) }
@@ -165,22 +188,24 @@ struct SidebarLayerView: View {
     }
   }
 
-  private func navButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
-    HStack(spacing: 16) {
+  private func navButton(
+    title: String, icon: String, isSelected: Bool = false, action: @escaping () -> Void
+  ) -> some View {
+    HStack(spacing: 12) {
       Image(systemName: icon)
-        .font(Platform.isTouchDevice ? .title3 : .body)
-        .frame(width: 27, alignment: .leading)
+        .font(.body.weight(.medium))
+        .foregroundStyle(isSelected ? Color.alightAccent : Color.secondary)
+        .frame(width: 25)
       Text(title)
+        .font(.body.weight(isSelected ? .semibold : .regular))
         .lineLimit(1)
-      Spacer()
     }
-    .font(Platform.isTouchDevice ? .title3 : .body)
-    .foregroundStyle(.primary)
-    .padding(.horizontal, 6)
-    .frame(minHeight: Platform.isTouchDevice ? 50 : Constants.minimumTapTarget)
-    .contentShape(Rectangle())
+    .padding(.horizontal, 10)
+    .frame(maxWidth: .infinity, minHeight: Constants.minimumTapTarget, alignment: .leading)
+    .alightSurface(.tinted(isSelected ? Color.alightAccentSoft : .clear), in: RoundedRectangle(cornerRadius: 12))
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
+    .accessibilityAddTraits(isSelected ? .isSelected : [])
     .sidebarTap(action)
   }
 
@@ -235,8 +260,7 @@ struct SidebarLayerView: View {
     #endif
   }
 
-  /// Search and settings in one floating capsule, as in the reference
-  /// sidebar. They remain separate 44-point controls inside the shared glass.
+  /// Search and settings are separate tap targets inside one glass capsule.
   private var quickControls: some View {
     HStack(spacing: 0) {
       Button { presentFromShell(.search) } label: {
@@ -261,8 +285,7 @@ struct SidebarLayerView: View {
     .clipShape(Capsule())
   }
 
-  /// The new-chat button: blue, labeled and capsule-shaped, large enough to
-  /// read as the sidebar's primary action rather than a bare circular icon.
+  /// The sidebar's primary action starts a fresh Chat conversation.
   private var newChatButton: some View {
     Button {
       model.mode = .chat
@@ -271,13 +294,13 @@ struct SidebarLayerView: View {
       HStack(spacing: 8) {
         Image(systemName: "square.and.pencil")
           .font(.body.weight(.semibold))
-        Text("New")
+        Text("New chat")
           .font(.body.weight(.semibold))
       }
       .foregroundStyle(.white)
       .padding(.horizontal, 18)
       .frame(height: Constants.floatingButtonSize)
-      .glassEffect(.regular.tint(Color.accentColor).interactive(), in: Capsule())
+      .glassEffect(.regular.tint(Color.alightAccent).interactive(), in: Capsule())
       .contentShape(Capsule())
       .expandedTapArea(Constants.floatingButtonTapOutset)
     }

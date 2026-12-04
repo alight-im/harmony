@@ -19,7 +19,6 @@ struct MessageBubbleView: View {
   var onOpenArtifact: (ArtifactView) -> Void = { _ in }
 
   @Environment(\.showBanner) private var showBanner
-  @Environment(\.colorScheme) private var colorScheme
   @Environment(AppModel.self) private var app
   private var speaker: ReplySpeaker { .shared }
   @Environment(SendFlight.self) private var flight: SendFlight?
@@ -75,7 +74,7 @@ struct MessageBubbleView: View {
           .alightSurface(level: .raised) {
             let hidden = flight?.hides(message.id) == true
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-              .fill(colorScheme == .dark ? Color.accentColor.opacity(0.28) : Color.accentColor.opacity(0.12))
+              .fill(Color.alightAccentSoft)
               .opacity(hidden ? 0 : 1)
               .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
           }
@@ -223,6 +222,10 @@ struct MessageBubbleView: View {
     .pickerStyle(.inline)
   }
 
+  private var replyControlSize: CGFloat {
+    Platform.isTouchDevice ? Constants.minimumTapTarget : 32
+  }
+
   private var controls: some View {
     HStack(spacing: 4) {
       if message.isStreaming {
@@ -231,7 +234,7 @@ struct MessageBubbleView: View {
       }
       Button(action: copy) {
         Image(systemName: "square.on.square")
-          .frame(width: 32, height: 32)
+          .frame(width: replyControlSize, height: replyControlSize)
           .contentShape(Rectangle())
       }
       .accessibilityLabel("Copy")
@@ -240,7 +243,7 @@ struct MessageBubbleView: View {
         speaker.toggle(message.id, text: message.text)
       } label: {
         Image(systemName: isSpeaking ? "stop.circle" : "speaker.wave.2")
-          .frame(width: 32, height: 32)
+          .frame(width: replyControlSize, height: replyControlSize)
           .contentShape(Rectangle())
       }
       .disabled(message.text.isEmpty)
@@ -250,7 +253,7 @@ struct MessageBubbleView: View {
           versionPicker
         } label: {
           Image(systemName: "clock.arrow.circlepath")
-            .frame(width: 32, height: 32)
+            .frame(width: replyControlSize, height: replyControlSize)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Versions")
@@ -258,9 +261,9 @@ struct MessageBubbleView: View {
       moreMenu
     }
     .font(.subheadline.weight(.medium))
-    .foregroundStyle(.tertiary)
+    .foregroundStyle(.secondary)
     .buttonStyle(.plain)
-    .padding(.leading, -8)
+    .padding(.leading, (16 - replyControlSize) / 2)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
@@ -284,10 +287,10 @@ struct MessageBubbleView: View {
       }
     } label: {
       Image(systemName: "ellipsis")
-        .frame(width: 32, height: 32)
+        .frame(width: replyControlSize, height: replyControlSize)
         .contentShape(Rectangle())
     }
-    .accessibilityLabel("More")
+    .accessibilityLabel("Reply options")
   }
 
   /// When the reply was written: "Today, 1:28 PM", "Yesterday, 9:02 AM", or

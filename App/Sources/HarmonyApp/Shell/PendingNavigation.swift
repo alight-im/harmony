@@ -7,6 +7,8 @@ enum PendingNavigation: Hashable {
   case conversation(id: String, project: String?, kind: ConversationKind? = nil)
   /// Show the new-chat screen.
   case newConversation
+  /// Select a primary destination, preserving its last place.
+  case tab(HarmonyTab)
   /// Show a page.
   case page(AppRoute)
 }

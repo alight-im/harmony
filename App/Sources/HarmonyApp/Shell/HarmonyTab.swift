@@ -1,34 +1,41 @@
-/// The bottom tab bar's sections on touch devices, arranged after the
-/// assistant apps people already know: a home surface, the assistant itself,
-/// coding work, and a grid for everything else. Catalyst and macOS keep the
-/// sidebar's page rows instead.
+/// Harmony's primary destinations in the touch tab bar and sidebar.
 enum HarmonyTab: String, CaseIterable, Hashable {
-  /// Jump back into recent conversations and reach the assistant's surfaces.
-  case home
-  /// New chats and ordinary assistant conversations.
-  case assistant
-  /// Coding and computer work.
+  case chat
+  case projects
   case work
-  /// Projects, Paper, Images, Apps, Library and personalization.
-  case more
+  case apps
+  case library
 
-  var title: String {
+  /// The page a fresh tab opens, or returns to when reselected.
+  var root: AppRoute {
     switch self {
-    case .home: "Home"
-    case .assistant: "AlightBot"
-    case .work: "Codex"
-    case .more: "More"
+    case .chat: .home
+    case .projects: .projects
+    case .work: .work
+    case .apps: .apps
+    case .library: .library
     }
   }
 
-  /// The tab's icon. The bar is icon-only; these SF Symbols stand in for
-  /// product glyphs without copying another app's artwork.
+  /// The destination's visible and spoken name.
+  var title: String {
+    switch self {
+    case .chat: "Chat"
+    case .projects: "Projects"
+    case .work: "Work"
+    case .apps: "Apps"
+    case .library: "Library"
+    }
+  }
+
+  /// The SF Symbol used in both places that show the destination.
   var systemImage: String {
     switch self {
-    case .home: "house"
-    case .assistant: "cloud"
-    case .work: "chevron.left.forwardslash.chevron.right"
-    case .more: "circle.grid.2x2"
+    case .chat: "bubble.left.and.bubble.right"
+    case .projects: "folder"
+    case .work: "hammer"
+    case .apps: "square.grid.2x2"
+    case .library: "books.vertical"
     }
   }
 }

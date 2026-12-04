@@ -167,7 +167,7 @@ struct ModelPickerSheet: View {
       if kind == .work {
         app.startNewConversation()
       } else {
-        app.select(.assistant)
+        app.select(.chat)
       }
     }
     dismiss()

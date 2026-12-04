@@ -65,6 +65,47 @@ private struct ChatContent: View {
   }
 
   var body: some View {
+    chatSurface
+    .onChange(of: app.newChatKind, initial: true) { _, kind in model.newKind = pinnedKind ?? kind }
+    // Every new conversation is made with its computer and folder
+    // (docs/DATA.md, Where a conversation works).
+    .onChange(of: app.newConversationFolder, initial: true) { _, folder in model.newFolder = folder }
+    .onChange(of: app.workDevice, initial: true) { _, device in model.newDevice = device }
+    .onChange(of: app.newTemporary, initial: true) { _, temporary in model.newTemporary = temporary }
+    .onChange(of: model.conversation) { _, record in updateTemporaryConversation(record) }
+    // A hidden Chat tab can already have an editor. Focus only when the
+    // new chat is visible and the dock has connected the editor.
+    .task(id: app.selectedTab) {
+      guard Platform.isTouchDevice, isNew, app.selectedTab == .chat, !focusedNewComposer else { return }
+      if await Task.sleepUnlessCancelled(for: .milliseconds(180)) {
+        focusedNewComposer = true
+        initialComposerFocus += 1
+      }
+    }
+    .task { await model.run() }
+    .task(id: action?.id) { await action?.perform(on: model) }
+    // PAPER.md, Paper in chats: the pages are only read once an agent used them.
+    .task(id: needsPages) {
+      if needsPages { await app.paper.model.run() }
+    }
+    .onChange(of: paperActivity) { _, activity in
+      if let activity { paper.follow(activity, library: app.paper) }
+    }
+    .onChange(of: paper.isPresented) { _, presented in
+      if presented, let paperActivity { paper.follow(paperActivity, library: app.paper) }
+    }
+    .sheet(isPresented: $paper.isPresented) {
+      PaperScreen(navigation: paper.navigation, isInSheet: true)
+        .presentationDetents([.medium, .large])
+        #if os(macOS)
+          .frame(minWidth: 560, minHeight: 640)
+        #endif
+    }
+    .environment(\.openPaperPage, openPaperPage)
+  }
+
+  /// Transcript, dock and native toolbar keep the same layout through chat updates.
+  private var chatSurface: some View {
     ZStack {
       content
     }
@@ -75,49 +116,7 @@ private struct ChatContent: View {
     #if os(macOS)
       .safeAreaInset(edge: .bottom, spacing: 0) { composer }
     #endif
-    // A system toolbar, so the system draws the buttons' glass and the
-    // scroll edge under them.
-    .toolbar {
-      if Platform.isTouchDevice, model.project == nil, !isPushed {
-        ToolbarItem(placement: .navigation) {
-          Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
-            .accessibilityLabel("Open sidebar")
-        }
-      }
-      // Picks only the next conversation; global Work mode has no choice.
-      if model.project == nil, model.conversation == nil, app.mode == .chat, !Platform.isTouchDevice {
-        ToolbarItem(placement: .principal) { NewChatKindMenu() }
-      }
-      // Bash mode is a Work control (docs/BASH_MODE.md), in the … menu.
-      let offersBashMode = app.account?.allows(.hostMachine) == true && knownConversation?.kind == .work
-      if let conversation = knownConversation, conversation.temporary == nil {
-        ToolbarItemGroup(placement: .primaryAction) {
-          Button { app.startNewConversation() } label: {
-            // A pushed chat has no sidebar button: this one reports the
-            // bar's row for toasts instead.
-            Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
-          }
-          if let paperActivity {
-            PaperChatButton(activity: paperActivity, isPresented: $paper.isPresented)
-          }
-          ChatOptionsMenu(
-            conversation: conversation, bashMode: offersBashMode ? model : nil,
-            tasks: conversation.kind == .work ? model.messages : nil)
-        }
-      } else if !isNew {
-        // An existing conversation not loaded yet: its buttons from the
-        // start, options waiting for its row, so none snaps in later.
-        ToolbarItemGroup(placement: .primaryAction) {
-          Button { app.startNewConversation() } label: {
-            Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
-          }
-          Button {} label: { Label("Chat options", systemImage: "ellipsis") }
-            .disabled(true)
-        }
-      } else if model.project == nil {
-        ToolbarItem(placement: .primaryAction) { TemporaryChatButton(model: model) }
-      }
-    }
+    .toolbar { chatToolbar }
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
@@ -143,51 +142,68 @@ private struct ChatContent: View {
       .sheet(item: $editing) { message in editSheet(message).frame(minWidth: 520, minHeight: 420) }
       .sheet(item: $artifact) { ArtifactViewerView(artifact: $0).frame(minWidth: 640, minHeight: 480) }
     #endif
-    .onChange(of: app.newChatKind, initial: true) { _, kind in model.newKind = pinnedKind ?? kind }
-    // Every new conversation is made with its computer and folder
-    // (docs/DATA.md, Where a conversation works).
-    .onChange(of: app.newConversationFolder, initial: true) { _, folder in model.newFolder = folder }
-    .onChange(of: app.workDevice, initial: true) { _, device in model.newDevice = device }
-    .onChange(of: app.newTemporary, initial: true) { _, temporary in model.newTemporary = temporary }
-    .onChange(of: model.conversation) { _, record in
-      if let record, record.temporary != nil {
-        app.temporaryConversation = record
-      } else if app.temporaryConversation?.conversation == record?.conversation {
-        // Saved: it lists with every other conversation now.
-        app.temporaryConversation = nil
+  }
+
+  /// Native toolbar for the current conversation and its available actions.
+  @ToolbarContentBuilder
+  private var chatToolbar: some ToolbarContent {
+    if Platform.isTouchDevice, model.project == nil, !isPushed {
+      ToolbarItem(placement: .navigation) {
+        Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
+          .accessibilityLabel("Open sidebar")
       }
     }
-    // Starting a chat opens its composer, not a dead field the person has
-    // to find and tap first. The assistant's screen can already exist inside
-    // the tab bar while Home or More is selected, so wait until it is the
-    // selected surface and give its dock one beat to connect the editor.
-    .task(id: app.selectedTab) {
-      guard Platform.isTouchDevice, isNew, app.selectedTab == .assistant, !focusedNewComposer else { return }
-      focusedNewComposer = true
-      if await Task.sleepUnlessCancelled(for: .milliseconds(180)) {
-        initialComposerFocus += 1
+    let conversation = knownConversation
+    if Platform.isTouchDevice, let conversation {
+      ToolbarItem(placement: .principal) {
+        Text(conversation.title)
+          .font(.subheadline.weight(.semibold))
+          .lineLimit(1)
+          .accessibilityAddTraits(.isHeader)
       }
+    } else if model.project == nil, model.conversation == nil, app.mode == .chat, !Platform.isTouchDevice {
+      ToolbarItem(placement: .principal) { NewChatKindMenu() }
     }
-    .task { await model.run() }
-    .task(id: action?.id) { await action?.perform(on: model) }
-    // PAPER.md, Paper in chats: the pages are only read once an agent used them.
-    .task(id: needsPages) {
-      if needsPages { await app.paper.model.run() }
+    // Bash mode is a Work control (docs/BASH_MODE.md), in the … menu.
+    let offersBashMode = app.account?.allows(.hostMachine) == true && conversation?.kind == .work
+    if let conversation, conversation.temporary == nil {
+      ToolbarItemGroup(placement: .primaryAction) {
+        if !Platform.isTouchDevice {
+          Button { app.startNewConversation() } label: {
+            Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
+          }
+        }
+        if let paperActivity {
+          PaperChatButton(activity: paperActivity, isPresented: $paper.isPresented)
+        }
+        ChatOptionsMenu(
+          conversation: conversation, bashMode: offersBashMode ? model : nil,
+          tasks: conversation.kind == .work ? model.messages : nil)
+      }
+    } else if !isNew {
+      // An existing conversation not loaded yet: its buttons from the
+      // start, options waiting for its row, so none snaps in later.
+      ToolbarItemGroup(placement: .primaryAction) {
+        if !Platform.isTouchDevice {
+          Button { app.startNewConversation() } label: {
+            Label("New chat", systemImage: "square.and.pencil").reportsToolbarButtonRow()
+          }
+        }
+        Button {} label: { Label("Chat options", systemImage: "ellipsis").reportsToolbarButtonRow() }
+          .disabled(true)
+      }
+    } else if model.project == nil {
+      ToolbarItem(placement: .primaryAction) { TemporaryChatButton(model: model) }
     }
-    .onChange(of: paperActivity) { _, activity in
-      if let activity { paper.follow(activity, library: app.paper) }
+  }
+
+  /// Keeps an active temporary chat in the sidebar until it is saved.
+  private func updateTemporaryConversation(_ record: ConversationRecord?) {
+    if let record, record.temporary != nil {
+      app.temporaryConversation = record
+    } else if app.temporaryConversation?.conversation == record?.conversation {
+      app.temporaryConversation = nil
     }
-    .onChange(of: paper.isPresented) { _, presented in
-      if presented, let paperActivity { paper.follow(paperActivity, library: app.paper) }
-    }
-    .sheet(isPresented: $paper.isPresented) {
-      PaperScreen(navigation: paper.navigation, isInSheet: true)
-        .presentationDetents([.medium, .large])
-        #if os(macOS)
-          .frame(minWidth: 560, minHeight: 640)
-        #endif
-    }
-    .environment(\.openPaperPage, openPaperPage)
   }
 
   /// Whether the chat shows pages: an agent here used them, or a message

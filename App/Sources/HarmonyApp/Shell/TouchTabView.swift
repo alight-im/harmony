@@ -4,9 +4,8 @@ import HarmonyClient
 import SwiftUI
 
 /// The touch-device navigation: AlightUI's ``AlightTabView`` (the native tab
-/// bar, icon-only and made smaller) over the four sections — Home,
-/// AlightBot, Codex and More. Drawn inside the main surface, bar and
-/// all, it slides away with the page when the sidebar opens.
+/// bar with compact icon-only items). The shell can cover it with the
+/// sidebar while leaving the selected tab's content in place.
 ///
 /// The route still decides what the live tab shows — a page, a conversation
 /// or the new-chat screen — just as on the Mac; Catalyst keeps the sidebar.

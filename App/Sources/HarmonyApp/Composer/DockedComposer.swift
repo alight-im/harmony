@@ -118,11 +118,9 @@ struct DockedComposer: View {
     }
   }
 
-  /// How far the bar sits in from the screen's sides: in further at rest,
-  /// out to the screen while composing (``ComposerBar/restingSideInset``).
-  private func sideInset(open: Bool) -> CGFloat {
-    guard !Platform.isMac else { return 0 }
-    return open ? ComposerBar.composingSideInset : ComposerBar.restingSideInset
+  /// Aligns the editor with the transcript at rest and while typing.
+  private var sideInset: CGFloat {
+    Platform.isMac ? 0 : Constants.chatSideInset
   }
 
   /// Opens the bar once the keyboard has carried it up; closes it as soon as
@@ -179,7 +177,7 @@ struct DockedComposer: View {
       if !mentionMatches.isEmpty {
         AppMentionSuggestions(apps: mentionMatches, onPick: mention)
           .readableColumn()
-          .padding(.horizontal, sideInset(open: open))
+          .padding(.horizontal, sideInset)
           .padding(.bottom, 8)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       } else if model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
@@ -222,7 +220,7 @@ struct DockedComposer: View {
         }
     )
     .readableColumn()
-    .padding(.horizontal, sideInset(open: open))
+    .padding(.horizontal, sideInset)
     // Images and files dropped on the composer attach, as in every app.
     .dropDestination(for: DroppedAttachmentFile.self) { files, _ in
       attach(files)
@@ -233,7 +231,7 @@ struct DockedComposer: View {
         RoundedRectangle(cornerRadius: 28, style: .continuous)
           .strokeBorder(.tint, lineWidth: 2)
           .readableColumn()
-          .padding(.horizontal, sideInset(open: open))
+          .padding(.horizontal, sideInset)
           .allowsHitTesting(false)
       }
     }

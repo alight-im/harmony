@@ -14,6 +14,8 @@ enum Constants {
   /// How far past the sidebar's profile and New Chat buttons a tap still
   /// counts, on every side.
   static let floatingButtonTapOutset: CGFloat = 12
+  /// Shared horizontal gutter for the touch transcript and composer.
+  static let chatSideInset: CGFloat = 20
   /// Widest the conversation and composer grow on wide windows.
   static let readableWidth: CGFloat = 760
 }
