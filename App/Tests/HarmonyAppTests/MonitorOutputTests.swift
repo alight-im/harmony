@@ -46,7 +46,8 @@ struct MonitorOutputTests {
     var lines = MonitorLines()
     let input = Array(repeating: "  detail\r\n", count: 250).joined() + "\nlast"
     lines.append(Data(input.utf8))
-    #expect(lines.finish())
+    let finished = lines.finish()
+    #expect(finished)
     let result = lines.takeCompleted()
     #expect(result.count == 252)
     #expect(result.first == "  detail")
