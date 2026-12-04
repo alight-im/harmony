@@ -16,13 +16,7 @@ import UnixSignals
 @main
 enum HarmonyServerMain {
   static func main() async throws {
-    // `HARMONY_LOG_LEVEL=debug` also logs every sync message, not just slow ones.
-    let level = ProcessInfo.processInfo.environment["HARMONY_LOG_LEVEL"].flatMap(Logger.Level.init(rawValue:)) ?? .info
-    LoggingSystem.bootstrap { label in
-      var handler = StreamLogHandler.standardOutput(label: label)
-      handler.logLevel = level
-      return handler
-    }
+    ServerLogging.bootstrap(ProcessInfo.processInfo.environment)
     // AsyncHTTPClient streams on Linux, where URLSession cannot.
     let network = HTTPClientTransport()
     // API keys and tokens come from ACS Secrets, not from the env file; the

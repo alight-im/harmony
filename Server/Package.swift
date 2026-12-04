@@ -44,6 +44,9 @@ let package = Package(
     // Claude and Devin subscription logins: private, never mirrored.
     .package(path: "../../../swift-packages/ai-subscriptions-internal"),
     .package(path: "../../../swift-packages/kten"),
+    // Logging (docs: Logging): events to standard error and the spool, and
+    // the crash handler.
+    .package(path: "../../../swift-packages/kwift-log"),
     .package(path: "../../../swift-packages/ai-sdk/openrouter"),
     .package(path: "../../../swift-packages/model-board"),
     .package(path: "../Plugins/HSR"),
@@ -103,6 +106,8 @@ let package = Package(
     .executableTarget(
       name: "HarmonyServer",
       dependencies: [
+        .product(name: "KwiftLog", package: "kwift-log"),
+        .product(name: "KwiftLogSwiftLog", package: "kwift-log"),
         "HarmonyWorker",
         "HarmonyAuth",
         .product(name: "AlightDelegation", package: "alight-delegation"),
