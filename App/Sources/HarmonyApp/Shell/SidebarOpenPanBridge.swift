@@ -3,7 +3,8 @@
   import SwiftUI
   import UIKit
 
-  /// Opens the sidebar with a rightward swipe across the conversation.
+  /// The screen-edge pan that opens the sidebar: a rightward swipe that
+  /// starts at the window's left edge, as the system's own edge swipes do.
   struct SidebarOpenPanBridge: UIViewRepresentable {
     var isEnabled: Bool
     var shouldBegin: (CGSize) -> Bool
@@ -28,14 +29,24 @@
     }
   }
 
-  /// Opens on a horizontal swipe anywhere the conversation can yield it.
-  /// Text selection, controls, horizontal scrollers and navigation back
-  /// retain their own gestures.
+  /// Installs the open pan on the window as a `UIScreenEdgePanGestureRecognizer`
+  /// on the left edge, so only a swipe that starts where the system's edge
+  /// swipes start opens the sidebar: the band is UIKit's, the same one the
+  /// back swipe uses, not a share of the window of our own. A swipe anywhere
+  /// else belongs to the page: it scrolls, selects text, or on a pushed
+  /// screen goes back through the navigation controller's content pop.
+  ///
+  /// It also yields when the touch starts in a text input or a control, or
+  /// in something that scrolls sideways and can still move that way.
+  ///
+  /// Once the pan takes over, every other gesture under the finger fails
+  /// (``SidebarPanCompanions``), so a button or row never fires as the
+  /// sidebar opens.
   final class SidebarOpenPanHostView: UIView, UIGestureRecognizerDelegate {
     var shouldBegin: ((CGSize) -> Bool)?
     var onChanged: ((SidebarOpenPanValue) -> Void)?
     var onEnded: ((SidebarOpenPanValue) -> Void)?
-    private var recognizer: UIPanGestureRecognizer?
+    private var recognizer: UIScreenEdgePanGestureRecognizer?
     private var isRecognizerEnabled = false
     /// Where the finger landed, in the window. The pan decides whether to
     /// begin only after the finger has moved, and its translation is not
@@ -55,8 +66,8 @@
 
     private func installRecognizerIfNeeded() {
       guard let window, recognizer == nil else { return }
-      let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-      pan.maximumNumberOfTouches = 1
+      let pan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+      pan.edges = .left
       pan.cancelsTouchesInView = true
       pan.delaysTouchesBegan = false
       pan.delaysTouchesEnded = false
@@ -83,10 +94,11 @@
       SidebarPanCompanions.mayRecognize(alongside: otherGestureRecognizer)
     }
 
-    /// A pushed screen's Back swipe gets first refusal.
+    /// A back swipe waits for this pan to fail, so an edge swipe on a pushed
+    /// screen opens the sidebar instead of also going back.
     func gestureRecognizer(
       _ gestureRecognizer: UIGestureRecognizer,
-      shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
+      shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
       Self.isBackSwipe(otherGestureRecognizer)
     }
@@ -131,7 +143,7 @@
       return "begin"
     }
 
-    @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
+    @objc private func handlePan(_ recognizer: UIScreenEdgePanGestureRecognizer) {
       let value = SidebarOpenPanValue(recognizer: recognizer)
       switch recognizer.state {
       case .began, .changed: onChanged?(value)
@@ -150,7 +162,6 @@
       let translation = CGSize(width: translationPoint.x, height: translationPoint.y)
       self.init(
         translation: translation,
-        cancelled: recognizer.state == .cancelled || recognizer.state == .failed,
         predictedEndTranslation: CGSize(
           width: translation.width + velocityPoint.x * 0.20,
           height: translation.height + velocityPoint.y * 0.20

@@ -190,7 +190,7 @@ struct MessageListView: View {
         .id(Self.bottomID)
     }
     .coordinateSpace(.named(Self.space))
-    .padding(.horizontal, Platform.isTouchDevice ? Constants.chatSideInset : 14)
+    .padding(.horizontal, 14)
     .readableColumn()
     .padding(.bottom, messageDensity.listVerticalPadding)
   }

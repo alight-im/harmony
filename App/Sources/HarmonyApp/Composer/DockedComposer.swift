@@ -30,9 +30,6 @@ struct DockedComposer: View {
   var onAccepted: () -> Void = {}
   /// Called whenever the composer opens or closes (``ComposerOpenReader``).
   var onComposingChange: (Bool) -> Void = { _ in }
-  /// The field's placeholder; a new conversation asks openly, an existing
-  /// one invites the next message.
-  var placeholder: String?
 
   @Namespace private var stackSpace
   @State private var text = ""
@@ -119,9 +116,11 @@ struct DockedComposer: View {
     }
   }
 
-  /// Aligns the editor with the transcript at rest and while typing.
-  private var sideInset: CGFloat {
-    Platform.isMac ? 0 : Constants.chatSideInset
+  /// How far the bar sits in from the screen's sides: in further at rest,
+  /// out to the screen while composing (``ComposerBar/restingSideInset``).
+  private func sideInset(open: Bool) -> CGFloat {
+    guard !Platform.isMac else { return 0 }
+    return open ? ComposerBar.composingSideInset : ComposerBar.restingSideInset
   }
 
   /// Opens the bar once the keyboard has carried it up; closes it as soon as
@@ -178,7 +177,7 @@ struct DockedComposer: View {
       if !mentionMatches.isEmpty {
         AppMentionSuggestions(apps: mentionMatches, onPick: mention)
           .readableColumn()
-          .padding(.horizontal, sideInset)
+          .padding(.horizontal, sideInset(open: open))
           .padding(.bottom, 8)
           .transition(.move(edge: .bottom).combined(with: .opacity))
       } else if model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
@@ -203,9 +202,7 @@ struct DockedComposer: View {
       model: model, text: $text, editorProxy: editorProxy, canSend: canSend,
       onSend: { submit() }, onSendAtNextStep: { submit(steering: .nextStep) }, onStop: { stopRequests += 1 },
       notice: notice, onDismissNotice: dismissNotice,
-      onRetryNotice: retryAction,
-      placeholder: placeholder ?? (model.conversation == nil ? "Ask anything" : "Send a message"),
-      attachments: attachments,
+      onRetryNotice: retryAction, attachments: attachments,
       mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
       isExpanded: open
     )
@@ -225,7 +222,7 @@ struct DockedComposer: View {
         }
     )
     .readableColumn()
-    .padding(.horizontal, sideInset)
+    .padding(.horizontal, sideInset(open: open))
     // Images and files dropped on the composer attach, as in every app.
     .dropDestination(for: DroppedAttachmentFile.self) { files, _ in
       attach(files)
@@ -236,7 +233,7 @@ struct DockedComposer: View {
         RoundedRectangle(cornerRadius: 28, style: .continuous)
           .strokeBorder(.tint, lineWidth: 2)
           .readableColumn()
-          .padding(.horizontal, sideInset)
+          .padding(.horizontal, sideInset(open: open))
           .allowsHitTesting(false)
       }
     }

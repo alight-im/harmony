@@ -36,7 +36,7 @@ import Testing
   }
 
   @Test func releasedDragOpensPastTheThreshold() {
-    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400))
+    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400, maxCornerRadius: 34))
     #expect(
       controller.shouldOpenSidebar(
         translationWidth: 200, predictedEndTranslationWidth: 220, currentProgress: 0.7, startedOpen: false))
@@ -48,30 +48,12 @@ import Testing
   /// A short leftward flick closes an open sidebar even while it is still
   /// mostly open; a drag that barely moved leaves it open.
   @Test func shortFlickClosesAnOpenSidebar() {
-    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400))
+    let controller = SidebarGestureController(geometry: SidebarGeometry(width: 400, maxCornerRadius: 34))
     #expect(
       !controller.shouldOpenSidebar(
         translationWidth: -60, predictedEndTranslationWidth: -160, currentProgress: 0.83, startedOpen: true))
     #expect(
       controller.shouldOpenSidebar(
         translationWidth: -10, predictedEndTranslationWidth: -12, currentProgress: 0.97, startedOpen: true))
-  }
-
-  @Test func pageBlursAheadOfTheSidebarComingIntoFocus() {
-    let open = SidebarMotion(progress: 1)
-    let early = SidebarMotion(progress: 0.2)
-    let closed = SidebarMotion(progress: 0)
-
-    // Closed: a sharp page, nothing over it.
-    #expect(closed.pageBlur(maximum: 30) == 0)
-    #expect(closed.foregroundOpacity == 0)
-    // Early: the page has gone further out of focus than the sidebar into it.
-    #expect(early.pageFraction > early.foregroundOpacity)
-    #expect(early.foregroundBlur(maximum: 14) > 0)
-    #expect(early.foregroundOffset(travel: 60) < open.foregroundOffset(travel: 60))
-    // Open: the page stays blurred behind a sharp sidebar at rest.
-    #expect(open.pageBlur(maximum: 30) > 0)
-    #expect(open.foregroundBlur(maximum: 14) == 0)
-    #expect(open.foregroundOffset(travel: 60) == 0)
   }
 }

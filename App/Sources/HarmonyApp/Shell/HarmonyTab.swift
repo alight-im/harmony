@@ -1,23 +1,17 @@
-/// Harmony's primary destinations in the touch tab bar and sidebar.
+/// The bottom tab bar's tabs on touch devices: the ChatGPT/Claude-style
+/// navigation. Catalyst and macOS keep the sidebar's page rows instead.
 enum HarmonyTab: String, CaseIterable, Hashable {
+  /// New chats and chat conversations.
   case chat
+  /// The projects page.
   case projects
+  /// The Work page and work conversations.
   case work
+  /// The Apps page: plugins and skills.
   case apps
+  /// The library page.
   case library
 
-  /// The page a fresh tab opens, or returns to when reselected.
-  var root: AppRoute {
-    switch self {
-    case .chat: .home
-    case .projects: .projects
-    case .work: .work
-    case .apps: .apps
-    case .library: .library
-    }
-  }
-
-  /// The destination's visible and spoken name.
   var title: String {
     switch self {
     case .chat: "Chat"
@@ -28,7 +22,8 @@ enum HarmonyTab: String, CaseIterable, Hashable {
     }
   }
 
-  /// The SF Symbol used in both places that show the destination.
+  /// The tab's icon, an outline symbol (AlightUI's ``AlightTab`` keeps it
+  /// outlined, selected or not).
   var systemImage: String {
     switch self {
     case .chat: "bubble.left.and.bubble.right"

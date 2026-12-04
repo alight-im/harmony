@@ -11,7 +11,7 @@ import SwiftUI
   struct ComposerTextView: View {
     @Binding var text: String
     var proxy: ComposerEditorProxy?
-    var placeholder = "Ask anything"
+    var placeholder = "Ask Harmony"
     /// Return sends; shift-Return inserts a newline.
     var onSend: (() -> Void)?
     /// Room kept at the start of the first line for what sits inline
@@ -39,7 +39,7 @@ import SwiftUI
   final class ComposerUITextView: UITextView {
     var onSend: (() -> Void)?
     var onDeleteAtStart: (() -> Void)?
-    /// The placeholder follows any inline app chips.
+    /// The placeholder's leading edge, after what sits inline before the text.
     var placeholderLeading: NSLayoutConstraint?
 
     override func deleteBackward() {
@@ -134,7 +134,6 @@ import SwiftUI
       // Stronger than the system's secondary label (60%) so it reads clearly
       // on the glass, still plainly a placeholder.
       label.textColor = UIColor.label.withAlphaComponent(0.72)
-      label.textAlignment = .natural
       label.translatesAutoresizingMaskIntoConstraints = false
       textView.addSubview(label)
       let leading = label.leadingAnchor.constraint(
@@ -143,9 +142,8 @@ import SwiftUI
       NSLayoutConstraint.activate([
         leading,
         label.topAnchor.constraint(equalTo: textView.topAnchor, constant: ComposerTextView.contentInset.top),
-        label.widthAnchor.constraint(
-          lessThanOrEqualTo: textView.widthAnchor,
-          constant: -(ComposerTextView.contentInset.left + ComposerTextView.contentInset.right)),
+        label.trailingAnchor.constraint(
+          lessThanOrEqualTo: textView.trailingAnchor, constant: -ComposerTextView.contentInset.right),
       ])
       textView.placeholderLabel = label
       textView.showPlaceholderIfEmpty()
@@ -227,7 +225,7 @@ import SwiftUI
   struct ComposerTextView: View {
     @Binding var text: String
     var proxy: ComposerEditorProxy?
-    var placeholder = "Ask anything"
+    var placeholder = "Ask Harmony"
     var onSend: (() -> Void)?
     /// The Mac shows mentions above the field, not inline.
     var leadingWidth: CGFloat = 0

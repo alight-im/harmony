@@ -333,7 +333,6 @@ final class AppModel {
     temporaryConversation = nil
     newChatKind = mode == .work ? .work : .chat
     homeVisit += 1
-    if Platform.isTouchDevice { sectionTab = .chat }
     route = .home
   }
 
@@ -343,20 +342,22 @@ final class AppModel {
     startNewConversation()
   }
 
-  /// Opens a conversation in Chat, or pushes it onto Work's own stack on
-  /// touch devices so Back returns to the Work list. Sidebar and search
-  /// supply the kind even for conversations outside the loaded list.
+  /// Shows a conversation in its kind's tab: a chat in Chat, a Work
+  /// conversation in Work. Without a kind the loaded list decides, which
+  /// only holds its first page; the sidebar and search pass the kind.
+  ///
+  /// On touch devices a Work conversation opens on the Work tab's own stack,
+  /// pushed over the Work list (``workOpenRequest``), so its back button
+  /// returns to the list like any conversation opened from it.
   func show(conversation id: String, project: String?, kind: ConversationKind?) {
-    if kind == .work, Platform.isTouchDevice {
+    if Platform.isTouchDevice, kind == .work {
+      sectionTab = .work
       mode = .work
       route = .work
       workOpenRequest = WorkOpenRequest(conversation: id, project: project)
       return
     }
-    if let kind {
-      sectionTab = kind == .work ? .work : .chat
-      if Platform.isTouchDevice { mode = sectionTab == .work ? .work : .chat }
-    }
+    if let kind { sectionTab = kind == .work ? .work : .chat }
     route = .conversation(id: id, project: project)
   }
 
@@ -384,18 +385,20 @@ final class AppModel {
 
   // MARK: Tabs
 
-  /// The last selected section, used while the conversation kind is unknown.
+  /// The tab the bar falls back to when the route is not one of the tabs'
+  /// own roots (a conversation, Apps or Images): the last one picked, or the
+  /// kind of the conversation just opened.
   private(set) var sectionTab: HarmonyTab = .chat
 
-  /// The tab that owns the current route. Secondary pages stay reachable
-  /// through the sidebar, with the related primary destination selected.
+  /// Which bottom-bar tab is lit for the current route.
   var selectedTab: HarmonyTab {
     switch route {
-    case .overview: return .chat
-    case .projects: return .projects
     case .work: return .work
+    case .projects: return .projects
+    case .library: return .library
     case .apps: return .apps
-    case .library, .images, .paper, .memory, .more: return .library
+    // On touch devices the new-chat screen belongs to the Chat tab: new Work
+    // chats start from the Work list's composer.
     case .home: return Platform.isTouchDevice || newChatKind != .work ? .chat : .work
     case .conversation(let id, _):
       let record =
@@ -403,35 +406,61 @@ final class AppModel {
         ?? (temporaryConversation?.conversation == id ? temporaryConversation : nil)
       guard let record else { return sectionTab }
       return record.kind == .work ? .work : .chat
-    case nil:
+    case .images, .paper, nil:
       return sectionTab
     }
   }
 
-  /// Returns a tab's live route, last route, or root, in that order.
+  /// What `tab` shows: the route when it is the live tab, else where it was
+  /// left, else its root. Every tab stays loaded on its own page, so
+  /// switching tabs never rebuilds a conversation.
   func route(for tab: HarmonyTab) -> AppRoute {
     if tab == selectedTab, let route { return route }
-    return tabRoutes[tab] ?? tab.root
+    if let last = tabRoutes[tab] { return last }
+    switch tab {
+    case .chat: return .home
+    case .work: return .work
+    case .projects: return .projects
+    case .apps: return .apps
+    case .library: return .library
+    }
   }
 
-  /// Restores a switched tab's place. Reselecting a tab takes it to its
-  /// root, keeping the draft when the new-chat screen is already there.
+  /// Switches to a bottom-bar tab: a chat tab picks the mode new chats are
+  /// made in. Another tab returns to where it was last (its root the first
+  /// time); tapping the tab you are already on goes to its root, and on the
+  /// chat tabs' new-chat screen keeps what is there (its draft included).
   func select(_ tab: HarmonyTab) {
-    let last = tab == selectedTab ? nil : tabRoutes[tab]
+    if tab != selectedTab, let last = tabRoutes[tab] {
+      sectionTab = tab
+      switch tab {
+      case .chat: mode = .chat
+      case .work: mode = .work
+      case .projects, .apps, .library: break
+      }
+      if last == .home {
+        // The new-chat screen of this tab's kind; the same visit, so it is
+        // not a fresh new chat.
+        temporaryConversation = nil
+        newChatKind = tab == .work ? .work : .chat
+      }
+      route = last
+      return
+    }
     sectionTab = tab
     switch tab {
-    case .chat: mode = .chat
-    case .work: mode = .work
-    case .projects, .apps, .library: break
-    }
-    if let last {
-      if last == .home { temporaryConversation = nil }
-      route = last
-    } else if tab == .chat {
+    case .chat:
+      mode = .chat
       if route != .home { startNewConversation() }
-    } else {
-      route = tab.root
+    case .work:
+      mode = .work
+      route = .work
+    case .projects:
+      route = .projects
+    case .apps:
+      route = .apps
+    case .library:
+      route = .library
     }
   }
-
 }

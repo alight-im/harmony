@@ -7,13 +7,11 @@ import SwiftUI
   import UIKit
 #endif
 
-/// Harmony's window shell. The compact sidebar appears over the current
-/// page and follows horizontal swipes. Wide iPad windows and the Mac show
-/// the sidebar beside the page.
+/// The sidebar and the main surface: on an iPhone, or an iPad held upright,
+/// the surface (and the tab bar with it) slides aside to open the sidebar; on
+/// an iPad in landscape and on a Mac the sidebar stays beside it, like most
+/// iPadOS apps, shown and hidden with the toolbar's sidebar button.
 struct ExpandingSidebarShellView: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @Environment(\.colorScheme) private var colorScheme
   @Environment(AppModel.self) private var model
   @State private var sidebarStore = SidebarPresentationStore()
   @State private var dragStartProgress: CGFloat = 0
@@ -39,7 +37,7 @@ struct ExpandingSidebarShellView: View {
 
   var body: some View {
     GeometryReader { proxy in
-      let geometry = SidebarGeometry(width: proxy.size.width)
+      let geometry = SidebarGeometry(width: proxy.size.width, maxCornerRadius: cornerRadius)
       let pinned = Self.pinsSidebar(size: proxy.size)
       Group {
         if pinned {
@@ -69,26 +67,20 @@ struct ExpandingSidebarShellView: View {
     }
   }
 
+  private var cornerRadius: CGFloat {
+    #if os(iOS)
+      if UIDevice.current.userInterfaceIdiom == .phone { return 55 }
+    #endif
+    return 34
+  }
+
   // MARK: Shells
 
   private func compactShell(geometry: SidebarGeometry) -> some View {
-    let progress = clampedRenderedSidebarProgress
-    let sidebarActive = progress > SidebarInteractionPolicy.closedProgress
-    return ZStack {
-      mainSurface(sidebarActive: sidebarActive)
-        .modifier(SidebarLayerMotion(progress: progress, layer: .conversation, reduceMotion: reduceMotion || reduceTransparency))
-      sidebarBackdrop
-        .modifier(SidebarLayerMotion(progress: progress, layer: .backdrop, reduceMotion: reduceMotion))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-      sidebarContent
-        .modifier(SidebarLayerMotion(
-          progress: progress, layer: .history(travel: min(72, geometry.openOffset * 0.18)),
-          reduceMotion: reduceMotion
-        ))
-        .allowsHitTesting(sidebarStore.state == .open)
-        .accessibilityHidden(sidebarStore.state != .open)
-        .accessibilityAction(.escape) { closeSidebar() }
+    ZStack(alignment: .leading) {
+      sidebarContent(geometry: geometry)
+        .zIndex(0)
+      mainSurface(geometry: geometry, progress: clampedRenderedSidebarProgress)
         .zIndex(1)
       #if os(iOS)
         SidebarOpenPanBridge(
@@ -108,6 +100,11 @@ struct ExpandingSidebarShellView: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .zIndex(2)
+      #else
+        if sidebarStore.progress <= 0.01 && sidebarStore.isHorizontalGestureEnabled {
+          SidebarOpenEdgeHandleView { horizontalDragGesture(geometry: geometry) }
+            .zIndex(2)
+        }
       #endif
     }
     .alightSurface(.sidebar)
@@ -120,44 +117,80 @@ struct ExpandingSidebarShellView: View {
     }
   }
 
-  /// Dims the page, which blurs on its own beneath (``SidebarLayerMotion``),
-  /// so the sidebar reads over it while the page's color still shows through.
-  private var sidebarBackdrop: some View {
-    Color.alightSidebar
-      .opacity(reduceTransparency ? 1 : colorScheme == .dark ? 0.8 : 0.84)
-      .ignoresSafeArea()
-  }
-
-  private var sidebarContent: some View {
+  private func sidebarContent(geometry: SidebarGeometry) -> some View {
     #if os(iOS)
+      // The page's keyboard can stay up, held transparent, behind the open
+      // sidebar; the sidebar must not see it at all (``KeyboardFreeHost``).
+      // The host reaches just past the window's bottom, so a held keyboard
+      // never moves the list's soft edge (`SidebarLayerView.bottomOverhang`).
       KeyboardFreeHost(bottomOverhang: SidebarLayerView.bottomOverhang) {
-        compactSidebar
+        SidebarLayerView(navigate: navigate, show: showBehindSidebar)
       }
       .ignoresSafeArea()
+      .frame(width: geometry.sidebarReadableWidth)
+      .frame(maxHeight: .infinity)
+      .alightSurface(.sidebar)
     #else
-      compactSidebar
+      SidebarLayerView(navigate: navigate, show: showBehindSidebar)
+        .frame(width: geometry.sidebarReadableWidth)
+        .frame(maxHeight: .infinity)
+        .alightSurface(.sidebar)
     #endif
   }
 
-  private var compactSidebar: some View {
-    SidebarLayerView(navigate: navigate, show: showBehindSidebar, onClose: closeSidebar)
-      .frame(maxWidth: 560, maxHeight: .infinity)
-      .frame(maxWidth: .infinity)
-  }
-
-  private func mainSurface(sidebarActive: Bool) -> some View {
+  private func mainSurface(geometry: SidebarGeometry, progress: CGFloat) -> some View {
     MainContentSurfaceView()
       .environment(\.isKeyboardHeld, isKeyboardHeld)
       .overlay(alignment: .bottom) { keyboardSnapshot }
-      // Blocking hit testing on the page itself would resign its focused
-      // editor, so the shield receives taps while the sidebar takes over.
-      .scrollDisabled(sidebarActive)
-      .accessibilityHidden(sidebarActive)
+      // While the sidebar opens or is open, the shield below takes every
+      // touch on the page and its scroll views are switched off. The page
+      // keeps hit testing on: SwiftUI takes the focus away from a view that
+      // stops taking input, which sent a held keyboard down.
+      .scrollDisabled(progress > SidebarInteractionPolicy.closedProgress)
+      .frame(width: geometry.width)
+      .contentShape(Rectangle())
+      // Inside the offset and scale, so the shield covers the moved page
+      // only and leaves the sidebar beside it free to touch.
       .overlay {
-        if sidebarActive {
+        // A light gray veil that deepens as the sidebar opens, so the page
+        // reads as set aside and its edge shows against the sidebar.
+        Color.gray.opacity(0.22 * progress)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+      .overlay {
+        if progress > SidebarInteractionPolicy.closedProgress {
           SidebarSurfaceShieldView { closeSidebar() }
         }
       }
+      .clipShape(
+        UnevenRoundedRectangle(
+          topLeadingRadius: geometry.mainSurfaceCornerRadius(progress: progress),
+          bottomLeadingRadius: geometry.mainSurfaceCornerRadius(progress: progress),
+          bottomTrailingRadius: 0,
+          topTrailingRadius: 0,
+          style: .continuous
+        )
+      )
+      // Slides only, never scales: the composer's row stays at the height the
+      // sidebar's buttons line up with. Moving the page moves its UIKit
+      // hosts too, which costs the bars their leading margin until the
+      // sidebar settles closed (NavigationMarginRestore).
+      .offset(x: geometry.mainSurfaceOffset(progress: progress))
+      .shadow(
+        color: .black.opacity(geometry.shadowOpacity(progress: progress)),
+        radius: geometry.shadowRadius(progress: progress),
+        x: -8 * progress,
+        y: 0
+      )
+      #if os(macOS)
+        .modifier(
+          SidebarDragGestureModifier(
+            isEnabled: true,
+            mask: progress > 0.01 ? .all : .gesture,
+            gesture: horizontalDragGesture(geometry: geometry)
+          ))
+      #endif
   }
 
   /// Whether the keyboard is held as a snapshot: the page keeps its layout
@@ -170,7 +203,7 @@ struct ExpandingSidebarShellView: View {
     #endif
   }
 
-  /// The held keyboard, drawn where the real one was behind the sidebar.
+  /// The held keyboard, drawn where the real one was, so it moves with the page.
   @ViewBuilder private var keyboardSnapshot: some View {
     #if os(iOS)
       if let facade = keyboardCapture.facade {
@@ -262,10 +295,7 @@ struct ExpandingSidebarShellView: View {
       model.show(conversation: id, project: project, kind: kind)
     case .newConversation:
       model.startNewConversation()
-    case .tab(let tab):
-      model.select(tab)
     case .page(let route):
-      if route == .overview { model.mode = .chat }
       model.route = route
     }
   }
@@ -288,6 +318,41 @@ struct ExpandingSidebarShellView: View {
 
   // MARK: Dragging
 
+  private func horizontalDragGesture(geometry: SidebarGeometry) -> some Gesture {
+    DragGesture(minimumDistance: 12, coordinateSpace: .local)
+      .onChanged { value in
+        if activeSidebarDragSource == nil {
+          guard shouldBeginSidebarDrag(value) else { return }
+          settleRequest = nil
+          activeSidebarDragSource = .surface
+          if clampedRenderedSidebarProgress <= SidebarInteractionPolicy.closedProgress { stopPageScrolling() }
+          dragStartProgress = clampedRenderedSidebarProgress
+          sidebarStore.beginDragging()
+        }
+        guard activeSidebarDragSource == .surface else { return }
+        updateRenderedSidebarProgress(translationWidth: value.translation.width, geometry: geometry)
+      }
+      .onEnded { value in
+        guard activeSidebarDragSource == .surface else { return }
+        activeSidebarDragSource = nil
+        dismissKeyboard()
+        finishSidebarGesture(
+          translationWidth: value.translation.width,
+          predictedEndTranslationWidth: value.predictedEndTranslation.width,
+          geometry: geometry
+        )
+      }
+  }
+
+  private func shouldBeginSidebarDrag(_ value: DragGesture.Value) -> Bool {
+    let horizontal = value.translation.width
+    guard abs(horizontal) >= 18, abs(horizontal) > abs(value.translation.height) * 1.35 else { return false }
+    if !sidebarStore.isHorizontalGestureEnabled && clampedRenderedSidebarProgress <= 0.01 { return false }
+    if clampedRenderedSidebarProgress <= 0.01 { return horizontal > 0 }
+    if clampedRenderedSidebarProgress >= 0.99 { return horizontal < 0 }
+    return true
+  }
+
   private func handleSidebarOpenPanChanged(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     if activeSidebarDragSource == nil {
       guard sidebarStore.isHorizontalGestureEnabled,
@@ -307,7 +372,11 @@ struct ExpandingSidebarShellView: View {
   private func handleSidebarOpenPanEnded(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     guard activeSidebarDragSource == .openPan else { return }
     activeSidebarDragSource = nil
-    finishSidebarGesture(value, geometry: geometry)
+    finishSidebarGesture(
+      translationWidth: value.translation.width,
+      predictedEndTranslationWidth: value.predictedEndTranslation.width,
+      geometry: geometry
+    )
   }
 
   /// Touches on a presented sheet never reach the pan (SidebarPanTouchFilter).
@@ -341,7 +410,11 @@ struct ExpandingSidebarShellView: View {
   private func handleSurfacePanEnded(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     guard activeSidebarDragSource == .surface else { return }
     activeSidebarDragSource = nil
-    finishSidebarGesture(value, geometry: geometry)
+    finishSidebarGesture(
+      translationWidth: value.translation.width,
+      predictedEndTranslationWidth: value.predictedEndTranslation.width,
+      geometry: geometry
+    )
   }
 
   private func closeSidebar() {
@@ -359,15 +432,14 @@ struct ExpandingSidebarShellView: View {
   }
 
   private func finishSidebarGesture(
-    _ value: SidebarOpenPanValue, geometry: SidebarGeometry
+    translationWidth: CGFloat, predictedEndTranslationWidth: CGFloat, geometry: SidebarGeometry
   ) {
-    let startedOpen = dragStartProgress >= 0.5
     let controller = SidebarGestureController(geometry: geometry)
-    let shouldOpen = value.cancelled ? startedOpen : controller.shouldOpenSidebar(
-      translationWidth: value.translation.width,
-      predictedEndTranslationWidth: value.predictedEndTranslation.width,
+    let shouldOpen = controller.shouldOpenSidebar(
+      translationWidth: translationWidth,
+      predictedEndTranslationWidth: predictedEndTranslationWidth,
       currentProgress: clampedRenderedSidebarProgress,
-      startedOpen: startedOpen
+      startedOpen: dragStartProgress >= 0.5
     )
     #if os(iOS) && DEBUG
       if !shouldOpen { FrameTimingLog.shared.begin("sidebar closing") }
@@ -413,6 +485,11 @@ struct ExpandingSidebarShellView: View {
       sidebarStore.snap(open: request.open)
     }
     if !request.open {
+      #if os(iOS)
+        // Back at the screen's edge: UIKit took the leading margin away
+        // while the page was moved (NavigationMarginRestore).
+        NavigationMarginRestore.restore()
+      #endif
       await keyboardCapture.release()
     }
   }

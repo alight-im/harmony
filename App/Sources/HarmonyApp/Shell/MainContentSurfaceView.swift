@@ -15,12 +15,7 @@ struct MainContentSurfaceView: View {
         ConnectionBanner()
           .allowsHitTesting(model.list.failure != nil)
       }
-      // Direct surface changes (a More card, a Home row, a tab root) glide
-      // rather than hard-cut. Sidebar navigation commits in a transaction
-      // with animations disabled, so its deliberate no-animation behavior is
-      // unchanged.
-      .transition(.move(edge: .trailing).combined(with: .opacity))
-      .animation(.snappy(duration: 0.24), value: model.route)
+      .transition(.identity)
   }
 
   @ViewBuilder
@@ -54,8 +49,6 @@ struct RoutedSurfaceContent: View {
         ChatScreen(conversation: id, project: project)
       }
       .id(id)
-    case .overview:
-      HomeOverviewView()
     case .home:
       NavigationStack {
         HomeView()
@@ -73,10 +66,6 @@ struct RoutedSurfaceContent: View {
       AppsScreen()
     case .paper:
       PaperScreen(navigation: model.paperNavigation)
-    case .memory:
-      MemoryScreen()
-    case .more:
-      MoreScreen()
     case nil:
       ChatLoadingView()
     }

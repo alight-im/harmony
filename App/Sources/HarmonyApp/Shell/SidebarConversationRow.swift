@@ -17,8 +17,6 @@ struct SidebarConversationRow: View {
   var marksWork = false
   /// Whether the row leads with its kind's icon, as pinned ones do.
   var showsKindIcon = false
-  /// Lets the entire compact row receive the tap and show selection.
-  var fillsRow = false
   var onSelect: () -> Void
   /// The menu's prompts are presented by the shell, over the whole window,
   /// not from inside the sidebar (``ShellPresentation``).
@@ -26,28 +24,28 @@ struct SidebarConversationRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      HStack(spacing: fillsRow ? 8 : 12) {
+      HStack(spacing: 12) {
         if conversation.temporary != nil {
           Image(systemName: "eye.slash")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .frame(width: 22)
         } else if showsKindIcon {
-          Image(systemName: conversation.kind == .work ? "cube" : "bubble.left")
+          Image(systemName: conversation.kind == .work ? "hammer" : "bubble.left")
             .font(.subheadline)
             .foregroundStyle(.secondary)
-            .frame(width: fillsRow ? 20 : 22)
+            .frame(width: 22)
         }
         Text(conversation.title)
           .lineLimit(1)
       }
+      Spacer()
       if marksWork, !showsKindIcon, conversation.kind == .work {
         Image(systemName: "chevron.left.forwardslash.chevron.right")
           .font(.caption2)
           .foregroundStyle(.tertiary)
           .accessibilityLabel("Work")
       }
-      if fillsRow { Spacer(minLength: 0) }
       // Cross-device run indicator: a spinner while a reply is generating,
       // else an unread dot.
       if conversation.runState != .idle {
@@ -56,20 +54,16 @@ struct SidebarConversationRow: View {
           .tint(Color.alightLabel)
       } else if conversation.unread {
         Circle()
-          .fill(Color.accentColor)
+          .fill(Color.alightLabel)
           .frame(width: 7, height: 7)
       }
     }
     .font(.body)
     .foregroundStyle(.primary)
-    .padding(.vertical, 7)
-    .padding(.horizontal, 10)
-    .frame(maxWidth: fillsRow ? .infinity : nil, minHeight: Constants.minimumTapTarget, alignment: .leading)
-    .alightSurface(
-      .tinted(Color.primary.opacity(isSelected ? (fillsRow ? 0.09 : 0.2) : 0)),
-      in: RoundedRectangle(cornerRadius: fillsRow ? 9 : 14)
-    )
-    .animation(.snappy(duration: 0.18), value: isSelected)
+    .padding(.vertical, 4)
+    .padding(.horizontal, 8)
+    .frame(minHeight: Constants.minimumTapTarget)
+    .alightSurface(isSelected ? .raised : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     .sidebarTap(onSelect)
     .contextMenu {
       ConversationMenuItems(conversation: conversation, prompt: shellPrompt)

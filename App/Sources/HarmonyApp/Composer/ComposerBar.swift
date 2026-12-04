@@ -24,7 +24,7 @@ struct ComposerBar: View {
   var onDismissNotice: () -> Void = {}
   /// Retries what the notice reports as failed; nil when there is nothing to retry.
   var onRetryNotice: (() -> Void)?
-  var placeholder = "Ask anything"
+  var placeholder = "Ask Harmony"
   /// The files waiting to go with the message; nil where the composer takes none.
   var attachments: ComposerAttachments?
   /// The Apps mentioned in the message, shown as chips above the field.
@@ -53,14 +53,39 @@ struct ComposerBar: View {
       NSFont.preferredFont(forTextStyle: .body).boundingRectForFont.height
     #endif
   }
-  /// Insets and button row of the compact composer.
+  /// Inside the glass at rest: the compact bar, 48 points tall, that sits
+  /// with the small tab bar as ChatGPT's does.
   static let restingPadding: CGFloat = 4
-  static let restingRowHeight: CGFloat = 44
-  /// The resting button row's center measured from the bottom edge.
+  /// The row's height at rest.
+  static let restingRowHeight: CGFloat = 40
+  /// From the resting composer's bottom edge to the middle of its row,
+  /// where the sidebar lines up its buttons (the sidebar only opens over a
+  /// resting composer).
   static let rowCenterFromBottom: CGFloat = restingPadding + restingRowHeight / 2
 
-  /// The bar expands inside the keyboard's own animation.
+  /// The resting bar's corners: half its height (the row and the padding
+  /// around it), so it is a true capsule.
+  static let restingCornerRadius: CGFloat = restingPadding + restingRowHeight / 2
+  /// How far the composer sits in from each side of the screen: narrower at
+  /// rest, the screen's width while composing. Measured off ChatGPT's
+  /// composer on a 428-point iPhone: 360 points wide at rest (34 a side),
+  /// 403 points open (12.5 a side).
+  static let restingSideInset: CGFloat = 34
+  static let composingSideInset: CGFloat = 12.5
+  /// The composing bar's corners.
+  static let composingCornerRadius: CGFloat = 24
+
+  /// The bar opening out into its composing shape and closing back: a
+  /// critically damped spring that is done by about 250 ms, inside the
+  /// keyboard's rise, so the bar never keeps growing after the keyboard has
+  /// stopped (ChatGPT's is open by about 135 ms). It runs inside the
+  /// keyboard dock's own view tree (``ComposerOpenReader``).
   static let morph = Animation.spring(response: 0.2, dampingFraction: 1)
+
+  /// How long after the field takes the keyboard the bar opens out: it
+  /// rides the keyboard up compact first and opens about two thirds of the
+  /// way up (ChatGPT's opens 90 ms in), then rides the rest of the way
+  /// open.
   static let openDelay: Duration = .milliseconds(60)
 
   /// Whether the composer the bar is in has settled into composing (the
@@ -68,7 +93,9 @@ struct ComposerBar: View {
   /// directly, for a bar no dock drives.
   var isExpanded: Bool?
 
-  private var outline: ComposerOutline { ComposerOutline(expansion: isComposing ? 1 : 0) }
+  private var cornerRadius: CGFloat {
+    isComposing ? Self.composingCornerRadius : Self.restingCornerRadius
+  }
 
   /// Whether the bar takes its composing shape (the field on top, the
   /// model chip in the row): while the field has the keyboard, or there is
@@ -109,7 +136,8 @@ struct ComposerBar: View {
           leadingWidth: Platform.isMac || mentions.isEmpty ? 0 : inlineMentionsWidth,
           onDeleteAtStart: mentions.last.map { last in { onRemoveMention(last) } }
         )
-        // The text flows after inline app mentions.
+        // Mentioned Apps sit inline before the text, the text flowing after
+        // them (ChatGPT's way), never a row of capsules above it.
         .overlay(alignment: .topLeading) {
           if !Platform.isMac, !mentions.isEmpty {
             HStack(spacing: 8) {
@@ -140,19 +168,8 @@ struct ComposerBar: View {
           if ContextIndicator.isAvailable(for: model.conversation) {
             ContextIndicator(conversation: model.conversation)
           }
-          // Voice, send and stop share one frame, so their transitions
-          // leave the rest of the bar in place.
-          ZStack {
-            if ComposerRules.stops(isReplying: model.isReplying, draft: text) || canSend {
-              actionButton
-                .transition(.scale(scale: 0.72).combined(with: .opacity))
-            } else {
-              voiceButton
-                .transition(.scale(scale: 0.72).combined(with: .opacity))
-            }
-          }
-          .frame(width: 44, height: 44)
-          .animation(.snappy(duration: 0.18), value: ComposerRules.stops(isReplying: model.isReplying, draft: text) || canSend)
+          voiceButton
+          actionButton
         }
       }
     }
@@ -163,12 +180,7 @@ struct ComposerBar: View {
         .contentShape(Rectangle())
         .onTapGesture { editorProxy.focus() }
     }
-    .glassEffect(.regular.interactive(), in: outline)
-    .overlay {
-      outline
-        .strokeBorder(isComposing && Platform.isTouchDevice ? Color.alightAccentSoft : .clear)
-        .allowsHitTesting(false)
-    }
+    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     // The glass's frame, which the add menu lines up with.
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glassFrame = $0 }
     // The change of shape rides the keyboard's own spring, so the bar grows
@@ -192,7 +204,7 @@ struct ComposerBar: View {
           Task { await dictation.start(after: text) { binding.wrappedValue = $0 } }
         }
       } label: {
-        Image(systemName: dictation.isListening ? "waveform" : "mic")
+        Image(systemName: dictation.isListening ? "waveform" : "mic.fill")
           .font(.callout)
           .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
           .foregroundStyle(Color.alightLabel)
@@ -205,7 +217,7 @@ struct ComposerBar: View {
       .errorBanner(dictation.failure)
       .onDisappear { dictation.stop() }
     #else
-      Image(systemName: "mic")
+      Image(systemName: "mic.fill")
         .font(.callout)
         .foregroundStyle(Color.alightLabel.opacity(0.35))
         .frame(width: 38, height: 38)
