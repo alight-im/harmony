@@ -72,4 +72,4 @@ A Harmony agent run lives inside `harmonyd`; stopping it ends the run.
 
 Any spec is the rule. Read it before changing what it covers and do exactly what it says. If the spec does not say it, it does not exist: never invent a layout, encoding, convention or meaning to make a case work, and never route around a limit the spec sets. A case the spec does not cover is a question for the user, not a decision.
 
-The specs: `../../docs/apps/Sources/HarmonyDocumentation/HarmonyDataGuide.swift` (data model, functions, worker, sign-in, server setup) and KiraDB's spec (`kira-packages/kira-db/docs/SPEC.md`) for sync and replication.
+The specs: `../../docs/apps/Sources/HarmonyDocumentation/HarmonyDataGuide.swift` (data model, functions, worker, sign-in, server setup) and KiraDB's spec (`docs/kira-packages/Sources/KiraDBDocumentation/KiraDBGuide.swift`) for sync and replication.
