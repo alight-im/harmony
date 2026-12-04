@@ -309,10 +309,13 @@ public final class ConversationListModel {
     pages: [ConversationPage], followed: [String: ConversationRecord]
   ) async -> [ConversationRecord] {
     var byID: [String: ConversationRecord] = [:]
+    // A Bot's thread is one persistent conversation reached from its own
+    // screen, never a chat in the list, even when this device followed it
+    // before Bots were kept out of following.
     for page in pages {
-      for row in page.conversations { byID[row.conversation] = row }
+      for row in page.conversations where row.botID == nil { byID[row.conversation] = row }
     }
-    for (id, record) in followed { byID[id] = record }
+    for (id, record) in followed where record.botID == nil { byID[id] = record }
     return byID.values.sorted { $0.updated > $1.updated }
   }
 

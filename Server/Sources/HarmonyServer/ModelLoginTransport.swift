@@ -114,14 +114,17 @@ struct ModelLoginTransport: HTTPTransport {
   // MARK: Choosing
 
   /// The logins to try in order: the conversation's own when it keeps to
-  /// one, else every login with usage left, by `order`.
+  /// one, else logins with usage left first, then the rest, by `order`.
+  ///
+  /// Remembered usage only orders the logins; it never refuses a request.
+  /// A login that looks out of usage is still tried, and when the provider
+  /// is in fact out, its own answer reaches the person.
   private func choose(
     from logins: [ModelLoginRecord], provider: ModelLoginProvider, scope: ModelLoginScope,
     model: String?
   )
     async throws -> [ModelLoginRecord]
   {
-    let at = milliseconds()
     let keeps =
       try await rows.preferences(of: scope.owner)?.keepsConversations(on: provider)
       ?? provider.keepsConversationsByDefault
@@ -130,21 +133,11 @@ struct ModelLoginTransport: HTTPTransport {
         for: provider),
       let login = logins.first(where: { $0.login == recorded })
     {
-      guard !login.isOutOfUsage(at: at, model: model) else {
-        throw Self.failure(
-          429,
-          "This conversation stays on \(login.email), which is out of usage until \(Self.time(login.usageReturns(after: at, model: model)))."
-        )
-      }
       return [login]
     }
-    let open = logins.filter { !$0.isOutOfUsage(at: at, model: model) }
-    guard !open.isEmpty else {
-      let back = logins.compactMap { $0.usageReturns(after: at, model: model) }.min()
-      throw Self.failure(
-        429, "Usage for \(model ?? provider.title) is exhausted until \(Self.time(back)).")
-    }
-    return open
+    let at = milliseconds()
+    let out = logins.filter { $0.isOutOfUsage(at: at, model: model) }
+    return logins.filter { !out.contains($0) } + out
   }
 
   // MARK: Sending
@@ -305,12 +298,6 @@ struct ModelLoginTransport: HTTPTransport {
 
   private static func failure(_ status: Int, _ message: String) -> AIError {
     AIError.service(ServiceFailure(status: status, kind: "model_login", message: message))
-  }
-
-  private static func time(_ milliseconds: Int64?) -> String {
-    guard let milliseconds else { return "later" }
-    return Date(timeIntervalSince1970: Double(milliseconds) / 1000).formatted(
-      date: .abbreviated, time: .shortened)
   }
 
   private func milliseconds() -> Int64 { Int64(now().timeIntervalSince1970 * 1000) }

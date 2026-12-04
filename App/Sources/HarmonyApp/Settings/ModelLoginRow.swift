@@ -7,11 +7,14 @@ struct ModelLoginRow: View {
   let login: ModelLogin
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(login.email)
-      Text(status)
-        .font(.footnote)
-        .foregroundStyle(isOut ? .red : .secondary)
+    HStack(spacing: 12) {
+      ProviderLoginMark(provider: login.provider)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(login.email)
+        Text(status)
+          .font(.footnote)
+          .foregroundStyle(isOut ? .red : .secondary)
+      }
     }
   }
 
