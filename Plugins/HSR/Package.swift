@@ -1,9 +1,9 @@
 // swift-tools-version: 6.4
 import PackageDescription
 
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 let package = Package(
   name: "HarmonyHSR",
@@ -31,8 +31,10 @@ let package = Package(
     // Wasmtime's prebuilt C API: HSR's only engine, on macOS and glibc Linux.
     .package(path: "../../../../third-party/wasmtime"),
     .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
-    .package(path: "../../Tools/ErrorHandling"),
+    .package(path: "../../../../swift-packages/swallowed-error-check"),
     .package(path: "../../../../swift-packages/kten"),
+    // The host side's logs; scripts, built for WASI, do not link it.
+    .package(path: "../../../../swift-packages/kwift-log"),
     .package(path: "../../../../swift-packages/klist"),
     // ACS's answers and string catalog (the cloud plugins' messages).
     .package(path: "../../../../swift-packages/acs-external"),
@@ -47,6 +49,7 @@ let package = Package(
       .product(name: "Kten", package: "kten"),
       .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.macOS, .linux])),
+      .product(name: "KwiftLog", package: "kwift-log", condition: .when(platforms: [.macOS, .iOS, .linux, .windows, .android])),
     ], swiftSettings: [.enableExperimentalFeature("Extern")], plugins: errorHandling),
     // The base runtime's functions with their headers and descriptions,
     // generated at build time from the script SDK's sources, and its skill.
@@ -124,7 +127,7 @@ let package = Package(
     .testTarget(
       name: "HarmonyHSRTests",
       dependencies: [
-        "HarmonyHSR", "HSRAppPackage", .product(name: "Kten", package: "kten"),
+        "HarmonyHSR", "HSRAppPackage", "HSRScriptInterfaceExtraction", .product(name: "Kten", package: "kten"),
         // Wasmtime's `wasmtime_wat2wasm` turns the tests' text modules into binaries.
         .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
       ],

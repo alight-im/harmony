@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 import KwiftDB
 
 /// Byte-level key parsing and surgery for the keyspace migration. Everything
@@ -148,6 +149,7 @@ enum KeyspaceKeyBytes {
       while index < key.count { index = try end(ofComponentIn: key, at: index) }
     } catch {
       // A key that does not parse is reported as not numeric, never moved.
+      Logger(label: "harmony.keyspace-migration").debug("a key did not parse", metadata: ["error": "\(error)"])
       return false
     }
     return true

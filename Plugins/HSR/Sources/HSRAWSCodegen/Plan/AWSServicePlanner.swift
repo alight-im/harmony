@@ -27,7 +27,7 @@ struct AWSServicePlanner {
     "Result", "Type", "Protocol", "Self", "Any", "Codable", "Sendable", "Decoder", "Encoder", "URL", "Character",
     "Never", "Void", "Float", "CodingKey", "CodingKeys", "Equatable", "Hashable", "AWSDocument", "AWSContext",
     "AWSPaginated", "AWSError", "AWSIndirect", "AWSTagList", "AWSFilterList", "AWSStringValue", "AWSUnionKey",
-    "AWSNoInput", "AWSNoOutput", "AWSKeyValueSpelling", "HSRAWS", "AWSCallOptions", "HSRIndirect",
+    "AWSNoInput", "AWSNoOutput", "HSRAWS", "AWSCallOptions", "HSRIndirect",
     "HSRNoAnswer", "HSRCodingKey", "HSRToolGroup", "HSRRemoteCall",
   ]
 
@@ -122,8 +122,7 @@ struct AWSServicePlanner {
   }
 
   /// The Swift type of a member, or of a shape when `member` is nil.
-  /// `special` turns tag and filter lists into dictionaries.
-  private mutating func swiftType(_ shapeName: String, member: String?, special: Bool = true) -> AWSSwiftType? {
+  private mutating func swiftType(_ shapeName: String, member: String?) -> AWSSwiftType? {
     guard let shape = service.shapes[shapeName] else { return nil }
     if let member, let identifier = identifierMembers[member], shape.type == "string", shape.enum == nil {
       return .named(identifier)
@@ -145,20 +144,18 @@ struct AWSServicePlanner {
       return .named(typeName(shapeName, isPublic: true))
     case "list":
       guard let element = shape.member else { return nil }
-      if special, let spelling = graph.tagSpelling(element.shape) { return .tags(spelling) }
-      if special, graph.isFilter(element.shape) { return .filters }
       let elementMember = member.flatMap { $0.hasSuffix("Ids") ? String($0.dropLast()) : nil }
-      return swiftType(element.shape, member: elementMember, special: special).map { .list($0) }
+      return swiftType(element.shape, member: elementMember).map { .list($0) }
     case "map":
       guard let value = shape.value else { return nil }
-      return swiftType(value.shape, member: nil, special: special).map { .map($0) }
+      return swiftType(value.shape, member: nil).map { .map($0) }
     default:
       return nil
     }
   }
 
   /// The members of a structure or union, in Swift.
-  private mutating func members(of shapeName: String, special: Bool, dropping dropped: Set<String> = []) -> [AWSPlannedMember] {
+  private mutating func members(of shapeName: String, dropping dropped: Set<String> = []) -> [AWSPlannedMember] {
     guard let shape = service.shapes[shapeName] else { return [] }
     let required = Set(shape.required ?? [])
     let optionalEverywhere = graph.outputReachable.contains(shapeName)
@@ -168,7 +165,7 @@ struct AWSServicePlanner {
     for wire in names where !dropped.contains(wire) {
       guard let reference = shape.members?[wire], service.shapes[reference.shape]?.streaming != true,
         reference.streaming != true,
-        let type = swiftType(reference.shape, member: wire, special: special)
+        let type = swiftType(reference.shape, member: wire)
       else { continue }
       var name = AWSNaming.bare(AWSNaming.identifier(AWSNaming.lowerCamel(AWSNaming.words(wire))))
       if name == "self" || name.isEmpty { name += "Value" }
@@ -202,10 +199,10 @@ struct AWSServicePlanner {
     }
     if shape.union == true {
       return AWSPlannedType(
-        name: name, kind: .union(members(of: shapeName, special: false)), documentation: documentation, isPublic: true)
+        name: name, kind: .union(members(of: shapeName)), documentation: documentation, isPublic: true)
     }
     return AWSPlannedType(
-      name: name, kind: .structure(members(of: shapeName, special: false)), documentation: documentation,
+      name: name, kind: .structure(members(of: shapeName)), documentation: documentation,
       isPublic: isPublic)
   }
 
@@ -251,7 +248,7 @@ struct AWSServicePlanner {
         uploadArgument = "--" + Self.kebab(wire)
       }
       inputType = typeName(inputShape, isPublic: false)
-      let all = members(of: inputShape, special: false)
+      let all = members(of: inputShape)
       let visible = all.filter { !hidden.contains($0.wireName) }
       let words = Set(cliName.split(separator: "-").map(String.init))
       let defaults = override.defaults[operation.name] ?? [:]
@@ -285,7 +282,7 @@ struct AWSServicePlanner {
   }
 
   private mutating func memberSwiftName(_ shape: String, _ wire: String) -> String {
-    members(of: shape, special: false).first { $0.wireName == wire }?.swiftName
+    members(of: shape).first { $0.wireName == wire }?.swiftName
       ?? AWSNaming.lowerCamel(AWSNaming.words(wire))
   }
 

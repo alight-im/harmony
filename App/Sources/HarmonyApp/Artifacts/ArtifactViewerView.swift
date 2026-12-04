@@ -1,5 +1,6 @@
 import AlightUIOutsiderUI
 import SwiftUI
+import Logging
 
 #if os(iOS)
   import WebKit
@@ -135,6 +136,8 @@ struct ArtifactViewerView: View {
       try artifact.content.data(using: .utf8)?.write(to: url)
       return url
     } catch {
+      Logger(label: "harmony.artifacts")
+        .warning("artifact not written for sharing; its text is shared instead", metadata: ["error": "\(error)"])
       return nil
     }
   }

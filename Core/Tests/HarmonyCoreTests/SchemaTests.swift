@@ -173,7 +173,9 @@ struct SchemaTests {
   }
 
   @Test func everyTableStartsItsKeyWithTheOwnerExceptTheServerWideOnes() throws {
-    let serverWide: Set<HarmonyTable> = [.providers, .plans, .defaultModels, .appCatalog, .accountIdentities]
+    let serverWide: Set<HarmonyTable> = [
+      .providers, .plans, .defaultModels, .appCatalog, .accountIdentities, .publishers, .appFunctions,
+    ]
     for table in HarmonyTable.allCases where !serverWide.contains(table) {
       #expect(try table.schema.primaryKey.first == "owner", "\(table.name)")
     }

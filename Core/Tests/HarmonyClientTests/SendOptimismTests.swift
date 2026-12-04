@@ -120,6 +120,28 @@ struct SendOptimismTests {
     }
   }
 
+  @Test("a message shows at once while the server has not answered that the chat was read", .timeLimit(.minutes(1)))
+  func sendWhileUnreadMarkWaits() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let model = ConversationModel(id: "c1", connection: harness.connection)
+    try await harness.running(alongside: [{ await model.run() }]) {
+      try await until { model.isSynced }
+      #expect(await model.send("hi"))
+      try await until { model.messages.first?.text == "hi" }
+      let first = try #require(model.messages.first?.id)
+      // Held before the reply lands, so clearing its unread mark gets no answer.
+      await harness.transport.hold()
+      try await harness.finishReply(message: "a1", parent: first, text: "Hello", at: ClientHarness.at + 1)
+      try await until { model.messages.map(\.text) == ["hi", "Hello"] && !model.isReplying }
+      async let accepted = model.send("next")
+      try await until { model.messages.map(\.text) == ["hi", "Hello", "next"] && model.isReplying }
+      await harness.transport.release()
+      #expect(await accepted)
+      try await until { model.conversation?.unread == false && model.isSynced }
+    }
+  }
+
   @Test("a reply the server is answering again shows waiting, never failed under a running composer", .timeLimit(.minutes(1)))
   func recoveredReplyShowsWaiting() async throws {
     let harness = try await ClientHarness()

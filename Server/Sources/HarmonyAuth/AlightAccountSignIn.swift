@@ -72,7 +72,7 @@ public actor AlightAccountSignIn {
         recordedPrograms[owner] = identity.programs
       } catch {
         logger.error("alight programs were not recorded", metadata: ["account": "\(owner)", "error": "\(error)"])
-        throw .unavailable("programs write failed: \(error)")
+        throw .programsNotRecorded(underlying: "\(error)")
       }
     }
     return (owner, identity.programs)
@@ -88,7 +88,7 @@ public actor AlightAccountSignIn {
       if let owner { owners[subject] = owner }
       return owner
     } catch {
-      throw .unavailable("link read failed: \(error)")
+      throw .linkUnreadable(underlying: "\(error)")
     }
   }
 
@@ -103,7 +103,7 @@ public actor AlightAccountSignIn {
       }
     } catch {
       logger.error("alight account link read failed", metadata: ["subject": "\(subject)", "error": "\(error)"])
-      throw .unavailable("link read failed: \(error)")
+      throw .linkUnreadable(underlying: "\(error)")
     }
     guard createsAccounts() else {
       logger.notice("alight account sign-in refused: not linked and new accounts are off", metadata: ["subject": "\(subject)"])
@@ -114,7 +114,7 @@ public actor AlightAccountSignIn {
     let link: AlightAccountLink
     do { link = try await store.save(proposed) } catch {
       logger.error("alight account link write failed", metadata: ["subject": "\(subject)", "error": "\(error)"])
-      throw .unavailable("link write failed: \(error)")
+      throw .linkNotWritten(underlying: "\(error)")
     }
     logger.notice(
       "alight account linked", metadata: ["subject": "\(subject)", "account": "\(link.owner)", "linked": "\(link.kind.rawValue)"])

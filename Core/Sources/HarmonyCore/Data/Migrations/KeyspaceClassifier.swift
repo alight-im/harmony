@@ -1,5 +1,6 @@
 import Foundation
 import KwiftDB
+import Logging
 
 /// Decides, key by key, what the keyspace number-encoding migration does
 /// (``KeyspaceDecision``), remembering what it worked out so a pass over
@@ -11,6 +12,8 @@ import KwiftDB
 /// to read its field names; the tables those names fit are kept by name
 /// list, since a table's rows share a handful of field lists.
 struct KeyspaceClassifier: Sendable {
+  private static let logger = Logger(label: "harmony.keyspace-migration")
+
   /// The tables and indexes the database's catalog names.
   let catalog: KeyspaceCatalog
   private let shapes: [HarmonyTableShape]
@@ -62,6 +65,7 @@ struct KeyspaceClassifier: Sendable {
       end = try KeyspaceKeyBytes.end(ofComponentIn: key, at: 4)
     } catch {
       // The caller checked the key is well formed; a failure here means no id.
+      Self.logger.warning("a checked key did not parse; it stays where it is", metadata: ["error": "\(error)"])
       return nil
     }
     let bytes = key[4..<end]
@@ -77,6 +81,7 @@ struct KeyspaceClassifier: Sendable {
         number = parsed
       } catch {
         // Unreachable for a well-formed key; a key without an id moves nowhere.
+        Self.logger.warning("a key's number did not parse; it stays where it is", metadata: ["error": "\(error)"])
         return nil
       }
       let names = space == UInt8(ascii: "t") ? catalog.tables : catalog.indexes
@@ -129,6 +134,7 @@ struct KeyspaceClassifier: Sendable {
     do {
       components = try KeyspaceKeyBytes.components(of: key)
     } catch {
+      Self.logger.warning("a sequence key did not parse; it stays where it is", metadata: ["error": "\(error)"])
       return .notNumeric
     }
     for component in components.dropFirst() {
@@ -148,6 +154,7 @@ struct KeyspaceClassifier: Sendable {
       document = decoded
     } catch {
       // A value that is not a document is no table's row.
+      Self.logger.debug("a value did not decode as a document", metadata: ["error": "\(error)"])
       return []
     }
     let names = document.map(\.name)

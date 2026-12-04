@@ -72,8 +72,8 @@ public struct HarmonySecretStore: Sendable {
   @discardableResult
   public func add(_ secret: HarmonySecret, key: String) async throws -> HarmonySecretStatus {
     let key = key.trimmingCharacters(in: .whitespaces)
-    guard !key.isEmpty else { throw HarmonySecretError.invalidValue("is empty") }
-    guard !key.contains(where: \.isNewline) else { throw HarmonySecretError.invalidValue("has more than one line") }
+    guard !key.isEmpty else { throw HarmonySecretError.invalidValue(.empty) }
+    guard !key.contains(where: \.isNewline) else { throw HarmonySecretError.invalidValue(.severalLines) }
     guard let record = try await record(of: secret) else {
       return try await write(HarmonySecretKeys([key]), to: secret, record: nil)
     }
@@ -113,7 +113,7 @@ public struct HarmonySecretStore: Sendable {
   {
     let value = keys.value
     guard value.utf8.count <= Self.maximumValueBytes else {
-      throw HarmonySecretError.invalidValue("makes \(secret.name) longer than ACS's 64 KiB")
+      throw HarmonySecretError.invalidValue(.listTooLong(secret.name))
     }
     let written: ACSSecretRecord
     if let record {

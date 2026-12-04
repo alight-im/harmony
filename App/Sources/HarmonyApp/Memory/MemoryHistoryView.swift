@@ -36,7 +36,7 @@ struct MemoryHistoryView: View {
       MemoryHistoryDetailSheet(entry: entry)
     }
     .navigationTitle("Edit history")
-    .errorBanner(model.failure.map { "Couldn't load the edit history: \($0.localizedDescription)" })
+    .errorBanner(model.failure.map { "Couldn't load the edit history: \(explanation(of: $0))" })
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

@@ -3,9 +3,10 @@ import Foundation
 import KwiftDB
 import Testing
 
-/// Migration 7 gives `conversations` its optional `review` column and keeps
-/// every row (docs/REVIEW.md, Review sessions; docs/DATA.md, Database
-/// migrations).
+/// A database from before code reviews gets the optional `review` column of
+/// `conversations` and keeps every row (docs/REVIEW.md, Review sessions;
+/// docs/DATA.md, Database migrations). Migration 6 remakes the table with
+/// today's columns, so migration 7 finds the column there.
 @Suite("Code review sessions migration")
 struct CodeReviewSessionsMigrationTests {
   @Test func conversationsGainTheReviewColumnAndKeepTheirRows() async throws {
@@ -35,9 +36,11 @@ struct CodeReviewSessionsMigrationTests {
     #expect(after.schema == current)
     let rows = try await migrated.tables().query(Query(table: after))
     #expect(rows.count == 1)
+    #expect(rows.first?["conversation"] == .text("c1"))
+    #expect(rows.first?["title"] == .text("Work"))
     try await migrated.close()
     let status = try await HarmonyMigrations.migrator(dataDirectory: directory).status()
     #expect(status.applied.map(\.id).contains(7))
-    #expect(status.applied.first { $0.id == 6 }?.summary == "added review, upgrade to 1 conversations rows")
+    #expect(status.applied.first { $0.id == 6 }?.summary.hasPrefix("remade 1 conversations rows") == true)
   }
 }

@@ -18,7 +18,7 @@ struct AWSServicePlannerTests {
     #expect(items.contains("flatMap"))
     #expect(!instances.parameters.contains { $0.member.wireName == "NextToken" || $0.member.wireName == "MaxResults" })
     let filters = try #require(instances.parameters.first { $0.member.wireName == "Filters" })
-    #expect(filters.member.type == .filters)
+    #expect(filters.member.type == .list(.named("Filter")))
     let ids = try #require(instances.parameters.first { $0.member.wireName == "InstanceIds" })
     #expect(ids.member.type == .list(.named("InstanceID")))
   }
@@ -44,14 +44,14 @@ struct AWSServicePlannerTests {
     #expect(instance.conditions.contains { $0.name == "running" })
   }
 
-  @Test func ec2TagsAreADictionaryAndEnumsAreOpen() throws {
+  @Test func ec2TagsAreAListAsAWSSpellsThemAndEnumsAreOpen() throws {
     let plan = try PinnedAWSModels.plan("ec2")
     let instance = try #require(plan.types.first { $0.name == "Instance" })
     guard case .structure(let members) = instance.kind else {
       Issue.record("Instance is not a structure")
       return
     }
-    #expect(members.first { $0.wireName == "Tags" }?.type == .tags(.pascal))
+    #expect(members.first { $0.wireName == "Tags" }?.type == .list(.named("Tag")))
     #expect(members.allSatisfy { $0.isOptional })
     let instanceType = try #require(plan.types.first { $0.name == "InstanceType" })
     guard case .enumeration(let cases) = instanceType.kind else {

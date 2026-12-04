@@ -64,7 +64,7 @@ struct BackgroundScriptRow: View {
         try await connection.stopTunnelJob(stop)
         stopFailure = nil
       } catch {
-        stopFailure = "Stopping failed: \(error.localizedDescription)"
+        stopFailure = "Stopping failed: \(explain(error))"
       }
     }
   }

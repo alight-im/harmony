@@ -163,12 +163,16 @@ public final class ConversationModel {
   /// Subscribes to the conversation and its messages until the calling task
   /// is cancelled. Opening a conversation clears its unread mark.
   public func run() async {
+    // The server's answer to clearing the mark can take long, and the
+    // conversation must keep showing changes meanwhile.
+    let (unreadMarks, unreadMarkSink) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     do {
       try await connection.trackConversation(id)
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask { try await self.watchMessages() }
-        group.addTask { try await self.watchConversation() }
+        group.addTask { try await self.watchConversation(unreadMarks: unreadMarkSink) }
         group.addTask { await self.saveModelChoices() }
+        group.addTask { for await _ in unreadMarks { await self.markRead() } }
         try await group.waitForAll()
       }
     } catch {
@@ -210,7 +214,7 @@ public final class ConversationModel {
     }
   }
 
-  private func watchConversation() async throws {
+  private func watchConversation(unreadMarks: AsyncStream<Void>.Continuation) async throws {
     for try await record in connection.conversation(id).values {
       Self.logger.debug("conversation", metadata: [
         "conversation": "\(id)", "found": "\(record != nil)", "run": "\(record.map { "\($0.runState)" } ?? "-")",
@@ -227,7 +231,7 @@ public final class ConversationModel {
       }
       settleModelChoice()
       rebuild()
-      if conversation?.unread == true { await markRead() }
+      if conversation?.unread == true { unreadMarks.yield() }
     }
   }
 

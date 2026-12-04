@@ -220,7 +220,7 @@
           // The sheet closed or the person picked again; the new pick is read instead.
           return
         } catch {
-          showBanner(.error("Couldn't read an image from Photos: \(error.localizedDescription)"))
+          showBanner(.error("Couldn't read an image from Photos: \(explain(error))"))
         }
       }
       pickedItems = []
@@ -263,7 +263,7 @@
         showBanner(kind == .bug ? "Thanks, your report is on its way" : "Thanks for the idea")
         dismiss()
       } catch {
-        showBanner(.error("Couldn't send it: \(error.localizedDescription)"))
+        showBanner(.error("Couldn't send it: \(explain(error))"))
       }
     }
   }

@@ -1,6 +1,7 @@
 import Foundation
 import HarmonyClient
 import HarmonyCore
+import Logging
 import SwiftUI
 import WebKit
 
@@ -140,29 +141,43 @@ struct AgentControls: ViewModifier {
         selected == browser.selection, profile == browser.space?.profile,
         target?.url == target.flatMap({ browser.library.tabs[$0.id]?.url }),
         target?.placement == target.flatMap({ browser.library.tabs[$0.id]?.placement })
-      else { throw BrowserFailure("Request denied, expired or changed during review.") }
+      else { throw BrowserFailure.approvalRefused }
       if request.arguments.first == "signin" {
         guard let target, let space = browser.space, target.placement.belongs(to: space) else {
-          throw BrowserFailure("Sign-in target changed.")
+          throw BrowserFailure.signInTargetChanged
         }
         browser.controller(target, in: space).reload()
         result = .success("User returned from sign-in.")
       } else {
         result = .success(try await browser.perform(request.arguments))
       }
+    } catch let refusal as BrowserFailure {
+      result = .failure(refusal)
     } catch {
-      result = .failure(BrowserFailure(error.localizedDescription))
+      // Domain and code only: a page error's text can hold the page's address.
+      let cause = error as NSError
+      Logger(label: "harmony.browser")
+        .warning("agent action failed", metadata: ["request": "\(request.id)", "error": "\(cause.domain) \(cause.code)"])
+      result = .failure(Self.failure(for: error))
     }
     let finished = browser.minter.now()
     guard finished < request.expires else { return }
     try await browser.connection.saveAppData(request.answer(result, at: finished))
+  }
+
+  /// What the agent hears about a failed action. A script's own exception
+  /// goes back to the agent that wrote the script; nothing else's text does.
+  private static func failure(for error: any Error) -> BrowserFailure {
+    guard let script = error as? WKError, script.code == .javaScriptExceptionOccurred,
+          let exception = script.errorUserInfo["WKJavaScriptExceptionMessage"] as? String else { return .actionFailed }
+    return .pageScriptFailed(exception)
   }
 }
 
 extension BrowserStore {
   /// Only the selected profile's visible tabs can be driven by ID.
   func perform(_ arguments: [String]) async throws -> String {
-    guard let command = arguments.first else { throw BrowserFailure("Missing command.") }
+    guard let command = arguments.first else { throw BrowserFailure.missingCommand }
     let args = Array(arguments.dropFirst())
     if command == "profiles" {
       return library.profiles.values.map { "\($0.id)\t\($0.name)" }.sorted().joined(separator: "\n")
@@ -174,12 +189,12 @@ extension BrowserStore {
       switchSpace(.space(id))
       return id
     }
-    guard let space else { throw BrowserFailure("Choose a browser space first.") }
+    guard let space else { throw BrowserFailure.noSpaceChosen }
     switch command {
     case "status":
       return "\(space.id)\t\(space.profile)\t\(current(space)?.id ?? "")\t\(library.retention.rawValue)\t\(fullAccess ? "full" : "guard")"
     case "new-profile":
-      guard let name = args.first, !name.isEmpty else { throw BrowserFailure("Give a profile name.") }
+      guard let name = args.first, !name.isEmpty else { throw BrowserFailure.noProfileName }
       let profile = BrowserEntry.Profile(id: minter.id(), name: name)
       save(.profile(profile))
       var changed = space
@@ -187,13 +202,13 @@ extension BrowserStore {
       save(.space(changed))
       return profile.id
     case "profile":
-      guard let id = args.first, library.profiles[id] != nil else { throw BrowserFailure("Choose a profile.") }
+      guard let id = args.first, library.profiles[id] != nil else { throw BrowserFailure.noProfileChosen }
       var changed = space
       changed.profile = id
       save(.space(changed))
       return id
     case "edit-space":
-      guard let name = args.first, !name.isEmpty else { throw BrowserFailure("Give a space name.") }
+      guard let name = args.first, !name.isEmpty else { throw BrowserFailure.noSpaceName }
       var changed = space
       changed.name = name
       if args.count == 2 { changed.icon = args[1] }
@@ -201,7 +216,7 @@ extension BrowserStore {
       return changed.id
     case "move-space":
       guard let direction = args.first, ["left", "right"].contains(direction) else {
-        throw BrowserFailure("Choose left or right.")
+        throw BrowserFailure.noDirectionChosen
       }
       let changes = BrowserStripItem.space(space.id).reordered(in: library, by: direction == "left" ? -1 : 1)
       for change in changes { save(.space(change)) }
@@ -210,9 +225,9 @@ extension BrowserStore {
       return library.folders.values.filter { $0.space == space.id }
         .map { "\($0.id)\t\($0.parent ?? "")\t\($0.name)" }.sorted().joined(separator: "\n")
     case "new-folder":
-      guard let name = args.first, !name.isEmpty else { throw BrowserFailure("Give a folder name.") }
+      guard let name = args.first, !name.isEmpty else { throw BrowserFailure.noFolderName }
       let parent = args.dropFirst().first
-      if let parent, library.folders[parent]?.space != space.id { throw BrowserFailure("Choose a folder in this space.") }
+      if let parent, library.folders[parent]?.space != space.id { throw BrowserFailure.folderOutsideSpace }
       let folder = BrowserEntry.Folder(id: minter.id(), space: space.id, parent: parent, name: name)
       save(.folder(folder))
       return folder.id
@@ -220,7 +235,7 @@ extension BrowserStore {
       return library.visible(in: space).map { "\($0.id)\t\($0.title)\t\($0.url)" }.joined(separator: "\n")
     case "open":
       guard let input = args.first, let url = BrowserAddress.resolve(input), !BrowserAddress.internalPage(url)
-      else { throw BrowserFailure("Give a web address or a search.") }
+      else { throw BrowserFailure.noAddressOrSearch }
       return open(url, in: space)
     case "archive":
       for try await snapshot in connection.browserArchive(after: args.first) where snapshot.isSynced {
@@ -232,21 +247,21 @@ extension BrowserStore {
       throw CancellationError()
     case "restore":
       guard let key = args.first, try await connection.changeBrowser(.restore(key: key, at: minter.now()))
-      else { throw BrowserFailure("Archived tab unavailable.") }
+      else { throw BrowserFailure.archivedTabGone }
       return key
     case "retention":
       guard let input = args.first, let hours = Int(input), let policy = BrowserEntry.Retention(rawValue: hours)
-      else { throw BrowserFailure("Give the inactivity hours or zero to disable.") }
+      else { throw BrowserFailure.noRetentionHours }
       save(.retention(policy))
       return input
     case "new-space":
-      guard let name = args.first, !name.isEmpty else { throw BrowserFailure("Give a space name.") }
+      guard let name = args.first, !name.isEmpty else { throw BrowserFailure.noSpaceName }
       newSpace(name: name, profile: space.profile, icon: "safari")
       return self.space?.id ?? name
     default: break
     }
     guard let id = args.first, var tab = library.tabs[id], tab.placement.belongs(to: space) else {
-      throw BrowserFailure("Choose a tab in the current space.")
+      throw BrowserFailure.tabOutsideSpace
     }
     switch command {
     case "select": select(tab, in: space)
@@ -254,7 +269,7 @@ extension BrowserStore {
     case "pin", "favorite", "today":
       if command == "pin" {
         let folder = args.dropFirst().first
-        if let folder, library.folders[folder]?.space != space.id { throw BrowserFailure("Choose a folder in this space.") }
+        if let folder, library.folders[folder]?.space != space.id { throw BrowserFailure.folderOutsideSpace }
         tab.placement = .pinned(space: space.id, folder: folder)
       }
       if command == "favorite" { tab.placement = .favorite(profile: space.profile) }
@@ -263,10 +278,10 @@ extension BrowserStore {
       save(.tab(tab))
     case "navigate":
       guard args.count == 2, let value = BrowserAddress.resolve(args[1]), !BrowserAddress.internalPage(value)
-      else { throw BrowserFailure("Give a web address.") }
+      else { throw BrowserFailure.noWebAddress }
       navigate(id, to: value)
     case "back", "forward", "reload", "eval":
-      guard !BrowserAddress.internalPage(tab.url) else { throw BrowserFailure("Select a web page.") }
+      guard !BrowserAddress.internalPage(tab.url) else { throw BrowserFailure.notAWebPage }
       let renderer = controller(tab, in: space)
       switch command {
       case "back": renderer.goBack()
@@ -274,11 +289,11 @@ extension BrowserStore {
       case "reload": renderer.reload()
       default:
         guard args.count == 2, renderer.address == tab.url, !renderer.isLoading else {
-          throw BrowserFailure("The target page must finish loading before evaluation.")
+          throw BrowserFailure.pageStillLoading
         }
         return try await renderer.evaluate(args[1])
       }
-    default: throw BrowserFailure("Unknown browser command.")
+    default: throw BrowserFailure.unknownCommand
     }
     return id
   }

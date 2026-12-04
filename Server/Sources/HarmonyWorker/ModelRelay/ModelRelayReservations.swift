@@ -21,8 +21,9 @@ actor ModelRelayReservations {
   enum Failure: Error, Equatable {
     /// Too many requests are waiting.
     case full
-    /// The request was already claimed, or stopped waiting.
-    case unknown
+    /// No request with this id waits for the caller's account: it was already
+    /// claimed, it stopped waiting, or it is another account's.
+    case notWaiting
   }
 
   private let capacity: Int
@@ -45,7 +46,7 @@ actor ModelRelayReservations {
   /// is refused and the request goes on waiting for its own computer.
   func claim(_ id: UUID, caller: Caller) throws -> Handler {
     let owner = try caller.owner
-    guard let waiting = pending[id], waiting.owner == owner else { throw Failure.unknown }
+    guard let waiting = pending[id], waiting.owner == owner else { throw Failure.notWaiting }
     pending[id] = nil
     return waiting.handler
   }

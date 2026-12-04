@@ -76,7 +76,7 @@ struct WasmBenchmarkView: View {
       let rate = try await host.timerRate(milliseconds: 2000)
       rows.append(Row(label: "1 ms timers", value: String(format: "%.0f per second", rate)))
     } catch {
-      rows.append(Row(label: "1 ms timers", value: "failed: \(error)"))
+      rows.append(Row(label: "1 ms timers", value: "failed: \(explain(error))"))
     }
     isRunning = false
   }

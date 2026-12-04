@@ -5,7 +5,7 @@
 /// The arguments of a MeshScale call, shared by the script API and the
 /// App's HSR plugin. Credentials ride here, never in process arguments:
 /// the plugin hands them to `meshscale` through its environment
-/// (`MESH_SETUP_KEY`, `MESH_ADMIN_TOKEN`, …), so they do not appear in
+/// (`MESH_SETUP_KEY`, `MESH_TCS_TOKEN`, …), so they do not appear in
 /// the host's process list.
 public struct HSRMeshScaleRequest: Codable, Sendable {
   /// The device name for `enroll`, the key label for `setupKey`.
@@ -14,9 +14,6 @@ public struct HSRMeshScaleRequest: Codable, Sendable {
   public var setupKey: String?
   /// A TCS bearer token, for `enroll` or as the `federate` permission proof.
   public var tcsToken: String?
-  /// The control plane's admin token, for `setupKey`, `federate` and
-  /// `federations`.
-  public var adminToken: String?
   /// The management URL; the control plane's default applies when nil.
   public var management: String?
   /// The remote control plane's endpoint, for `federate`.
@@ -30,13 +27,12 @@ public struct HSRMeshScaleRequest: Codable, Sendable {
 
   public init(
     name: String? = nil, setupKey: String? = nil, tcsToken: String? = nil,
-    adminToken: String? = nil, management: String? = nil, endpoint: String? = nil,
+    management: String? = nil, endpoint: String? = nil,
     secret: String? = nil, force: Bool = false, page: Int? = nil
   ) {
     self.name = name
     self.setupKey = setupKey
     self.tcsToken = tcsToken
-    self.adminToken = adminToken
     self.management = management
     self.endpoint = endpoint
     self.secret = secret
@@ -113,41 +109,42 @@ public enum HSRMeshScale {
   }
 
   /// Mints an enrollment key on a control plane and answers it; enroll
-  /// other devices with the key as `setupKey`. Needs the control plane's
-  /// admin token.
+  /// other devices with the key as `setupKey`. The machine's Alight Account
+  /// needs `meshscale:Administer`.
   public static func setupKey(
-    label: String = "agent", management: String? = nil, adminToken: String,
-    on machine: String? = nil
+    label: String = "agent", management: String? = nil, on machine: String? = nil
   ) throws -> HSRCommandResult {
     try call(
       "setup-key",
-      HSRMeshScaleRequest(name: label, adminToken: adminToken, management: management),
+      HSRMeshScaleRequest(name: label, management: management),
       on: machine)
   }
 
   /// Links this control plane to the mesh at `endpoint`: every peer of each
-  /// mesh becomes visible to the other's clients in one merged map. Needs
-  /// the local control plane's admin token, and the request's `tcsToken` or
-  /// `secret`: `federate(endpoint: url, adminToken: token, HSRMeshScale.Federate().secret(shared))`.
+  /// mesh becomes visible to the other's clients in one merged map. The
+  /// machine's Alight Account needs `meshscale:Administer`, and the request
+  /// a `tcsToken` or `secret`:
+  /// `federate(endpoint: url, HSRMeshScale.Federate().secret(shared))`.
   public static func federate(
-    endpoint: String, adminToken: String, _ request: Federate = Federate(), on machine: String? = nil
+    endpoint: String, _ request: Federate = Federate(), on machine: String? = nil
   ) throws -> HSRCommandResult {
     try call(
       "federation.request",
       HSRMeshScaleRequest(
-        tcsToken: request.tcsToken, adminToken: adminToken, management: request.management, endpoint: endpoint,
+        tcsToken: request.tcsToken, management: request.management, endpoint: endpoint,
         secret: request.secret),
       on: machine)
   }
 
   /// The control plane's federation links: each linked mesh with its
-  /// peer count and last sync, 40 lines a page. Needs the admin token.
+  /// peer count and last sync, 40 lines a page. The machine's Alight Account
+  /// needs `meshscale:Administer`.
   public static func federations(
-    management: String? = nil, adminToken: String, page: Int = 1, on machine: String? = nil
+    management: String? = nil, page: Int = 1, on machine: String? = nil
   ) throws -> HSRCommandResult {
     try call(
       "federation.list",
-      HSRMeshScaleRequest(adminToken: adminToken, management: management, page: page),
+      HSRMeshScaleRequest(management: management, page: page),
       on: machine)
   }
 

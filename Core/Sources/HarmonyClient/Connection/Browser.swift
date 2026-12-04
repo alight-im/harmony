@@ -27,7 +27,7 @@ extension HarmonyConnection {
       }
       group.addTask {
         try await Task.sleep(for: .seconds(120))
-        throw BrowserFailure("The browser did not respond before the request expired.")
+        throw BrowserFailure.noAnswerInTime
       }
       defer { group.cancelAll() }
       guard let result = try await group.next() else { throw CancellationError() }

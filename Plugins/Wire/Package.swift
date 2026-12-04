@@ -9,9 +9,9 @@ let version: String = "26.10.4"
 /// Harmony host that shows it. Both sides depend on this package alone; the
 /// host never imports Kios. See docs/PLUGINS.md.
 ///
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 let package = Package(
   name: "HarmonyPluginWire",
@@ -19,7 +19,7 @@ let package = Package(
   products: [.library(name: "HarmonyPluginWire", targets: ["HarmonyPluginWire"])],
   dependencies: [
     .package(path: "../../../../swift-packages/kten"),
-    .package(path: "../../Tools/ErrorHandling"),
+    .package(path: "../../../../swift-packages/swallowed-error-check"),
   ],
   targets: [
     .target(

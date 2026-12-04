@@ -56,10 +56,10 @@ struct ServerSettingsView: View {
             draft.trustRoots = try importTrustedCA(from: url)
             importError = nil
           } catch {
-            importError = "Could not import CA: \(error.localizedDescription)"
+            importError = "Could not import CA: \(explain(error))"
           }
         case .failure(let error):
-          importError = "Could not open certificate: \(error.localizedDescription)"
+          importError = "Could not open certificate: \(explain(error))"
         }
       }
     #endif

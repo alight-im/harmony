@@ -108,7 +108,7 @@
         try session.setCategory(.playback, mode: .spokenAudio, options: [])
         output.speak(AVSpeechUtterance(string: turn.text))
       } catch {
-        failure = "Couldn’t play the reply. \(error)"
+        failure = "Couldn’t play the reply. \(explain(error))"
       }
     }
 

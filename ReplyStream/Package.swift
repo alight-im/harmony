@@ -12,14 +12,14 @@ let package = Package(
     .library(name: "ReplyStreamServer", targets: ["ReplyStreamServer"]),
   ],
   dependencies: [
-    .package(path: "../Tools/ErrorHandling"),
+    .package(path: "../../../swift-packages/swallowed-error-check"),
     .package(path: "../../../swift-packages/kten"),
     .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.0.0"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
   ],
   targets: [
     // What a device needs: the events, their wire form and the follower.
-    .target(name: "ReplyStream", plugins: [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]),
+    .target(name: "ReplyStream", plugins: [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]),
     .target(
       name: "ReplyStreamServer",
       dependencies: [
@@ -28,7 +28,7 @@ let package = Package(
         .product(name: "Kten", package: "kten"),
         .product(name: "Logging", package: "swift-log"),
       ],
-      plugins: [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+      plugins: [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
     ),
     .testTarget(
       name: "ReplyStreamTests",

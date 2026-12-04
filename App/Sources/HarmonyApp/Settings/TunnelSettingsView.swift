@@ -97,7 +97,7 @@ struct TunnelSettingsView: View {
       do {
         needsApproval = try await setup.turnOn(owner: owner, endpoint: ServerEndpoint(settings))
       } catch {
-        failure = "The tunnel could not be turned on: \(error.localizedDescription)"
+        failure = "The tunnel could not be turned on: \(explain(error))"
       }
       refreshLocal()
     }
@@ -108,7 +108,7 @@ struct TunnelSettingsView: View {
       do {
         try await setup.turnOff()
       } catch {
-        failure = "The tunnel could not be turned off: \(error.localizedDescription)"
+        failure = "The tunnel could not be turned off: \(explain(error))"
       }
       needsApproval = false
       refreshLocal()

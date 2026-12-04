@@ -76,26 +76,4 @@ struct AWSShapeGraph: Sendable {
     }
     return result
   }
-
-  /// How a structure spells tags, when it is exactly a key and a value.
-  func tagSpelling(_ name: String) -> AWSKeyValueSpelling? {
-    guard let shape = shapes[name], shape.type == "structure", let members = shape.members, members.count == 2 else {
-      return nil
-    }
-    let strings = members.values.allSatisfy { shapes[$0.shape]?.type == "string" }
-    guard strings else { return nil }
-    if members["Key"] != nil, members["Value"] != nil { return .pascal }
-    if members["key"] != nil, members["value"] != nil { return .camel }
-    return nil
-  }
-
-  /// Whether a structure is an EC2-style filter: `Name` and `Values`.
-  func isFilter(_ name: String) -> Bool {
-    guard let shape = shapes[name], shape.type == "structure", let members = shape.members, members.count == 2,
-      let nameMember = members["Name"], let values = members["Values"],
-      shapes[nameMember.shape]?.type == "string", let list = shapes[values.shape], list.type == "list",
-      let element = list.member, shapes[element.shape]?.type == "string"
-    else { return false }
-    return true
-  }
 }

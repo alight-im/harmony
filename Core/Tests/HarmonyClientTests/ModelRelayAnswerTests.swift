@@ -3,6 +3,9 @@ import Foundation
 import HarmonyCore
 import Kten
 import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 @testable import HarmonyClient
 

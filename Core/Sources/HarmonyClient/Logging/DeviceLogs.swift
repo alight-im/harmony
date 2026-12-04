@@ -45,14 +45,23 @@ public struct DeviceLogs: Sendable {
         for await line in lines { await buffer.append(line) }
       }
       group.addTask {
+        let logger = Logger(label: "harmony.device-logs")
+        // Logged once per outage: this line is itself queued for the server.
+        var failing = false
         while true {
-          do { try await Task.sleep(for: Self.interval) } catch { return }
+          do { try await Task.sleep(for: Self.interval) } catch is CancellationError { return } catch {
+            logger.error("device log forwarding stopped", metadata: ["error": "\(error)"])
+            return
+          }
           let batch = await buffer.take(DeviceLogBatch.maximumEntries)
           guard !batch.isEmpty else { continue }
           do {
             try await connection.sendDeviceLogs(DeviceLogBatch(device: device, entries: batch))
+            failing = false
           } catch {
             await buffer.restore(batch)
+            if !failing { logger.debug("device logs not sent; they are kept", metadata: ["error": "\(error)"]) }
+            failing = true
           }
         }
       }

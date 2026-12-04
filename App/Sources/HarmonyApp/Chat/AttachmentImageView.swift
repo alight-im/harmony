@@ -1,6 +1,7 @@
 import HarmonyClient
 import AlightUIOutsiderUI
 import SwiftUI
+import Logging
 
 /// A stored picture, loaded through the app's ``FileTransfer`` and decoded
 /// off the main actor at the size it is shown. Fills its frame; shows a
@@ -57,7 +58,10 @@ struct AttachmentImageView: View {
       if let image { app.decodedImages.insert(image, file: file, maxPixels: maxPixels) }
       failed = image == nil
     } catch {
-      if !Task.isCancelled { failed = true }
+      if !Task.isCancelled {
+        Logger(label: "harmony.attachments").warning("attachment image not loaded", metadata: ["error": "\(error)"])
+        failed = true
+      }
     }
   }
 }

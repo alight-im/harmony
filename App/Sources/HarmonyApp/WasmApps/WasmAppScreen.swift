@@ -81,7 +81,7 @@ struct WasmAppScreen: View {
       } catch is CancellationError {
         return
       } catch {
-        loadFailure = "\(error)"
+        loadFailure = explain(error)
       }
     }
     .errorBanner(loadFailure.map { "\(name) couldn't open: \($0)" })

@@ -1,5 +1,6 @@
 import AI
 import Foundation
+import Logging
 import ModelBoard
 
 /// Renders one model request as Markdown: everything a reply sends to the
@@ -128,9 +129,12 @@ public enum AgentRequestMarkdown {
       let pretty = try JSONSerialization.data(withJSONObject: parsed, options: [.prettyPrinted, .sortedKeys])
       return String(decoding: pretty, as: UTF8.self)
     } catch {
+      let logger = Logger(label: "harmony.agent-request")
+      logger.debug("a value was not pretty-printed", metadata: ["error": "\(error.localizedDescription)"])
       do {
         return String(decoding: try value.encoded(), as: UTF8.self)
       } catch {
+        logger.warning("a value did not encode as JSON", metadata: ["error": "\(error.localizedDescription)"])
         return "\(value)"
       }
     }

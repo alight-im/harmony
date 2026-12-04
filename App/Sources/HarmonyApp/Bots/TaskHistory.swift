@@ -53,7 +53,7 @@ struct TaskHistory: View {
           }
         } catch is CancellationError {
           return
-        } catch { failure = "Couldn’t load the task. \(error)" }
+        } catch { failure = "Couldn’t load the task. \(explain(error))" }
       }
       .sheet(item: $editor) { mode in
         TaskEditor(mode: mode) { saved in
@@ -176,7 +176,7 @@ private struct TimelinePage: View {
         }
       } catch is CancellationError {
         return
-      } catch { failure = "Couldn’t load tasks. \(error)" }
+      } catch { failure = "Couldn’t load tasks. \(explain(error))" }
     }
   }
 }

@@ -92,6 +92,16 @@ private struct Directories {
     try await leader.append([.text("now")], to: "r", of: "o")
     #expect(try await waiting.value == .text("held back"))
     #expect(try await leader.event(1, of: "r", owner: "o") == .text("now"))
+    // A majority was enough to show them; the last member still writes its
+    // copy, which must end before its directory is removed.
+    let everything = ReplyFrame.encode(.text("held back")) + ReplyFrame.encode(.text("now"))
+    let deadline = ContinuousClock.now + .seconds(60)
+    for member in [other, third] {
+      while try await member.held(term: 1).map(\.frames) != [everything], ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(5))
+      }
+      #expect(try await member.held(term: 1).map(\.frames) == [everything])
+    }
   }
 
   @Test func aTakeoverWithoutAMajorityIsRefused() async throws {

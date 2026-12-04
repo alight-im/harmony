@@ -175,7 +175,7 @@ public struct ReviewCoordinator: Sendable {
     do throws(ReviewRefusal) {
       try snapshot.validate()
       guard snapshot.reference == review.reference else {
-        throw ReviewRefusal("The adapter answered another change: \(snapshot.reference.label).")
+        throw ReviewRefusal.otherChange(label: snapshot.reference.label)
       }
     } catch {
       return try await fail(review, error.reason, at: time)
@@ -311,7 +311,7 @@ public struct ReviewCoordinator: Sendable {
     let folder = try await WorkerReads.read(database) { rows in
       try await rows.find(WorkFolderRecord.Key(owner: review.owner, folder: review.folder))
     }
-    guard let folder else { throw ReviewRefusal("The review's Work folder is gone.") }
+    guard let folder else { throw ReviewRefusal.workFolderGone }
     return folder.path
   }
 

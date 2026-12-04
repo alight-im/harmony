@@ -38,7 +38,7 @@ struct HookCallbackClient: Sendable {
   }
 
   func snapshot() async throws(ReviewRefusal) -> ChangeSnapshot {
-    guard let url = snapshotURL else { throw ReviewRefusal("The hook's callback \(callback.url) has no snapshot address.") }
+    guard let url = snapshotURL else { throw ReviewRefusal.noSnapshotAddress(callback: callback.url) }
     var request = URLRequest(url: url)
     request.setValue("Capability \(callback.capability)", forHTTPHeaderField: "Authorization")
     request.timeoutInterval = 120
@@ -46,12 +46,12 @@ struct HookCallbackClient: Sendable {
     do {
       return try JSONDecoder().decode(ChangeSnapshot.self, from: data)
     } catch {
-      throw ReviewRefusal("The caller's snapshot did not read: \(error)")
+      throw ReviewRefusal.snapshotUnreadable(underlying: "\(error)")
     }
   }
 
   func report(_ result: Result) async throws(ReviewRefusal) -> Answer {
-    guard let url = URL(string: callback.url) else { throw ReviewRefusal("The hook's callback \(callback.url) is not a URL.") }
+    guard let url = URL(string: callback.url) else { throw ReviewRefusal.callbackNotURL(callback.url) }
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
     request.setValue("Capability \(callback.capability)", forHTTPHeaderField: "Authorization")
@@ -60,13 +60,13 @@ struct HookCallbackClient: Sendable {
     do {
       request.httpBody = try JSONEncoder().encode(result)
     } catch {
-      throw ReviewRefusal("The result did not encode: \(error)")
+      throw ReviewRefusal.resultNotEncoded(underlying: "\(error)")
     }
     let data = try await send(request, what: "the result")
     do {
       return try JSONDecoder().decode(Answer.self, from: data)
     } catch {
-      throw ReviewRefusal("The caller's answer did not read: \(error)")
+      throw ReviewRefusal.callerAnswerUnreadable(underlying: "\(error)")
     }
   }
 
@@ -76,11 +76,12 @@ struct HookCallbackClient: Sendable {
     do {
       (data, response) = try await URLSession.shared.data(for: request)
     } catch {
-      throw ReviewRefusal("Sending \(what) to the caller failed: \(error)")
+      throw ReviewRefusal.notSent(what: what, underlying: "\(error)")
     }
     guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode) else {
       let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-      throw ReviewRefusal("The caller answered \(what) with \(status): \(String(decoding: data.prefix(500), as: UTF8.self))")
+      throw ReviewRefusal.callerRefused(
+        what: what, status: status, answer: String(decoding: data.prefix(500), as: UTF8.self))
     }
     return data
   }

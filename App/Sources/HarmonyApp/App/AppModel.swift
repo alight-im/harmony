@@ -284,7 +284,7 @@ final class AppModel {
         linkedLoginProviders = Set(logins.map(\.provider))
       }
     } catch {
-      if !Task.isCancelled { modelLoginsFailure = error.localizedDescription }
+      if !Task.isCancelled { modelLoginsFailure = explain(error) }
       Self.logger.warning("model logins ended", metadata: ["error": "\(error)"])
     }
   }
@@ -305,7 +305,7 @@ final class AppModel {
     } catch is CancellationError {
       Self.logger.info("account stopped: cancelled")
     } catch {
-      accountFailure = "\(error)"
+      accountFailure = explain(error)
       Self.logger.warning("account ended", metadata: ["error": "\(error)"])
     }
   }
@@ -327,7 +327,7 @@ final class AppModel {
     } catch is CancellationError {
       Self.logger.info("recording stopped: cancelled")
     } catch {
-      recordingFailure = "\(error)"
+      recordingFailure = explain(error)
       Self.logger.warning("recording ended", metadata: ["error": "\(error)"])
     }
   }

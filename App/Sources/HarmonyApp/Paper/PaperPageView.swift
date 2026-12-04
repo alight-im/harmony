@@ -17,7 +17,7 @@ struct PaperPageView: View {
       PaperPageEditor(page: page, navigation: navigation, library: library, onAskAI: onAskAI)
         .id([page.owner, pageID])
     } else if let failure = library.model.failure {
-      ContentUnavailableView("Couldn’t load the page", systemImage: "wifi.exclamationmark", description: Text(failure.localizedDescription))
+      ContentUnavailableView("Couldn’t load the page", systemImage: "wifi.exclamationmark", description: Text(explanation(of: failure)))
     } else if !library.isSynced {
       ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {

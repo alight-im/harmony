@@ -38,20 +38,20 @@ public struct ChangeSnapshot: Codable, Sendable, Hashable {
   ///
   /// - Throws: ``ReviewRefusal`` naming the rule broken.
   public func validate() throws(ReviewRefusal) {
-    guard !revision.isEmpty else { throw ReviewRefusal("The change has no revision.") }
-    guard !files.isEmpty else { throw ReviewRefusal("The change touches no file.") }
+    guard !revision.isEmpty else { throw ReviewRefusal.noRevision }
+    guard !files.isEmpty else { throw ReviewRefusal.noFiles }
     guard files.count <= Self.maximumFiles else {
-      throw ReviewRefusal("The change is too large to review: \(files.count) files (at most \(Self.maximumFiles)).")
+      throw ReviewRefusal.tooManyFiles(files.count)
     }
     let bytes = files.reduce(0) { $0 + ($1.patch?.utf8.count ?? 0) }
     guard bytes <= Self.maximumPatchBytes else {
-      throw ReviewRefusal("The change is too large to review: \(bytes) bytes of patches (at most 4 MiB).")
+      throw ReviewRefusal.patchesTooLarge(bytes: bytes)
     }
     var seen: Set<String> = []
     for file in files {
       try Self.checkPath(file.path)
       if let previous = file.previousPath { try Self.checkPath(previous) }
-      guard seen.insert(file.path).inserted else { throw ReviewRefusal("The change lists \(file.path) twice.") }
+      guard seen.insert(file.path).inserted else { throw ReviewRefusal.fileListedTwice(file.path) }
     }
   }
 
@@ -61,6 +61,6 @@ public struct ChangeSnapshot: Codable, Sendable, Hashable {
   private static func checkPath(_ path: String) throws(ReviewRefusal) {
     let parts = path.split(separator: "/", omittingEmptySubsequences: false)
     guard !path.isEmpty, !path.hasPrefix("/"), !parts.contains(".."), !parts.contains(""), !path.contains("\\")
-    else { throw ReviewRefusal("The change names a path a review cannot use: \(path)") }
+    else { throw ReviewRefusal.unusablePath(path) }
   }
 }

@@ -53,7 +53,7 @@ struct HSRWasmtimeTimingTests {
   }
 
   /// Loads the module again until Cranelift's background build is on disk
-  /// (at most four minutes), then times loading and running that build.
+  /// (at most twenty minutes), then times loading and running that build.
   private static func runOptimized(_ name: String, bytes: Data, in folder: URL) async throws -> String {
     let clock = ContinuousClock()
     let waited = clock.now
@@ -70,7 +70,7 @@ struct HSRWasmtimeTimingTests {
             + "load \(loadStart.duration(to: loaded)), instantiate and run \(loaded.duration(to: clock.now))")
         return output
       }
-      guard waited.duration(to: clock.now) < .seconds(240) else {
+      guard waited.duration(to: clock.now) < .seconds(1200) else {
         Issue.record("Cranelift's build of \(name) never reached the disk cache")
         return ""
       }

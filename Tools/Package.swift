@@ -14,9 +14,9 @@ let languageSettings: [SwiftSetting] = [
   .enableUpcomingFeature("MemberImportVisibility"),
 ]
 
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 let package = Package(
   name: "HarmonyTools",
@@ -29,7 +29,7 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
     .package(path: "../Core"),
     .package(path: "../../../swift-packages/kwift-db"),
-    .package(path: "ErrorHandling"),
+    .package(path: "../../../swift-packages/swallowed-error-check"),
     .package(path: "../Plugins/HSR"),
     .package(path: "../../../swift-packages/kten"),
     .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0" ..< "6.0.0"),

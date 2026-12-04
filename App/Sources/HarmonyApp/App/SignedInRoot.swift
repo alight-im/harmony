@@ -3,6 +3,7 @@ import HarmonyClient
 import AlightUIOutsiderUI
 import KwiftDB
 import SwiftUI
+import Logging
 #if os(iOS)
   import UIKit
   import Combine
@@ -67,8 +68,12 @@ struct SignedInRoot: View {
                   model.decodedImages.insert(image, file: file, maxPixels: size)
                 }
               }
+            } catch is CancellationError {
+              return
             } catch {
               // ProfilePicture can retry when a previously offline file becomes available.
+              Logger(label: "harmony.profile-picture")
+                .debug("profile picture not read ahead", metadata: ["error": "\(error)"])
               return
             }
           }
@@ -106,7 +111,8 @@ struct SignedInRoot: View {
             break
           }
           guard !recoveredCorruption else {
-            openFailure = "Harmony's local data failed again after recovery: \(corruption)"
+            Logger(label: "harmony.app").error("local data failed again after recovery", metadata: ["error": "\(corruption)"])
+            openFailure = "Harmony’s local data is damaged and could not be repaired. Close Harmony and open it again."
             break
           }
           // The replica is a cache: start it again and let it sync.
@@ -117,7 +123,8 @@ struct SignedInRoot: View {
         return
       } catch {
         guard !Task.isCancelled else { return }
-        openFailure = "Harmony could not open its local data: \(error.localizedDescription)"
+        Logger(label: "harmony.app").error("local data not opened", metadata: ["error": "\(error)"])
+        openFailure = "Harmony could not open its local data. Check that this device has free space, then open Harmony again."
       }
     }
   }

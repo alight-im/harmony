@@ -148,7 +148,7 @@ struct AccountIsolationTests {
     account.failure = .account(.unavailable(.network))
     let reopened = SessionManager(account: account, defaults: defaults) { _, _ in
       Issue.record("Opening a verified replica required the network")
-      throw AccountOwnerLookupError.unavailable("offline")
+      throw AccountOwnerLookupError.unreachable("offline")
     }
     reopened.select(person)
     await reopened.link(try #require(reopened.linkRequest(base: base)))
@@ -274,7 +274,7 @@ struct AccountIsolationTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     let account = Account()
     let first = account.token
-    let offline = AccountOwnerLookupError.unavailable("offline")
+    let offline = AccountOwnerLookupError.unreachable("offline")
     let session = SessionManager(account: account, defaults: defaults) { _, token in
       guard token == first else { throw offline }
       return "work"
@@ -359,7 +359,7 @@ struct AccountIsolationTests {
     account.signIn = UUID().uuidString
     var online = true
     let session = SessionManager(account: account, defaults: defaults) { _, _ in
-      guard online else { throw AccountOwnerLookupError.unavailable("offline") }
+      guard online else { throw AccountOwnerLookupError.unreachable("offline") }
       return "owner"
     }
     session.select(person)

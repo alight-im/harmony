@@ -15,7 +15,7 @@ enum AccountOwnerLookup {
     do {
       (body, response) = try await session.data(for: request)
     } catch {
-      throw .unavailable("\(error.localizedDescription)")
+      throw .unreachable(error.localizedDescription)
     }
     let text = String(decoding: body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     switch (response as? HTTPURLResponse)?.statusCode {
@@ -23,11 +23,11 @@ enum AccountOwnerLookup {
       return text
     case 401 where text == "malformed" && token.hasPrefix("alt1."):
       // A server rolling between verifier versions can reject a valid app grant.
-      throw .unavailable("Harmony sign-in is temporarily unavailable.")
+      throw .verifierUpdating
     case 401:
       throw .refused(text.isEmpty ? "The server didn’t accept this Alight Account." : text)
     case let status:
-      throw .unavailable("The server answered \(status.map(String.init) ?? "nothing").")
+      throw .serverAnswered(status: status)
     }
   }
 }
@@ -37,12 +37,19 @@ enum AccountOwnerLookupError: LocalizedError, Equatable {
   /// The server refused the sign-in, saying why.
   case refused(String)
   /// The server could not be reached; trying again may work.
-  case unavailable(String)
+  case unreachable(String)
+  /// The server is between verifier versions and rejected a valid app grant.
+  case verifierUpdating
+  /// The server answered something that says neither yes nor no.
+  case serverAnswered(status: Int?)
 
   var errorDescription: String? {
     switch self {
     case .refused: "Sign in again to verify this account."
-    case .unavailable: "Harmony couldn’t reach the server."
+    case .unreachable(let reason): "Harmony couldn’t reach the server: \(reason)"
+    case .verifierUpdating: "Harmony sign-in is being updated. Try again in a minute."
+    case .serverAnswered(let status?): "Harmony’s server answered with status \(status). Try again in a minute."
+    case .serverAnswered(nil): "Harmony’s server gave no answer that could be read. Try again in a minute."
     }
   }
 }

@@ -57,7 +57,7 @@ final class ThreadControls {
     } catch is CancellationError {
       return
     } catch {
-      failure = "Couldn’t load \(name). \(error)"
+      failure = "Couldn’t load \(name). \(explain(error))"
     }
   }
 }
@@ -256,7 +256,7 @@ private struct SetupIntroduction: View {
       } catch is CancellationError {
         return
       } catch {
-        failure = "Couldn’t start your Bot. \(error.localizedDescription)"
+        failure = "Couldn’t start your Bot. \(explain(error))"
       }
     }
   }

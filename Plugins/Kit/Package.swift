@@ -14,9 +14,9 @@ let version: String = "26.10.4"
 ///
 /// The kit also builds for macOS, where its tests run. See docs/PLUGINS.md.
 ///
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 /// The WASI emulation libraries the apps' modules link. Only for WASI: on the
 /// command line (`-Xlinker`) they also reached host tools such as the
@@ -51,7 +51,7 @@ let package = Package(
     .package(path: "../../../../kios/KwiftUI"),
     .package(path: "../../../../kios/KSwiftUICore"),
     .package(path: "../HSR"),
-    .package(path: "../../Tools/ErrorHandling"),
+    .package(path: "../../../../swift-packages/swallowed-error-check"),
   ],
   targets: [
     .target(

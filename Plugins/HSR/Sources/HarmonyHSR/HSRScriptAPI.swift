@@ -433,7 +433,7 @@ public enum HSRRemoteCall {
   ///   has neither.
   public static func payload(of answer: Data) throws -> Data {
     let hostResponse = try HSRWire.decode(HSRHostResponse.self, from: answer)
-    if let error = hostResponse.error { throw HSRPluginCallError.failed(error) }
+    if let error = hostResponse.error { throw HSRPluginCallError.answeredWithError(error) }
     guard let payload = hostResponse.payload else { throw HSRPluginCallError.emptyResponse }
     return payload
   }
@@ -454,14 +454,8 @@ public enum HSRRemoteCall {
       let answer = Data(response.prefix(Int(count)))
       // A small answer may say the real one was too big and is kept: fetch it.
       guard answer.count <= Self.pendingNoticeBytes else { return answer }
-      let notice: HSRHostResponse
-      do {
-        notice = try HSRWire.decode(HSRHostResponse.self, from: answer)
-      } catch {
-        // Not an HSR answer at all: hand it on unchanged, and decoding it
-        // for its payload (`payload(of:)`) reports this same error.
-        return answer
-      }
+      // An answer that is not HSR's fails here as it would in `payload(of:)`.
+      let notice = try HSRWire.decode(HSRHostResponse.self, from: answer)
       guard let size = notice.pending else { return answer }
       return try collectPending(size: size)
     #else
@@ -516,7 +510,8 @@ public enum HSRPluginCallError: Error, Equatable, Sendable, LocalizedError {
   case requestTooLarge(Int)
   case hostCallFailed(Int32)
   case emptyResponse
-  case failed(String)
+  /// The host, or the App the call reached, answered with this error.
+  case answeredWithError(String)
 
   public var errorDescription: String? {
     switch self {
@@ -526,7 +521,7 @@ public enum HSRPluginCallError: Error, Equatable, Sendable, LocalizedError {
     case .requestTooLarge(let size): "The HSR request is too large (\(size) bytes)."
     case .hostCallFailed(let code): "The HSR host call failed (code \(code))."
     case .emptyResponse: "The HSR host returned an empty response."
-    case .failed(let message): message
+    case .answeredWithError(let message): message
     }
   }
 }

@@ -1,11 +1,14 @@
 import AI
 import HarmonyCore
 import KwiftDB
+import Logging
 import ModelBoard
 
 /// The model catalog as `providers` rows, which `ServerSetup` publishes so
 /// apps read it through `harmony-models` like any other data.
 enum CatalogPublisher {
+  private static let logger = Logger(label: "harmony.catalog")
+
   /// - Parameter harmonyServes: Whether the server has Harmony's own
   ///   OpenRouter key, so OpenRouter's free models are served to everyone.
   static func providers(for gateway: Gateway, harmonyServes: Bool) -> [ProviderRecord] {
@@ -31,6 +34,7 @@ enum CatalogPublisher {
           _ = try gateway.router.resolve(model)
           return true
         } catch {
+          logger.debug("model does not resolve", metadata: ["model": "\(model.displayName)", "error": "\(error)"])
           return false
         }
       }

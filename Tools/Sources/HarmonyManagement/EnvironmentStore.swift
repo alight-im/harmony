@@ -34,7 +34,12 @@ public struct EnvironmentStore: Sendable {
     else {
       throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: temporary.path])
     }
-    _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
+    // On Linux, replacing needs a file to replace.
+    if FileManager.default.fileExists(atPath: url.path) {
+      _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
+    } else {
+      try FileManager.default.moveItem(at: temporary, to: url)
+    }
   }
 
   /// Sets `key` to `value` and saves.

@@ -2,6 +2,7 @@ import AlightUIInternalUI
 import Foundation
 import CoreGraphics
 import SwiftUI
+import Logging
 
 /// A saved account's avatar is read only from its existing local file
 /// cache. Never use the active account's transport to fetch another photo.
@@ -68,8 +69,11 @@ final class SavedAccountPictures {
     do {
       let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
       return await AttachmentImageDecoder.image(from: bytes, maxPixels: 120)
-    } catch {
+    } catch CocoaError.fileReadNoSuchFile {
       // iOS may evict cached downloads at any time.
+      return nil
+    } catch {
+      Logger(label: "harmony.account-picture").warning("cached account picture not read", metadata: ["error": "\(error)"])
       return nil
     }
   }

@@ -21,9 +21,9 @@ let quicSettings: [SwiftSetting] = languageSettings + [
   .enableExperimentalFeature("AnyAppleOSAvailability")
 ]
 
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 let package = Package(
   name: "HarmonyApp",
@@ -46,7 +46,7 @@ let package = Package(
     .package(path: "../../../infrastructure/cairn-external"),
     .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", from: "2.4.1"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
-    .package(path: "../Tools/ErrorHandling"),
+    .package(path: "../../../swift-packages/swallowed-error-check"),
     // Harmony Tunnel: Settings > Tunnel writes its credentials, and the Mac
     // app bundles its `harmony-tunnel` as the launch agent.
     .package(path: "../Tunnel"),

@@ -102,7 +102,7 @@ struct FilePreviewView: View {
       try loaded.write(to: url, options: .atomic)
       data = loaded
     } catch {
-      if !Task.isCancelled { failure = "Couldn't load the file: \(error)" }
+      if !Task.isCancelled { failure = "Couldn't load the file: \(explain(error))" }
     }
   }
 }

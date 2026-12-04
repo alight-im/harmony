@@ -23,18 +23,19 @@ struct ConversationTitleTests {
     print("Title endpoint selection", elapsed)
   }
 
-  @Test("automatic and requested titles reuse the endpoint that answered after failover")
-  func usesAnsweringEndpoint() async throws {
+  @Test("when the title model fails, automatic and requested titles come from the reply's model")
+  func titlesOnTheReplyModel() async throws {
+    let refused = ScriptedResponse.status(
+      403, body: #"{"type":"error","error":{"type":"permission_error","message":"unavailable"}}"#)
     let rig = try await WorkerRig(responses: [
-      .status(403, body: #"{"type":"error","error":{"type":"permission_error","message":"unavailable"}}"#),
-      .stream(AnthropicWire.answer("Answer on another endpoint")),
-      .stream(AnthropicWire.answer("Automatic title")),
-      .stream(AnthropicWire.answer("Requested title")),
+      .stream(AnthropicWire.answer("Routes map paths to handlers.")),
+      refused, .stream(AnthropicWire.answer("Automatic title")),
+      refused, .stream(AnthropicWire.answer("Requested title")),
     ])
     let route = BackgroundModelFallbackTests.background
     try await rig.harness.server.change { run in
       try await HarmonyRows(run).save(PreferencesRecord(
-        owner: Chat.owner, backgroundModel: route, updated: Chat.now()))
+        owner: Chat.owner, titleModel: route, updated: Chat.now()))
     }
     let titler = ConversationTitler(
       server: rig.harness.server, database: rig.harness.database, harness: rig.agent,
@@ -59,8 +60,8 @@ struct ConversationTitleTests {
       }
     }
     let bodies = await rig.provider.bodies
-    #expect(bodies.count == 4)
-    #expect(bodies.dropFirst().allSatisfy { $0.contains(route.model) })
+    try #require(bodies.count == 5)
+    #expect(bodies.map { $0.contains(route.model) } == [false, true, false, true, false])
     await rig.harness.close()
   }
 

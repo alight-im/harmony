@@ -14,9 +14,9 @@ let languageSettings: [SwiftSetting] = [
   .enableUpcomingFeature("MemberImportVisibility"),
 ]
 
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 let package = Package(
   name: "HarmonyServer",
@@ -53,7 +53,7 @@ let package = Package(
     .package(path: "../../../swift-packages/ai-sdk/openrouter"),
     .package(path: "../../../swift-packages/model-board"),
     .package(path: "../Plugins/HSR"),
-    .package(path: "../Tools/ErrorHandling"),
+    .package(path: "../../../swift-packages/swallowed-error-check"),
     .package(path: "../../../swift-packages/alight-delegation"),
     .package(path: "../../../swift-packages/alight-account"),
     // The live config client: settings that change while the server runs.

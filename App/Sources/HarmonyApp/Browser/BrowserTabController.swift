@@ -1,5 +1,6 @@
 import Foundation
 import HarmonyCore
+import Logging
 import Observation
 import WebKit
 
@@ -97,7 +98,7 @@ final class BrowserTabController: NSObject, PageRenderer, WKNavigationDelegate, 
   }
 
   func evaluate(_ source: String) async throws -> String {
-    guard signInHost == nil else { throw BrowserFailure("Sign-in pages cannot run agent scripts.") }
+    guard signInHost == nil else { throw BrowserFailure.signInPageScript }
     let result = try await webView.evaluateJavaScript(source, in: nil,
       contentWorld: WKContentWorld.world(name: "HarmonyAgent"))
     return result.map { String(describing: $0) } ?? "undefined"
@@ -181,7 +182,28 @@ final class BrowserTabController: NSObject, PageRenderer, WKNavigationDelegate, 
     isLoading = false
     updateNavigationState()
     if let urlError = error as? URLError, urlError.code == .cancelled { return }
-    failure = "The page could not load: \(error.localizedDescription)"
+    Logger(label: "harmony.browser").notice("page not loaded", metadata: ["error": "\((error as NSError).domain) \((error as NSError).code)"])
+    failure = Self.loadFailure(error)
+  }
+
+  /// Why a page did not load, and what to do about it. The log names only
+  /// the error's domain and code: its text can hold the page's address.
+  private static func loadFailure(_ error: any Error) -> String {
+    switch (error as? URLError)?.code {
+    case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+      "This device is offline. Check the connection, then reload the page."
+    case .timedOut:
+      "The site took too long to answer. Reload the page to try again."
+    case .cannotFindHost, .dnsLookupFailed:
+      "No site has this address. Check it for a typing mistake."
+    case .cannotConnectToHost:
+      "The site is not answering. Try again later."
+    case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
+         .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
+      "The site’s connection is not secure, so the page was not opened."
+    default:
+      "The page could not load. Reload it to try again."
+    }
   }
 
   private func updateNavigationState() {

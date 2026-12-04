@@ -75,7 +75,10 @@ final class SidebarKeyboardCapture {
         self.dropped = nil
         return
       }
-      guard let facade else { return }
+      guard let facade else {
+        Self.logger.debug("released with no keyboard held")
+        return
+      }
       // The real keyboard must be exactly where the snapshot is before they
       // swap, or the swap shows. Should anything have taken the focus away
       // meanwhile, the field gets it back while the keyboard is still

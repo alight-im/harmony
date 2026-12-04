@@ -34,6 +34,13 @@ final class HSRWasmtimeRunState {
     failure ?? wasmtimeError
   }
 
+  /// Throws what a callback failed at when the module went on and ended
+  /// normally: Swift's `print` ignores a refused write, so output that was
+  /// lost would otherwise look like a script that printed nothing.
+  func throwUnreportedFailure() throws {
+    if let failure { throw failure }
+  }
+
   /// The pointer Wasmtime hands back to the callbacks.
   var pointer: UnsafeMutableRawPointer { Unmanaged.passUnretained(self).toOpaque() }
 

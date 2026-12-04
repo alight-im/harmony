@@ -383,7 +383,8 @@ extension HarmonyConnection {
           switch record.state {
           case .queued, .answering: continue
           case .answered: return record.answer ?? LibrarianAnswer(summary: "", mentions: [])
-          case .failed: throw LibrarianAskError.failed(record.failure ?? "no reason was given")
+          case .failed:
+            throw record.failure.map { LibrarianAskError.librarianReported(reason: $0) } ?? LibrarianAskError.noReasonGiven
           }
         }
         return nil

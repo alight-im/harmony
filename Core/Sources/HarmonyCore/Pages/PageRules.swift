@@ -21,9 +21,9 @@ public enum PageRules {
   /// - Throws: ``PageRuleViolation`` for the first rule broken.
   public static func check(title: String, blocks: [PageBlock]) throws(PageRuleViolation) {
     let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { throw PageRuleViolation("a page needs a title") }
+    guard !trimmed.isEmpty else { throw PageRuleViolation.untitled }
     guard title.count <= maximumTitleLength else {
-      throw PageRuleViolation("a page title is at most \(maximumTitleLength) characters")
+      throw PageRuleViolation.titleTooLong
     }
     var seen = Set<String>()
     try check(blocks, depth: 1, seen: &seen)
@@ -31,15 +31,15 @@ public enum PageRules {
 
   private static func check(_ blocks: [PageBlock], depth: Int, seen: inout Set<String>) throws(PageRuleViolation) {
     guard depth <= maximumDepth else {
-      throw PageRuleViolation("blocks nest at most \(maximumDepth) levels deep")
+      throw PageRuleViolation.nestedTooDeep
     }
     for block in blocks {
       try check(block)
       guard seen.insert(block.id).inserted else {
-        throw PageRuleViolation("block id \"\(block.id)\" is used more than once")
+        throw PageRuleViolation.repeatedBlockID(block.id)
       }
       guard seen.count <= maximumBlocks else {
-        throw PageRuleViolation("a page holds at most \(maximumBlocks) blocks")
+        throw PageRuleViolation.tooManyBlocks
       }
       if let children = block.children { try check(children, depth: depth + 1, seen: &seen) }
     }
@@ -47,26 +47,25 @@ public enum PageRules {
 
   private static func check(_ block: PageBlock) throws(PageRuleViolation) {
     guard !block.id.isEmpty, block.id.count <= maximumBlockIDLength else {
-      throw PageRuleViolation("block id \"\(block.id)\" must be 1 to \(maximumBlockIDLength) characters")
+      throw PageRuleViolation.blockIDLength(block.id)
     }
-    let name = "block \"\(block.id)\" (\(block.kind.rawValue))"
     guard block.text.count <= maximumTextLength else {
-      throw PageRuleViolation("\(name) has more than \(maximumTextLength) characters of text")
+      throw PageRuleViolation.textTooLong(block: block.id, kind: block.kind)
     }
     if block.children != nil, !block.kind.holdsChildren {
-      throw PageRuleViolation("\(name) cannot hold child blocks")
+      throw PageRuleViolation.childrenNotHeld(block: block.id, kind: block.kind)
     }
     if block.checked != nil, block.kind != .todo {
-      throw PageRuleViolation("\(name) cannot be checked: only todo blocks can")
+      throw PageRuleViolation.checkedNonTodo(block: block.id, kind: block.kind)
     }
     if block.open != nil, block.kind != .toggle {
-      throw PageRuleViolation("\(name) cannot be open: only toggle blocks can")
+      throw PageRuleViolation.openNonToggle(block: block.id, kind: block.kind)
     }
     if block.kind == .divider, !block.text.isEmpty {
-      throw PageRuleViolation("\(name) has no text")
+      throw PageRuleViolation.textOnDivider(block: block.id, kind: block.kind)
     }
     if block.kind == .page, block.text.isEmpty || block.text.count > maximumPageIDLength {
-      throw PageRuleViolation("\(name) must name the page it links to")
+      throw PageRuleViolation.unnamedPageLink(block: block.id, kind: block.kind)
     }
   }
 }

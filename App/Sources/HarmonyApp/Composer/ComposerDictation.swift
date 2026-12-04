@@ -49,7 +49,7 @@
         isListening = true
         task = Self.recognitionTask(recognizer, request: request, owner: self, update: update)
       } catch {
-        failure = "Couldn't start dictation: \(error.localizedDescription)"
+        failure = "Couldn't start dictation: \(explain(error))"
         stop()
       }
     }
@@ -72,7 +72,7 @@
         let heard = result?.bestTranscription.formattedString
         let isFinal = result?.isFinal ?? false
         let failed = error.map { ($0 as NSError).code != 216 && ($0 as NSError).code != 301 } ?? false
-        let message = error?.localizedDescription
+        let message = failed ? error.map { explain($0) } : nil
         let ended = isFinal || error != nil
         Task { @MainActor [weak owner] in
           guard let owner else { return }
@@ -98,7 +98,7 @@
       do {
         try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       } catch {
-        failure = "Couldn't give the microphone back: \(error.localizedDescription)"
+        failure = "Couldn't give the microphone back: \(explain(error))"
       }
     }
 

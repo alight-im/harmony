@@ -50,7 +50,8 @@ struct SignIn: Sendable {
     do { account = try await alight.signIn(token).owner } catch {
       logger.notice("sign in refused", metadata: ["error": "\(error)", "by": "alight"])
       switch error {
-      case .starting, .unavailable, .token(.keysUnavailable): throw Self.unavailable
+      case .starting, .programsNotRecorded, .linkUnreadable, .linkNotWritten, .token(.keysUnavailable):
+        throw Self.unavailable
       case .unlinked, .token: throw Self.required
       }
     }

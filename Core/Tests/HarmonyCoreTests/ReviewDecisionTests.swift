@@ -56,7 +56,7 @@ struct ReviewDecisionTests {
   @Test func snapshotsKeepTheirLimitsAndPathRules() {
     var snapshot = Self.snapshot
     snapshot.files.append(ChangedFile(path: "../etc/passwd", status: .added, patch: nil))
-    #expect(throws: ReviewRefusal("The change names a path a review cannot use: ../etc/passwd")) {
+    #expect(throws: ReviewRefusal.unusablePath("../etc/passwd")) {
       try snapshot.validate()
     }
   }

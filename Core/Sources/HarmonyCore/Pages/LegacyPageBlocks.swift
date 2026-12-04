@@ -12,8 +12,18 @@ public enum LegacyPageBlocks {
   }
 
   /// Why a page's JSON could not be converted.
-  public struct Failure: Error, Sendable, CustomStringConvertible {
-    public var description: String
+  public enum Failure: Error, Sendable, CustomStringConvertible {
+    /// The stored text is not JSON; `parser` is what the parser said.
+    case invalidJSON(parser: String)
+    /// The converted blocks break a page rule.
+    case brokenRule(PageRuleViolation)
+
+    public var description: String {
+      switch self {
+      case .invalidJSON(let parser): "blocks are not valid JSON: \(parser)"
+      case .brokenRule(let violation): violation.description
+      }
+    }
   }
 
   /// Converts one page's `blocks` text.
@@ -26,7 +36,7 @@ public enum LegacyPageBlocks {
     do {
       value = try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
     } catch {
-      throw Failure(description: "blocks are not valid JSON: \(error.localizedDescription)")
+      throw Failure.invalidJSON(parser: error.localizedDescription)
     }
     if let array = value as? [Any], let blocks = typedJSONBlocks(array) {
       return Conversion(blocks: blocks, legacy: nil)

@@ -55,7 +55,7 @@ struct BackgroundAgentRow: View {
         _ = try await connection.stop(request)
         stopFailure = nil
       } catch {
-        stopFailure = "Stopping failed: \(error.localizedDescription)"
+        stopFailure = "Stopping failed: \(explain(error))"
       }
     }
   }

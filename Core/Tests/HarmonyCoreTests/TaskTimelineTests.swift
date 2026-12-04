@@ -5,8 +5,16 @@ import Testing
 
 @Suite("Private Bot conversations")
 struct TaskTimelineTests {
+  /// Puts `owner` on a paid plan, which the Chat Bot comes with.
+  private static func subscribe(_ owner: String, harness: SyncHarness) async throws {
+    try await harness.server.change { run in
+      try await HarmonyRows(run).save(AccountRecord(owner: owner, tier: "pro", created: 1))
+    }
+  }
+
   @Test func firstMessageAndDelegatedTaskArePrivateAndRunnable() async throws {
     let harness = try await SyncHarness()
+    try await Self.subscribe("personal", harness: harness)
     let personal = try await harness.replica("personal")
     let work = try await harness.replica("work")
     let send = SendMessage(command: "greet", conversation: BotRecord.chatConversationID,
@@ -52,6 +60,7 @@ struct TaskTimelineTests {
 
   @Test func historyPaginatesLongUnicodePostsAndKeepsAccountsSeparate() async throws {
     let harness = try await SyncHarness()
+    for owner in ["home", "office"] { try await Self.subscribe(owner, harness: harness) }
     let home = try await harness.replica("home")
     let office = try await harness.replica("office")
     let text = String(repeating: "☀️⛅🌧", count: 8_000)

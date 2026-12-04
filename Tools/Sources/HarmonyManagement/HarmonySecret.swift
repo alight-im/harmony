@@ -24,7 +24,7 @@ public struct HarmonySecret: Sendable, Hashable, Codable {
   /// The secret `text` names, by its variable or its ACS name.
   public static func named(_ text: String) throws -> HarmonySecret {
     guard let secret = all.first(where: { $0.variable == text || $0.name == text }) else {
-      throw HarmonySecretError.unknown(text)
+      throw HarmonySecretError.notAHarmonySecret(text)
     }
     return secret
   }

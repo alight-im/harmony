@@ -56,7 +56,7 @@ import Testing
     #expect(try BrowserRequest.read(row, window: window, now: 2) == command)
     #expect(throws: BrowserFailure.self) { try BrowserRequest.read(row, window: UUID().uuidString, now: 2) }
     #expect(throws: BrowserFailure.self) { try BrowserRequest.read(row, window: window, now: command.expires + 1) }
-    let refusal = try command.answer(.failure(BrowserFailure("Denied")), at: 2)
+    let refusal = try command.answer(.failure(BrowserFailure.answeredByBrowser("Denied")), at: 2)
     let result = AppDataRecord(owner: "a", app: refusal.app, key: refusal.key, value: refusal.value, updated: 2)
     #expect(throws: BrowserFailure.self) { try command.result(result) }
   }

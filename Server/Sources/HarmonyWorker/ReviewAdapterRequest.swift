@@ -33,16 +33,16 @@ struct ReviewAdapterRequest: Encodable, Sendable {
   ///   could not be read.
   static func answer<Answer: Decodable>(_ type: Answer.Type, inOutput output: String?) throws -> Answer {
     guard let output, let bytes = Data(base64Encoded: output) else {
-      throw ReviewRefusal("The computer answered something that is not an HSR answer: \(output?.prefix(200) ?? "nothing")")
+      throw ReviewRefusal.notAnHSRAnswer(beginning: String(output?.prefix(200) ?? "nothing"))
     }
     let answer: HostAnswer
     do { answer = try KtenDecoder().decode(HostAnswer.self, from: bytes) } catch {
-      throw ReviewRefusal("The computer's HSR answer could not be read: \(error)")
+      throw ReviewRefusal.hsrAnswerUnreadable(underlying: "\(error)")
     }
-    if let error = answer.error { throw ReviewRefusal(error) }
-    guard let payload = answer.payload else { throw ReviewRefusal("The adapter answered nothing.") }
+    if let error = answer.error { throw ReviewRefusal.adapterError(error) }
+    guard let payload = answer.payload else { throw ReviewRefusal.adapterAnsweredNothing }
     do { return try KtenDecoder().decode(Answer.self, from: payload) } catch {
-      throw ReviewRefusal("The adapter's answer could not be read as \(Answer.self): \(error)")
+      throw ReviewRefusal.adapterAnswerUnreadable(type: "\(Answer.self)", underlying: "\(error)")
     }
   }
 

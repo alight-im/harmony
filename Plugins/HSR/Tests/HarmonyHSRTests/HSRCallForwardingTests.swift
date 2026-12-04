@@ -58,7 +58,7 @@ struct HSRCallForwardingTests {
     let request = try HSRRemoteCall.request(
       plugin: "HSR", operation: "files.read", payload: try HSRWire.encode(["path": "Notes.md"]),
       appID: nil, on: "elsewhere")
-    #expect(throws: HSRPluginCallError.failed("This computer cannot send calls to machine elsewhere.")) {
+    #expect(throws: HSRPluginCallError.answeredWithError("This computer cannot send calls to machine elsewhere.")) {
       try HSRRemoteCall.payload(of: router.respond(to: request))
     }
   }

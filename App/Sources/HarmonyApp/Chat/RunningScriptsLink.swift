@@ -45,7 +45,7 @@ struct RunningScriptsLink: View {
     } catch is CancellationError {
       return  // The screen closed.
     } catch {
-      failure = "The scripts stopped updating: \(error.localizedDescription)"
+      failure = "The scripts stopped updating: \(explain(error))"
     }
   }
 }

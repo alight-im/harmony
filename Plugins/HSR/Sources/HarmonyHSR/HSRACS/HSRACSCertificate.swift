@@ -50,10 +50,27 @@ public struct HSRACSCertificatePage: Codable, Sendable, Equatable {
 }
 
 extension HSRACS {
-  /// Lists one page of claims for a project.
-  public static func certificates(in project: String, offset: Int = 0, limit: Int = 20,
-                                  region: String? = nil, on host: String? = nil) throws -> HSRACSCertificatePage {
-    try call("certificates.list", HSRACSRequest(region: region, project: project, limit: limit, offset: offset), on: host)
+  /// The options of `certificates`, set in any order:
+  /// `HSRACS.Certificates().offset(page.nextOffset ?? 0).limit(50)`.
+  public struct Certificates: HSRRequest, Equatable {
+    /// How many claims to skip: the previous page's `nextOffset`.
+    public var offset: Int = 0
+    /// At most this many claims.
+    public var limit: Int = 20
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// Lists one page of claims for a project:
+  /// `certificates(in: "web", HSRACS.Certificates().limit(50))`.
+  public static func certificates(
+    in project: String, _ page: Certificates = Certificates(), on host: String? = nil
+  ) throws -> HSRACSCertificatePage {
+    try call(
+      "certificates.list",
+      HSRACSRequest(region: page.region, project: project, limit: page.limit, offset: page.offset), on: host)
   }
 
   /// Retrieves a claim and its current status.
@@ -73,10 +90,13 @@ extension HSRACS {
   }
 
   /// Orders an automatically renewing certificate for the hostname.
-  public static func issueCertificate(for id: String, includingSubdomains: Bool = false,
-                                      region: String? = nil, on host: String? = nil) throws -> HSRACSCertificate {
-    try call(includingSubdomains ? "certificates.wildcard" : "certificates.issue",
-             HSRACSRequest(region: region, id: id), on: host)
+  public static func issueCertificate(for id: String, region: String? = nil, on host: String? = nil) throws -> HSRACSCertificate {
+    try call("certificates.issue", HSRACSRequest(region: region, id: id), on: host)
+  }
+
+  /// Orders an automatically renewing certificate for the hostname and its subdomains.
+  public static func issueWildcardCertificate(for id: String, region: String? = nil, on host: String? = nil) throws -> HSRACSCertificate {
+    try call("certificates.wildcard", HSRACSRequest(region: region, id: id), on: host)
   }
 
   /// Requests renewal now without changing the configured schedule.
@@ -84,9 +104,13 @@ extension HSRACS {
     try call("certificates.renew", HSRACSRequest(region: region, id: id), on: host)
   }
 
-  /// Enables or pauses automatic orders for an existing managed certificate.
-  public static func setAutomaticRenewal(_ enabled: Bool, for id: String, region: String? = nil,
-                                        on host: String? = nil) throws -> HSRACSCertificate {
-    try call(enabled ? "certificates.enable" : "certificates.pause", HSRACSRequest(region: region, id: id), on: host)
+  /// Enables automatic orders for an existing managed certificate.
+  public static func enableAutomaticRenewal(for id: String, region: String? = nil, on host: String? = nil) throws -> HSRACSCertificate {
+    try call("certificates.enable", HSRACSRequest(region: region, id: id), on: host)
+  }
+
+  /// Pauses automatic orders for an existing managed certificate.
+  public static func pauseAutomaticRenewal(for id: String, region: String? = nil, on host: String? = nil) throws -> HSRACSCertificate {
+    try call("certificates.pause", HSRACSRequest(region: region, id: id), on: host)
   }
 }

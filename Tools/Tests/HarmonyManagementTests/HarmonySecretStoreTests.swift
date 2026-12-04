@@ -129,8 +129,8 @@ struct HarmonySecretStoreTests {
   @Test func aKeyMustBeOneNonEmptyLine() async throws {
     let store = FakeACS([:]).store()
     let secret = try HarmonySecret.named("PARALLEL_API_KEY")
-    await #expect(throws: HarmonySecretError.invalidValue("is empty")) { try await store.add(secret, key: " ") }
-    await #expect(throws: HarmonySecretError.invalidValue("has more than one line")) {
+    await #expect(throws: HarmonySecretError.invalidValue(.empty)) { try await store.add(secret, key: " ") }
+    await #expect(throws: HarmonySecretError.invalidValue(.severalLines)) {
       try await store.add(secret, key: "a\nb")
     }
   }
@@ -177,7 +177,7 @@ struct HarmonySecretStoreTests {
   }
 
   @Test func onlyHarmonydsSecretsAreNamed() {
-    #expect(throws: HarmonySecretError.unknown("HARMONY_DATA_DIRECTORY")) {
+    #expect(throws: HarmonySecretError.notAHarmonySecret("HARMONY_DATA_DIRECTORY")) {
       try HarmonySecret.named("HARMONY_DATA_DIRECTORY")
     }
   }

@@ -131,7 +131,7 @@ struct TaskEditor: View {
           finished(saved)
         } catch is CancellationError {
           return
-        } catch { failure = "Couldn’t save changes. \(error)" }
+        } catch { failure = "Couldn’t save changes. \(explain(error))" }
       }
     }
   }

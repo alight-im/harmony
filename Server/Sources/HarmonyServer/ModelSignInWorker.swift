@@ -78,7 +78,7 @@ struct ModelSignInWorker: Sendable {
           nonce: pkce.nonce, hostID: hostID, agentName: "Harmony"
         ).absoluteString
     case .nvidiaNIM, .openRouter, .devin:
-      throw SignInFailure("\(request.provider.title) uses an API key instead of browser sign-in.")
+      throw SignInFailure.usesAPIKey(provider: request.provider.title)
     }
     next.state = .open
     try await rows.update(next)
@@ -88,7 +88,7 @@ struct ModelSignInWorker: Sendable {
   private func exchange(_ request: ModelLoginRequestRecord) async throws {
     guard let code = request.code, let verifier = request.verifier, let state = request.oauthState,
       request.returnedState == state
-    else { throw SignInFailure("The sign-in came back without its state. Try again.") }
+    else { throw SignInFailure.stateMissing }
     var exchanging = request
     exchanging.state = .exchanging
     try await rows.update(exchanging)
@@ -102,26 +102,26 @@ struct ModelSignInWorker: Sendable {
         code: code, state: state, verifier: verifier, redirect: request.redirect,
         transport: transport)
       guard let address = grant.email, !address.isEmpty else {
-        throw SignInFailure("Claude did not name the account.")
+        throw SignInFailure.accountNotNamed
       }
       email = address
     case .openai:
       guard let client = request.client, client != OpenAISignIn.registrationClient else {
-        throw SignInFailure("OpenAI did not issue a client id. Try again.")
+        throw SignInFailure.noClientID
       }
       grant = try await OpenAISignIn.exchange(
         code: code, client: client, verifier: verifier, redirect: request.redirect,
         transport: transport)
       guard let idToken = grant.idToken, let nonce = request.nonce else {
-        throw SignInFailure("OpenAI sent no ID token.")
+        throw SignInFailure.noIDToken
       }
       email = try await openAITokens.email(in: idToken, audience: client, nonce: nonce)
       let scopes = Set((grant.scope ?? "").split(separator: " ").map(String.init))
       guard scopes.contains(OpenAISignIn.directUse) else {
-        throw SignInFailure("This OpenAI plan cannot be used directly by apps.")
+        throw SignInFailure.planNotUsable
       }
     case .nvidiaNIM, .openRouter, .devin:
-      throw SignInFailure("\(request.provider.title) uses an API key instead of browser sign-in.")
+      throw SignInFailure.usesAPIKey(provider: request.provider.title)
     }
 
     let at = Int64(now().timeIntervalSince1970 * 1000)

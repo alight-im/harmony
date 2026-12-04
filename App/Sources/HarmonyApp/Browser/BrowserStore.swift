@@ -281,6 +281,6 @@ final class BrowserStore {
 
   func report(_ error: any Error) {
     Self.log.error("Browser operation ended", metadata: ["error": "\(error)"])
-    if !(error is CancellationError) { failure = "Browser operation failed. \(error)" }
+    if !(error is CancellationError) { failure = "Browser operation failed. \(explain(error))" }
   }
 }

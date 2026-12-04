@@ -1,5 +1,6 @@
 #if !os(WASI)
   import Foundation
+  import KwiftLog
 
   /// A file's bytes known to be valid UTF-8, with the offsets of its lines,
   /// so a search reads only the lines it reports.
@@ -26,6 +27,9 @@
             return true
           } catch {
             // Not text: the search skips the file, as it always has.
+            #log(.debug, "file skipped by the search: not UTF-8", in: "harmony.hsr.search") {
+              "error" => "\(error)"
+            }
             return false
           }
         }

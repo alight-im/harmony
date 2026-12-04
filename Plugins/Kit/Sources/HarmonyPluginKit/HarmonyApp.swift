@@ -45,14 +45,14 @@ public enum HarmonyApp {
   public static func forget(_ call: String) { answers.removeValue(forKey: call) }
 
   static func receive(call: String, answer: Data?, error: String?) {
-    if let error { answers[call] = .failure(.failed(error)); return }
+    if let error { answers[call] = .failure(.answeredWithError(error)); return }
     guard let answer else { answers[call] = .failure(.emptyResponse); return }
     do {
       answers[call] = .success(try HSRRemoteCall.payload(of: answer))
     } catch let failure as HSRPluginCallError {
       answers[call] = .failure(failure)
     } catch {
-      answers[call] = .failure(.failed("\(error)"))
+      answers[call] = .failure(.answeredWithError("\(error)"))
     }
   }
 }

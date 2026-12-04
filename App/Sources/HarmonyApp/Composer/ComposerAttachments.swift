@@ -67,7 +67,7 @@ final class ComposerAttachments {
       Self.logger.warning(
         "attachment upload failed",
         metadata: ["file": "\(id)", "filename": "\(item.filename)", "error": "\(error)"])
-      uploads[id] = .failed("\(error)")
+      uploads[id] = .failed(explain(error))
     }
   }
 

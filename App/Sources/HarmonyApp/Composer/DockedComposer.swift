@@ -158,7 +158,7 @@ struct DockedComposer: View {
       // Focus changed again before the bar opened: the next run decides.
       return
     } catch {
-      showBanner(.error("Composer focus wait failed: \(error)"))
+      showBanner(.error("Composer focus wait failed: \(explain(error))"))
       return
     }
     #if os(iOS) && DEBUG
@@ -276,7 +276,7 @@ struct DockedComposer: View {
         attachments.add(dropped)
         for file in files { try file.discard() }
       } catch {
-        showBanner(.error("Attaching failed: \(error.localizedDescription)"))
+        showBanner(.error("Attaching failed: \(explain(error))"))
       }
     }
   }
@@ -382,7 +382,7 @@ private struct SendTasks: ViewModifier {
           uploaded = try await ComposerAttachments.records(for: outgoing.attachments, through: files)
         } catch {
           guard !Task.isCancelled else { return }
-          showBanner(.error("Couldn't upload the files: \(error)"))
+          showBanner(.error("Couldn't upload the files: \(explain(error))"))
           if text.isEmpty { text = outgoing.text }
           attachments.restore(outgoing.attachments)
           sending = nil

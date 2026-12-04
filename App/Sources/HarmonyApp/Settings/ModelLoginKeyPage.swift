@@ -107,7 +107,7 @@ struct ModelLoginKeyPage: View {
             at: Int64(Date().timeIntervalSince1970 * 1000)))
         onSaved()
       } catch {
-        showBanner(.error("Couldn't add \(provider.title): \(error.localizedDescription)"))
+        showBanner(.error("Couldn't add \(provider.title): \(explain(error))"))
       }
       isSaving = false
     }

@@ -69,32 +69,32 @@ public struct TimerSchedule: Codable, Sendable, Equatable {
   ///
   /// - Throws: ``TimerScheduleError`` naming what is wrong.
   public func validate() throws(TimerScheduleError) {
-    guard TimeZone(identifier: timeZone) != nil else { throw TimerScheduleError("unknown time zone \(timeZone)") }
+    guard TimeZone(identifier: timeZone) != nil else { throw TimerScheduleError.unknownTimeZone(timeZone) }
     switch kind {
     case .once:
-      guard at != nil else { throw TimerScheduleError("a once schedule needs at") }
+      guard at != nil else { throw TimerScheduleError.onceWithoutTime }
       guard every == nil, start == nil, hour == nil, minute == nil, weekdays == nil else {
-        throw TimerScheduleError("a once schedule has only at")
+        throw TimerScheduleError.onceWithOtherFields
       }
     case .interval:
       guard let every, Self.intervalMinutes.contains(every) else {
-        throw TimerScheduleError("every must be \(Self.intervalMinutes.lowerBound) to \(Self.intervalMinutes.upperBound) minutes")
+        throw TimerScheduleError.intervalOutOfRange
       }
-      guard start != nil else { throw TimerScheduleError("an interval schedule needs start") }
+      guard start != nil else { throw TimerScheduleError.intervalWithoutStart }
       guard at == nil, hour == nil, minute == nil, weekdays == nil else {
-        throw TimerScheduleError("an interval schedule has only every and start")
+        throw TimerScheduleError.intervalWithOtherFields
       }
     case .daily, .weekly:
       guard let hour, (0...23).contains(hour), let minute, (0...59).contains(minute) else {
-        throw TimerScheduleError("hour must be 0 to 23 and minute 0 to 59")
+        throw TimerScheduleError.timeOfDayOutOfRange
       }
-      guard at == nil, every == nil, start == nil else { throw TimerScheduleError("a \(kind.rawValue) schedule has only hour and minute") }
+      guard at == nil, every == nil, start == nil else { throw TimerScheduleError.timeOfDayWithOtherFields(kind) }
       if kind == .weekly {
         guard let weekdays, !weekdays.isEmpty, weekdays.allSatisfy((1...7).contains) else {
-          throw TimerScheduleError("weekdays must hold days from 1 (Monday) to 7 (Sunday)")
+          throw TimerScheduleError.weekdaysOutOfRange
         }
       } else if weekdays != nil {
-        throw TimerScheduleError("a daily schedule has no weekdays")
+        throw TimerScheduleError.dailyWithWeekdays
       }
     }
   }
@@ -148,7 +148,31 @@ public struct TimerSchedule: Codable, Sendable, Equatable {
 }
 
 /// Why a schedule is refused.
-public struct TimerScheduleError: Error, Sendable, Equatable, CustomStringConvertible {
-  public var description: String
-  public init(_ description: String) { self.description = description }
+public enum TimerScheduleError: Error, Sendable, Equatable, CustomStringConvertible {
+  case unknownTimeZone(String)
+  case onceWithoutTime
+  case onceWithOtherFields
+  case intervalOutOfRange
+  case intervalWithoutStart
+  case intervalWithOtherFields
+  case timeOfDayOutOfRange
+  case timeOfDayWithOtherFields(TimerSchedule.Kind)
+  case weekdaysOutOfRange
+  case dailyWithWeekdays
+
+  public var description: String {
+    switch self {
+    case .unknownTimeZone(let zone): "unknown time zone \(zone)"
+    case .onceWithoutTime: "a once schedule needs at"
+    case .onceWithOtherFields: "a once schedule has only at"
+    case .intervalOutOfRange:
+      "every must be \(TimerSchedule.intervalMinutes.lowerBound) to \(TimerSchedule.intervalMinutes.upperBound) minutes"
+    case .intervalWithoutStart: "an interval schedule needs start"
+    case .intervalWithOtherFields: "an interval schedule has only every and start"
+    case .timeOfDayOutOfRange: "hour must be 0 to 23 and minute 0 to 59"
+    case .timeOfDayWithOtherFields(let kind): "a \(kind.rawValue) schedule has only hour and minute"
+    case .weekdaysOutOfRange: "weekdays must hold days from 1 (Monday) to 7 (Sunday)"
+    case .dailyWithWeekdays: "a daily schedule has no weekdays"
+    }
+  }
 }

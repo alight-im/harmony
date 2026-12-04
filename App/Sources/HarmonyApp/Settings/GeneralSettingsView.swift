@@ -68,7 +68,7 @@ struct GeneralSettingsView: View {
       app.preferences.dismissFailure()
       await edit.apply(to: app.preferences)
       if let failure = app.preferences.failure {
-        showBanner(.error("Couldn't change automatic Work sync: \(failure.localizedDescription)"))
+        showBanner(.error("Couldn't change automatic Work sync: \(explanation(of: failure))"))
         app.preferences.dismissFailure()
       }
       pendingSyncChoice = nil

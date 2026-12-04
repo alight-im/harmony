@@ -20,9 +20,9 @@ let quicSettings: [SwiftSetting] = languageSettings + [
   .enableExperimentalFeature("AnyAppleOSAvailability")
 ]
 
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 let package = Package(
   name: "HarmonyCore",
@@ -41,7 +41,7 @@ let package = Package(
     .package(path: "../../../swift-packages/model-board"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
     .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0" ..< "6.0.0"),
-    .package(path: "../Tools/ErrorHandling"),
+    .package(path: "../../../swift-packages/swallowed-error-check"),
   ],
   targets: [
     .target(

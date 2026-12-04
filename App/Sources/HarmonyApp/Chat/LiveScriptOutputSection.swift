@@ -67,7 +67,7 @@ struct LiveScriptOutputSection: View {
     } catch is CancellationError {
       return  // The page closed.
     } catch {
-      failure = "The output stopped updating: \(error.localizedDescription)"
+      failure = "The output stopped updating: \(explain(error))"
     }
   }
 

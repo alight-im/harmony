@@ -23,7 +23,7 @@ struct TunnelQRScanner: UIViewControllerRepresentable {
             try scanner.startScanning()
         } catch {
             // Reported after this view update, which may not change state.
-            let reason = "\(error)"
+            let reason = explain(error)
             Task { failed(reason) }
         }
         return scanner

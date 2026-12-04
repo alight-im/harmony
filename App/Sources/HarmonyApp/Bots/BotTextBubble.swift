@@ -2,6 +2,7 @@ import Foundation
 import HarmonyClient
 import HarmonyCore
 import SwiftUI
+import Logging
 
 /// One text from the Bot: a soft grey bubble with inline formatting.
 struct BotTextBubble: View {
@@ -26,6 +27,8 @@ struct BotTextBubble: View {
         markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
     } catch {
       // Not Markdown the parser takes: the Bot's words stand as written.
+      Logger(label: "harmony.bot-text")
+        .debug("text shown as written", metadata: ["code": "\((error as NSError).code)"])
       return AttributedString(text)
     }
   }

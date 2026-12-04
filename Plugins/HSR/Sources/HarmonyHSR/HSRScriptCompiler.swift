@@ -1,5 +1,6 @@
 #if os(macOS) || os(Linux)
 import Foundation
+import KwiftLog
 
 /// Compiles only the submitted Swift script with SwiftPM's debug settings.
 /// The HSR SDK source is copied to the cache once and SwiftPM keeps its object
@@ -122,21 +123,17 @@ public actor HSRScriptCompiler {
         _ = try await compile(Self.placeholderSource, timeoutSeconds: timeoutSeconds)
       }
       // Under the build slot: two scripts needing the same module build it once.
-      var extra = HSRScriptExtraModules()
-      var folders: [String: URL] = [:]
-      await acquireBuildSlot()
-      do {
+      let extra = try await withPackage(timeoutSeconds: timeoutSeconds) {
+        var extra = HSRScriptExtraModules()
+        var folders: [String: URL] = [:]
         for module in appModules {
           let built = try await appModule(
             module, dependencies: module.dependencies.compactMap { folders[$0] }, timeoutSeconds: timeoutSeconds)
           folders[module.moduleName] = built.folder
           extra.add(built)
         }
-      } catch {
-        releaseBuildSlot()
-        throw error
+        return extra
       }
-      releaseBuildSlot()
       guard let direct = try directBuild(source: source, extra: extra) else { throw HSRScriptCompilerError.appModulesNeedSDK }
       let work = store.appending(path: "\(key).\(UUID().uuidString).work", directoryHint: .isDirectory)
       let main = work.appending(path: "main.swift")
@@ -169,8 +166,19 @@ public actor HSRScriptCompiler {
       return try publish(work: work, wasm: wasm, swift: swift, source: source)
     }
 
-    await acquireBuildSlot()
-    defer { releaseBuildSlot() }
+    return try await withPackage(timeoutSeconds: timeoutSeconds) {
+      try await buildPackage(
+        source: source, stamp: stamp, key: key, store: store, wasm: wasm, swift: swift, timeoutSeconds: timeoutSeconds)
+    }
+  }
+
+  /// Builds a script through the script package, or straight against its
+  /// modules when another compiler prepared them meanwhile. Only under
+  /// ``withPackage(timeoutSeconds:_:)``: it rewrites the package's `main.swift`.
+  private func buildPackage(
+    source: String, stamp: String, key: String, store: URL, wasm: URL, swift: URL, timeoutSeconds: Int64
+  ) async throws -> Data {
+    let baseReady = buildDirectory.appending(path: "base-ready")
     // A concurrent direct build may have published this module meanwhile.
     if let cached = Self.cachedModule(wasm: wasm, swift: swift, source: source) { return cached }
     if Self.stampIsReady(baseReady), let direct = try directBuild(source: source) {
@@ -242,6 +250,10 @@ public actor HSRScriptCompiler {
       let bytes = try Data(contentsOf: wasm)
       return bytes.count <= HSRWasmModule.maximumModuleBytes ? bytes : nil
     } catch {
+      #log(.warning, "cached script module not read; it is built again", in: "harmony.hsr.scripts") {
+        "file" => wasm.lastPathComponent
+        "error" => error
+      }
       return nil
     }
   }
@@ -252,6 +264,9 @@ public actor HSRScriptCompiler {
       guard FileManager.default.fileExists(atPath: baseReady.path(percentEncoded: false)) else { return false }
       return try String(contentsOf: baseReady, encoding: .utf8) == buildStamp
     } catch {
+      #log(.warning, "script base stamp not read; the base is built again", in: "harmony.hsr.scripts") {
+        "error" => error
+      }
       return false
     }
   }
@@ -656,6 +671,22 @@ public actor HSRScriptCompiler {
     return changed
   }
 
+  /// Runs `body` while nothing else builds in the script package: no other
+  /// script of this compiler, and no other compiler on this computer.
+  private func withPackage<Result>(timeoutSeconds: Int64, _ body: () async throws -> Result) async throws -> Result {
+    await acquireBuildSlot()
+    defer { releaseBuildSlot() }
+    let lock = try await HSRScriptPackageLock(folder: packageDirectory, timeoutSeconds: timeoutSeconds)
+    let result: Result
+    do {
+      result = try await body()
+    } catch {
+      throw HSRCleanup.error(after: error, doing: "releasing the script package") { try lock.release() }
+    }
+    try lock.release()
+    return result
+  }
+
   private func acquireBuildSlot() async {
     if building {
       await withCheckedContinuation { waiters.append($0) }
@@ -746,6 +777,8 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
   case moduleTooLarge(Int)
   case swiftLookupFailed(String)
   case appModulesNeedSDK
+  /// The system refused the script package's lock, with this `errno`.
+  case packageNotLocked(Int32)
 
   public var errorDescription: String? {
     switch self {
@@ -760,6 +793,9 @@ public enum HSRScriptCompilerError: Error, Equatable, Sendable, LocalizedError {
     case .moduleMissing: "SwiftPM built successfully but did not produce a WebAssembly script."
     case .moduleTooLarge(let size): "The compiled Swift module is too large (\(size) bytes)."
     case .swiftLookupFailed(let reason): "Harmony could not look for the Swift toolchain: \(reason)"
+    case .packageNotLocked(let code):
+      "Harmony could not reserve its script build folder: \(String(cString: strerror(code))). "
+        + "Check that its cache folder can be written, then run the script again."
     case .appModulesNeedSDK:
       "App modules need the swift-\(HSRScriptCompiler.swiftVersion)-RELEASE_wasm SDK and the prepared script package."
     }

@@ -33,7 +33,7 @@ struct PagesTypedBlocksMigration: DatabaseMigration {
         do {
           try PageRules.check(title: title, blocks: conversion.blocks)
         } catch {
-          throw LegacyPageBlocks.Failure(description: error.description)
+          throw LegacyPageBlocks.Failure.brokenRule(error)
         }
         var fields = row.fields.filter { !["blocks", "version", "changedBy", "legacyBlocks"].contains($0.name) }
         fields.append(DocumentField("blocks", try ValueEncoder().encode(conversion.blocks)))

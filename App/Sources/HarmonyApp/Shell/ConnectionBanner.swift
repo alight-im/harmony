@@ -23,7 +23,7 @@ struct ConnectionBanner: View {
       }
       if let failure = model.list.failure {
         AlightBannerCard(
-          text: Self.message(for: failure), systemImage: "exclamationmark.triangle", tint: .red,
+          text: explanation(of: failure), systemImage: "exclamationmark.triangle", tint: .red,
           onClose: { model.list.dismissFailure() }
         )
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -37,10 +37,5 @@ struct ConnectionBanner: View {
   private var status: ConnectionStatus? {
     guard showStatus else { return nil }
     return ConnectionStatus.make(for: model.connectionState, isSynced: model.list.isSynced)
-  }
-
-  private static func message(for error: any Error) -> String {
-    if let error = error as? HarmonyError { return "\(error)" }
-    return error.localizedDescription
   }
 }

@@ -13,7 +13,7 @@ struct LibraryScreen: View {
 
   var body: some View {
     LibraryContent(library: app.library)
-      .errorBanner(app.library.failure.map { "Couldn't load the library: \($0.localizedDescription)" })
+      .errorBanner(app.library.failure.map { "Couldn't load the library: \(explanation(of: $0))" })
   }
 }
 
@@ -193,7 +193,7 @@ private struct LibraryContent: View {
           return
         }
       } catch {
-        showBanner(.error("Couldn't open the chat: \(error.localizedDescription)"))
+        showBanner(.error("Couldn't open the chat: \(explain(error))"))
       }
     }
   }

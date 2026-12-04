@@ -122,7 +122,7 @@ final class WasmAppHost {
   private func send(_ message: PluginInbound) {
     let data: Data
     do { data = try PluginCodec.encode(message) } catch {
-      fail("A message for the app could not be encoded: \(error)")
+      fail("A message for the app could not be encoded: \(explain(error))")
       return
     }
     Task {
@@ -135,7 +135,7 @@ final class WasmAppHost {
         }
       } catch {
         let detail = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
-        fail("The app did not take a message: \(detail ?? error.localizedDescription)")
+        fail("The app did not take a message: \(detail ?? explain(error))")
       }
     }
   }
@@ -159,7 +159,7 @@ final class WasmAppHost {
       } catch {
         // The app and this host disagree on the message format: nothing it
         // sends can show, so say so instead of spinning.
-        fail("A message from the app could not be decoded (\(data.count) bytes): \(error)")
+        fail("A message from the app could not be decoded (\(data.count) bytes): \(explain(error))")
       }
     case "print":
       append(fields["text"] as? String ?? "")
@@ -190,7 +190,7 @@ final class WasmAppHost {
     case .deletePage(let id):
       guard let connection else { return }
       Task {
-        do { try await connection.deletePage(PageTarget(page: id)) } catch { append("Deleting a page failed: \(error.localizedDescription)") }
+        do { try await connection.deletePage(PageTarget(page: id)) } catch { append("Deleting a page failed: \(explain(error))") }
       }
     case .saveAppData(let value):
       saveAppData(value)
@@ -225,7 +225,7 @@ final class WasmAppHost {
     } catch is CancellationError {
       return  // The screen closed.
     } catch {
-      append("The machines stopped syncing: \(error.localizedDescription)")
+      append("The machines stopped syncing: \(explain(error))")
     }
   }
 
@@ -243,7 +243,7 @@ final class WasmAppHost {
           now: { Minter.system.now() })
         send(.callAnswer(call: call, answer: answer, error: nil))
       } catch {
-        send(.callAnswer(call: call, answer: nil, error: error.localizedDescription))
+        send(.callAnswer(call: call, answer: nil, error: explain(error)))
       }
     }
   }
@@ -280,7 +280,7 @@ final class WasmAppHost {
       // The screen closed before the deadline.
       return
     } catch {
-      fail("Waiting for the app to start failed: \(error)")
+      fail("Waiting for the app to start failed: \(explain(error))")
       return
     }
     guard status == .loading else { return }
@@ -298,7 +298,7 @@ final class WasmAppHost {
     } catch is CancellationError {
       return  // The screen closed.
     } catch {
-      append("The pages stopped syncing: \(error.localizedDescription)")
+      append("The pages stopped syncing: \(explain(error))")
     }
   }
 
@@ -312,7 +312,7 @@ final class WasmAppHost {
     } catch is CancellationError {
       return  // The screen closed.
     } catch {
-      append("The app's data stopped syncing: \(error.localizedDescription)")
+      append("The app's data stopped syncing: \(explain(error))")
     }
   }
 
@@ -323,14 +323,14 @@ final class WasmAppHost {
     do {
       blocks = try page.blocks.map(PageBlock.init(plugin:))
     } catch {
-      append("Saving a page failed: \(error)")
+      append("Saving a page failed: \(explain(error))")
       return
     }
     let save = PageSave(
       page: page.id, parent: page.parent, title: page.title, icon: page.icon, section: record?.section, blocks: blocks,
       order: page.order, project: record?.project, at: Minter.system.now())
     Task {
-      do { try await connection.savePage(save) } catch { append("Saving a page failed: \(error.localizedDescription)") }
+      do { try await connection.savePage(save) } catch { append("Saving a page failed: \(explain(error))") }
     }
   }
 
@@ -339,7 +339,7 @@ final class WasmAppHost {
     let save = AppDataSave(app: appID, key: value.key, value: value.value, at: value.updated)
     Task {
       do { try await connection.saveAppData(save) }
-      catch { append("Saving app data failed: \(error.localizedDescription)") }
+      catch { append("Saving app data failed: \(explain(error))") }
     }
   }
 
@@ -347,7 +347,7 @@ final class WasmAppHost {
     guard let connection else { return }
     Task {
       do { try await connection.deleteAppData(AppDataTarget(app: appID, key: key)) }
-      catch { append("Deleting app data failed: \(error.localizedDescription)") }
+      catch { append("Deleting app data failed: \(explain(error))") }
     }
   }
 

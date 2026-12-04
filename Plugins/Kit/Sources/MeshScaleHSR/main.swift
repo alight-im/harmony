@@ -4,7 +4,7 @@ import HarmonyHSR
 // MeshScale's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): controls
 // the `meshscale` command line for the `HSRMeshScale` script module, run as
 // host processes. Credentials ride in the process's environment
-// (`MESH_ADMIN_TOKEN` and friends), never in its argument list, so they do
+// (`MESH_SETUP_KEY` and friends), never in its argument list, so they do
 // not appear in the host's process list.
 HarmonyHSRPlugin.run { request in
   let input = try HSRWire.decode(HSRMeshScaleRequest.self, from: request.payload)
@@ -27,7 +27,6 @@ enum MeshScaleCommands {
     var environment: [String: String] = [:]
     if let setupKey = request.setupKey { environment["MESH_SETUP_KEY"] = setupKey }
     if let tcsToken = request.tcsToken { environment["MESH_TCS_TOKEN"] = tcsToken }
-    if let adminToken = request.adminToken { environment["MESH_ADMIN_TOKEN"] = adminToken }
     if let management = request.management { environment["MESH_MANAGEMENT"] = management }
     if let secret = request.secret { environment["MESH_FED_SECRET"] = secret }
 

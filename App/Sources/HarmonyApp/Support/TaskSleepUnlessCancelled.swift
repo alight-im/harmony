@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 
 extension Task where Success == Never, Failure == Never {
   /// Sleeps for `duration` and answers whether it ran out.
@@ -15,7 +16,10 @@ extension Task where Success == Never, Failure == Never {
     do {
       try await sleep(for: duration)
       return true
+    } catch is CancellationError {
+      return false
     } catch {
+      Logger(label: "harmony.sleep").error("sleep stopped early", metadata: ["error": "\(error)"])
       return false
     }
   }

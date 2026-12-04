@@ -58,7 +58,7 @@ final class AppsLibrary {
     } catch is CancellationError {
       Self.logger.info("apps stopped: cancelled")
     } catch {
-      failure = "Couldn't load Apps: \(error)"
+      failure = "Couldn't load Apps: \(explain(error))"
       Self.logger.warning("apps ended", metadata: ["error": "\(error)"])
     }
   }
@@ -132,7 +132,7 @@ final class AppsLibrary {
         try await operation(connection, at)
         failure = nil
       } catch {
-        failure = "Couldn't \(what): \(error)"
+        failure = "Couldn't \(what): \(explain(error))"
         Self.logger.warning("app change failed", metadata: ["change": "\(what)", "error": "\(error)"])
       }
     }

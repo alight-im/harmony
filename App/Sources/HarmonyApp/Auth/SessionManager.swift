@@ -85,7 +85,7 @@ final class SessionManager {
           return
         }
       } catch {
-        Self.logger.notice("Could not verify the saved account selection")
+        Self.logger.notice("Could not verify the saved account selection", metadata: ["error": "\(error.localizedDescription)"])
       }
     }
     select(profile)
@@ -190,6 +190,7 @@ final class SessionManager {
       remembered.revoke(request, binding: binding)
       linkFailure = .rejected
     default:
+      Self.logger.debug("account link will be retried", metadata: ["error": "\(error.localizedDescription)"])
       linkFailure = .unavailable
     }
   }
@@ -197,7 +198,8 @@ final class SessionManager {
   /// A network failure has no authority to unlock a different local account.
   private func keepLocal(_ user: HarmonyUser, after error: any Error) -> Bool {
     switch error {
-    case AccountOwnerLookupError.unavailable, SessionError.account(.unavailable),
+    case AccountOwnerLookupError.unreachable, AccountOwnerLookupError.verifierUpdating,
+         AccountOwnerLookupError.serverAnswered, SessionError.account(.unavailable),
          SessionError.account(.rateLimited), SessionError.account(.cancelled): break
     case SessionError.account(.sessionFailed(let status, _)) where status >= 500: break
     default: return false
@@ -207,7 +209,7 @@ final class SessionManager {
       return try account.localBinding(for: profile) == verifiedBinding
         && remembered.owner(for: user.request, binding: verifiedBinding) == user.id
     } catch {
-      Self.logger.notice("Could not verify local account selection")
+      Self.logger.notice("Could not verify local account selection", metadata: ["error": "\(error.localizedDescription)"])
       return false
     }
   }

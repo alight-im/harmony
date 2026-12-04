@@ -68,7 +68,7 @@ struct ConversationTasksSheet: View {
         } catch is CancellationError {
           return  // The sheet closed.
         } catch {
-          failure = "The scripts stopped updating: \(error.localizedDescription)"
+          failure = "The scripts stopped updating: \(explain(error))"
         }
       }
       .task(id: conversation) {
@@ -77,7 +77,7 @@ struct ConversationTasksSheet: View {
         } catch is CancellationError {
           return  // The sheet closed.
         } catch {
-          failure = "The sub-agents stopped updating: \(error.localizedDescription)"
+          failure = "The sub-agents stopped updating: \(explain(error))"
         }
       }
   }

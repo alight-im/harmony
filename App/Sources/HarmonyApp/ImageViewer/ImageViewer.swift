@@ -127,7 +127,7 @@ struct ImageViewer: View {
       try await PhotoLibrarySaver.save(try await bytes())
       saved += 1
     } catch {
-      failure = "Couldn't save \(image.filename) to Photos: \(error.localizedDescription)"
+      failure = "Couldn't save \(image.filename) to Photos: \(explain(error))"
     }
   }
 

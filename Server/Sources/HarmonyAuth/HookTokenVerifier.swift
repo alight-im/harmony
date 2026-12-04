@@ -48,7 +48,7 @@ public actor HookTokenVerifier {
     let unverified = try DelegationToken.unverifiedClaims(of: token)
     if keys[unverified.keyID] == nil { try await refresh() }
     let claims = try DelegationToken.verify(token, audience: "harmony", keys: keys, now: now())
-    guard let origins = callers[claims.actor] else { throw HookTokenRefusal("\(claims.actor) is not a registered hook caller") }
+    guard let origins = callers[claims.actor] else { throw HookTokenRefusal.unregisteredCaller(claims.actor) }
     return (claims, origins)
   }
 
@@ -62,14 +62,24 @@ public actor HookTokenVerifier {
   public static let download: @Sendable (URL) async throws -> String = { url in
     let (data, response) = try await URLSession.shared.data(from: url)
     guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-      throw HookTokenRefusal("the delegation keys did not download from \(url)")
+      throw HookTokenRefusal.keysNotDownloaded(from: url, status: (response as? HTTPURLResponse)?.statusCode)
     }
     return String(decoding: data, as: UTF8.self)
   }
 }
 
 /// Why a hook token was refused.
-public struct HookTokenRefusal: Error, Sendable, CustomStringConvertible {
-  public var description: String
-  public init(_ description: String) { self.description = description }
+public enum HookTokenRefusal: Error, Sendable, CustomStringConvertible {
+  /// The token's actor is not one of the configured hook callers.
+  case unregisteredCaller(String)
+  /// The delegation keys did not download.
+  case keysNotDownloaded(from: URL, status: Int?)
+
+  public var description: String {
+    switch self {
+    case .unregisteredCaller(let actor): "\(actor) is not a registered hook caller"
+    case .keysNotDownloaded(let url, let status):
+      "the delegation keys did not download from \(url) (status \(status.map(String.init) ?? "none"))"
+    }
+  }
 }

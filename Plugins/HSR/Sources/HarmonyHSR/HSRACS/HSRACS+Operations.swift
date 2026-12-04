@@ -31,12 +31,30 @@ extension HSRACS {
     try call("rollouts.deploy", HSRACSRequest(region: region, name: component, version: release, machines: machines), on: host)
   }
 
-  /// Reads a bounded page of group/stream events. Pass the previous
-  /// page's next cursor as after to continue without repeating events.
+  /// The options of `logPage`, set in any order:
+  /// `HSRACS.LogPage().after(page.next).filter("error")`.
+  public struct LogPage: HSRRequest, Equatable {
+    /// The previous page's `next` cursor, to read on from it.
+    public var after: Int?
+    /// At most this many events.
+    public var limit: Int = 20
+    /// Only the events containing this, ignoring case.
+    public var filter: String?
+    /// The region; the computer's default control plane when nil.
+    public var region: String?
+
+    public init() {}
+  }
+
+  /// Reads a bounded page of group/stream events. Pass the previous page's
+  /// `next` cursor as `after` to continue without repeating events:
+  /// `logPage("instances/id", HSRACS.LogPage().after(cursor))`.
   public static func logPage(
-    _ stream: String, after: Int? = nil, limit: Int = 20, filter: String? = nil,
-    region: String? = nil, on machine: String? = nil
+    _ stream: String, _ page: LogPage = LogPage(), on machine: String? = nil
   ) throws -> HSRACSLogPage {
-    try call("logs.page", HSRACSRequest(region: region, limit: limit, stream: stream, filter: filter, after: after), on: machine)
+    try call(
+      "logs.page",
+      HSRACSRequest(region: page.region, limit: page.limit, stream: stream, filter: page.filter, after: page.after),
+      on: machine)
   }
 }

@@ -78,7 +78,7 @@ struct MemoryContent: View {
       if !targets.isEmpty { deletingPages = [] }
     }
     .navigationTitle("Memory")
-    .errorBanner(model.failure.map { "Couldn't load your memory: \($0.localizedDescription)" })
+    .errorBanner(model.failure.map { "Couldn't load your memory: \(explanation(of: $0))" })
   }
 
   // MARK: - Document

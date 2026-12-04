@@ -4,10 +4,19 @@ import Foundation
 /// secret's value.
 public enum HarmonySecretError: Error, Equatable, LocalizedError {
   /// The name is not one of harmonyd's secrets.
-  case unknown(String)
+  case notAHarmonySecret(String)
+
+  /// What is wrong with a key to add.
+  public enum KeyProblem: Equatable, Sendable {
+    case empty
+    case severalLines
+    /// The named secret's list would exceed what ACS allows.
+    case listTooLong(String)
+  }
+
   /// The key given is empty, more than one line, or makes the list longer
   /// than ACS allows.
-  case invalidValue(String)
+  case invalidValue(KeyProblem)
   /// ACS has no secret of that name.
   case notSet(String)
   /// The secret is disabled in ACS, so its keys cannot be read or changed.
@@ -31,10 +40,14 @@ public enum HarmonySecretError: Error, Equatable, LocalizedError {
 
   public var errorDescription: String? {
     switch self {
-    case .unknown(let text):
+    case .notAHarmonySecret(let text):
       "\(text) is not one of harmonyd's secrets: \(HarmonySecret.all.map(\.variable).joined(separator: ", "))."
-    case .invalidValue(let why):
-      "The key \(why)."
+    case .invalidValue(.empty):
+      "The key is empty."
+    case .invalidValue(.severalLines):
+      "The key has more than one line."
+    case .invalidValue(.listTooLong(let name)):
+      "The key makes \(name) longer than ACS's 64 KiB; remove an old key first."
     case .notSet(let name):
       "ACS has no secret \(name)."
     case .disabled(let name):

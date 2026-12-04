@@ -25,7 +25,7 @@ struct ModelLoginSignIn {
   /// there (docs/DATA.md, Model logins).
   func run(_ provider: ModelLoginProvider, for device: String?) async throws {
     guard !provider.usesAPIKey else {
-      throw ModelLoginSignInFailure("\(provider.title) uses an API key instead of browser sign-in.")
+      throw ModelLoginSignInFailure.usesAPIKey(provider: provider.title)
     }
     let listener = try await LoopbackCallbackListener.open(port: provider.callbackPort)
     defer { listener.close() }
@@ -36,7 +36,7 @@ struct ModelLoginSignIn {
 
     let opened = try await state(of: request) { $0.state != .starting }
     guard opened.state == .open, let link = opened.url.flatMap(URL.init(string:)) else {
-      throw ModelLoginSignInFailure(opened.error ?? "The server could not start the sign-in.")
+      throw ModelLoginSignInFailure.notStarted(reason: opened.error)
     }
 
     let callback: URL
@@ -67,7 +67,7 @@ struct ModelLoginSignIn {
 
     let settled = try await state(of: request) { $0.state.isFinal }
     if settled.state == .failed {
-      throw ModelLoginSignInFailure(settled.error ?? "The sign-in failed.")
+      throw ModelLoginSignInFailure.notLinked(reason: settled.error)
     }
   }
 

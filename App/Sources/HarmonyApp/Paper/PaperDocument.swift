@@ -298,7 +298,7 @@ final class PaperDocument {
           merges += 1
           continue
         }
-        failure = "\(error)"
+        failure = explain(error)
         return
       }
     }

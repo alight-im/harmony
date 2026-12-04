@@ -73,14 +73,14 @@ struct ServerConfiguration: Sendable {
     }
     func port(_ name: String, default fallback: Int) throws -> Int {
       guard let text = environment[name] else { return fallback }
-      guard let value = Int(text), (0...65_535).contains(value) else { throw ConfigurationError.invalid(name) }
+      guard let value = Int(text), (0...65_535).contains(value) else { throw ConfigurationError.notAPort(name) }
       return value
     }
     let alightAccount = try alightAccountPool(environment)
     var accountLinks: AlightAccountOperatorLinks?
     if let text = environment["HARMONY_ACCOUNT_LINKS"], !text.isEmpty {
       guard alightAccount != nil else { throw ConfigurationError.missing("ALIGHT_ACCOUNT_ISSUER (HARMONY_ACCOUNT_LINKS needs it)") }
-      guard let links = AlightAccountOperatorLinks(text) else { throw ConfigurationError.invalid("HARMONY_ACCOUNT_LINKS") }
+      guard let links = AlightAccountOperatorLinks(text) else { throw ConfigurationError.malformedAccountLinks }
       accountLinks = links
     }
     let accountTokens = environment["HARMONY_ACCOUNT_TOKENS"].flatMap { $0.isEmpty ? nil : $0 }
@@ -124,7 +124,7 @@ extension ServerConfiguration {
   static func hookConfiguration(_ environment: [String: String]) throws -> HookConfiguration? {
     guard let keys = environment["ALIGHT_DELEGATION_KEYS_URL"], !keys.isEmpty else { return nil }
     guard let url = URL(string: keys), url.scheme == "https" || url.host() == "localhost" else {
-      throw ConfigurationError.invalid("ALIGHT_DELEGATION_KEYS_URL")
+      throw ConfigurationError.notHTTPS("ALIGHT_DELEGATION_KEYS_URL")
     }
     let callers = HookTokenVerifier.callers(from: environment["HARMONY_HOOK_CALLERS"] ?? "")
     guard !callers.isEmpty else { throw ConfigurationError.missing("HARMONY_HOOK_CALLERS (ALIGHT_DELEGATION_KEYS_URL needs it)") }
@@ -137,7 +137,7 @@ extension ServerConfiguration {
     guard let issuer = environment["ALIGHT_ACCOUNT_ISSUER"], !issuer.isEmpty else { return nil }
     let clients = (environment["ALIGHT_ACCOUNT_CLIENT_IDS"] ?? "").split(separator: ",").map(String.init)
     guard let pool = AlightAccountPool(issuer: issuer, clientIDs: clients) else {
-      throw ConfigurationError.invalid("ALIGHT_ACCOUNT_ISSUER or ALIGHT_ACCOUNT_CLIENT_IDS")
+      throw ConfigurationError.unusableAccountPool
     }
     return pool
   }
@@ -151,7 +151,7 @@ extension ServerConfiguration {
     let token = value("HARMONY_CLOUD_ACS_TOKEN")
     if urlText == nil && project == nil && token == nil { return nil }
     guard let urlText, let baseURL = URL(string: urlText), baseURL.scheme == "https" || baseURL.host() == "localhost"
-    else { throw ConfigurationError.invalid("HARMONY_CLOUD_ACS_URL") }
+    else { throw ConfigurationError.notHTTPS("HARMONY_CLOUD_ACS_URL") }
     guard let project else { throw ConfigurationError.missing("HARMONY_CLOUD_ACS_PROJECT") }
     guard let token else { throw ConfigurationError.missing("HARMONY_CLOUD_ACS_TOKEN") }
     return CloudSandboxConfiguration(baseURL: baseURL, project: project, token: token)
@@ -165,7 +165,7 @@ extension ServerConfiguration {
     let token = environment["ACS_VAULT_TOKEN"].flatMap { $0.isEmpty ? nil : $0 }
     if urlText == nil && vaultID == nil && token == nil { return nil }
     guard let urlText, let baseURL = URL(string: urlText), baseURL.scheme == "https" || baseURL.host() == "localhost" else {
-      throw ConfigurationError.invalid("ACS_VAULT_URL")
+      throw ConfigurationError.notHTTPS("ACS_VAULT_URL")
     }
     guard let vaultID else { throw ConfigurationError.missing("ACS_VAULT_ID") }
     guard let token else { throw ConfigurationError.missing("ACS_VAULT_TOKEN") }
@@ -177,12 +177,25 @@ extension ServerConfiguration {
 /// A setting the server cannot start without.
 enum ConfigurationError: Error, LocalizedError {
   case missing(String)
-  case invalid(String)
+  case notAPort(String)
+  case notHTTPS(String)
+  case malformedAccountLinks
+  case unusableAccountPool
+  case malformedGroup
+  case groupWithoutInstance(String)
+  case shortReplicationSecret
 
   var errorDescription: String? {
     switch self {
     case .missing(let name): "\(name) must be set."
-    case .invalid(let name): "\(name) is not valid."
+    case .notAPort(let name): "\(name) must be a port number from 0 to 65535."
+    case .notHTTPS(let name): "\(name) must be an https URL (http only for localhost)."
+    case .malformedAccountLinks: "HARMONY_ACCOUNT_LINKS could not be read as account links; correct it."
+    case .unusableAccountPool: "ALIGHT_ACCOUNT_ISSUER or ALIGHT_ACCOUNT_CLIENT_IDS is not usable; check both."
+    case .malformedGroup: "HARMONY_GROUP must be id=host:port entries separated by commas."
+    case .groupWithoutInstance(let instance):
+      "HARMONY_GROUP ids must be unique and include HARMONY_INSTANCE \(instance)."
+    case .shortReplicationSecret: "HARMONY_REPLICATION_SECRET must be set, 32 characters or more."
     }
   }
 }

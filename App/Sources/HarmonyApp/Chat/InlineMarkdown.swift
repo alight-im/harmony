@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 
 /// Markdown read for its inline styling only: bold, italic, code and links
 /// show, while line breaks stay as written and nothing turns into a heading
@@ -13,7 +14,10 @@ enum InlineMarkdown {
       return try AttributedString(markdown: text, options: options)
     } catch {
       // Text that is not valid Markdown is shown as written: the documented
-      // result, not a failure to report on every redraw.
+      // result, not a failure to report on every redraw. Only the code is
+      // logged: the parser's text can quote the person's words.
+      Logger(label: "harmony.inline-markdown")
+        .debug("text shown as written", metadata: ["code": "\((error as NSError).code)"])
       return AttributedString(text)
     }
   }

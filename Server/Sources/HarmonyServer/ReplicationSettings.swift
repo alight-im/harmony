@@ -1,5 +1,6 @@
 import Foundation
 import KwiftDB
+import Logging
 
 /// How this instance joins its replication group (KiraDB spec section 9),
 /// read from the environment.
@@ -24,19 +25,20 @@ struct ReplicationSettings: Sendable {
     for entry in list.split(separator: ",") {
       let parts = entry.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
       guard parts.count == 2, !parts[0].isEmpty, port(of: parts[1]) != nil else {
-        throw ConfigurationError.invalid("HARMONY_GROUP (expected id=host:port,...)")
+        throw ConfigurationError.malformedGroup
       }
       members.append(Member(id: parts[0], address: parts[1]))
     }
     let group: Group
     do { group = try Group(members: members, me: instance) } catch {
-      throw ConfigurationError.invalid("HARMONY_GROUP (ids must be unique and include HARMONY_INSTANCE \(instance))")
+      Logger(label: "harmony.configuration").error("HARMONY_GROUP refused", metadata: ["error": "\(error)"])
+      throw ConfigurationError.groupWithoutInstance(instance)
     }
     guard let me = members.first(where: { $0.id == instance }), let port = port(of: me.address) else {
-      throw ConfigurationError.invalid("HARMONY_GROUP")
+      throw ConfigurationError.groupWithoutInstance(instance)
     }
     guard let secret = environment["HARMONY_REPLICATION_SECRET"], secret.count >= 32 else {
-      throw ConfigurationError.invalid("HARMONY_REPLICATION_SECRET (32+ characters)")
+      throw ConfigurationError.shortReplicationSecret
     }
     guard let trustPath = environment["HARMONY_REPLICATION_TRUST"], !trustPath.isEmpty else {
       throw ConfigurationError.missing("HARMONY_REPLICATION_TRUST")

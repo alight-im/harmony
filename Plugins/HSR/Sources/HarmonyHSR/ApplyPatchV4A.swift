@@ -60,7 +60,7 @@ public enum HSRApplyPatchV4A {
   /// context matching for whitespace and typographic punctuation.
   public static func apply(_ patch: String, in files: HSRFileSystem) throws -> String {
     let hunks = try parse(patch)
-    guard !hunks.isEmpty else { throw PatchError.invalid("the patch contains no file operations") }
+    guard !hunks.isEmpty else { throw PatchError.invalid(.noOperations) }
 
     var changes: [Change] = []
     var targets = Set<String>()
@@ -68,13 +68,13 @@ public enum HSRApplyPatchV4A {
       let sourceURL = try files.url(hunk.path)
       let source = sourceURL.resolvingSymlinksInPath().path(percentEncoded: false)
       guard targets.insert(source).inserted else {
-        throw PatchError.invalid("multiple operations target \(hunk.path)")
+        throw PatchError.invalid(.repeatedTarget(hunk.path))
       }
 
       switch hunk.kind {
       case .add:
         guard try exists(hunk.path, in: files) == false else {
-          throw PatchError.invalid("the file already exists: \(hunk.path)")
+          throw PatchError.invalid(.fileExists(hunk.path))
         }
         changes.append(Change(kind: .add, path: hunk.path, destination: nil, original: nil, contents: hunk.contents))
       case .delete:
@@ -87,10 +87,10 @@ public enum HSRApplyPatchV4A {
           let destinationURL = try files.url(destination)
           let target = destinationURL.resolvingSymlinksInPath().path(percentEncoded: false)
           guard targets.insert(target).inserted else {
-            throw PatchError.invalid("multiple operations target \(destination)")
+            throw PatchError.invalid(.repeatedTarget(destination))
           }
           guard try exists(destination, in: files) == false else {
-            throw PatchError.invalid("the move destination already exists: \(destination)")
+            throw PatchError.invalid(.destinationExists(destination))
           }
         }
         let destination = hunk.destination == hunk.path ? nil : hunk.destination
@@ -174,10 +174,10 @@ public enum HSRApplyPatchV4A {
       let wrapped = lines.count >= 4
         && ["<<EOF", "<<'EOF'", "<<\"EOF\""].contains(lines.first)
         && (lines.last?.hasSuffix("EOF") ?? false)
-      guard wrapped else { throw PatchError.invalid("the patch must start with \(begin) and end with \(end)") }
+      guard wrapped else { throw PatchError.invalid(.unwrapped(begin: begin, end: end)) }
       lines = Array(lines.dropFirst().dropLast())
       guard hasBoundaries(lines) else {
-        throw PatchError.invalid("the patch must start with \(begin) and end with \(end)")
+        throw PatchError.invalid(.unwrapped(begin: begin, end: end))
       }
     }
 
@@ -185,7 +185,7 @@ public enum HSRApplyPatchV4A {
     for (index, line) in lines.enumerated() {
       try parser.process(line, number: index + 1)
     }
-    guard parser.ended else { throw PatchError.invalid("the last line must be \(end)") }
+    guard parser.ended else { throw PatchError.invalid(.lastLine(end)) }
     return parser.hunks
   }
 
@@ -225,7 +225,7 @@ public enum HSRApplyPatchV4A {
       let stripped = line.trimmingCharacters(in: .whitespacesAndNewlines)
       switch mode {
       case .before:
-        guard stripped == begin else { throw PatchError.invalid("the first line must be \(begin)") }
+        guard stripped == begin else { throw PatchError.invalid(.firstLine(begin)) }
         mode = .headers
       case .headers, .deleting:
         if try processHeader(stripped, number: number) { return }
@@ -239,15 +239,15 @@ public enum HSRApplyPatchV4A {
       case .updating:
         try processUpdate(line, number: number)
       case .ended:
-        guard stripped.isEmpty else { throw PatchError.invalid("the last line must be \(end)") }
+        guard stripped.isEmpty else { throw PatchError.invalid(.lastLine(end)) }
       }
     }
 
     private mutating func processHeader(_ line: String, number: Int) throws -> Bool {
       if case .headers = mode, line.hasPrefix(environment) {
         let identifier = String(line.dropFirst(environment.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !environmentSeen else { throw PatchError.invalid("environment id was specified more than once") }
-        guard !identifier.isEmpty else { throw PatchError.invalid("environment id must not be empty") }
+        guard !environmentSeen else { throw PatchError.invalid(.environmentRepeated) }
+        guard !identifier.isEmpty else { throw PatchError.invalid(.environmentEmpty) }
         environmentSeen = true
         return true
       }
@@ -445,8 +445,34 @@ public enum HSRApplyPatchV4A {
     return String(scalars).split(whereSeparator: \.isWhitespace).joined(separator: " ")
   }
 
+  private enum PatchProblem: Sendable, CustomStringConvertible {
+    case noOperations
+    case repeatedTarget(String)
+    case fileExists(String)
+    case destinationExists(String)
+    case unwrapped(begin: String, end: String)
+    case firstLine(String)
+    case lastLine(String)
+    case environmentRepeated
+    case environmentEmpty
+
+    var description: String {
+      switch self {
+      case .noOperations: "the patch contains no file operations"
+      case .repeatedTarget(let path): "multiple operations target \(path)"
+      case .fileExists(let path): "the file already exists: \(path)"
+      case .destinationExists(let path): "the move destination already exists: \(path)"
+      case .unwrapped(let begin, let end): "the patch must start with \(begin) and end with \(end)"
+      case .firstLine(let begin): "the first line must be \(begin)"
+      case .lastLine(let end): "the last line must be \(end)"
+      case .environmentRepeated: "environment id was specified more than once"
+      case .environmentEmpty: "environment id must not be empty"
+      }
+    }
+  }
+
   private enum PatchError: Error, LocalizedError, Sendable {
-    case invalid(String)
+    case invalid(PatchProblem)
     case invalidHunk(Int, String)
     case verification(String)
     case read(String, String)
@@ -454,7 +480,7 @@ public enum HSRApplyPatchV4A {
 
     var errorDescription: String? {
       switch self {
-      case .invalid(let reason): "invalid patch: \(reason)"
+      case .invalid(let problem): "invalid patch: \(problem)"
       case .invalidHunk(let line, let reason): "invalid hunk at line \(line): \(reason)"
       case .verification(let reason): "apply_patch verification failed: \(reason)"
       case .read(let path, let reason): "could not read \(path): \(reason)"

@@ -84,7 +84,7 @@ struct ModelLoginsView: View {
         signingIn = nil
         return
       } catch {
-        showBanner(.error("Couldn't link the login: \(error.localizedDescription)"))
+        showBanner(.error("Couldn't link the login: \(explain(error))"))
       }
       signingIn = nil
     }
@@ -103,7 +103,7 @@ struct ModelLoginsView: View {
         return  // The change was replaced by another, which runs in its own task.
       } catch {
         orderedLogins = nil
-        showBanner(.error("Couldn't update the logins: \(error.localizedDescription)"))
+        showBanner(.error("Couldn't update the logins: \(explain(error))"))
       }
     }
   }
@@ -166,7 +166,7 @@ struct ModelLoginsView: View {
       do {
         try await app.connection.setCloud(.running)
       } catch {
-        showBanner(.error("Couldn't start Cloud: \(error.localizedDescription)"))
+        showBanner(.error("Couldn't start Cloud: \(explain(error))"))
       }
     }
   }

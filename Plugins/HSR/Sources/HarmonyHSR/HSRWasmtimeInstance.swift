@@ -28,11 +28,13 @@ struct HSRWasmtimeInstance {
       var status: Int32 = 0
       if wasmtime_error_exit_status(error, &status) {
         wasmtime_error_delete(error)
+        try state.throwUnreportedFailure()
         return UInt32(bitPattern: status)
       }
       throw state.error(for: HSRWasmtimeError(taking: error))
     }
     if let trap { throw state.error(for: HSRWasmtimeError(takingTrap: trap)) }
+    try state.throwUnreportedFailure()
     return 0
   }
 

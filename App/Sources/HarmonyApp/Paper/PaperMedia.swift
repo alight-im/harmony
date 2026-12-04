@@ -122,7 +122,7 @@ struct PaperMediaRow: View {
           document.insert(PaperLine(id: document.newBlockID(), kind: .text, text: media.markdown), after: anchor)
           await document.save()
         } catch {
-          failure = "Couldn’t add the file. \(error.localizedDescription)"
+          failure = "Couldn’t add the file. \(explain(error))"
         }
       }
     }

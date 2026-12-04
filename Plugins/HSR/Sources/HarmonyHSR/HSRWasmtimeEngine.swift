@@ -92,7 +92,7 @@ final class HSRWasmtimeEngine: @unchecked Sendable {
       wasmtime_module_new(engine, buffer.bindMemory(to: UInt8.self).baseAddress, buffer.count, &module)
     }
     if let error { throw HSRWasmtimeError(taking: error) }
-    guard let module else { throw HSRWasmtimeError(message: "Wasmtime compiled no module.") }
+    guard let module else { throw HSRWasmtimeError.noModule }
     return HSRWasmtimeModule(taking: module, engine: engine, tier: tier, cacheKey: cacheKey, engines: self)
   }
 
@@ -118,7 +118,7 @@ final class HSRWasmtimeEngine: @unchecked Sendable {
   /// compiler. Cranelift's compiles on one thread: it runs in the
   /// background and must not take the machine's cores from the foreground.
   private static func makeEngine(_ tier: HSRWasmtimeTier) throws -> OpaquePointer {
-    guard let config = wasm_config_new() else { throw HSRWasmtimeError(message: "Wasmtime could not create a configuration.") }
+    guard let config = wasm_config_new() else { throw HSRWasmtimeError.noConfiguration }
     wasmtime_config_consume_fuel_set(config, true)
     wasmtime_config_epoch_interruption_set(config, true)
     switch tier {
@@ -131,7 +131,7 @@ final class HSRWasmtimeEngine: @unchecked Sendable {
     }
     // The engine takes the configuration.
     guard let engine = wasm_engine_new_with_config(config) else {
-      throw HSRWasmtimeError(message: "Wasmtime rejected the \(tier) engine's configuration.")
+      throw HSRWasmtimeError.configurationRejected(tier: "\(tier)")
     }
     return engine
   }

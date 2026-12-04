@@ -148,10 +148,10 @@ struct ModelRelayTests {
     let id = try await reservations.reserve(for: "ada") { _ in }
     await #expect(throws: ModelRelayReservations.Failure.full) { try await reservations.reserve(for: "ada") { _ in } }
     let other = Caller(client: .zero, identity: .text("bob"))
-    await #expect(throws: ModelRelayReservations.Failure.unknown) { _ = try await reservations.claim(id, caller: other) }
+    await #expect(throws: ModelRelayReservations.Failure.notWaiting) { _ = try await reservations.claim(id, caller: other) }
     let mine = Caller(client: .zero, identity: .text("ada"))
     _ = try await reservations.claim(id, caller: mine)
-    await #expect(throws: ModelRelayReservations.Failure.unknown) { _ = try await reservations.claim(id, caller: mine) }
+    await #expect(throws: ModelRelayReservations.Failure.notWaiting) { _ = try await reservations.claim(id, caller: mine) }
   }
 }
 

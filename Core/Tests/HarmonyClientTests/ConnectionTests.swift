@@ -52,7 +52,8 @@ struct ConnectionTests {
       let states = await harness.connection.states()
       let waiting = try await firstValue(of: states) { if case .waiting = $0 { true } else { false } }
       guard case .waiting(_, _, let reason?) = waiting else { Issue.record("no reason"); return }
-      #expect(reason.hasPrefix("no credentials"))
+      // What a person reads: never the bare error, which is in the log.
+      #expect(reason == "Sign-in is unavailable.")
       _ = try await firstValue(of: states) { $0 == .connected }
     }
   }

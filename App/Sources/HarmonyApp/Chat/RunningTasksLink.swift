@@ -71,7 +71,7 @@ struct RunningTasksLink: View {
     } catch is CancellationError {
       return  // The screen closed.
     } catch {
-      failure = "The scripts stopped updating: \(error.localizedDescription)"
+      failure = "The scripts stopped updating: \(explain(error))"
     }
   }
 
@@ -81,7 +81,7 @@ struct RunningTasksLink: View {
     } catch is CancellationError {
       return  // The screen closed.
     } catch {
-      failure = "The sub-agents stopped updating: \(error.localizedDescription)"
+      failure = "The sub-agents stopped updating: \(explain(error))"
     }
   }
 }

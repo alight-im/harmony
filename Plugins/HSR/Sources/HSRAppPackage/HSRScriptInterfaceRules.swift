@@ -51,17 +51,14 @@ public enum HSRScriptInterfaceRules {
       guard optional.count <= maximumOptionalParameters else {
         throw HSRScriptInterfaceError.invalid(
           place,
-          "it has \(optional.count) optional parameters (\(optional.map { $0.label ?? $0.name }.joined(separator: ", "))); "
-            + "at most \(maximumOptionalParameters) are allowed, since their order must be kept: "
-            + "take the rest as one request parameter (a struct conforming to HSRRequest, all fields defaulted), "
-            + "or make them modifiers on a returned value")
+          .tooManyOptionals(optional.map { $0.label ?? $0.name }, maximum: maximumOptionalParameters))
       }
       if let machine = function.machine, !function.parameters.contains(where: { $0.name == machine }) {
-        throw HSRScriptInterfaceError.invalid(place, "its machine parameter \(machine) is not one of its parameters")
+        throw HSRScriptInterfaceError.invalid(place, .machineNotAParameter(machine))
       }
       if let returns = function.returns { try type(returns, place) }
       guard !function.plugin.isEmpty, HSRAppPackage.isValidID(function.plugin) || function.plugin == "HSR" else {
-        throw HSRScriptInterfaceError.invalid(place, "its plugin \(function.plugin) is not an App id")
+        throw HSRScriptInterfaceError.invalid(place, .pluginNotAnApp(function.plugin))
       }
       try plainString(function.operation, place)
       try expression(function.request, place)
@@ -73,7 +70,7 @@ public enum HSRScriptInterfaceRules {
       guard types.insert(dataType.name).inserted else { throw HSRScriptInterfaceError.duplicate(place) }
       if let group = dataType.group, !groups.contains(group) { throw HSRScriptInterfaceError.unknownGroup(group, place) }
       for conformance in dataType.conformances where !conformances.contains(conformance) {
-        throw HSRScriptInterfaceError.invalid(place, "it may not conform to \(conformance)")
+        throw HSRScriptInterfaceError.invalid(place, .conformanceRefused(conformance))
       }
       switch dataType.kind {
       case .structure(let fields), .union(let fields), .request(let fields):
@@ -110,14 +107,13 @@ public enum HSRScriptInterfaceRules {
       let name = field.name.hasPrefix("`") && field.name.hasSuffix("`")
         ? String(field.name.dropFirst().dropLast()) : field.name
       guard field.defaultValue != nil || field.type.hasSuffix("?") else {
-        throw HSRScriptInterfaceError.invalid(
-          place, "its field \(field.name) has no default; every field of a request needs one, since it is made with init()")
+        throw HSRScriptInterfaceError.invalid(place, .fieldWithoutDefault(field.name))
       }
       guard !field.isIndirect else {
-        throw HSRScriptInterfaceError.invalid(place, "its field \(field.name) is indirect, which a request's field may not be")
+        throw HSRScriptInterfaceError.invalid(place, .fieldIndirect(field.name))
       }
       guard !reservedRequestFields.contains(name) else {
-        throw HSRScriptInterfaceError.invalid(place, "its field \(field.name) has a name its generated members use")
+        throw HSRScriptInterfaceError.invalid(place, .fieldNameReserved(field.name))
       }
       guard names.insert(name).inserted else { throw HSRScriptInterfaceError.duplicate("\(place) field \(name)") }
     }
@@ -132,7 +128,7 @@ public enum HSRScriptInterfaceRules {
   }
 
   private static func identifier(_ text: String, _ place: String) throws {
-    guard isIdentifier(text) else { throw HSRScriptInterfaceError.invalid(place, "\(text) is not a Swift identifier") }
+    guard isIdentifier(text) else { throw HSRScriptInterfaceError.invalid(place, .notAnIdentifier(text)) }
   }
 
   /// `HSRHarmonyServer.Target`: identifiers joined by dots.
@@ -145,14 +141,14 @@ public enum HSRScriptInterfaceRules {
   private static func type(_ text: String, _ place: String) throws {
     let allowed: Set<Unicode.Scalar> = [".", "?", "[", "]", ":", ",", "<", ">", "(", ")", " ", "_", "`"]
     guard !text.isEmpty, text.unicodeScalars.allSatisfy({ isLetter($0) || isDigit($0) || allowed.contains($0) }) else {
-      throw HSRScriptInterfaceError.invalid(place, "\(text) is not a type")
+      throw HSRScriptInterfaceError.invalid(place, .notAType(text))
     }
   }
 
   /// Text without control characters or quotes, as operation names and keys are.
   private static func plainString(_ text: String, _ place: String) throws {
     guard !text.isEmpty, text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0 != "\"" && $0 != "\\" }) else {
-      throw HSRScriptInterfaceError.invalid(place, "\(text) may not hold quotes, backslashes or control characters")
+      throw HSRScriptInterfaceError.invalid(place, .unsafeString(text))
     }
   }
 
@@ -185,7 +181,7 @@ public enum HSRScriptInterfaceRules {
   }
 
   private static func expression(_ text: String, _ place: String) throws {
-    guard isExpression(text) else { throw HSRScriptInterfaceError.invalid(place, "\(text) is not a simple expression") }
+    guard isExpression(text) else { throw HSRScriptInterfaceError.invalid(place, .notAnExpression(text)) }
   }
 
   private static func isLetter(_ scalar: Unicode.Scalar) -> Bool {
@@ -195,10 +191,47 @@ public enum HSRScriptInterfaceRules {
   private static func isDigit(_ scalar: Unicode.Scalar) -> Bool { scalar >= "0" && scalar <= "9" }
 }
 
+/// The rule a declaration of a script interface breaks.
+public enum HSRScriptInterfaceProblem: Equatable, Sendable, CustomStringConvertible {
+  case tooManyOptionals([String], maximum: Int)
+  case machineNotAParameter(String)
+  case pluginNotAnApp(String)
+  case conformanceRefused(String)
+  case fieldWithoutDefault(String)
+  case fieldIndirect(String)
+  case fieldNameReserved(String)
+  case notAnIdentifier(String)
+  case notAType(String)
+  case unsafeString(String)
+  case notAnExpression(String)
+
+  public var description: String {
+    switch self {
+    case .tooManyOptionals(let names, let maximum):
+      "it has \(names.count) optional parameters (\(names.joined(separator: ", "))); "
+        + "at most \(maximum) are allowed, since their order must be kept: "
+        + "take the rest as one request parameter (a struct conforming to HSRRequest, all fields defaulted), "
+        + "or make them modifiers on a returned value"
+    case .machineNotAParameter(let machine): "its machine parameter \(machine) is not one of its parameters"
+    case .pluginNotAnApp(let plugin): "its plugin \(plugin) is not an App id"
+    case .conformanceRefused(let conformance): "it may not conform to \(conformance)"
+    case .fieldWithoutDefault(let name):
+      "its field \(name) has no default; every field of a request needs one, since it is made with init()"
+    case .fieldIndirect(let name): "its field \(name) is indirect, which a request's field may not be"
+    case .fieldNameReserved(let name): "its field \(name) has a name its generated members use"
+    case .notAnIdentifier(let text): "\(text) is not a Swift identifier"
+    case .notAType(let text): "\(text) is not a type"
+    case .unsafeString(let text): "\(text) may not hold quotes, backslashes or control characters"
+    case .notAnExpression(let text): "\(text) is not a simple expression"
+    }
+  }
+}
+
 /// Why a script interface was refused.
 public enum HSRScriptInterfaceError: Error, Equatable, Sendable, CustomStringConvertible {
   case unsupportedFormat(Int)
-  case invalid(String, String)
+  /// The declaration at the named place breaks a rule.
+  case invalid(String, HSRScriptInterfaceProblem)
   case duplicate(String)
   case unknownGroup(String, String)
 
@@ -206,7 +239,7 @@ public enum HSRScriptInterfaceError: Error, Equatable, Sendable, CustomStringCon
     switch self {
     case .unsupportedFormat(let format):
       "The script interface has format \(format); Harmony reads \(HSRScriptInterface.currentFormat)."
-    case .invalid(let place, let reason): "The script interface's \(place) is invalid: \(reason)."
+    case .invalid(let place, let problem): "The script interface's \(place) is invalid: \(problem)."
     case .duplicate(let place): "The script interface declares \(place) twice."
     case .unknownGroup(let group, let place): "The script interface's \(place) names the undeclared group \(group)."
     }

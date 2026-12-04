@@ -65,7 +65,7 @@ struct PluginGroupFunctionsView: View {
       // A newer search replaced this one; it loads its own page.
       return
     } catch {
-      showBanner(.error("Couldn't load \(title)'s functions: \(error.localizedDescription)"))
+      showBanner(.error("Couldn't load \(title)'s functions: \(explain(error))"))
     }
   }
 }

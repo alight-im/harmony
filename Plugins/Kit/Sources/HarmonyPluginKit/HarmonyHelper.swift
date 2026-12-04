@@ -17,7 +17,7 @@ public enum HarmonyHelper {
     let envelope = try HSRWire.encode(HSRAppPluginRequest(appID: appID, operation: operation, payload: payload))
     let bytes = try callHelper(envelope)
     let result = try HSRWire.decode(HSRHostResponse.self, from: bytes)
-    if let error = result.error { throw HSRPluginCallError.failed(error) }
+    if let error = result.error { throw HSRPluginCallError.answeredWithError(error) }
     guard let payload = result.payload else { throw HSRPluginCallError.emptyResponse }
     return try HSRWire.decode(Response.self, from: payload)
   }

@@ -25,7 +25,7 @@ struct ModelResolver: Sendable {
   func model(for stored: ModelRoute) throws -> ModelBoard.Model {
     // Routes imported from V1 keep its gateway spelling.
     let route = stored.v2
-    guard let service = Service(rawValue: route.provider) else { throw ResolverError.unknown(route) }
+    guard let service = Service(rawValue: route.provider) else { throw ResolverError.notInCatalog(route) }
     if service == .custom, route.model == MockModels.id {
       guard MockModels.isEnabled() else {
         throw ResolverError.unavailable(route, reason: "the server does not serve the mock model")
@@ -43,7 +43,7 @@ struct ModelResolver: Sendable {
       let name = route.model.split(separator: "/").last.map(String.init)?.lowercased() ?? route.model.lowercased()
       guard let matched = ModelCatalog.all.first(where: { ServedModels.rawID(of: $0) == name }),
         let backend = gateway.router.backends.first(where: { $0.service == service })
-      else { throw ResolverError.unknown(route) }
+      else { throw ResolverError.notInCatalog(route) }
       model = matched
       chosen = RemoteModelID(service: service, protocol: backend.apiProtocol, region: backend.region, id: route.model)
     }
@@ -87,13 +87,13 @@ struct ModelResolver: Sendable {
 
 /// Why a reply has no model.
 enum ResolverError: Error, LocalizedError {
-  case unknown(ModelRoute)
+  case notInCatalog(ModelRoute)
   case unavailable(ModelRoute, reason: String)
   case noModel
 
   var errorDescription: String? {
     switch self {
-    case .unknown(let route): "Unknown model \(route.provider)/\(route.model)."
+    case .notInCatalog(let route): "Unknown model \(route.provider)/\(route.model)."
     case .unavailable(let route, let reason): "\(route.provider)/\(route.model) is unavailable: \(reason)"
     case .noModel: "No model was chosen and the server has no default."
     }

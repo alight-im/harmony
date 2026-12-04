@@ -71,7 +71,7 @@ final class HSRWasmtimeModule: @unchecked Sendable {
     let state = HSRWasmtimeRunState(setup: setup)
     return try withExtendedLifetime(state) {
       guard let store = wasmtime_store_new(wasmEngine, nil, nil) else {
-        throw HSRWasmtimeError(message: "Wasmtime could not create a store.")
+        throw HSRWasmtimeError.noStore
       }
       defer { wasmtime_store_delete(store) }
       let context = wasmtime_store_context(store)!
@@ -83,7 +83,7 @@ final class HSRWasmtimeModule: @unchecked Sendable {
       try configureWASI(setup, state: state, context: context)
 
       guard let linker = wasmtime_linker_new(wasmEngine) else {
-        throw HSRWasmtimeError(message: "Wasmtime could not create a linker.")
+        throw HSRWasmtimeError.noLinker
       }
       defer { wasmtime_linker_delete(linker) }
       if let error = wasmtime_linker_define_wasi(linker) { throw HSRWasmtimeError(taking: error) }
@@ -105,14 +105,14 @@ final class HSRWasmtimeModule: @unchecked Sendable {
   private func configureWASI(
     _ setup: HSRWasmInstanceSetup, state: HSRWasmtimeRunState, context: OpaquePointer
   ) throws {
-    guard let wasi = wasi_config_new() else { throw HSRWasmtimeError(message: "Wasmtime could not create a WASI context.") }
+    guard let wasi = wasi_config_new() else { throw HSRWasmtimeError.noWASIContext }
     var owned = true
     defer { if owned { wasi_config_delete(wasi) } }
     let arguments = setup.arguments.map { strdup($0) }
     defer { arguments.forEach { free($0) } }
     var pointers = arguments.map { UnsafePointer($0) }
     guard wasi_config_set_argv(wasi, pointers.count, &pointers) else {
-      throw HSRWasmtimeError(message: "Wasmtime rejected the WASI arguments \(setup.arguments).")
+      throw HSRWasmtimeError.argumentsRejected(setup.arguments)
     }
     if setup.output != nil {
       wasi_config_set_stdout_custom(wasi, HSRWasmtimeRunState.outputCallback, state.pointer, nil)
@@ -121,7 +121,7 @@ final class HSRWasmtimeModule: @unchecked Sendable {
     if let folder = setup.workFolder {
       let path = folder.standardizedFileURL.path(percentEncoded: false)
       guard wasi_config_preopen_dir(wasi, path, "/work", true) else {
-        throw HSRWasmtimeError(message: "Wasmtime could not open the Work folder \(path).")
+        throw HSRWasmtimeError.folderNotOpened(path)
       }
     }
     owned = false
@@ -137,7 +137,7 @@ final class HSRWasmtimeModule: @unchecked Sendable {
     wasm_valtype_vec_new(&parameters, parameterTypes.count, &parameterTypes)
     wasm_valtype_vec_new(&results, resultTypes.count, &resultTypes)
     guard let type = wasm_functype_new(&parameters, &results) else {
-      throw HSRWasmtimeError(message: "Wasmtime could not describe hsr.call.")
+      throw HSRWasmtimeError.hostCallNotDescribed
     }
     defer { wasm_functype_delete(type) }
     if let error = wasmtime_linker_define_func(

@@ -142,7 +142,7 @@ private struct ImagesContent: View {
         // The conversation exists now: show it.
         app.route = .conversation(id: model.id, project: nil)
       } else if !Task.isCancelled {
-        errorMessage = model.failure?.localizedDescription ?? "Couldn't send the request."
+        errorMessage = model.failure.map { explanation(of: $0) } ?? "Couldn't send the request."
         model.dismissFailure()
       }
       sending = nil

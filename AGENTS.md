@@ -72,7 +72,7 @@ Handle every single error. An error is either thrown on to the caller or caught 
 - A message shown or answered for a failure carries the real error (`"\(error)"` or its `localizedDescription`), never a vague "something went wrong".
 - An error a person sees is always a banner (AlightUI's `\.showBanner` or `.errorBanner`), never inline: no red text, warning rows or error labels inside a sheet, form, list or composer. The view stays as it was, so the person can try again.
 - Cancellation is an error too: catch `CancellationError` by name where stopping is expected, and say so.
-- The `HarmonyErrorHandling` build plugin (`Tools/ErrorHandling`) runs on every Harmony target and fails the build on `try?` and on an empty `catch`. Never turn it off or route around it.
+- The `SwallowedErrorCheck` build plugin (`swift-packages/swallowed-error-check`) runs on every Harmony target and fails the build on a swallowed, forced or vague error. Never turn it off or route around it.
 
 ## If you run inside harmonyd
 

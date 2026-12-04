@@ -175,7 +175,7 @@ extension PluginDetailView {
         publisher: plugin.publisherID, name: publisherName,
         at: Int64((Date().timeIntervalSince1970 * 1000).rounded())))
     } catch {
-      showBanner(.error("Couldn't rename the publisher: \(error.localizedDescription)"))
+      showBanner(.error("Couldn't rename the publisher: \(explain(error))"))
     }
   }
 }

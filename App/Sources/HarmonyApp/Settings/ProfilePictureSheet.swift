@@ -110,7 +110,7 @@ struct ProfilePictureSheet: View {
       // The sheet closed while the photo was being stored: nothing changes.
       return
     } catch {
-      failure = "Couldn't set your picture: \(error.localizedDescription)"
+      failure = "Couldn't set your picture: \(explain(error))"
     }
   }
 }

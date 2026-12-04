@@ -193,7 +193,10 @@ public actor HarmonyConnection {
         "session ended; reconnecting",
         metadata: ["reason": "\(reason ?? "closed")", "attempt": "\(backoff.attempts)", "in": "\(delay)"])
       setState(.waiting(attempt: backoff.attempts, delay: delay, reason: reason))
-      do { try await clock.sleep(for: delay) } catch { break }
+      do { try await clock.sleep(for: delay) } catch {
+        Self.logger.debug("reconnect wait stopped", metadata: ["reason": "\(error)"])
+        break
+      }
     }
   }
 

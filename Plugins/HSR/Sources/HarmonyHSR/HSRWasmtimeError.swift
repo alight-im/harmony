@@ -7,17 +7,42 @@ import Foundation
 /// Wasmtime's own message, or a trap (fuel running out, an `unreachable`, a
 /// memory access out of bounds) described by what it means for the code
 /// that ran.
-struct HSRWasmtimeError: Error, LocalizedError, CustomStringConvertible {
-  /// What Wasmtime said.
-  let message: String
+enum HSRWasmtimeError: Error, LocalizedError, CustomStringConvertible {
+  /// Wasmtime's own error message.
+  case reported(String)
+  /// A trap: what it means for the code that ran, or Wasmtime's words.
+  case trapped(String)
+  case noModule
+  case noConfiguration
+  case configurationRejected(tier: String)
+  case noStore
+  case noLinker
+  case noWASIContext
+  case argumentsRejected([String])
+  case folderNotOpened(String)
+  case hostCallNotDescribed
 
-  init(message: String) { self.message = message }
+  /// What failed, as a person reads it.
+  var message: String {
+    switch self {
+    case .reported(let message), .trapped(let message): message
+    case .noModule: "Wasmtime compiled no module."
+    case .noConfiguration: "Wasmtime could not create a configuration."
+    case .configurationRejected(let tier): "Wasmtime rejected the \(tier) engine's configuration."
+    case .noStore: "Wasmtime could not create a store."
+    case .noLinker: "Wasmtime could not create a linker."
+    case .noWASIContext: "Wasmtime could not create a WASI context."
+    case .argumentsRejected(let arguments): "Wasmtime rejected the WASI arguments \(arguments)."
+    case .folderNotOpened(let path): "Wasmtime could not open the Work folder \(path)."
+    case .hostCallNotDescribed: "Wasmtime could not describe hsr.call."
+    }
+  }
 
   /// Takes ownership of `error` and deletes it.
   init(taking error: OpaquePointer) {
     var bytes = wasm_byte_vec_t()
     wasmtime_error_message(error, &bytes)
-    message = Self.text(of: &bytes)
+    self = .reported(Self.text(of: &bytes))
     wasmtime_error_delete(error)
   }
 
@@ -32,12 +57,12 @@ struct HSRWasmtimeError: Error, LocalizedError, CustomStringConvertible {
     defer { wasm_trap_delete(trap) }
     var code = wasmtime_trap_code_t()
     if wasmtime_trap_code(trap, &code), let reason = Self.reason(of: code) {
-      message = reason
+      self = .trapped(reason)
       return
     }
     var bytes = wasm_byte_vec_t()
     wasm_trap_message(trap, &bytes)
-    message = Self.text(of: &bytes)
+    self = .trapped(Self.text(of: &bytes))
   }
 
   /// What a trap with `code` means for the code that ran; nil for a code

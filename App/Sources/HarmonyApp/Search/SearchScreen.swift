@@ -164,7 +164,7 @@ struct SearchScreen: View {
       return
     } catch {
       guard !Task.isCancelled, searchText == text else { return }
-      failure = error.localizedDescription
+      failure = explain(error)
       Self.logger.error("search failed", metadata: ["error": "\(error)"])
     }
   }

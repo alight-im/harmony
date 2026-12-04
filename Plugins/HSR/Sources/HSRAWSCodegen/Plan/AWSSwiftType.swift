@@ -5,10 +5,6 @@ indirect enum AWSSwiftType: Equatable, Sendable {
   case named(String)
   case list(AWSSwiftType)
   case map(AWSSwiftType)
-  /// AWS's `[{Key, Value}]` tags, as `[String: String]`.
-  case tags(AWSKeyValueSpelling)
-  /// EC2-style `[{Name, Values}]` filters, as `[String: [String]]`.
-  case filters
 
   /// The type as Swift code.
   var code: String {
@@ -26,8 +22,6 @@ indirect enum AWSSwiftType: Equatable, Sendable {
     case .named(let name): name
     case .list(let element): "[\(element.code)]"
     case .map(let value): "[String: \(value.code)]"
-    case .tags: "[String: String]"
-    case .filters: "[String: [String]]"
     }
   }
 
@@ -35,16 +29,8 @@ indirect enum AWSSwiftType: Equatable, Sendable {
   var emptyValue: String? {
     switch self {
     case .list: "[]"
-    case .map, .tags, .filters: "[:]"
+    case .map: "[:]"
     default: nil
     }
   }
-}
-
-/// How a tag structure spells its two members.
-enum AWSKeyValueSpelling: String, Sendable {
-  /// `Key` and `Value`.
-  case pascal = "AWSKeyValueSpelling.Pascal"
-  /// `key` and `value`.
-  case camel = "AWSKeyValueSpelling.Camel"
 }

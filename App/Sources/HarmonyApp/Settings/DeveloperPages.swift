@@ -70,7 +70,7 @@ struct DeveloperEntitlementsView: View {
           AccountEntitlementChange(entitlement: entitlement.rawValue, setting: setting))
         failure = nil
       } catch {
-        failure = "\(error)"
+        failure = explain(error)
       }
     }
   }

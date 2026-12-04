@@ -119,7 +119,7 @@ struct TunnelDataTests {
     await harness.close()
   }
 
-  @Test("a call with a tool that no longer exists is removed, and the device's list works again", .timeLimit(.minutes(1)))
+  @Test("a call that can no longer be read is removed, one whose tool is gone is kept, and the list works", .timeLimit(.minutes(1)))
   func unreadableCalls() async throws {
     let harness = try await SyncHarness()
     let removed = try await harness.server.change { run in
@@ -128,32 +128,42 @@ struct TunnelDataTests {
         owner: "ada", call: "c1", device: "mac", conversation: "w", input: TunnelCallInput(tool: .runScript, script: "print(1)"),
         folder: "~/p", created: Self.at, updated: Self.at))
       let table = try #require(try await run.tables().table(named: HarmonyTable.tunnelCalls.name))
-      try await run.tables().replace(try Document(encoding: LegacyCall(at: Self.at)), in: table)
+      try await run.tables().replace(try Document(encoding: LegacyCall(call: "c0", state: "paused", at: Self.at)), in: table)
+      try await run.tables().replace(try Document(encoding: LegacyCall(call: "c2", state: "running", at: Self.at)), in: table)
       return try await rows.removeUnreadable(TunnelCallRecord.self)
     }
     #expect(removed == 1)
     let left = try await harness.server.change { run in
       try await HarmonyRows(run).all(TunnelCallRecord.self, where: [.equals("owner", "ada")]).map(\.call)
     }
-    #expect(left == ["c1"])
+    #expect(left == ["c1", "c2"])
     await harness.close()
   }
 
-  /// A call as written before its tools were scripts: `command` is no
-  /// `TunnelTool` any more.
+  /// A call as another version wrote it. Its tool, `command`, is no
+  /// `TunnelTool` any more, which stays readable; a state that is no
+  /// `TunnelCallState` does not.
   private struct LegacyCall: Encodable {
     struct Input: Encodable { var tool = "command" }
-    var owner = "ada", call = "c0", device = "mac", conversation = "w", input = Input(), folder = "~/p", state = "running"
+    var owner = "ada", call: String, device = "mac", conversation = "w", input = Input(), folder = "~/p", state: String
     var created: Int64, updated: Int64
-    init(at: Int64) { created = at; updated = at }
+    init(call: String, state: String, at: Int64) {
+      self.call = call
+      self.state = state
+      created = at
+      updated = at
+    }
   }
 
-  @Test("output past the limit keeps its end")
+  @Test("output past the limit keeps its start and its end")
   func clipping() {
-    let long = String(repeating: "a", count: TunnelCallRecord.outputLimit) + "END"
+    let long = "START" + String(repeating: "a", count: 3 * TunnelCallRecord.outputLimit) + "END"
     let clipped = TunnelCallRecord.clipped(long)
     #expect(clipped.hasSuffix("END"))
-    #expect(clipped.count < long.count + 40)
+    #expect(clipped.hasPrefix("START"))
+    #expect(clipped.contains("\(long.count - TunnelCallRecord.outputLimit) characters cut"))
+    // The kept text, and one line that says what is missing.
+    #expect(clipped.count < TunnelCallRecord.outputLimit + 100)
     #expect(TunnelCallInput(tool: .runScript, timeout: 99_999).allowedSeconds == TunnelCallInput.longestTimeout)
     #expect(TunnelCallInput(tool: .patchAndRunScript, patches: []).allowedSeconds == TunnelCallInput.defaultTimeout)
   }

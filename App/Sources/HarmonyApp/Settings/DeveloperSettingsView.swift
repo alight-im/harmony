@@ -72,7 +72,7 @@ struct DeveloperSettingsView: View {
       do {
         token = try await session.token(for: app.user)
       } catch {
-        tokenFailure = "\(error)"
+        tokenFailure = explain(error)
       }
     }
   }
@@ -132,7 +132,7 @@ struct DeveloperSettingsView: View {
         try await change()
         accountChangeFailure = nil
       } catch {
-        accountChangeFailure = "\(error)"
+        accountChangeFailure = explain(error)
       }
     }
   }
@@ -181,7 +181,7 @@ struct DeveloperSettingsView: View {
             }
             recordingChangeFailure = nil
           } catch {
-            recordingChangeFailure = "\(error)"
+            recordingChangeFailure = explain(error)
           }
         }
       })

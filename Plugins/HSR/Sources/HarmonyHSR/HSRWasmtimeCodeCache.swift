@@ -37,7 +37,10 @@ actor HSRWasmtimeCodeCache {
 
   /// The cache key of a module's binary: its SHA-256, in hex.
   nonisolated static func key(for bytes: Data) -> String {
-    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    var hash = SHA256()
+    // Raw bytes, so the key does not depend on which Foundation `Data` comes from.
+    bytes.withUnsafeBytes { hash.update(bufferPointer: $0) }
+    return hash.finalize().map { String(format: "%02x", $0) }.joined()
   }
 
   /// The build of the module with `key`, when there is one.

@@ -226,7 +226,7 @@ final class PaperLibrary {
       return false
     } catch {
       Self.logger.warning("\(what) failed", metadata: ["error": "\(error)"])
-      failure = "\(what.prefix(1).uppercased())\(what.dropFirst()) failed: \(error)"
+      failure = "\(what.prefix(1).uppercased())\(what.dropFirst()) failed: \(explain(error))"
       return false
     }
   }

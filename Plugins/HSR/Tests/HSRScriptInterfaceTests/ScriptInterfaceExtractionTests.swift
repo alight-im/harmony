@@ -35,23 +35,47 @@ struct ScriptInterfaceExtractionTests {
     #expect(result.interface.groups.isEmpty)
   }
 
-  @Test("Harmony Server's nested enumeration and request structure are data types")
+  @Test("Harmony Server's nested requests and the structure it sends are data types")
   func harmonyServerTypes() throws {
     let result = try ScriptInterfaceExtractor(app: "harmony-server", module: "HSRHarmonyServer")
       .extract(sources: [try Self.source("HSRHarmonyServer/HSRHarmonyServer.swift")])
-    let target = try #require(result.interface.types.first { $0.name == "HSRHarmonyServer.Target" })
-    #expect(target.kind == .enumeration(rawType: "String", cases: [
-      .init(name: "server", rawValue: "\"server\""), .init(name: "mac", rawValue: "\"mac\""),
-      .init(name: "catalyst", rawValue: "\"catalyst\""), .init(name: "ios", rawValue: "\"ios\""),
-    ]))
+    let logs = try #require(result.interface.types.first { $0.name == "HSRHarmonyServer.Logs" })
+    guard case .request(let options) = logs.kind else {
+      Issue.record("HSRHarmonyServer.Logs is not a request: \(logs.kind)")
+      return
+    }
+    #expect(options.map(\.name) == ["since", "grep", "lines", "json"])
     let request = try #require(result.interface.types.first { $0.name == "HSRHarmonyServerRequest" })
     guard case .structure(let fields) = request.kind else {
       Issue.record("HSRHarmonyServerRequest is not a structure: \(request.kind)")
       return
     }
-    #expect(fields.map(\.name) == ["targets", "release", "json", "since", "grep", "lines", "name", "value"])
+    #expect(fields.map(\.name) == [
+      "json", "since", "grep", "lines", "name", "value", "by", "conversation", "purpose", "top", "calls",
+    ])
     #expect(fields.allSatisfy { $0.defaultValue == "nil" })
     #expect(result.interface.functions.contains { $0.qualifiedName == "HSRHarmonyServer.status" })
+  }
+
+  @Test("a nested enumeration keeps its raw type and every case's value")
+  func nestedEnumeration() throws {
+    let source = """
+      /// Lamps.
+      public enum HSRLamp {
+        /// How bright.
+        public enum Level: String, Codable, Sendable { case low, high = "full" }
+
+        /// Sets the lamp's level.
+        public static func set(_ level: Level, on machine: String? = nil) throws -> HSRCommandResult {
+          try HSRRemoteCall.call(plugin: "lamp", operation: "set", request: level, on: machine, as: HSRCommandResult.self)
+        }
+      }
+      """
+    let result = try ScriptInterfaceExtractor(app: "lamp", module: "HSRLamp").extract(sources: [("HSRLamp.swift", source)])
+    let level = try #require(result.interface.types.first { $0.name == "HSRLamp.Level" })
+    #expect(level.kind == .enumeration(rawType: "String", cases: [
+      .init(name: "low", rawValue: "\"low\""), .init(name: "high", rawValue: "\"full\""),
+    ]))
   }
 
   @Test("a group's functions, types and summary; coding keys; a string value")

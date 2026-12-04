@@ -20,9 +20,9 @@ let quicSettings: [SwiftSetting] = languageSettings + [
   .enableExperimentalFeature("AnyAppleOSAvailability")
 ]
 
-/// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
+/// Fails the build on a swallowed, forced or vague error (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
-let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+let errorHandling: [Target.PluginUsage] = [.plugin(name: "SwallowedErrorCheck", package: "swallowed-error-check")]
 
 /// Harmony Tunnel: the agent that runs Work's tools and model requests on a
 /// person's own computer (docs/apps Data, Tunnel). No UI: it builds on its
@@ -53,7 +53,7 @@ let package = Package(
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
     .package(url: "https://github.com/swift-server/async-http-client.git", from: "1.24.0"),
     .package(url: "https://github.com/apple/swift-nio.git", from: "2.80.0"),
-    .package(path: "../Tools/ErrorHandling"),
+    .package(path: "../../../swift-packages/swallowed-error-check"),
   ],
   targets: [
     .target(
