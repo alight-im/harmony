@@ -23,7 +23,7 @@ public enum BotMutations {
       throw FunctionFailure.refused("no Bot fields to edit")
     }
     let prior = try await rows.find(BotRecord.Key(owner: owner, bot: edit.bot))
-    guard prior != nil || edit.bot == BotRecord.chatID else {
+    guard prior != nil else {
       throw FunctionFailure.refused("no such Bot")
     }
     let change = BotSave(bot: edit.bot, kind: prior?.kind ?? .chat,
@@ -72,6 +72,9 @@ public enum BotMutations {
       throw FunctionFailure.refused("an Agent Bot needs instructions")
     }
     let existing = try await rows.find(BotRecord.Key(owner: owner, bot: save.bot))
+    if save.kind == .chat && existing == nil && save.enabled != true {
+      throw FunctionFailure.refused("finish setting up the Chat Bot first")
+    }
     if let existing, existing.kind != save.kind {
       throw FunctionFailure.refused("a bot's kind cannot change")
     }

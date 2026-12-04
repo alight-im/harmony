@@ -57,9 +57,11 @@ struct TaskEditor: View {
     }
   }
 
+  private var settingUp: Bool { mode.id == "profile" && mode.record == nil }
+
   private var title: String {
     switch mode {
-    case .profile: "Edit Bot"
+    case .profile: settingUp ? "Set Up Bot" : "Edit Bot"
     case .create: "New Task"
     case .agent: "Edit Task"
     case .schedule: "Schedule"
@@ -86,7 +88,7 @@ struct TaskEditor: View {
           }
           switch mode {
           case .agent, .profile, .schedule:
-            Toggle("Enabled", isOn: $enabled)
+            if !settingUp { Toggle("Enabled", isOn: $enabled) }
           case .create:
             SchedulePicker(schedule: $schedule)
             Text("This task starts now. The schedule controls when it runs again.")
@@ -102,7 +104,7 @@ struct TaskEditor: View {
           Button("Cancel") { dismiss() }.disabled(saving)
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button(mode.id == "new" ? "Start" : "Save") { saving = true }
+          Button(settingUp ? "Enable Bot" : mode.id == "new" ? "Start" : "Save") { saving = true }
             .disabled(!canSave || saving)
         }
       }
@@ -138,7 +140,7 @@ struct TaskEditor: View {
     case .profile(let bot):
       if let bot { return try await update(bot, title: title, now: now) }
       return try await app.connection.saveBot(BotSave(bot: BotRecord.chatID, kind: .chat,
-        name: title, instructions: instructions, enabled: enabled, at: now))
+        name: title, instructions: instructions, enabled: true, at: now))
     case .create:
       return try await app.connection.startBot(BotSave(bot: identifier, kind: .agent,
         name: title, instructions: instructions, at: now), schedule: schedule.value)

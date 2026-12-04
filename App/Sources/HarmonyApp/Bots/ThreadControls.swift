@@ -12,6 +12,8 @@ import SwiftUI
 final class ThreadControls {
   let id: String
   var profile: BotRecord?
+  var checkedProfile = false
+  var reconnect = 0
   var task: BotTask?
   var editor: TaskEditor.Mode?
   var showsTasks = false
@@ -24,7 +26,7 @@ final class ThreadControls {
 
   var isProfile: Bool { id == BotRecord.chatID }
   var name: String { profile?.name ?? task?.bot.name ?? (isProfile ? BotRecord.defaultName : "Task") }
-  var enabled: Bool { isProfile ? profile?.enabled != false : task?.bot.enabled == true }
+  var enabled: Bool { isProfile ? profile?.enabled == true : task?.bot.enabled == true }
 
   func edit() {
     if isProfile { editor = .profile(profile) }
@@ -34,7 +36,13 @@ final class ThreadControls {
   func observe(_ connection: HarmonyConnection) async {
     do {
       if isProfile {
-        for try await snapshot in connection.bot(id) { profile = snapshot.value }
+        failure = nil
+        for try await snapshot in connection.bot(id) {
+          if snapshot.value != nil || snapshot.isSynced {
+            profile = snapshot.value
+            checkedProfile = true
+          }
+        }
       } else {
         for try await snapshot in connection.botStatus(id) {
           task = snapshot.value
@@ -59,8 +67,20 @@ struct ThreadPresentation: ViewModifier {
   func body(content: Content) -> some View {
     if let controls {
       @Bindable var bot = controls
-      content
-        .task { await controls.observe(app.connection) }
+      Group {
+        if controls.isProfile && controls.profile == nil {
+          if controls.checkedProfile {
+            SetupIntroduction { controls.edit() }
+          } else if controls.failure != nil {
+            Button("Try Again") { controls.reconnect += 1 }
+          } else {
+            ProgressView()
+          }
+        } else {
+          content
+        }
+      }
+        .task(id: controls.reconnect) { await controls.observe(app.connection) }
         .onChange(of: app.selectedTab) { _, selected in
           if selected != .bot { controls.speaking = false }
         }
@@ -137,5 +157,40 @@ struct ThreadToolbar: ToolbarContent {
         }
       }
     }
+  }
+}
+
+private struct SetupIntroduction: View {
+  let begin: () -> Void
+  @Environment(\.openSidebar) private var openSidebar
+
+  var body: some View {
+    ViewThatFits(in: .vertical) {
+      introduction
+      ScrollView { introduction }
+    }
+    .toolbar {
+      ToolbarItem(placement: .navigation) {
+        Button(action: { openSidebar() }) { SidebarGlyph().reportsToolbarButtonRow() }
+          .accessibilityLabel("Open sidebar")
+      }
+    }
+  }
+
+  private var introduction: some View {
+    VStack(spacing: 18) {
+      Face().frame(width: 82, height: 82)
+      Text("Meet your Bot").font(.largeTitle.bold())
+      Text("One ongoing conversation for this account. Give your Bot a name and instructions, then ask it to help or schedule a task.")
+        .foregroundStyle(.secondary)
+      Button("Set Up Bot", action: begin)
+        .buttonStyle(.glassProminent)
+        .controlSize(.large)
+        .padding(.top, 12)
+    }
+    .multilineTextAlignment(.center)
+    .frame(maxWidth: 350)
+    .padding(28)
+    .frame(maxWidth: .infinity)
   }
 }

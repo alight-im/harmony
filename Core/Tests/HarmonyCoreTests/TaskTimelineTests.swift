@@ -13,6 +13,14 @@ struct TaskTimelineTests {
       message: "one", parent: nil, text: "Hello", at: 100)
     _ = try await personal.mutate(name: HarmonyMutationName.send.rawValue, arguments: ValueEncoder().encode(send))
     try await harness.sync(personal)
+    let missing = try await harness.server.change { run in
+      try await HarmonyRows(run).find(BotRecord.Key(owner: "personal", bot: BotRecord.chatID))
+    }
+    #expect(missing == nil)
+    let setup = BotSave(bot: BotRecord.chatID, kind: .chat, name: "Guide", instructions: "", enabled: true, at: 90)
+    _ = try await personal.mutate(name: HarmonyMutationName.botSave.rawValue, arguments: ValueEncoder().encode(setup))
+    _ = try await personal.mutate(name: HarmonyMutationName.send.rawValue, arguments: ValueEncoder().encode(send))
+    try await harness.sync(personal)
     let command = try await harness.server.change { run in
       try await HarmonyRows(run).find(CommandRecord.Key(owner: "personal", command: send.command))
     }
@@ -48,6 +56,8 @@ struct TaskTimelineTests {
     let office = try await harness.replica("office")
     let text = String(repeating: "☀️⛅🌧", count: 8_000)
     for (account, body) in [(home, text), (office, "At work")] {
+      let setup = BotSave(bot: BotRecord.chatID, kind: .chat, name: "Guide", instructions: "", enabled: true, at: 0)
+      _ = try await account.mutate(name: HarmonyMutationName.botSave.rawValue, arguments: ValueEncoder().encode(setup))
       let send = SendMessage(command: "greet", conversation: BotRecord.chatConversationID,
         message: "one", parent: nil, text: body, at: 1)
       _ = try await account.mutate(name: HarmonyMutationName.send.rawValue, arguments: ValueEncoder().encode(send))

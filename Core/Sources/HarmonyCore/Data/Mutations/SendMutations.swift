@@ -203,10 +203,6 @@ public enum SendMutations {
   private static func conversation(_ send: SendMessage, owner: String, rows: HarmonyRows) async throws -> ConversationRecord {
     if let id = BotRecord.id(forConversation: send.conversation) {
       let key = BotRecord.Key(owner: owner, bot: id)
-      if id == BotRecord.chatID, try await rows.find(key) == nil {
-        _ = try await BotMutations.store(BotSave(bot: id, kind: .chat, name: BotRecord.defaultName, instructions: "", at: send.at),
-          owner: owner, rows: rows)
-      }
       guard let bot = try await rows.find(key), bot.enabled,
             let thread = try await rows.find(ConversationRecord.Key(owner: owner, conversation: bot.conversationID)) else {
         throw FunctionFailure.refused("the Bot is paused or unavailable")

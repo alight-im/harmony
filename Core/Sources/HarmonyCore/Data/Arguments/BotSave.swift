@@ -9,7 +9,7 @@ public struct BotSave: Codable, Sendable, Equatable {
   public var kind: BotRecord.Kind
   public var name: String
   public var instructions: String
-  /// Whether the bot is on; nil keeps the stored value, or on for a new bot.
+  /// New Chat Bots require explicit activation. A nil value preserves an existing setting or enables a new task.
   public var enabled: Bool?
   public var at: Int64
 

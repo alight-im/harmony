@@ -198,7 +198,7 @@ extension HarmonyConnection {
     return try ValueDecoder().decode(BotRecord.self, from: value)
   }
 
-  /// Edits specific fields or creates the Chat Bot profile before its first message.
+  /// Edits fields of an existing Bot without changing its conversation.
   @discardableResult
   public func editBot(_ edit: BotEdit) async throws -> BotRecord {
     guard let value = try await perform(.botEdit, edit) else { throw HarmonyError(refusal: "Bot edit skipped") }
