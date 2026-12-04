@@ -15,33 +15,22 @@ protocol SessionAccount {
 /// (like an Apple Account): someone signs in once, in any Alight app, and
 /// Harmony is signed in as them too.
 struct DeviceAccount: Sendable, SessionAccount {
-  /// The account every Alight app on the device shares, or — when this build
-  /// is not entitled to the shared Keychain group — Harmony's own.
-  static let device: DeviceAccount = {
-    let shared = AlightAccountConfiguration.development
-    let group = AlightAccountKeychainGroup.usable()
-    guard group != AlightAccountConfiguration.sharedKeychainAccessGroup else {
-      let store = KeychainAlightAccountCredentialStore(accessGroup: group)
-      return DeviceAccount(client: AlightAccountClient(configuration: shared, store: store), store: store)
-    }
-    // Harmony's own group: no other app wrote a legacy item there.
-    let configuration = AlightAccountConfiguration(region: shared.region, clientID: shared.clientID, keychainAccessGroup: group)
-    let store = KeychainAlightAccountCredentialStore(accessGroup: group, legacyAccessGroup: nil)
-    return DeviceAccount(client: AlightAccountClient(configuration: configuration, store: store), store: store)
-  }()
+  /// The account every Alight app on the device shares. Alight Account
+  /// decides where it is kept (the shared Keychain group, or the app's own
+  /// when this build is not entitled to it); Harmony never chooses.
+  static let device = DeviceAccount(client: AlightAccountClient(configuration: .development))
 
   /// The account client, for the sign-in form.
   let client: AlightAccountClient
-  private let store: any AlightAccountCredentialStore
 
   /// Bind local access to the saved sign-in, even while the short-lived app
   /// token is being renewed. Never use a display name or email as authority.
   func localBinding(for profile: DeviceAccountProfile) throws(SessionError) -> Data? {
     do throws(AlightAccountError) {
-      guard let credential = try store.load(), let secret = credential.tokens.refreshToken,
+      guard let active = try client.activeSignIn(), let secret = active.credential.tokens.refreshToken,
             !secret.isEmpty else { return nil }
-      let person = credential.profile.subject
-      let work = try store.linkedSelection(for: person)
+      let person = active.credential.profile.subject
+      let work = active.work
       guard (work?.id ?? person) == profile.subject, work?.organization == profile.organization else { return nil }
       return RememberedUser.binding(person: person, profile: profile, secret: secret)
     } catch { throw .account(error) }

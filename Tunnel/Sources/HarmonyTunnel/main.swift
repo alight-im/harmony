@@ -1,11 +1,16 @@
 import Foundation
 import HarmonyHSR
 import HarmonyTunnelAgent
+import HarmonyTunnelConfiguration
 import Logging
 
-// `harmony-tunnel`: the launch agent the Mac app registers when the person
-// turns the tunnel on (docs/DATA.md, Tunnel). launchd starts it at login and
-// keeps it running, whether the app is open or not.
+// `harmony-tunnel`: the agent that runs Work's tools on this computer
+// (docs/apps Data, Tunnel). With no arguments it is the launch agent the Mac
+// app registers when the person turns the tunnel on, signing in with the
+// device key the app stored. With `--standalone` it is the service
+// `harmony tunnel install` sets up (launchd, systemd or a Windows scheduled
+// task), signing in with the computer's Alight Account in `~/.alight`. Either
+// way the service manager starts it at sign-in and keeps it running.
 
 #if canImport(Darwin)
 // Where the agent's log goes: launchd hands a bundled agent `/dev/null` for
@@ -51,8 +56,25 @@ do {
 
 let logger = Logger(label: "harmony.tunnel")
 do {
-  try await TunnelAgent(logger: logger).run()
+  let identity: TunnelIdentity
+  if CommandLine.arguments.contains(TunnelService.standaloneFlag) {
+    guard let settings = try TunnelSettings.stored() else {
+      throw StandaloneTunnelNotInstalled(file: TunnelSettings.file)
+    }
+    identity = .alightAccount(settings)
+  } else {
+    identity = .appDevice(credentialsFile: TunnelCredentials.file)
+  }
+  try await TunnelAgent(identity: identity, logger: logger).run()
 } catch {
   logger.error("tunnel stopped", metadata: ["error": "\(error)"])
   exit(1)
+}
+
+/// `--standalone` without the settings `harmony tunnel install` writes.
+struct StandaloneTunnelNotInstalled: Error, CustomStringConvertible {
+  var file: URL
+  var description: String {
+    "no standalone tunnel is set up (\(file.path(percentEncoded: false)) is missing); run `harmony tunnel install`"
+  }
 }

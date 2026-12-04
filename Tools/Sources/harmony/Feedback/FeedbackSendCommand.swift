@@ -45,7 +45,6 @@ extension FeedbackCommand {
         return data
       }
       let server = try connection.resolve()
-      let credentials = server.credentials
       let cache = FileManager.default.temporaryDirectory
         .appending(path: "harmony-cli-files-\(UUID().uuidString.lowercased())", directoryHint: .isDirectory)
       defer {
@@ -57,7 +56,7 @@ extension FeedbackCommand {
         }
       }
       let transfer = FileTransfer(
-        base: FileTransfer.base(forSyncHost: server.host), credentials: { credentials }, directory: cache)
+        base: FileTransfer.base(forSyncHost: server.host), credentials: server.signIn, directory: cache)
       var locations: [String] = []
       for data in images {
         locations.append(try await transfer.upload(data, file: UUID().uuidString.lowercased()))

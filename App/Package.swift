@@ -25,18 +25,6 @@ let quicSettings: [SwiftSetting] = languageSettings + [
 /// Every target of every Harmony package uses it.
 let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
 
-// Only the native tunnel host uses the SDK. Standalone Harmony checkouts
-// without the SDK have no ACS capability.
-let sdkPath = "../../../swift-packages/acs-external"
-let hasSDK = FileManager.default.fileExists(
-  atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    .appendingPathComponent(sdkPath).appendingPathComponent("Package.swift").path)
-let sdkDependency: [Target.Dependency] = hasSDK ? [
-  .product(name: "ACSSDK", package: "acs-external", condition: .when(platforms: [.macOS, .linux])),
-  .product(name: "AlightAccountSessions", package: "alight-account", condition: .when(platforms: [.macOS, .linux])),
-  .product(name: "AlightAccountOutsiderFramework", package: "alight-account", condition: .when(platforms: [.macOS, .linux])),
-] : []
-
 let package = Package(
   name: "HarmonyApp",
   platforms: [.iOS("27.0"), .macOS("27.0")],
@@ -45,8 +33,6 @@ let package = Package(
     // target holds the `@main` app. `harmony-server build mac` builds the
     // executable product that SwiftPM makes for the `Harmony` target.
     .library(name: "HarmonyiOS", targets: ["HarmonyAppMain"]),
-    // The tunnel's launch agent, bundled in the Mac app.
-    .executable(name: "harmony-tunnel", targets: ["HarmonyTunnel"]),
   ],
   dependencies: [
     .package(path: "../Core"),
@@ -61,7 +47,10 @@ let package = Package(
     .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", from: "2.4.1"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
     .package(path: "../Tools/ErrorHandling"),
-  ] + (hasSDK ? [.package(path: sdkPath)] : []),
+    // Harmony Tunnel: Settings > Tunnel writes its credentials, and the Mac
+    // app bundles its `harmony-tunnel` as the launch agent.
+    .package(path: "../Tunnel"),
+  ],
   targets: [
     // The views and app logic.
     .target(
@@ -84,7 +73,7 @@ let package = Package(
         .product(name: "AlightAccount", package: "alight-account"),
         .product(name: "AlightAccountUI", package: "alight-account"),
         .product(name: "CairnAPIExternalFramework", package: "cairn-external"),
-        .target(name: "HarmonyTunnelAgent", condition: .when(platforms: [.macOS])),
+        .product(name: "HarmonyTunnelConfiguration", package: "Tunnel", condition: .when(platforms: [.macOS])),
       ],
       resources: [.process("Resources")],
       swiftSettings: quicSettings,
@@ -104,44 +93,18 @@ let package = Package(
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),
-    // Runs Work's tools on this computer for the tunnel (docs/DATA.md, Tunnel).
-    .target(
-      name: "HarmonyTunnelAgent",
-      dependencies: [
-        .product(name: "HarmonyClient", package: "Core"),
-        .product(name: "HarmonyCore", package: "Core"),
-        .product(name: "KwiftDB", package: "kwift-db"),
-        .product(name: "KwiftDBQUIC", package: "kwift-db"),
-        .product(name: "Logging", package: "swift-log"),
-        .product(name: "HarmonyHSR", package: "HSR"),
-      ] + sdkDependency,
-      swiftSettings: quicSettings,
-      plugins: errorHandling
-    ),
-    .executableTarget(
-      name: "HarmonyTunnel",
-      dependencies: [
-        "HarmonyTunnelAgent",
-        .product(name: "HarmonyHSR", package: "HSR"),
-        .product(name: "Logging", package: "swift-log"),
-      ],
-      swiftSettings: quicSettings,
-      plugins: errorHandling
-    ),
     .testTarget(
       name: "HarmonyAppTests",
       dependencies: [
         "HarmonyApp",
         .product(name: "AlightAccount", package: "alight-account"),
-        .target(name: "HarmonyTunnelAgent", condition: .when(platforms: [.macOS])),
         .product(name: "HarmonyClient", package: "Core"),
         .product(name: "HarmonyCore", package: "Core"),
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "Logging", package: "swift-log"),
         // ThemeMode, which DeviceSettings exposes and the settings tests use.
         .product(name: "AlightUIOutsiderUI", package: "alight-ui"),
-        .product(name: "HarmonyHSR", package: "HSR", condition: .when(platforms: [.macOS])),
-      ] + sdkDependency,
+      ],
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),

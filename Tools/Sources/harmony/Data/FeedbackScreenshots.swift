@@ -22,9 +22,8 @@ struct FeedbackScreenshots: Sendable {
         FileHandle.standardError.write(Data("could not remove \(cache.path): \(error)\n".utf8))
       }
     }
-    let credentials = server.credentials
     let transfer = FileTransfer(
-      base: FileTransfer.base(forSyncHost: server.host), credentials: { credentials }, directory: cache)
+      base: FileTransfer.base(forSyncHost: server.host), credentials: server.signIn, directory: cache)
     for item in listed {
       for (index, key) in item.report.allScreenshots.enumerated() {
         // The report holds the store key, `files/<owner>/<file>`; the route takes the file.

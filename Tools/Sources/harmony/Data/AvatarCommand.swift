@@ -28,9 +28,8 @@ struct AvatarCommand: AsyncParsableCommand {
       let file = UUID().uuidString.lowercased()
       let cache = FileManager.default.temporaryDirectory
         .appending(path: "harmony-cli-files-\(file)", directoryHint: .isDirectory)
-      let credentials = server.credentials
       let transfer = FileTransfer(
-        base: FileTransfer.base(forSyncHost: server.host), credentials: { credentials }, directory: cache)
+        base: FileTransfer.base(forSyncHost: server.host), credentials: server.signIn, directory: cache)
       _ = try await transfer.upload(data, file: file)
       try await server.connect { try await AvatarCommand.save(file, on: $0) }
       print("avatar \(file)")

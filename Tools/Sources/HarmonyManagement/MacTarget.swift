@@ -1,4 +1,5 @@
 import Foundation
+import HarmonyTunnelConfiguration
 
 /// The macOS app: a SwiftPM product assembled into a signed `.app` bundle
 /// and installed in `~/Applications`, with the tunnel's launch agent
@@ -36,7 +37,7 @@ public struct MacTarget: DeploymentTarget {
   static let tunnelProduct = "harmony-tunnel"
   /// The tunnel agent's launchd label; the app registers
   /// `<label>.plist` with `SMAppService.agent(plistName:)`.
-  static let tunnelLabel = "ai.sunday.harmony.tunnel"
+  static let tunnelLabel = TunnelService.appLaunchdLabel
 
   private var product: String { environment["HARMONY_APP_PRODUCT"].flatMap { $0.isEmpty ? nil : $0 } ?? "Harmony" }
 
@@ -77,7 +78,7 @@ public struct MacTarget: DeploymentTarget {
       Command.xcodeSwift(build, directory: workspace.app),
       to: console
     )
-    let products = try await productsFolder(of: build)
+    let products = try await productsFolder(of: build, in: workspace.app)
     let executable = products.appending(path: product, directoryHint: .notDirectory)
     guard FileManager.default.isExecutableFile(atPath: executable.path) else {
       throw ToolError.artifactMissing("the executable \(executable.path)")
@@ -87,10 +88,12 @@ public struct MacTarget: DeploymentTarget {
     // The tunnel is always optimized, whatever the app's configuration: its
     // host side of Work scripts (file search, the `hsr.call` answers) runs
     // many times slower unoptimized (PLUGIN_ARCHITECTURE.md, Script speed).
+    // It comes from the tunnel package, the same one a standalone tunnel is
+    // built from.
     let tunnelBuild = ["build", "-c", BuildConfiguration.release.rawValue, "--product", Self.tunnelProduct]
-    console("mac: swift build -c \(BuildConfiguration.release.rawValue) --product \(Self.tunnelProduct)")
-    try await ProcessRunner.stream(Command.xcodeSwift(tunnelBuild, directory: workspace.app), to: console)
-    let tunnel = try await productsFolder(of: tunnelBuild)
+    console("mac: swift build -c \(BuildConfiguration.release.rawValue) --product \(Self.tunnelProduct) (Tunnel)")
+    try await ProcessRunner.stream(Command.xcodeSwift(tunnelBuild, directory: workspace.tunnel), to: console)
+    let tunnel = try await productsFolder(of: tunnelBuild, in: workspace.tunnel)
       .appending(path: Self.tunnelProduct, directoryHint: .notDirectory)
     guard FileManager.default.isExecutableFile(atPath: tunnel.path) else {
       throw ToolError.artifactMissing("the executable \(tunnel.path)")
@@ -145,10 +148,10 @@ public struct MacTarget: DeploymentTarget {
   /// `--show-bin-path` prints it. SwiftPM can print a notice on the same line
   /// first ("Another instance of SwiftPM … is already running …, waiting …"),
   /// so the path is read from where the package's folder begins.
-  private func productsFolder(of build: [String]) async throws -> URL {
+  private func productsFolder(of build: [String], in directory: URL) async throws -> URL {
     let lines = try await ProcessRunner.output(
-      of: Command.xcodeSwift(build + ["--show-bin-path"], directory: workspace.app))
-    var package = workspace.app.path(percentEncoded: false)
+      of: Command.xcodeSwift(build + ["--show-bin-path"], directory: directory))
+    var package = directory.path(percentEncoded: false)
     if package.hasSuffix("/") { package.removeLast() }
     guard let line = lines.last, let start = line.range(of: package, options: .backwards)?.lowerBound else {
       throw ToolError.artifactMissing("the build directory (swift build printed \(lines.last ?? "nothing"))")

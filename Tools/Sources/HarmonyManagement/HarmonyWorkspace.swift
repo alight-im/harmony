@@ -28,6 +28,8 @@ public struct HarmonyWorkspace: Sendable, Equatable {
   public var server: URL { root.appending(path: "Server", directoryHint: .isDirectory) }
   /// The app package.
   public var app: URL { root.appending(path: "App", directoryHint: .isDirectory) }
+  /// The tunnel package: the agent and its `harmony-tunnel` executable.
+  public var tunnel: URL { root.appending(path: "Tunnel", directoryHint: .isDirectory) }
   /// The server's executable built in `configuration`.
   public func serverExecutable(_ configuration: BuildConfiguration) -> URL {
     server.appending(path: ".build/\(configuration.rawValue)/harmonyd", directoryHint: .notDirectory)

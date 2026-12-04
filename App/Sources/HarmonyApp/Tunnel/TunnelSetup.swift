@@ -3,7 +3,7 @@
   import Foundation
   import HarmonyClient
   import HarmonyCore
-  import HarmonyTunnelAgent
+  import HarmonyTunnelConfiguration
   import Logging
   import ServiceManagement
 

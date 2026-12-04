@@ -1,10 +1,12 @@
 import Foundation
 
-/// What the `harmony-tunnel` agent signs in with, kept in a file only the
-/// person's account can read (docs/DATA.md, Tunnel).
+/// What the Mac app's `harmony-tunnel` launch agent signs in with, kept in a
+/// file only the person's account can read (docs/apps Data, Tunnel).
 ///
 /// The Mac app writes it when the person turns the tunnel on and deletes it
-/// when they turn it off; the agent reads it again before every session.
+/// when they turn it off; the agent reads it again before every session. A
+/// standalone tunnel has none: it signs in with the computer's Alight Account
+/// (``TunnelSettings``).
 public struct TunnelCredentials: Codable, Sendable, Equatable {
   public var owner: String
   public var device: String
@@ -27,13 +29,16 @@ public struct TunnelCredentials: Codable, Sendable, Equatable {
   /// The `hello` credentials: `tunnel:<owner>:<device>:<key>`.
   public var signIn: String { "tunnel:\(owner):\(device):\(key)" }
 
-  /// `~/Library/Application Support/Harmony/tunnel-device.plist` on Darwin,
-  /// `$XDG_DATA_HOME/Harmony/tunnel-device.plist` or
-  /// `~/.local/share/Harmony/tunnel-device.plist` elsewhere.
+  /// `tunnel-device.plist` in ``HarmonySupport/harmony``.
   public static var file: URL {
-    HarmonySupport.directory
-      .appending(path: "Harmony", directoryHint: .isDirectory)
-      .appending(path: "tunnel-device.plist", directoryHint: .notDirectory)
+    HarmonySupport.harmony.appending(path: "tunnel-device.plist", directoryHint: .notDirectory)
+  }
+
+  /// The credentials in `file`, or nil when there is no such file (this
+  /// computer's app has no tunnel turned on).
+  public static func stored(in file: URL = Self.file) throws -> TunnelCredentials? {
+    guard FileManager.default.fileExists(atPath: file.path(percentEncoded: false)) else { return nil }
+    return try load(from: file)
   }
 
   /// Reads the credentials in `file`.

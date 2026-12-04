@@ -2,8 +2,11 @@ import Foundation
 
 /// A failure of a command that acts on the account over sync.
 enum AccountFailure: Error, LocalizedError {
-  /// Neither flags, the environment nor a tunnel sign-in say how to sign in.
+  /// Neither flags, the environment, `~/.alight` nor a tunnel sign-in say
+  /// how to sign in.
   case noSignIn
+  /// `--alight-account` names an account that is not signed in here.
+  case unknownAlightAccount(String)
   /// The tunnel agent's credentials file exists but does not read.
   case unreadableTunnelSignIn(String, String)
   /// The server did not confirm the query or mutation in time; the second
@@ -23,7 +26,9 @@ enum AccountFailure: Error, LocalizedError {
   var errorDescription: String? {
     switch self {
     case .noSignIn:
-      "not signed in: pass --host and --token, set HARMONY_HOST and HARMONY_ACCOUNT_TOKEN, or turn on this computer's tunnel in Harmony's Settings > Tunnel"
+      "not signed in: run `harmony login` to sign this computer in with your Alight Account, or pass --host and --token (HARMONY_HOST and HARMONY_ACCOUNT_TOKEN)"
+    case .unknownAlightAccount(let account):
+      "no Alight account \(account) is signed in on this computer; run `harmony login`"
     case .unreadableTunnelSignIn(let path, let error):
       "could not read the tunnel sign-in in \(path): \(error)"
     case .unreachable(let host, let reason):

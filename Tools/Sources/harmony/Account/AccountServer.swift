@@ -9,8 +9,10 @@ import KwiftDBQUIC
 struct AccountServer: Sendable {
   var host: String
   var port: Int
-  /// The `hello` text: an account token or a tunnel device's sign-in. Never printed.
-  var credentials: String
+  /// Answers the `hello` text, asked again before every session: an account
+  /// token, a current Alight access token from `~/.alight`, or the app
+  /// tunnel device's sign-in. Never printed.
+  var signIn: @Sendable () async throws -> String
   var trustRoots: String?
 
   /// Signs in over sync with a temporary replica and runs `body` against the
@@ -34,12 +36,11 @@ struct AccountServer: Sendable {
     let replica = try await Replica.harmony(in: directory)
     let trust: SyncTrust = trustRoots.map { .roots(path: $0) } ?? .systemRoots
     let transport = QUICSyncTransport(replica: replica, host: host, port: port, trust: trust)
-    let credentials = credentials
     let connection = HarmonyConnection(
       replica: replica,
       tracking: try ConversationTracking(directory: directory),
       transport: transport,
-      credentials: { credentials }
+      credentials: signIn
     )
     let host = host
     let answer = try await withThrowingTaskGroup(of: Answer.self) { group in

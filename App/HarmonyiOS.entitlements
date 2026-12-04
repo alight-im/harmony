@@ -4,7 +4,7 @@
 <dict>
 	<!-- The app's own group first (its default), then the Alight Account
 	     group (and its legacy name) every Alight app of team F3U5976KWH shares. A build signed by
-	     another team falls back to its own group (AlightAccountKeychainGroup). -->
+	     another team falls back to its own group (Alight Account decides). -->
 	<key>keychain-access-groups</key>
 	<array>
 		<string>F3U5976KWH.im.alight.harmony</string>

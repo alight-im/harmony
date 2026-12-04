@@ -1,7 +1,9 @@
+import AlightAccountSessions
 import Foundation
 import HarmonyClient
 import HarmonyCore
 import HarmonyHSR
+import HarmonyTunnelConfiguration
 import KwiftDB
 import KwiftDBQUIC
 import Logging
@@ -10,46 +12,48 @@ import Logging
 /// tool calls sent to this computer, runs them and writes their answers back
 /// (docs/DATA.md, Tunnel).
 ///
-/// It talks to the server only through sync, like the apps; it signs in with
-/// the device's key from ``TunnelCredentials``.
+/// It talks to the server only through sync, like the apps. The Mac app's
+/// agent signs in with the device's key from ``TunnelCredentials``; a
+/// standalone tunnel with the computer's Alight Account (``TunnelIdentity``).
 public struct TunnelAgent: Sendable {
   /// How often the agent says it is running.
   static let heartbeat = Duration.seconds(20)
 
-  let credentialsFile: URL
+  let identity: TunnelIdentity
   let logger: Logger
 
-  public init(credentialsFile: URL = TunnelCredentials.file, logger: Logger = Logger(label: "harmony.tunnel")) {
-    self.credentialsFile = credentialsFile
+  public init(identity: TunnelIdentity, logger: Logger = Logger(label: "harmony.tunnel")) {
+    self.identity = identity
     self.logger = logger
   }
 
   /// Serves calls until cancelled.
   ///
-  /// - Throws: When the credentials cannot be read or the replica cannot be
-  ///   opened.
+  /// - Throws: When the credentials or settings cannot be read or the
+  ///   replica cannot be opened.
   public func run() async throws {
-    let credentials = try TunnelCredentials.load(from: credentialsFile)
-    let directory = HarmonySupport.directory
-      .appending(path: "Harmony", directoryHint: .isDirectory)
+    let endpoint = try identity.endpoint()
+    let signIn = identity.signIn
+    let directory = HarmonySupport.harmony
       .appending(path: "tunnel", directoryHint: .isDirectory)
-      .appending(path: credentials.device, directoryHint: .isDirectory)
+      .appending(path: endpoint.device, directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let replica = try await Replica.harmony(in: directory.appending(path: "replica", directoryHint: .isDirectory))
-    let trust: SyncTrust = credentials.trustRoots.map { .roots(path: $0) } ?? .systemRoots
-    let transport = QUICSyncTransport(replica: replica, host: credentials.host, port: credentials.port, trust: trust)
-    let file = credentialsFile
+    let trust: SyncTrust = endpoint.trustRoots.map { .roots(path: $0) } ?? .systemRoots
+    let transport = QUICSyncTransport(replica: replica, host: endpoint.host, port: endpoint.port, trust: trust)
     let connection = HarmonyConnection(
       replica: replica, tracking: try ConversationTracking(directory: directory), transport: transport,
-      credentials: { try TunnelCredentials.load(from: file).signIn })
+      credentials: signIn)
     // The computer keeps every enabled App's `.hsr` in `~/.harmony/plugins`,
     // where Work's HSR runtime loads them (PLUGIN_ARCHITECTURE.md, Every
     // device has every App).
     let files = FileTransfer(
-      base: FileTransfer.base(forSyncHost: credentials.host), credentials: { try TunnelCredentials.load(from: file).signIn },
+      base: FileTransfer.base(forSyncHost: endpoint.host), credentials: signIn,
       directory: directory.appending(path: "files", directoryHint: .isDirectory))
     let apps = AppFolder(files: files)
-    logger.info("tunnel starting", metadata: ["device": "\(credentials.device)", "host": "\(credentials.host)"])
+    logger.info(
+      "tunnel starting",
+      metadata: ["device": "\(endpoint.device)", "host": "\(endpoint.host)", "sign-in": "\(identity.kind)"])
     // Commands and Apps' tools run with the person's login environment; a
     // failure to read it is logged, and they fall back to this agent's own.
     switch HSRLoginEnvironment.current {
@@ -60,8 +64,8 @@ public struct TunnelAgent: Sendable {
     }
     await withDiscardingTaskGroup { group in
       group.addTask { await connection.run() }
-      group.addTask { await beat(connection, device: credentials.device) }
-      group.addTask { await serve(connection, device: credentials.device) }
+      group.addTask { await beat(connection, device: endpoint.device) }
+      group.addTask { await serve(connection, device: endpoint.device) }
       group.addTask { await apps.follow(connection) }
       group.addTask { await warmUpScripts() }
     }
