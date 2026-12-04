@@ -212,9 +212,9 @@ public final class ConversationListModel {
   private func rebuildConversations() async {
     generation += 1
     let started = generation
-    let merged = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
+    let (merged, rows) = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
     guard started == generation else { return }
-    liveConversations.apply(merged.map { LiveRow($0.conversation, Self.shownVersion($0)) }, isSynced: isSynced) {
+    liveConversations.apply(rows, isSynced: isSynced) {
       self.conversations = merged
     }
     let warm = merged.prefix(Self.warmConversationCount)
@@ -350,7 +350,7 @@ public final class ConversationListModel {
   }
 
   /// What a chat's row shows, for telling whether it changed.
-  static func shownVersion(_ record: ConversationRecord) -> Int {
+  nonisolated static func shownVersion(_ record: ConversationRecord) -> Int {
     var hasher = Hasher()
     hasher.combine(record.title)
     hasher.combine(record.updated)
@@ -365,7 +365,7 @@ public final class ConversationListModel {
   /// Every page's rows, a followed row replacing its page copy, newest first.
   @concurrent private static func merge(
     pages: [ConversationPage], followed: [String: ConversationRecord]
-  ) async -> [ConversationRecord] {
+  ) async -> ([ConversationRecord], [LiveRow]) {
     var byID: [String: ConversationRecord] = [:]
     // A Bot's thread is one persistent conversation reached from its own
     // screen, never a chat in the list, even when this device followed it
@@ -374,7 +374,8 @@ public final class ConversationListModel {
       for row in page.conversations where row.botID == nil { byID[row.conversation] = row }
     }
     for (id, record) in followed where record.botID == nil { byID[id] = record }
-    return byID.values.sorted { $0.updated > $1.updated }
+    let records = byID.values.sorted { $0.updated > $1.updated }
+    return (records, records.map { LiveRow($0.conversation, shownVersion($0)) })
   }
 
   private func watchProjects() async throws {

@@ -60,7 +60,8 @@ public final class ConversationModel {
   /// The composer's last request, which goes on when its screen closes.
   @ObservationIgnored private var delivery: (id: UUID, work: Task<Bool, Never>)?
 
-  private var tree = MessageTree([])
+  @ObservationIgnored private var tree = MessageTree([])
+  @ObservationIgnored private var includesHiddenEvents = false
   private var coldTree: MessageTree?
   private var loadedColdSHA256: String?
   /// Model choices waiting to be saved on the conversation, in order.
@@ -137,7 +138,8 @@ public final class ConversationModel {
   /// refuses is undone on the replica, and the waiting reply goes with it.
   public var shownMessages: [ChatMessage] {
     let waiting = waitingMessages
-    let branch = branchWithWaitingReply.filter { !$0.showsNothing }
+    let visible = branchWithWaitingReply
+    let branch = includesHiddenEvents ? visible.filter { !$0.showsNothing } : visible
     guard let conversation, !waiting.isEmpty else { return branch }
     // Messages sent into the running reply show after it until it reads
     // them (docs/DATA.md, Steering).
@@ -209,6 +211,41 @@ public final class ConversationModel {
     }
   }
 
+  /// Capture only the inputs that select a branch. Metadata changes during
+  /// preparation (e.g. a new title) do not invalidate the projection.
+  private struct Branch: Equatable, Sendable {
+    let leaf: String?
+    let running: Bool
+
+    func messages(in tree: MessageTree) -> [ChatMessage] {
+      tree.visible(activeLeaf: leaf, skipTrailingFailed: running)
+    }
+  }
+
+  private var branch: Branch {
+    Branch(leaf: conversation?.activeLeaf, running: (conversation?.runState ?? .idle) != .idle)
+  }
+
+  /// Prepare the tree, message path and animation fingerprints in the same
+  /// background pass. A streamed word doesn't change a row's animation.
+  @concurrent private static func prepare(_ records: [MessageRecord], for branch: Branch) async
+    -> (tree: MessageTree, messages: [ChatMessage], rows: [LiveRow]) {
+    let tree = MessageTree(records)
+    let rows = records.map { message in
+      var version = Hasher()
+      version.combine(message.state.rawValue)
+      version.combine(message.failure)
+      version.combine(message.attachments.count)
+      for part in message.parts {
+        version.combine(part.call)
+        version.combine(part.state.rawValue)
+        version.combine(part.output != nil)
+      }
+      return LiveRow(message.message, version.finalize())
+    }
+    return (tree, branch.messages(in: tree), rows)
+  }
+
   private let liveMessages = LiveSnapshots()
   private func watchMessages() async throws {
     for try await snapshot in connection.messages(in: id) {
@@ -222,18 +259,14 @@ public final class ConversationModel {
         }
         continue
       }
-      let built = await MessageTree.building(snapshot.value)
-      connection.warmConversations.store(built, isSynced: snapshot.isSynced, for: id)
-      // Text is left out: a reply's words are paced where they are drawn.
-      let rows = snapshot.value.map { message -> LiveRow in
-        let parts: [String] = message.parts.map { "\($0.call) \($0.state.rawValue) \($0.output != nil)" }
-        let version: [String] = [message.state.rawValue, message.failure ?? "", String(message.attachments.count)]
-        return LiveRow(message.message, version + parts)
-      }
-      liveMessages.apply(rows, isSynced: snapshot.isSynced) {
+      let selected = branch
+      let prepared = await Self.prepare(snapshot.value, for: selected)
+      try Task.checkCancellation()
+      connection.warmConversations.store(prepared.tree, isSynced: snapshot.isSynced, for: id)
+      liveMessages.apply(prepared.rows, isSynced: snapshot.isSynced) {
         self.isSynced = snapshot.isSynced
-        self.tree = built
-        self.rebuild()
+        self.tree = prepared.tree
+        self.rebuild(prepared: selected == self.branch ? prepared.messages : nil)
       }
       Self.logger.debug("messages", metadata: [
         "conversation": "\(id)", "rows": "\(snapshot.value.count)", "shown": "\(messages.count)",
@@ -247,6 +280,7 @@ public final class ConversationModel {
       Self.logger.debug("conversation", metadata: [
         "conversation": "\(id)", "found": "\(record != nil)", "run": "\(record.map { "\($0.runState)" } ?? "-")",
       ])
+      let previousBranch = branch
       conversation = record
       if let record { connection.warmConversations.store(record) }
       if let coldBlob = record?.coldBlob {
@@ -260,7 +294,7 @@ public final class ConversationModel {
         loadedColdSHA256 = nil
       }
       settleModelChoice()
-      rebuild()
+      if branch != previousBranch || outgoing != nil || isStopping { rebuild() }
       if conversation?.unread == true { unreadMarks.yield() }
     }
   }
@@ -293,11 +327,9 @@ public final class ConversationModel {
     try await files.hydrateConversation(id)
   }
 
-  private func rebuild() {
-    messages = tree.visible(
-      activeLeaf: conversation?.activeLeaf,
-      skipTrailingFailed: (conversation?.runState ?? .idle) != .idle
-    )
+  private func rebuild(prepared: [ChatMessage]? = nil) {
+    includesHiddenEvents = tree.includesHiddenEvents
+    messages = prepared ?? branch.messages(in: tree)
     showOutgoing()
     if isStopping, !isReplying { isStopping = false }
   }

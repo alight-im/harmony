@@ -31,6 +31,10 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
   /// Why a failed reply failed.
   public var failure: String? { record.failure }
   /// Whether it holds only events the conversation does not show.
+  var showsNothing: Bool { record.showsNothing }
+}
+
+private extension MessageRecord {
   var showsNothing: Bool {
     role == .system && !parts.isEmpty && parts.allSatisfy { $0.event?.isShown == false }
   }
@@ -44,6 +48,9 @@ struct MessageTree: Sendable {
 
   /// Budget the variable-sized payloads as well as both record indexes.
   let cacheCost: Int
+  /// Most conversations have no hidden system rows. Avoid filtering and
+  /// copying their full history for every read of the transcript.
+  let includesHiddenEvents: Bool
 
   init(_ records: [MessageRecord]) {
     var bytes = records.count * (2 * MemoryLayout<MessageRecord>.stride + 256)
@@ -57,6 +64,7 @@ struct MessageTree: Sendable {
       }
     }
     cacheCost = bytes
+    includesHiddenEvents = records.contains(where: \.showsNothing)
     byID = Dictionary(records.map { ($0.message, $0) }, uniquingKeysWith: { _, latest in latest })
     let sorted = records.sorted { ($0.created, $0.message) < ($1.created, $1.message) }
     children = Dictionary(grouping: sorted, by: \.parent)
