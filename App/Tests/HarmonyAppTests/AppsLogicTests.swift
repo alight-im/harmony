@@ -1,4 +1,5 @@
 import Foundation
+import HarmonyCore
 import Testing
 
 @testable import HarmonyApp
@@ -6,11 +7,16 @@ import Testing
 @Suite("Apps page logic")
 @MainActor
 struct AppsLogicTests {
-  private func plugin(_ id: String, _ name: String, tagline: String = "", installed: Bool = false, shelves: Set<PluginShelf> = []) -> Plugin {
+  /// A plugin as the Apps page makes it: through the real `AppListing` the
+  /// server syncs, never a test-only initializer.
+  private func plugin(_ id: String, _ name: String, tagline: String = "", publisher: String = "OpenAI", installed: Bool = false, shelves: [AppCatalogRecord.Section] = []) -> Plugin {
     Plugin(
-      id: id, name: name, tagline: tagline, publisher: "OpenAI", summary: "", icon: .code,
-      isInstalled: installed, isEnabled: installed, shelves: shelves, prompts: [], apps: [], skills: [],
-      permission: "Allow read", accounts: [], readActions: [], information: [])
+      AppListing(
+        app: id, version: "1.0", sha256: "",
+        details: AppDetails(
+          name: name, summary: tagline, description: "", publisher: publisher, icon: nil,
+          hasUI: false, hasPlugin: true, hasHelper: false, functions: []),
+        installed: installed, enabled: installed, builtIn: false, versions: [], sections: shelves))
   }
 
   @Test("search matches every word in name, tagline or developer, ignoring case and accents")
@@ -23,20 +29,14 @@ struct AppsLogicTests {
     #expect(AppsSearch.filter(plugins, by: "calendar").isEmpty)
   }
 
-  @Test("installing enables, uninstalling removes from installed, shelves keep order")
-  func library() {
-    let library = AppsLibrary(plugins: [
-      plugin("a", "A", installed: true, shelves: [.popular]),
-      plugin("b", "B", shelves: [.popular, .newAndNoteworthy]),
-    ])
-    #expect(library.installedPlugins.map(\.id) == ["a"])
-    library.install("b")
-    #expect(library.plugin("b")?.isEnabled == true)
-    #expect(library.installedPlugins.map(\.id) == ["a", "b"])
-    library.uninstall("a")
-    #expect(library.installedPlugins.map(\.id) == ["b"])
-    #expect(library.plugin("a")?.isEnabled == false)
-    #expect(library.plugins(on: .popular).map(\.id) == ["a", "b"])
-    #expect(library.plugins(on: .newAndNoteworthy).map(\.id) == ["b"])
+  @Test("a listing's installed state and sections become the plugin's")
+  func listingMapping() {
+    let installed = plugin("a", "A", installed: true, shelves: [.popular])
+    #expect(installed.isInstalled && installed.isEnabled)
+    #expect(installed.shelves == [.popular])
+    let catalog = plugin("b", "B", shelves: [.popular, .new])
+    #expect(!catalog.isInstalled)
+    #expect(catalog.shelves == [.popular, .newAndNoteworthy])
+    #expect(installed.publisher == "OpenAI" && installed.name == "A")
   }
 }
