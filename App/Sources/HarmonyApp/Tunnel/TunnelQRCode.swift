@@ -1,6 +1,5 @@
-#if canImport(KCoreImage)
-import KCoreImage
-#else
+import CoreImage
+#if !KIOS
 import CoreImage.CIFilterBuiltins
 #endif
 import AlightUIOutsiderUI

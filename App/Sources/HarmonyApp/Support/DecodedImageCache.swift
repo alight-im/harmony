@@ -1,8 +1,4 @@
-#if canImport(KCoreGraphics)
-import KCoreGraphics
-#else
 import CoreGraphics
-#endif
 
 /// Pictures already decoded at a given size, kept in memory so a grid shown
 /// again draws at once instead of reading and decoding every file anew.

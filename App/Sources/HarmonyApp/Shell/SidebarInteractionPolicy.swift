@@ -1,8 +1,4 @@
-#if canImport(KCoreGraphics)
-import KCoreGraphics
-#else
 import CoreGraphics
-#endif
 
 /// Pure, UI-independent decision logic for the sidebar's gestures, kept free of
 /// SwiftUI and UIKit so it can be tested in isolation.

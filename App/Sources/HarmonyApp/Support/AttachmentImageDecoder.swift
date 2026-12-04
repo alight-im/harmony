@@ -1,14 +1,6 @@
-#if canImport(KCoreGraphics)
-import KCoreGraphics
-#else
 import CoreGraphics
-#endif
 import Foundation
-#if canImport(KImageIO)
-import KImageIO
-#else
 import ImageIO
-#endif
 
 /// Decodes attachment pictures off the main actor, scaled down to what a
 /// view shows, so a 12-megapixel photo never decodes whole on the main thread.

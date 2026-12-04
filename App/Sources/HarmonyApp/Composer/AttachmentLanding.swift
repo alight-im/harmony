@@ -1,8 +1,4 @@
-#if canImport(KCoreGraphics)
-import KCoreGraphics
-#else
 import CoreGraphics
-#endif
 import Observation
 
 /// Where each composer thumbnail sits on screen, so a photo taken or picked

@@ -1,8 +1,4 @@
-#if canImport(KCoreGraphics)
-import KCoreGraphics
-#else
 import CoreGraphics
-#endif
 
 /// What a UIKit pan reports to the shell.
 struct SidebarOpenPanValue {
