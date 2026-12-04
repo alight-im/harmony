@@ -9,6 +9,7 @@ public enum BuiltInPlans {
     let free: [Entitlement] = [.memory, .artifacts, .voiceInput, .freeModels]
     let pro = free + [
       .webSearch, .fileAttachments, .imageInput, .imageGeneration, .cheapModels, .mediumModels, .highModels,
+      .bot, .botBrowser,
     ]
     let max5x = pro + [.workMode]
     let max10x = max5x + [.machineTunnel, .cloudVM, .premiumModels]

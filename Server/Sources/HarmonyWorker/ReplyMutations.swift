@@ -62,6 +62,7 @@ public enum ServerFunctions {
       function(.pageRemove, PageWorkerMutations.remove),
       function(.timerFire, SchedulerWorkerMutations.fire),
       function(.delegateBot, Delegation.commit),
+      function(.nameBot, BotNaming.commit),
       function(.pluginRunSend, SchedulerWorkerMutations.send),
       function(.pluginRunSettle, SchedulerWorkerMutations.settle),
       function(.scheduledRunsPrune, SchedulerWorkerMutations.prune),

@@ -21,6 +21,8 @@ struct MessageBubbleView: View {
   var focused = false
   var onReply: (() -> Void)?
   var showOriginal: ((String) -> Void)?
+  /// Opens an action card's sheet in the Bot thread.
+  var onBotAction: ((BotAction) -> Void)? = nil
   @State private var selecting = false
 
   @Environment(\.showBanner) private var showBanner
@@ -38,7 +40,7 @@ struct MessageBubbleView: View {
       switch message.role {
       case .assistant:
         if isPrivateThread {
-          assistantBubble.contextMenu { replyMenu }
+          botBubble.contextMenu { replyMenu }
         } else {
           assistantBubble
         }
@@ -135,12 +137,14 @@ struct MessageBubbleView: View {
       Spacer(minLength: 28)
       // The person's own words, as typed or pasted. Markdown here turned a
       // pasted log into hundreds of nested texts and overflowed the stack.
-      UserMessageText(id: message.id, text: message.text, padding: messageDensity.bubblePadding, fullyExpanded: focused)
+      UserMessageText(
+        id: message.id, text: message.text, padding: messageDensity.bubblePadding, fullyExpanded: focused,
+        onColor: isPrivateThread ? .white : nil)
         .opacity(flight?.hides(message.id) == true ? 0 : 1)
         .alightSurface(level: .raised) {
           let hidden = flight?.hides(message.id) == true
           RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .fill(colorScheme == .dark ? Color.white : Color.black)
+            .fill(isPrivateThread ? Self.botThreadBlue : colorScheme == .dark ? Color.white : Color.black)
             .opacity(hidden ? 0 : 1)
             .animation(hidden ? nil : .easeOut(duration: 0.2), value: hidden)
         }
@@ -177,6 +181,58 @@ struct MessageBubbleView: View {
   }
 
   // MARK: The assistant's reply
+
+  /// The person's bubbles in the Bot thread, as in a text conversation.
+  static let botThreadBlue = Color(red: 0.0, green: 0.6, blue: 0.98)
+
+  /// The Bot texts like a person: its words as bubbles, one per paragraph,
+  /// cards for what it made, and the typing dots while it writes. No
+  /// thinking, tool activity, events or buttons; reply is a swipe or a
+  /// long press.
+  private var botBubble: some View {
+    let segments = MessageSegment.build(message)
+    let texts = segments.compactMap { segment -> String? in
+      if case .text(let text) = segment { text } else { nil }
+    }
+    let artifacts = segments.compactMap { segment -> ArtifactView? in
+      if case .artifact(let artifact) = segment { artifact } else { nil }
+    }
+    return VStack(alignment: .leading, spacing: 6) {
+      if texts.isEmpty {
+        if message.isStreaming { TypingIndicator() }
+      } else {
+        BotTextBubbles(
+          text: texts.joined(separator: "\n\n"), streaming: message.isStreaming, fresh: message.isFreshArrival)
+      }
+      ForEach(Array(artifacts.enumerated()), id: \.offset) { _, artifact in
+        ArtifactCardView(artifact: artifact) { onOpenArtifact(artifact) }
+      }
+      ForEach(Array(Self.offers(in: message).enumerated()), id: \.offset) { _, offer in
+        BotActionCard(title: offer.label ?? offer.action.title, systemImage: offer.action.symbol) {
+          onBotAction?(offer.action)
+        }
+      }
+      if !message.attachments.isEmpty {
+        AttachmentCarouselView(attachments: message.attachments, side: 220, alignment: .leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// The cards the Bot offered in `message` with its `offer_action` tool.
+  static func offers(in message: ChatMessage) -> [(action: BotAction, label: String?)] {
+    message.parts.compactMap { part in
+      guard part.tool == BotAction.offerTool, part.state == .completed else { return nil }
+      // `offer_action` is newer than stored fields, so its calls always
+      // carry them.
+      var values: [String: String] = [:]
+      for field in part.fields ?? [] { values[field.name] = field.value }
+      guard let raw = values["action"], let action = BotAction(rawValue: raw) else { return nil }
+      let label = values["label"].flatMap { $0.isEmpty ? nil : $0 }
+      return (action, label)
+    }
+  }
 
   private var assistantBubble: some View {
     let segments = MessageSegment.build(message)

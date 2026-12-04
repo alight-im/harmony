@@ -48,6 +48,7 @@ struct ConversationEventRow: View {
     case .monitorOutput: return "Monitor output"
     case .monitorEnded: return "\(events.count) monitors ended"
     case .workspaceSync: return "Workspace synced"
+    case .checkIn: return "Checked in"
     case .message: return "\(events.count) messages"
     }
   }
@@ -58,6 +59,7 @@ struct ConversationEventRow: View {
     case .monitorOutput: "waveform.path.ecg"
     case .monitorEnded: "flag.checkered"
     case .workspaceSync: "arrow.triangle.2.circlepath"
+    case .checkIn: "clock"
     case .message, nil: "text.bubble"
     }
   }

@@ -20,6 +20,7 @@ public enum SendMutations {
     guard send.text.count <= Check.maximumText else { throw FunctionFailure.refused("message too long") }
 
     var conversation = try await conversation(send, owner: owner, rows: rows)
+    if conversation.botID == BotRecord.chatID { try await BotAccess.check(owner: owner, rows: rows) }
     guard conversation.coldBlob == nil else {
       throw FunctionFailure.refused("conversation is archived in cold storage; hydrate first")
     }
@@ -138,6 +139,7 @@ public enum SendMutations {
     if let bot = conversation.botID, try await rows.find(BotRecord.Key(owner: owner, bot: bot))?.enabled != true {
       throw FunctionFailure.refused("the Bot is paused or unavailable")
     }
+    if conversation.botID == BotRecord.chatID { try await BotAccess.check(owner: owner, rows: rows) }
     guard conversation.runState != .idle else { return .bool(false) }
     let event = ConversationEvent(
       event: steer.message ?? "steer-\(steer.at)", kind: .message, text: steer.text,

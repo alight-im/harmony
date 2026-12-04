@@ -96,8 +96,17 @@ struct MessageListView: View {
       onRetry: { onRetry(message) },
       onSelectVersion: onSelectVersion,
       onOpenArtifact: onOpenArtifact,
-      isPrivateThread: bot != nil, focused: focused, onReply: onReply, showOriginal: showOriginal
+      isPrivateThread: bot != nil, focused: focused, onReply: onReply, showOriginal: showOriginal,
+      onBotAction: bot.map { bot in { action in Self.perform(action, in: bot) } }
     )
+  }
+
+  /// Opens the sheet a Bot action card stands for.
+  private static func perform(_ action: BotAction, in bot: ThreadControls) {
+    switch action {
+    case .customize: bot.edit()
+    case .tasks: bot.showsTasks = true
+    }
   }
 
   private func row(_ message: ChatMessage) -> some View {
@@ -250,8 +259,14 @@ struct MessageListView: View {
   private func replyScroll(_ bot: ThreadControls, proxy: ScrollViewProxy, top: CGFloat, bottom: CGFloat) -> some View {
     ScrollView {
       LazyVStack(spacing: messageDensity.messageSpacing) {
-        ForEach(messages, id: \.rowIdentity) { message in
+        ForEach(messages.filter { !$0.isQuietBotTurn }, id: \.rowIdentity) { message in
           replyRow(message, bot: bot, proxy: proxy).id(message.rowIdentity)
+          // The app's own card after the greeting, until the Bot has a name.
+          if message.id == BotMutations.greetingID, bot.isProfile,
+            bot.profile.map({ $0.name == BotRecord.defaultName }) ?? false
+          {
+            BotActionCard(title: BotAction.customize.title, systemImage: BotAction.customize.symbol) { bot.edit() }
+          }
         }
         Color.clear.frame(height: 1).id(Self.bottomID)
       }

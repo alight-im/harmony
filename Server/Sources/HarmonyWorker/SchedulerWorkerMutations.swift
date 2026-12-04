@@ -13,6 +13,12 @@ enum SchedulerWorkerMutations {
     else { return .notDue }
     if timer.target == .bot {
       guard let bot = BotRecord.id(forConversation: timer.timer) else { throw FunctionFailure.refused("invalid Bot timer") }
+      // The Chat Bot's hourly wake is an event in its one thread, not a task.
+      if bot == BotRecord.chatID {
+        let due = timer.nextRun
+        try await advance(&timer, at: fire.at, rows: rows)
+        return try await BotMutations.checkIn(owner: fire.owner, due: due, at: fire.at, rows: rows) ? .fired : .skipped
+      }
       let wake = BotWakeRecord(owner: fire.owner, bot: bot, timer: timer.timer, due: timer.nextRun, created: fire.at)
       let queued = try await BotWakeQueue.enqueue(rows, owner: fire.owner, bot: bot,
         timer: timer.timer, due: timer.nextRun, at: fire.at)

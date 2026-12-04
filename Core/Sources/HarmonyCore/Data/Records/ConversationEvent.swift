@@ -66,13 +66,16 @@ public enum ConversationEventKind: String, Codable, Sendable, CaseIterable {
   case monitorEnded = "monitor-ended"
   /// The conversation's folder was synced after its turn ended.
   case workspaceSync = "workspace-sync"
+  /// The Chat Bot's hourly wake: a turn of its own to research, follow up
+  /// and decide whether anything is worth telling the person.
+  case checkIn = "check-in"
 
   /// Whether an idle conversation starts its next step for it. Output lines
   /// and sync results wait for the next step instead, so a chatty monitor
   /// never starts a reply per line and a sync never starts one at all.
   public var wakes: Bool {
     switch self {
-    case .message, .subagentReport, .monitorEnded: true
+    case .message, .subagentReport, .monitorEnded, .checkIn: true
     case .monitorOutput, .workspaceSync: false
     }
   }
@@ -85,6 +88,7 @@ public enum ConversationEventKind: String, Codable, Sendable, CaseIterable {
     case .monitorOutput: "Monitor output"
     case .monitorEnded: "Monitor ended"
     case .workspaceSync: "Workspace synced"
+    case .checkIn: "Checked in"
     }
   }
 }

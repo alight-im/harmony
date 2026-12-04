@@ -93,6 +93,8 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case timerFire = "harmony-timer-fire"
   /// Delegates one assignment from an active Chat Bot reply.
   case delegateBot = "harmony-delegate-bot"
+  /// Renames the Chat Bot from its own reply, when the person names it.
+  case nameBot = "harmony-name-bot"
   /// Sends a due scheduled run to a computer.
   case pluginRunSend = "harmony-plugin-run-send"
   /// Ends a sent run's attempt.

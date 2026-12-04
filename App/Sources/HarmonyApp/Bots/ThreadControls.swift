@@ -21,6 +21,11 @@ final class ThreadControls {
   var reply: ChatMessage?
   var sending = false
   var failure: String?
+  /// Where the Bot's portrait zooms from into its tasks, as a hero.
+  var heroSpace: Namespace.ID?
+
+  /// The portrait's id in ``heroSpace``.
+  static let heroID = "bot-portrait"
 
   init(id: String) { self.id = id }
 
@@ -62,6 +67,7 @@ struct ThreadPresentation: ViewModifier {
   let controls: ThreadControls?
   let model: ConversationModel
   @Environment(AppModel.self) private var app
+  @Namespace private var heroSpace
 
   @ViewBuilder
   func body(content: Content) -> some View {
@@ -70,7 +76,7 @@ struct ThreadPresentation: ViewModifier {
       Group {
         if controls.isProfile && controls.profile == nil {
           if controls.checkedProfile {
-            SetupIntroduction { controls.edit() }
+            SetupIntroduction(controls: controls)
           } else if controls.failure != nil {
             Button("Try Again") { controls.reconnect += 1 }
           } else {
@@ -81,6 +87,7 @@ struct ThreadPresentation: ViewModifier {
         }
       }
         .task(id: controls.reconnect) { await controls.observe(app.connection) }
+        .onAppear { controls.heroSpace = heroSpace }
         .onChange(of: app.selectedTab) { _, selected in
           if selected != .bot { controls.speaking = false }
         }
@@ -100,7 +107,12 @@ struct ThreadPresentation: ViewModifier {
           #endif
         }
         #if os(iOS)
-          .fullScreenCover(isPresented: $bot.showsTasks) { TaskHistory(bot: $bot.profile) }
+          // Full screen, pulled down to close, with the Bot's portrait
+          // zooming into it as the hero.
+          .fullScreenCover(isPresented: $bot.showsTasks) {
+            TaskHistory(bot: $bot.profile)
+              .navigationTransition(.zoom(sourceID: ThreadControls.heroID, in: heroSpace))
+          }
           .fullScreenCover(isPresented: $bot.speaking) { VoiceConversation(model: model, name: controls.name) }
         #else
           .sheet(isPresented: $bot.showsTasks) {
@@ -127,7 +139,12 @@ struct ThreadToolbar: ToolbarContent {
       }
     } else if bot.isProfile {
       ToolbarItem(placement: .principal) {
-        Portrait(name: bot.name) { bot.showsTasks = true }
+        if let space = bot.heroSpace {
+          Portrait(name: bot.name) { bot.showsTasks = true }
+            .matchedTransitionSource(id: ThreadControls.heroID, in: space)
+        } else {
+          Portrait(name: bot.name) { bot.showsTasks = true }
+        }
       }
       ToolbarItem(placement: .primaryAction) {
         #if os(iOS)
@@ -160,37 +177,129 @@ struct ThreadToolbar: ToolbarContent {
   }
 }
 
+/// The Chat Bot's first screen: the Bot, a word from it and Continue. The
+/// Bot is created at once, with no form, and the thread opens on its
+/// greeting; it is shaped by talking to it from there.
 private struct SetupIntroduction: View {
-  let begin: () -> Void
+  let controls: ThreadControls
+  @Environment(AppModel.self) private var app
   @Environment(\.openSidebar) private var openSidebar
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var starting = false
+  @State private var failure: String?
+  @State private var floating = false
+
+  /// Whether the plan includes the Bot (`com.harmony.ai.bot`).
+  private var included: Bool { app.account?.allows(.bot) ?? false }
 
   var body: some View {
-    ViewThatFits(in: .vertical) {
-      introduction
-      ScrollView { introduction }
+    ZStack {
+      background
+      VStack(spacing: 0) {
+        Spacer(minLength: 24)
+        VStack(spacing: 14) {
+          SpeechBubble(text: "What can I look into for you?")
+          Face()
+            .frame(width: 180, height: 180)
+            .shadow(color: .black.opacity(0.12), radius: 24, y: 14)
+            .offset(y: floating ? -6 : 6)
+        }
+        Spacer(minLength: 24)
+        VStack(spacing: 10) {
+          Text("Meet your Bot").font(.title.bold())
+          Text(included
+            ? "Your Bot works in the background all day, looks things up on its own and texts you when something needs you."
+            : "The Bot comes with paid plans. It works in the background all day and texts you when something needs you.")
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: 420)
+        Button { starting = true } label: {
+          Text(starting ? "Starting…" : "Continue")
+            .font(.headline)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+        .background(Capsule().fill(colorScheme == .dark ? Color.white : Color(white: 0.1)))
+        .opacity(included ? 1 : 0.4)
+        .disabled(!included || starting)
+        .frame(maxWidth: 420)
+        .padding(.horizontal, 24)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+      }
     }
     .toolbar {
-      ToolbarItem(placement: .navigation) {
+      ToolbarItem(placement: .sidebarButton) {
         Button(action: { openSidebar() }) { SidebarGlyph().reportsToolbarButtonRow() }
           .accessibilityLabel("Open sidebar")
       }
     }
+    .errorBanner(failure)
+    .onAppear {
+      guard !reduceMotion else { return }
+      withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { floating = true }
+    }
+    .task(id: starting) {
+      guard starting else { return }
+      defer { starting = false }
+      do {
+        failure = nil
+        let saved = try await app.connection.saveBot(BotSave(
+          bot: BotRecord.chatID, kind: .chat, name: BotRecord.defaultName, instructions: "", enabled: true,
+          at: app.minter.now()))
+        controls.profile = saved
+      } catch is CancellationError {
+        return
+      } catch {
+        failure = "Couldn’t start your Bot. \(error.localizedDescription)"
+      }
+    }
   }
 
-  private var introduction: some View {
-    VStack(spacing: 18) {
-      Face().frame(width: 82, height: 82)
-      Text("Meet your Bot").font(.largeTitle.bold())
-      Text("One ongoing conversation for this account. Give your Bot a name and instructions, then ask it to help or schedule a task.")
-        .foregroundStyle(.secondary)
-      Button("Set Up Bot", action: begin)
-        .buttonStyle(.glassProminent)
-        .controlSize(.large)
-        .padding(.top, 12)
+  /// Sky blue at the top, fading to the page at the bottom, with a soft
+  /// glow behind the Bot.
+  private var background: some View {
+    ZStack {
+      LinearGradient(
+        stops: [
+          .init(color: Color(red: 0.0, green: 0.6, blue: 0.98), location: 0),
+          .init(color: Color(red: 0.2, green: 0.76, blue: 1), location: 0.45),
+          .init(color: colorScheme == .dark ? .black : Color(white: 0.97), location: 0.82),
+        ],
+        startPoint: .top, endPoint: .bottom)
+      RadialGradient(
+        colors: [.white.opacity(colorScheme == .dark ? 0.12 : 0.35), .clear],
+        center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0, endRadius: 280)
     }
-    .multilineTextAlignment(.center)
-    .frame(maxWidth: 350)
-    .padding(28)
-    .frame(maxWidth: .infinity)
+    .ignoresSafeArea()
+  }
+}
+
+/// The Bot's thought, in a glassy bubble with a small trailing dot.
+private struct SpeechBubble: View {
+  let text: String
+
+  var body: some View {
+    VStack(spacing: 6) {
+      Text(text)
+        .font(.title3.weight(.medium))
+        .foregroundStyle(.white)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 14)
+        .background(
+          RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(Color(red: 0.35, green: 0.85, blue: 1).opacity(0.9))
+            .shadow(color: .black.opacity(0.08), radius: 10, y: 4))
+      Circle()
+        .fill(Color(red: 0.35, green: 0.85, blue: 1).opacity(0.9))
+        .frame(width: 12, height: 12)
+    }
+    .frame(maxWidth: 280)
   }
 }

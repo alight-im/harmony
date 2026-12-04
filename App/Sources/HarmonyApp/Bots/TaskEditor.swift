@@ -58,10 +58,11 @@ struct TaskEditor: View {
   }
 
   private var settingUp: Bool { mode.id == "profile" && mode.record == nil }
+  private var isProfile: Bool { mode.id == "profile" }
 
   private var title: String {
     switch mode {
-    case .profile: settingUp ? "Set Up Bot" : "Edit Bot"
+    case .profile: "Customize Bot"
     case .create: "New Task"
     case .agent: "Edit Task"
     case .schedule: "Schedule"
@@ -82,9 +83,19 @@ struct TaskEditor: View {
           SchedulePicker(schedule: $schedule)
         } else {
           Section("Name") { TextField("Name", text: $name) }
-          Section("Instructions") {
-            TextField("What should your Bot do?", text: $instructions, axis: .vertical)
-              .lineLimit(4...12)
+          // The Chat Bot is shaped by talking to it, not by written
+          // instructions; only tasks carry an assignment.
+          if !isProfile {
+            Section("Instructions") {
+              TextField("What should your Bot do?", text: $instructions, axis: .vertical)
+                .lineLimit(4...12)
+            }
+          } else {
+            Section {
+              EmptyView()
+            } footer: {
+              Text("Tell your Bot in the chat how to behave and what to keep an eye on.")
+            }
           }
           switch mode {
           case .agent, .profile, .schedule:

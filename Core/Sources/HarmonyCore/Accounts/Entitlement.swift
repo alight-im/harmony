@@ -39,6 +39,11 @@ public enum Entitlement: String, CaseIterable, Codable, Sendable, Identifiable {
   case highModels = "com.harmony.ai.models.high"
   /// Models dearer than Claude Opus.
   case premiumModels = "com.harmony.ai.models.premium"
+  /// The Chat Bot: one persistent conversation that also checks in on its
+  /// own every hour.
+  case bot = "com.harmony.ai.bot"
+  /// The Bot's own browser in the cloud.
+  case botBrowser = "com.harmony.ai.bot_browser"
 
   /// The prefix every full name starts with.
   public static let prefix = "com.harmony.ai."
@@ -78,6 +83,8 @@ public enum Entitlement: String, CaseIterable, Codable, Sendable, Identifiable {
     case .mediumModels: "Medium models"
     case .highModels: "High models"
     case .premiumModels: "Premium models"
+    case .bot: "Bot"
+    case .botBrowser: "Bot browser"
     }
   }
 }

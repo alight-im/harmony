@@ -47,7 +47,7 @@ public enum BotMutations {
     return .bool(true)
   }
 
-  static func store(_ save: BotSave, owner: String, rows: HarmonyRows) async throws -> BotRecord {
+  public static func store(_ save: BotSave, owner: String, rows: HarmonyRows) async throws -> BotRecord {
     try Check.id(save.bot, "bot")
     guard save.bot.utf8.count <= 90, save.name.count <= 160 else {
       throw FunctionFailure.refused("Bot id or name is too long")
@@ -71,6 +71,7 @@ public enum BotMutations {
     if save.kind == .agent, save.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       throw FunctionFailure.refused("an Agent Bot needs instructions")
     }
+    if save.kind == .chat { try await BotAccess.check(owner: owner, rows: rows) }
     let existing = try await rows.find(BotRecord.Key(owner: owner, bot: save.bot))
     if save.kind == .chat && existing == nil && save.enabled != true {
       throw FunctionFailure.refused("finish setting up the Chat Bot first")
@@ -88,8 +89,82 @@ public enum BotMutations {
     var thread = try await rows.find(key) ?? record.newThread
     thread.title = record.name
     thread.updated = max(thread.updated, record.updated)
+    if record.kind == .chat {
+      if existing == nil { try await greet(record, in: &thread, at: save.at, rows: rows) }
+      // Also starts check-ins for a Chat Bot set up before they existed.
+      try await startCheckIns(for: record, at: save.at, rows: rows)
+    }
     try await rows.save(thread)
     return record
+  }
+
+  // MARK: Chat Bot
+
+  /// The id of the Chat Bot's first message.
+  public static let greetingID = "bot-greeting"
+
+  /// What the Chat Bot says first, one text per paragraph. The app shows
+  /// each paragraph as its own bubble, one after another.
+  public static func greeting(name: String) -> String {
+    """
+    Hey! I'm \(name), your Bot.
+
+    Text me anytime. I keep working while we're not talking, and I'll check in with updates or questions.
+
+    Want to give me a different name?
+    """
+  }
+
+  /// How often the Chat Bot wakes on its own, in minutes.
+  public static let checkInMinutes: Int64 = 60
+
+  /// Writes the greeting as the thread's first message, from the Bot, so
+  /// every device shows it and the Bot knows it said it.
+  private static func greet(_ bot: BotRecord, in thread: inout ConversationRecord, at: Int64, rows: HarmonyRows) async throws {
+    guard thread.activeLeaf == nil,
+      try await rows.find(MessageRecord.Key(owner: bot.owner, conversation: thread.conversation, message: greetingID)) == nil
+    else { return }
+    try await rows.save(MessageRecord(
+      owner: bot.owner, conversation: thread.conversation, message: greetingID, parent: nil,
+      role: .assistant, text: greeting(name: bot.name), state: .sent, created: at, updated: at))
+    thread.activeLeaf = greetingID
+  }
+
+  /// Starts the Chat Bot's hourly wake (``ConversationEventKind/checkIn``).
+  private static func startCheckIns(for bot: BotRecord, at: Int64, rows: HarmonyRows) async throws {
+    let key = TimerRecord.Key(owner: bot.owner, timer: bot.conversationID)
+    guard try await rows.find(key) == nil else { return }
+    let schedule = TimerSchedule.every(checkInMinutes, from: at)
+    guard let next = schedule.next(after: at) else { return }
+    try await rows.save(TimerRecord(
+      owner: bot.owner, timer: bot.conversationID, target: .bot, schedule: schedule, nextRun: next,
+      createdBy: bot.bot, created: at, updated: at))
+  }
+
+  /// What the Chat Bot reads when it wakes on its own.
+  public static let checkInText = """
+    Hourly check-in. Nobody wrote to you: this turn is yours. Look over this conversation and what you are \
+    tracking for the person, then research, follow up or do whatever moves it forward with your tools. Text the \
+    person only when you have something worth their attention. When you have nothing to say, answer with exactly \
+    [quiet] and nothing else.
+    """
+
+  /// The marker a check-in answers with when it has nothing to say; the
+  /// apps do not show such an answer.
+  public static let quietAnswer = "[quiet]"
+
+  /// Wakes the Chat Bot for its hourly check-in, run by the scheduler. Skips
+  /// a paused Bot, a plan without the Bot, and a thread that is busy or cold.
+  ///
+  /// - Returns: Whether a check-in turn was started.
+  public static func checkIn(owner: String, due: Int64, at: Int64, rows: HarmonyRows) async throws -> Bool {
+    guard let bot = try await rows.find(BotRecord.Key(owner: owner, bot: BotRecord.chatID)), bot.enabled,
+      try await BotAccess.allows(owner: owner, rows: rows),
+      let thread = try await rows.find(ConversationRecord.Key(owner: owner, conversation: bot.conversationID)),
+      thread.runState == .idle, !thread.isCold
+    else { return false }
+    let event = ConversationEvent(event: "check-in-\(due)", kind: .checkIn, text: checkInText, at: at)
+    return try await ConversationEventDelivery.deliver(event, to: bot.conversationID, owner: owner, rows: rows)
   }
 
   /// Queues a real worker turn. The same mutation serves direct launches

@@ -7,6 +7,9 @@ struct UserMessageText: View {
   var text: String
   var padding: CGFloat
   var fullyExpanded = false
+  /// The text colour on a coloured bubble, such as the Bot thread's blue;
+  /// nil for the usual black or white bubble.
+  var onColor: Color? = nil
 
   @Environment(\.colorScheme) private var colorScheme
   private static let collapsedHeight: CGFloat = 240
@@ -50,7 +53,7 @@ struct UserMessageText: View {
     Text(verbatim: text.isEmpty ? " " : text)
       .font(.system(size: ChatTypography.bodySize))
       .lineSpacing(ChatTypography.lineSpacing)
-      .foregroundStyle(colorScheme == .dark ? Color.black : Color.white)
+      .foregroundStyle(onColor ?? (colorScheme == .dark ? Color.black : Color.white))
       .fixedSize(horizontal: false, vertical: true)
   }
 }

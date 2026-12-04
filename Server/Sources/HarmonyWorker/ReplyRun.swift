@@ -225,8 +225,9 @@ struct ReplyRun: Sendable {
     // summarizes it.
     profile.contextPolicy = .forModel(profile.model.identity)
     profile.contextPolicy.summaryModels = await summaryModels(owner: start.command.owner)
-    profile.fallbackModels = await replyFallbackModels(
-      owner: start.command.owner, replying: start.command.modelRoute ?? conversation?.modelRoute)
+    // A reply never moves to another model: when the chosen model fails,
+    // the reply fails with that model's own error.
+    profile.fallbackModels = []
     // Sub-agents (docs/DATA.md, Sub-agents): their prompt, and the
     // messages steering any reply between its steps.
     profile.isSubagent = conversation?.parent != nil
@@ -246,6 +247,8 @@ struct ReplyRun: Sendable {
     }
     if let conversation, conversation.botID == BotRecord.chatID {
       profile.tools.append(Delegation.tool(start: start, server: server, now: configuration.now))
+      profile.tools.append(BotNaming.tool(start: start, server: server, now: configuration.now))
+      profile.tools.append(BotActionOffer.tool)
     }
     if let conversation, WorkSwitchTool.offered(to: conversation) {
       let workSwitch = WorkSwitchTool(
@@ -508,31 +511,6 @@ struct ReplyRun: Sendable {
       }
     }
     return missing
-  }
-
-  /// The models a reply moves to, in order, when its own model fails: the
-  /// owner's fallback model, then the background model, skipping the one the
-  /// reply already runs on and any route that does not resolve.
-  private func replyFallbackModels(owner: String, replying route: ModelRoute?) async -> [ModelBoard.Model] {
-    guard let resolve = configuration.resolveModel else { return [] }
-    let key = PreferencesRecord.Key(owner: owner)
-    let preferences: PreferencesRecord?
-    do { preferences = try await WorkerReads.read(database) { rows in try await rows.find(key) } } catch {
-      configuration.logger.error(
-        "reading the fallback model failed; the reply has none",
-        metadata: ["owner": "\(owner)", "error": "\(error)"])
-      return []
-    }
-    var models: [ModelBoard.Model] = []
-    var seen: [ModelRoute] = route.map { [$0] } ?? []
-    for fallback in [preferences?.fallbackModel, preferences?.backgroundModel].compactMap({ $0 }) where !seen.contains(fallback) {
-      seen.append(fallback)
-      do { models.append(try resolve(fallback)) } catch {
-        configuration.logger.notice(
-          "fallback model unavailable; skipping it", metadata: ["route": "\(fallback)", "error": "\(error)"])
-      }
-    }
-    return models
   }
 
   /// The models that summarize a long history, in the order to try them:
