@@ -10,13 +10,14 @@ import Testing
   @Test func theConfigIsOneACSAccepts() throws {
     let declaration = try ServerSettings.declaration()
     #expect(declaration.name == "harmony")
-    #expect(Set(declaration.schema.keys.map(\.name)) == Set(ServerSettings.movedVariables.map(\.key)))
+    #expect(Set(declaration.schema.keys.map(\.name)) == Set(ServerSettings.movedVariables.map(\.key) + [ServerSettings.mirroredConversations.name]))
   }
 
   @Test func withoutValuesTheDefaultsApply() {
     let settings = ServerSettings()
     #expect(settings.allowsNewAccounts)
     #expect(settings.archiveAfterMs == 0)
+    #expect(settings.mirroredConversationIDs.isEmpty)
     #expect(settings.defaultRoute == nil)
     #expect(settings.cloudTemplate == "harmony-cloud")
     #expect(settings.logLevels.level == .info)

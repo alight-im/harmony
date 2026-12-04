@@ -15,6 +15,7 @@ WORKDIR /src
 COPY swift-packages swift-packages
 COPY apps/harmony-swift/Core apps/harmony-swift/Core
 COPY apps/harmony-swift/Server apps/harmony-swift/Server
+COPY apps/harmony-functions apps/harmony-functions
 WORKDIR /src/apps/harmony-swift/Server
 RUN --mount=type=cache,target=/src/apps/harmony-swift/Server/.build \
     swift build -c release --product harmonyd \

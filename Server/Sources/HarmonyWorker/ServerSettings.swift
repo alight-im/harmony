@@ -20,6 +20,9 @@ public final class ServerSettings: Sendable {
   public static let archiveAfter = ConfigKey.seconds(
     "conversations.archiveAfter", 0, in: 0...315_360_000,
     "How long a conversation is idle before it moves to cold storage; 0 turns this off.")
+  /// The conversations a second copy is kept of, by id.
+  public static let mirroredConversations = ConfigKey.list(
+    "conversations.mirrored", [], "Ids of the conversations a second copy is kept of; empty for none.")
   /// The model of a conversation that chose none, as `service/model`.
   public static let defaultModel = ConfigKey.text(
     "models.default", "", maximumLength: 256, "The model used when none was chosen, as service/model; empty for none.")
@@ -35,8 +38,8 @@ public final class ServerSettings: Sendable {
   /// The config, as registered with ACS. Raise `revision` with every change of its keys.
   public static func declaration() throws(ConfigRefusal) -> ConfigDeclaration {
     try ConfigDeclaration(
-      name: "harmony", revision: 1,
-      keys: [newAccounts, archiveAfter, defaultModel, cloudTemplate, logLevel, subsystemLevels])
+      name: "harmony", revision: 2,
+      keys: [newAccounts, archiveAfter, mirroredConversations, defaultModel, cloudTemplate, logLevel, subsystemLevels])
   }
 
   /// The variables these settings were read from, and the key each is now.
@@ -72,6 +75,7 @@ public final class ServerSettings: Sendable {
 
   public var allowsNewAccounts: Bool { self[Self.newAccounts] }
   public var archiveAfterMs: Int64 { self[Self.archiveAfter].components.seconds * 1_000 }
+  public var mirroredConversationIDs: [String] { self[Self.mirroredConversations] }
   public var cloudTemplate: String { self[Self.cloudTemplate] }
 
   /// The default model; nil, with the reason logged, when the value names none.

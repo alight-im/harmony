@@ -1,6 +1,7 @@
 import ACSConfiguration
 import AI
 import AISubscriptions
+import ConversationMirror
 import Foundation
 import HarmonyAuth
 import HarmonyCore
@@ -257,6 +258,16 @@ enum HarmonyServerMain {
       }
       await settingsClient.stop()
     })
+    // One lone server keeps the second copies; a group has no single reader.
+    if let issuer = configuration.alightAccount?.issuer.absoluteString, configuration.replication == nil {
+      do {
+        let mirror = try ConversationMirror.onACS(
+          environment: environment, database: database, issuer: issuer, conversations: { settings.mirroredConversationIDs })
+        services.append(ShutdownOnCancel("conversation-mirror") { await mirror.run() })
+      } catch {
+        logger.notice("no second copies are kept", metadata: ["reason": "\(error)"])
+      }
+    }
     if let reload = secrets.reload {
       // Keys added or removed in ACS take effect without a restart.
       services.append(ShutdownOnCancel("secrets-reload") { await reload.run() })

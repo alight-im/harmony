@@ -46,6 +46,8 @@ let package = Package(
     .package(path: "../../../swift-packages/ai-subscriptions"),
     // Claude and Devin subscription logins: private, never mirrored.
     .package(path: "../../../swift-packages/ai-subscriptions-internal"),
+    // The second copy of chosen conversations: private, never mirrored.
+    .package(path: "../../harmony-functions"),
     .package(path: "../../../swift-packages/kten"),
     // Logging (docs: Logging): events to standard error and the spool, and
     // the crash handler.
@@ -130,6 +132,7 @@ let package = Package(
         .product(name: "AIAnthropic", package: "anthropic"),
         .product(name: "AISubscriptions", package: "ai-subscriptions"),
         .product(name: "AISubscriptionsInternal", package: "ai-subscriptions-internal"),
+        .product(name: "ConversationMirror", package: "harmony-functions"),
         .product(name: "AsyncHTTPClient", package: "async-http-client"),
         .product(name: "NIOCore", package: "swift-nio"),
         .product(name: "NIOHTTP1", package: "swift-nio"),
