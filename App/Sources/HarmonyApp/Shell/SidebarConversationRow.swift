@@ -17,6 +17,8 @@ struct SidebarConversationRow: View {
   var marksWork = false
   /// Whether the row leads with its kind's icon, as pinned ones do.
   var showsKindIcon = false
+  /// Lets the entire compact row receive the tap and show selection.
+  var fillsRow = false
   var onSelect: () -> Void
   /// The menu's prompts are presented by the shell, over the whole window,
   /// not from inside the sidebar (``ShellPresentation``).
@@ -45,6 +47,7 @@ struct SidebarConversationRow: View {
           .foregroundStyle(.tertiary)
           .accessibilityLabel("Work")
       }
+      if fillsRow { Spacer(minLength: 0) }
       // Cross-device run indicator: a spinner while a reply is generating,
       // else an unread dot.
       if conversation.runState != .idle {
@@ -61,10 +64,10 @@ struct SidebarConversationRow: View {
     .foregroundStyle(.primary)
     .padding(.vertical, 7)
     .padding(.horizontal, 10)
-    .frame(minHeight: Constants.minimumTapTarget)
-    .background(
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
-        .fill(isSelected ? Color.primary.opacity(0.2) : Color.clear)
+    .frame(maxWidth: fillsRow ? .infinity : nil, minHeight: Constants.minimumTapTarget, alignment: .leading)
+    .alightSurface(
+      .tinted(Color.primary.opacity(isSelected ? (fillsRow ? 0.09 : 0.2) : 0)),
+      in: RoundedRectangle(cornerRadius: fillsRow ? 9 : 14)
     )
     .animation(.snappy(duration: 0.18), value: isSelected)
     .sidebarTap(onSelect)

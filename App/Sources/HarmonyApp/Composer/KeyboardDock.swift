@@ -358,7 +358,14 @@
         guard let window else { return }
         syncMeasured()
         reportWindow()
-        link?.moved(to: host.view.convert(CGPoint.zero, to: window).y)
+        let editorTop = host.view.convert(CGPoint.zero, to: window).y
+        let duration = UIView.inheritedAnimationDuration
+        // Programmatic keyboard moves publish their end frame from inside
+        // the UIKit animation. Interactive updates already arrive frame by
+        // frame and need no SwiftUI animation layered on top.
+        withAnimation(duration > 0 ? .easeInOut(duration: duration) : nil) {
+          link?.moved(to: editorTop)
+        }
       }
 
       /// Joins the hosting controller to the view controller tree so the

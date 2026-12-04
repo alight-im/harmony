@@ -13,6 +13,7 @@ import SwiftUI
 struct ExpandingSidebarShellView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(AppModel.self) private var model
   @State private var sidebarStore = SidebarPresentationStore()
   @State private var dragStartProgress: CGFloat = 0
@@ -75,13 +76,16 @@ struct ExpandingSidebarShellView: View {
     let sidebarActive = progress > SidebarInteractionPolicy.closedProgress
     return ZStack {
       mainSurface(sidebarActive: sidebarActive)
+        .modifier(SidebarLayerMotion(progress: progress, layer: .conversation, reduceMotion: reduceMotion || reduceTransparency))
       sidebarBackdrop
-        .opacity(progress)
+        .modifier(SidebarLayerMotion(progress: progress, layer: .backdrop, reduceMotion: reduceMotion))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
       sidebarContent
-        .offset(x: reduceMotion ? 0 : -0.2 * geometry.openOffset * (1 - progress))
-        .opacity(progress)
+        .modifier(SidebarLayerMotion(
+          progress: progress, layer: .history(travel: min(60, geometry.openOffset * 0.16)),
+          reduceMotion: reduceMotion
+        ))
         .allowsHitTesting(sidebarStore.state == .open)
         .accessibilityHidden(sidebarStore.state != .open)
         .accessibilityAction(.escape) { closeSidebar() }
@@ -119,8 +123,8 @@ struct ExpandingSidebarShellView: View {
   /// A full-window material blurs the stationary page as the sidebar opens.
   private var sidebarBackdrop: some View {
     Rectangle()
-      .fill(.regularMaterial)
-      .overlay(Color.alightSidebar.opacity(reduceTransparency ? 1 : 0.80))
+      .fill(.thinMaterial)
+      .overlay(Color.alightSidebar.opacity(reduceTransparency ? 1 : colorScheme == .dark ? 0.56 : 0.68))
       .ignoresSafeArea()
   }
 
@@ -303,11 +307,7 @@ struct ExpandingSidebarShellView: View {
   private func handleSidebarOpenPanEnded(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     guard activeSidebarDragSource == .openPan else { return }
     activeSidebarDragSource = nil
-    finishSidebarGesture(
-      translationWidth: value.translation.width,
-      predictedEndTranslationWidth: value.predictedEndTranslation.width,
-      geometry: geometry
-    )
+    finishSidebarGesture(value, geometry: geometry)
   }
 
   /// Touches on a presented sheet never reach the pan (SidebarPanTouchFilter).
@@ -341,11 +341,7 @@ struct ExpandingSidebarShellView: View {
   private func handleSurfacePanEnded(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     guard activeSidebarDragSource == .surface else { return }
     activeSidebarDragSource = nil
-    finishSidebarGesture(
-      translationWidth: value.translation.width,
-      predictedEndTranslationWidth: value.predictedEndTranslation.width,
-      geometry: geometry
-    )
+    finishSidebarGesture(value, geometry: geometry)
   }
 
   private func closeSidebar() {
@@ -363,14 +359,15 @@ struct ExpandingSidebarShellView: View {
   }
 
   private func finishSidebarGesture(
-    translationWidth: CGFloat, predictedEndTranslationWidth: CGFloat, geometry: SidebarGeometry
+    _ value: SidebarOpenPanValue, geometry: SidebarGeometry
   ) {
+    let startedOpen = dragStartProgress >= 0.5
     let controller = SidebarGestureController(geometry: geometry)
-    let shouldOpen = controller.shouldOpenSidebar(
-      translationWidth: translationWidth,
-      predictedEndTranslationWidth: predictedEndTranslationWidth,
+    let shouldOpen = value.cancelled ? startedOpen : controller.shouldOpenSidebar(
+      translationWidth: value.translation.width,
+      predictedEndTranslationWidth: value.predictedEndTranslation.width,
       currentProgress: clampedRenderedSidebarProgress,
-      startedOpen: dragStartProgress >= 0.5
+      startedOpen: startedOpen
     )
     #if os(iOS) && DEBUG
       if !shouldOpen { FrameTimingLog.shared.begin("sidebar closing") }

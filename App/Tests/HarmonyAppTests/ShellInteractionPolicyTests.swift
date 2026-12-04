@@ -56,4 +56,18 @@ import Testing
       controller.shouldOpenSidebar(
         translationWidth: -10, predictedEndTranslationWidth: -12, currentProgress: 0.97, startedOpen: true))
   }
+
+  @Test func dismissalOverlapsBothLayersBeforeTheChatBecomesSharp() {
+    let open = SidebarMotion(progress: 1)
+    let middle = SidebarMotion(progress: 0.5)
+    let closed = SidebarMotion(progress: 0)
+
+    #expect(open.foregroundOpacity > middle.foregroundOpacity)
+    #expect(middle.foregroundOpacity > closed.foregroundOpacity)
+    #expect(middle.backdropOpacity > closed.backdropOpacity)
+    #expect(middle.backdropOpacity < open.backdropOpacity)
+    #expect(middle.overlap > open.overlap)
+    #expect(middle.overlap > closed.overlap)
+    #expect(middle.foregroundOffset(travel: 60) < open.foregroundOffset(travel: 60))
+  }
 }

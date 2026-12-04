@@ -5,9 +5,12 @@ struct NewChatGreeting: View {
   var body: some View {
     VStack(spacing: 5) {
       TimelineView(.everyMinute) { context in
-        Text(HarmonyGreeting.title(at: context.date))
+        let title = HarmonyGreeting.title(at: context.date)
+        Text(title)
           .font(.title2.weight(.medium))
           .accessibilityAddTraits(.isHeader)
+          .contentTransition(.opacity)
+          .animation(.easeInOut(duration: 0.22), value: title)
       }
       Text("What's on your mind today?")
         .font(.body)

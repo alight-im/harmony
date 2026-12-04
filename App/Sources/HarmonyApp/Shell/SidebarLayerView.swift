@@ -23,6 +23,7 @@ struct SidebarLayerView: View {
   /// shell, over the whole window (``ShellPresentation``).
   @Environment(\.presentFromShell) private var presentFromShell
   /// Whether the Pinned group is open.
+  @ScaledMetric(relativeTo: .caption2) private var tabMinimumWidth: CGFloat = 57
   @State private var pinnedExpanded = true
   /// Whether every pinned conversation shows, not only the first few.
   @State private var showsAllPinned = false
@@ -33,9 +34,10 @@ struct SidebarLayerView: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 10) {
+      VStack(spacing: onClose == nil ? 10 : 0) {
         if let onClose {
           compactHeader(onClose: onClose)
+          compactDestinations
         } else if !Platform.isTouchDevice {
           SidebarHeaderView(
             // Switching between Chat and Work keeps the sidebar open, so the
@@ -43,11 +45,11 @@ struct SidebarLayerView: View {
             onSwitch: { show(.newConversation) })
         }
         VStack(spacing: 0) {
-          pages
+          if onClose == nil { pages }
           conversations
         }
       }
-      .padding(.horizontal, 18)
+      .padding(.horizontal, onClose == nil ? 18 : 20)
       .padding(.top, topInset)
     }
     .scrollIndicators(.hidden)
@@ -128,6 +130,7 @@ struct SidebarLayerView: View {
       isSelected: model.route == .conversation(id: conversation.conversation, project: conversation.project),
       marksWork: !chatsOnly,
       showsKindIcon: pinned,
+      fillsRow: onClose != nil,
       onSelect: {
         navigate(.conversation(id: conversation.conversation, project: conversation.project, kind: conversation.kind))
       }
@@ -138,24 +141,52 @@ struct SidebarLayerView: View {
   // MARK: Pages
 
   private func compactHeader(onClose: @escaping () -> Void) -> some View {
-    HStack {
-      Text(Constants.appName)
+    HStack(spacing: 4) {
+      Text("History")
         .font(.title2.weight(.semibold))
-        .fontDesign(.serif)
         .accessibilityAddTraits(.isHeader)
       Spacer(minLength: 8)
-      Button(action: onClose) {
-        Image(systemName: "xmark")
-          .font(.subheadline.weight(.semibold))
-          .frame(width: Constants.minimumTapTarget, height: Constants.minimumTapTarget)
-          .contentShape(Circle())
-      }
-      .buttonStyle(.plain)
-      .glassEffect(.regular.interactive(), in: Circle())
-      .accessibilityLabel("Close sidebar")
+      plainAction("Search chats", icon: "magnifyingglass") { presentFromShell(.search) }
+      plainAction("Close sidebar", icon: "xmark", action: onClose)
     }
     .padding(.leading, 10)
-    .padding(.bottom, 6)
+    .padding(.bottom, 4)
+  }
+
+  /// Compact shortcuts keep the history within reach, with more rows at
+  /// larger Dynamic Type sizes.
+  private var compactDestinations: some View {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: tabMinimumWidth), spacing: 4)], spacing: 2) {
+      ForEach(HarmonyTab.allCases, id: \.self) { tab in
+        Button {
+          navigate(.tab(tab))
+        } label: {
+          VStack(spacing: 5) {
+            Image(systemName: tab.systemImage)
+              .font(.subheadline.weight(.medium))
+            Text(tab.title)
+              .font(.caption2.weight(.medium))
+          }
+          .foregroundStyle(tab == model.selectedTab ? Color.alightAccent : Color.alightLabel)
+          .frame(maxWidth: .infinity, minHeight: Constants.minimumTapTarget)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(tab == model.selectedTab ? .isSelected : [])
+      }
+    }
+    .padding(.bottom, 8)
+  }
+
+  private func plainAction(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Image(systemName: icon)
+        .font(.body.weight(.medium))
+        .frame(width: Constants.minimumTapTarget, height: Constants.minimumTapTarget)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
   }
 
   private var pages: some View {
@@ -217,7 +248,21 @@ struct SidebarLayerView: View {
     HStack {
       newChatButton
       Spacer(minLength: 12)
-      quickControls
+      if onClose == nil {
+        quickControls
+      } else {
+        Menu {
+          Button("Recent chats overview", systemImage: "clock") { navigate(.page(.overview)) }
+          Button("More in Harmony", systemImage: "ellipsis.circle") { navigate(.page(.more)) }
+        } label: {
+          Image(systemName: "ellipsis")
+            .font(.body.weight(.medium))
+            .frame(width: Constants.minimumTapTarget, height: Constants.minimumTapTarget)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More destinations")
+        plainAction("Settings", icon: "gearshape") { presentFromShell(.settings) }
+      }
     }
     .padding(.horizontal, 16)
     .padding(.top, 8)
@@ -291,21 +336,28 @@ struct SidebarLayerView: View {
       model.mode = .chat
       navigate(.newConversation)
     } label: {
-      HStack(spacing: 8) {
-        Image(systemName: "square.and.pencil")
-          .font(.body.weight(.semibold))
-        Text("New chat")
-          .font(.body.weight(.semibold))
+      if onClose == nil {
+        newChatLabel
+          .foregroundStyle(.white)
+          .glassEffect(.regular.tint(Color.alightAccent).interactive(), in: Capsule())
+          .contentShape(Capsule())
+          .expandedTapArea(Constants.floatingButtonTapOutset)
+      } else {
+        newChatLabel
+          .foregroundStyle(Color.alightOnPrimary)
+          .alightSurface(.tinted(.alightPrimaryFill), in: RoundedRectangle(cornerRadius: 13))
+          .contentShape(RoundedRectangle(cornerRadius: 13))
       }
-      .foregroundStyle(.white)
-      .padding(.horizontal, 18)
-      .frame(height: Constants.floatingButtonSize)
-      .glassEffect(.regular.tint(Color.alightAccent).interactive(), in: Capsule())
-      .contentShape(Capsule())
-      .expandedTapArea(Constants.floatingButtonTapOutset)
     }
     .buttonStyle(.plain)
     .accessibilityLabel("New chat")
+  }
+
+  private var newChatLabel: some View {
+    Label("New chat", systemImage: "square.and.pencil")
+      .font(.body.weight(.semibold))
+      .padding(.horizontal, 18)
+      .frame(minHeight: Constants.floatingButtonSize)
   }
 
   private var topInset: CGFloat {

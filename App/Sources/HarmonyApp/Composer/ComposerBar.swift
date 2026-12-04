@@ -68,9 +68,7 @@ struct ComposerBar: View {
   /// directly, for a bar no dock drives.
   var isExpanded: Bool?
 
-  private var cornerRadius: CGFloat {
-    isComposing ? 24 : 20
-  }
+  private var outline: ComposerOutline { ComposerOutline(expansion: isComposing ? 1 : 0) }
 
   /// Whether the bar takes its composing shape (the field on top, the
   /// model chip in the row): while the field has the keyboard, or there is
@@ -165,9 +163,9 @@ struct ComposerBar: View {
         .contentShape(Rectangle())
         .onTapGesture { editorProxy.focus() }
     }
-    .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    .glassEffect(.regular.interactive(), in: outline)
     .overlay {
-      RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+      outline
         .strokeBorder(isComposing && Platform.isTouchDevice ? Color.alightAccentSoft : .clear)
         .allowsHitTesting(false)
     }

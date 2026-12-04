@@ -4,15 +4,14 @@
   /// Decides whether a sidebar pan should yield to what is under the touch.
   enum SidebarTouchClassifier {
     /// Whether the touch that landed at `point` (in `view`) is in a text input
-    /// or a control, which keep their own drags (caret, selection, buttons).
+    /// an active selection or a control, which keep their own drags.
     @MainActor
     static func touchStartsInTextInput(in view: UIView, at point: CGPoint) -> Bool {
       guard let hit = view.hitTest(point, with: nil) else { return false }
       var current: UIView? = hit
       while let candidate = current {
-        if (candidate as? UITextView)?.isEditable == true || candidate is UITextField || candidate is UIControl {
-          return true
-        }
+        if let text = candidate as? UITextView, text.isEditable || text.selectedRange.length > 0 { return true }
+        if candidate is UITextField || candidate is UIControl { return true }
         current = candidate.superview
       }
       return false

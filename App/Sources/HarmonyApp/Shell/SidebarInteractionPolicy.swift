@@ -7,12 +7,8 @@ import CoreGraphics
 /// Pure, UI-independent decision logic for the sidebar's gestures, kept free of
 /// SwiftUI and UIKit so it can be tested in isolation.
 ///
-/// The sidebar reacts only to intentional horizontal gestures. It opens with a
-/// rightward swipe from the window's left edge, in the band UIKit gives its own
-/// edge swipes (``SidebarOpenPanHostView``), and only when the swipe is clearly
-/// horizontal and the touch did not start inside a text input (both enforced
-/// at the gesture-recognizer layer).
-/// Closing is armed only while the sidebar is already fully open.
+/// The sidebar reacts to deliberate horizontal swipes. The UIKit bridge
+/// yields to controls, selection, horizontal scrolling and Back.
 enum SidebarInteractionPolicy {
   /// A gesture is horizontal only when its horizontal component clearly
   /// dominates the vertical one.
@@ -33,7 +29,7 @@ enum SidebarInteractionPolicy {
     abs(size.width) > abs(size.height) * horizontalDominanceRatio
   }
 
-  /// Whether an edge pan should begin opening the sidebar.
+  /// Whether a conversation swipe should begin opening the sidebar.
   static func shouldBeginOpenPan(isGestureEnabled: Bool, progress: CGFloat, velocity: CGSize) -> Bool {
     guard isGestureEnabled, progress <= closedProgress else { return false }
     guard velocity.width > 0 else { return false }
