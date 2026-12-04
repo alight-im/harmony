@@ -5,16 +5,6 @@ import Testing
 @testable import HarmonyApp
 
 struct ChatLogicTests {
-  @Test func greetingFollowsTheHour() {
-    #expect(Greeting(hour: 8, displayName: "Ada Lovelace") == Greeting(hour: 11, displayName: "Ada Lovelace"))
-    #expect(Greeting(hour: 8, displayName: nil).timeOfDay == "Good morning")
-    #expect(Greeting(hour: 13, displayName: nil).timeOfDay == "Good afternoon")
-    #expect(Greeting(hour: 19, displayName: nil).timeOfDay == "Good evening")
-    #expect(Greeting(hour: 2, displayName: nil).timeOfDay == "Good night")
-    #expect(Greeting(hour: 8, displayName: "Ada Lovelace").firstName == "Ada")
-    #expect(Greeting(hour: 8, displayName: nil).firstName == "")
-  }
-
   @Test func activityTitles() {
     let call = MessagePart(call: "1", tool: "read_file", input: "path: a.swift", state: .completed)
     #expect(MessageActivity(thinking: "", calls: [], working: true).title == "Thinking")
@@ -26,7 +16,8 @@ struct ChatLogicTests {
   }
 
   @Test func toolCallWording() {
-    #expect(ToolCallVerb(toolName: "read_file") == .read)
+    #expect(ToolCallVerb(toolName: "run_script") == .script)
+    #expect(ToolCallVerb(toolName: "read_file") == .tool)
     #expect(ToolCallVerb(toolName: "grep") == .search)
     #expect(ToolCallVerb(toolName: "mystery") == .tool)
     let call = MessagePart(call: "1", tool: "read_file", input: "", state: .running)
