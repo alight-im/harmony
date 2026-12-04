@@ -1,162 +1,117 @@
 import AlightUIOutsiderUI
-import HarmonyClient
-import HarmonyCore
 import SwiftUI
 
-/// The touch Home tab: a calm landing surface for returning to the account's
-/// conversations. AlightBot remains the place where a brand-new conversation
-/// starts; Home is where the person picks up threads they already have.
+/// The Home landing page, with a greeting for the local hour and a chat entry point.
 struct HomeOverviewView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.openSidebar) private var openSidebar
-
-  private var conversations: [ConversationRecord] {
-    app.list.sections.recent.filter { $0.kind != .work }
-  }
+  #if os(iOS)
+    @State private var dictation = ComposerDictation()
+    @State private var wantsDictation = false
+  #endif
+  @State private var draft = ""
 
   var body: some View {
     NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 24) {
-          greeting
-          askButton
-          recentSection
+      TimelineView(.periodic(from: Calendar.current.dateInterval(of: .hour, for: .now)?.start ?? .now, by: 3600)) { context in
+        let greeting = Self.greeting(at: context.date)
+        VStack(spacing: 5) {
+          Text(greeting.title)
+          Text(greeting.prompt)
+            .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 10)
-        .padding(.bottom, 96)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.title3)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+        .accessibilityElement(children: .combine)
       }
-      .scrollIndicators(.hidden)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        askBar
+          .padding(.horizontal, ComposerBar.restingSideInset)
+          .padding(.bottom, DockedComposerMetrics.tabBarSpacing)
+      }
       .alightSurface(.page)
       .toolbar {
         ToolbarItem(placement: .navigation) {
           Button { openSidebar() } label: { SidebarGlyph().reportsToolbarButtonRow() }
             .accessibilityLabel("Open sidebar")
         }
+        #if os(iOS)
+          ToolbarItem(placement: .primaryAction) { microphone("waveform") }
+        #endif
       }
-      .alightToolbar(primary: AlightPrimaryAction("New chat", systemImage: "square.and.pencil") {
-        app.startNewConversation()
-      })
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: wantsDictation) {
+          guard wantsDictation else { return }
+          await dictation.start(after: draft) { draft = $0 }
+          if Task.isCancelled { dictation.stop() }
+          if !dictation.isListening { wantsDictation = false }
+        }
+        .onChange(of: dictation.isListening) { _, listening in
+          if !listening { wantsDictation = false }
+        }
+        .onDisappear {
+          wantsDictation = false
+          dictation.stop()
+        }
+        .errorBanner(dictation.failure)
       #endif
-      .navigationTitle("")
     }
   }
 
-  private var greeting: some View {
-    VStack(alignment: .leading, spacing: 7) {
-      Text(Self.greetingText)
-        .font(.system(.largeTitle, design: .serif, weight: .bold))
-      Text("Pick up where you left off.")
-        .font(.title3)
-        .foregroundStyle(.secondary)
-    }
-    .padding(.top, 18)
-  }
-
-  /// A composer-shaped affordance rather than a second composer: tapping it
-  /// moves to AlightBot's real composer, with drafts and attachments intact.
-  private var askButton: some View {
-    Button { app.startNewConversation() } label: {
-      HStack(spacing: 12) {
-        Image(systemName: "plus")
-          .font(.title3.weight(.medium))
-        Text("Ask anything")
-          .font(.body)
-          .foregroundStyle(.secondary)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: "mic")
-          .font(.title3)
-      }
-      .foregroundStyle(.primary)
-      .padding(.horizontal, 18)
-      .frame(height: 48)
-      .alightSurface(.glass(interactive: true), in: Capsule())
-      .contentShape(Capsule())
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Ask AlightBot")
-  }
-
-  private var recentSection: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      if !conversations.isEmpty {
-        Text("Recent chats")
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 10)
-          .padding(.bottom, 5)
-        ForEach(conversations.prefix(8)) { conversation in
-          HomeConversationRow(conversation: conversation) {
-            app.open(conversation)
-          }
-          .transition(.move(edge: .top).combined(with: .opacity))
-        }
-      } else if !app.list.isSynced {
-        ProgressView()
-          .frame(maxWidth: .infinity)
-          .padding(.top, 36)
-      } else {
-        VStack(alignment: .leading, spacing: 8) {
-          Text("No chats yet")
-            .font(.headline)
-          Text("Start with AlightBot and your conversations will be here.")
-            .font(.subheadline)
+  private var askBar: some View {
+    HStack(spacing: 0) {
+      Button(action: openChat) {
+        HStack {
+          Image(systemName: "plus").font(.title3)
+          Text(draft.isEmpty ? "Ask anything" : draft)
             .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 16)
+        .padding(.leading, 14)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
       }
-    }
-    .animation(.snappy(duration: 0.24), value: conversations.map(\.conversation))
-  }
-
-  private static var greetingText: String {
-    let hour = Calendar.current.component(.hour, from: Date())
-    switch hour {
-    case 5..<12: return "Good morning"
-    case 12..<17: return "Good afternoon"
-    case 17..<22: return "Good evening"
-    default: return "Good night"
-    }
-  }
-}
-
-/// One recent conversation on Home. Unlike the dense sidebar row this is a
-/// large, thumb-sized row with the unread and running state beside its title.
-private struct HomeConversationRow: View {
-  let conversation: ConversationRecord
-  let open: () -> Void
-
-  var body: some View {
-    Button(action: open) {
-      HStack(spacing: 12) {
-        Image(systemName: "bubble.left")
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .frame(width: 24)
-        Text(conversation.title)
-          .font(.body)
-          .foregroundStyle(.primary)
-          .lineLimit(1)
-        Spacer(minLength: 10)
-        if conversation.runState != .idle {
-          ProgressView()
-            .controlSize(.mini)
-        } else if conversation.unread {
-          Circle()
-            .fill(Color.alightAccent)
-            .frame(width: 8, height: 8)
-        }
-      }
-      .padding(.horizontal, 12)
-      .frame(minHeight: 52)
-      .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      #if os(iOS)
+        microphone("mic").frame(width: 44)
+      #endif
     }
     .buttonStyle(.plain)
-    .alightSurface(.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    .accessibilityLabel(conversation.title)
+    .frame(minHeight: 48)
+    .alightSurface(.glass(interactive: true), in: Capsule())
+  }
+
+  #if os(iOS)
+    private func microphone(_ symbol: String) -> some View {
+      Button {
+        if wantsDictation {
+          wantsDictation = false
+          dictation.stop()
+        } else {
+          wantsDictation = true
+        }
+      } label: {
+        Image(systemName: wantsDictation ? "stop.fill" : symbol)
+          .frame(minWidth: 32, minHeight: 44)
+      }
+      .accessibilityLabel(wantsDictation ? "Stop dictation" : "Dictate a message")
+    }
+  #endif
+
+  private func openChat() {
+    app.mode = .chat
+    if draft.isEmpty { app.startNewConversation() } else { app.startNewConversation(draft: draft) }
+  }
+
+  private static func greeting(at date: Date) -> (title: String, prompt: String) {
+    switch Calendar.current.component(.hour, from: date) {
+    case 5..<12: ("Morning, sunshine ☀️", "What’s first on your list?")
+    case 12..<17: ("Good afternoon 🌤️", "What’s on your mind today?")
+    case 17..<22: ("Evening’s here 🌆", "What are you thinking about?")
+    default: ("Up late? 🌙", "What’s on your mind tonight?")
+    }
   }
 }

@@ -96,7 +96,10 @@ final class AppModel {
   /// tab's last place, so switching back to a tab returns to it.
   var route: AppRoute? {
     didSet {
-      if let route { tabRoutes[selectedTab] = route }
+      if let route {
+        if route == .work, Platform.isTouchDevice { mode = .work }
+        tabRoutes[selectedTab] = route
+      }
     }
   }
 
@@ -316,7 +319,7 @@ final class AppModel {
   /// list with its composer focused, where new Work chats start.
   func startNewConversation() {
     if Platform.isTouchDevice, mode == .work {
-      sectionTab = .work
+      sectionTab = .pinned(.work)
       route = .work
       workComposeRequests += 1
       return
@@ -339,15 +342,15 @@ final class AppModel {
   /// supply the kind even for conversations outside the loaded list.
   func show(conversation id: String, project: String?, kind: ConversationKind?) {
     if kind == .work, Platform.isTouchDevice {
-      sectionTab = .work
+      sectionTab = .pinned(.work)
       mode = .work
       route = .work
       workOpenRequest = WorkOpenRequest(conversation: id, project: project)
       return
     }
     if let kind {
-      sectionTab = kind == .work ? .work : .home
-      if Platform.isTouchDevice { mode = sectionTab == .work ? .work : .chat }
+      sectionTab = kind == .work ? .pinned(.work) : .home
+      if Platform.isTouchDevice { mode = kind == .work ? .work : .chat }
     }
     route = .conversation(id: id, project: project)
   }
@@ -379,12 +382,12 @@ final class AppModel {
   /// The last selected section, used while the conversation kind is unknown.
   private(set) var sectionTab: HarmonyTab = .home
 
-  /// The optional fifth tab, persisted on this device.
+  /// The optional shortcut tab, persisted on this device.
   private(set) var pinnedDestination = UserDefaults.standard.string(forKey: "harmony.more.pinned")
     .flatMap(MoreDestination.init(rawValue:))
 
   var visibleTabs: [HarmonyTab] {
-    var tabs: [HarmonyTab] = [.home, .bot, .work]
+    var tabs: [HarmonyTab] = [.home, .bot]
     if let pinnedDestination { tabs.append(.pinned(pinnedDestination)) }
     tabs.append(.more)
     return tabs
@@ -399,22 +402,23 @@ final class AppModel {
   /// The tab that owns the current route. Secondary pages stay reachable
   /// through the sidebar, with the related primary destination selected.
   var selectedTab: HarmonyTab {
+    let workTab: HarmonyTab = pinnedDestination == .work ? .pinned(.work) : .more
     switch route {
     case .overview: return .home
     case .bot: return .bot
-    case .work: return .work
     case .more: return .more
-    case .projects, .library, .apps, .images, .paper, .memory, .customize:
+    case .work, .projects, .library, .apps, .images, .paper, .memory, .customize:
       if let card = pinnedDestination, card.route == route { return .pinned(card) }
       return .more
-    case .home: return Platform.isTouchDevice || newChatKind != .work ? .home : .work
+    case .home: return Platform.isTouchDevice || newChatKind != .work ? .home : workTab
     case .conversation(let id, _):
       let record =
         list.conversations.first { $0.conversation == id }
         ?? (temporaryConversation?.conversation == id ? temporaryConversation : nil)
-      guard let record else { return sectionTab == .work ? .work : .home }
-      return record.kind == .work ? .work : .home
+      guard let record else { return sectionTab == .pinned(.work) ? workTab : .home }
+      return record.kind == .work ? workTab : .home
     case nil:
+      if case .pinned(let card) = sectionTab, card != pinnedDestination { return .more }
       return sectionTab
     }
   }
@@ -422,6 +426,7 @@ final class AppModel {
   /// Returns a tab's live route, last route, or root, in that order.
   func route(for tab: HarmonyTab) -> AppRoute {
     if tab == selectedTab, let route { return route }
+    if tab == .more { return .more }
     return tabRoutes[tab] ?? tab.root
   }
 
@@ -432,7 +437,7 @@ final class AppModel {
     sectionTab = tab
     switch tab {
     case .home: mode = .chat
-    case .work: mode = .work
+    case .pinned(.work): mode = .work
     case .bot, .more, .pinned: break
     }
     if tab == .more {

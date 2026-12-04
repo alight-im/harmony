@@ -2,10 +2,11 @@ import SwiftUI
 
 /// A destination available in the More grid and as a pinned tab.
 enum MoreDestination: String, CaseIterable, Hashable {
-  case space, projects, images, plugins, customize, library, memory
+  case space, projects, images, plugins, customize, library, memory, work
 
   var title: String {
     switch self {
+    case .work: "Work"
     case .space: "Space"
     case .projects: "Projects"
     case .images: "Images"
@@ -18,6 +19,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
 
   var symbol: String {
     switch self {
+    case .work: "hammer"
     case .space: "doc.on.doc.fill"
     case .projects: "folder.fill"
     case .images: "photo.stack.fill"
@@ -30,6 +32,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
 
   var color: Color {
     switch self {
+    case .work: .orange
     case .space: .yellow
     case .projects, .library: .blue
     case .images: .cyan
@@ -41,6 +44,7 @@ enum MoreDestination: String, CaseIterable, Hashable {
 
   var route: AppRoute {
     switch self {
+    case .work: .work
     case .space: .paper
     case .projects: .projects
     case .images: .images

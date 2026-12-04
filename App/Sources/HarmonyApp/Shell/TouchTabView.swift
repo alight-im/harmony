@@ -4,7 +4,7 @@ import HarmonyClient
 import SwiftUI
 
 /// The touch-device navigation: AlightUI's ``AlightTabView`` (the native tab
-/// bar, icon-only and made smaller) for Home, Bot, Work, More and a pinned shortcut. Drawn inside the main surface, bar and
+/// bar, icon-only and made smaller) for Home, Bot, More and an optional pinned shortcut. Drawn inside the main surface, bar and
 /// all, it slides away with the page when the sidebar opens.
 ///
 /// The route still decides what the live tab shows — a page, a conversation
