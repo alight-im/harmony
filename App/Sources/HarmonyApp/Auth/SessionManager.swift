@@ -69,8 +69,26 @@ final class SessionManager {
   func followAccount() async {
     for await profile in account.changes() {
       guard !Task.isCancelled else { return }
-      select(profile)
+      observeSelection(profile)
     }
+  }
+
+  private func observeSelection(_ profile: DeviceAccountProfile?) {
+    // Cross-app notifications also announce profile edits. Keep the open
+    // replica only for the same verified sign-in and organization.
+    if let profile, let linked, let verifiedBinding,
+       profile.subject == linked.request.subject, profile.organization == linked.organization {
+      do {
+        if try account.localBinding(for: profile) == verifiedBinding {
+          self.profile = profile
+          self.linked = HarmonyUser(owner: linked.id, request: linked.request, profile: profile)
+          return
+        }
+      } catch {
+        Self.logger.notice("Could not verify the saved account selection")
+      }
+    }
+    select(profile)
   }
 
   func select(_ profile: DeviceAccountProfile?) {
@@ -91,7 +109,7 @@ final class SessionManager {
     let current = await account.profile()
     guard !Task.isCancelled, before == selection else { return }
     if current != profile || linkFailure != nil {
-      select(current)
+      observeSelection(current)
     } else if let linked {
       do { _ = try await token(for: linked) }
       catch {
@@ -186,7 +204,7 @@ final class SessionManager {
     case SessionError.account(.sessionFailed(let status, _)) where status >= 500: break
     default: return false
     }
-    guard let profile, let verifiedBinding, linked == user else { return false }
+    guard let profile, let verifiedBinding, linked?.request == user.request && linked?.id == user.id else { return false }
     do {
       return try account.localBinding(for: profile) == verifiedBinding
         && remembered.owner(for: user.request, binding: verifiedBinding) == user.id
@@ -206,13 +224,13 @@ final class SessionManager {
   /// after the server confirms the same owner. Recheck the selection after
   /// suspension so an old connection cannot borrow the new account's token.
   func token(for user: HarmonyUser) async throws -> String {
-    guard linked == user else { throw SessionError.signedOut }
+    guard linked?.request == user.request && linked?.id == user.id else { throw SessionError.signedOut }
     let request = user.request
     let token: String
     do {
       token = try await account.accessToken(forSubject: request.subject)
     } catch {
-      guard linked == user else { throw SessionError.signedOut }
+      guard linked?.request == user.request && linked?.id == user.id else { throw SessionError.signedOut }
       switch error {
       case .signedOut:
         remembered.revoke(request, binding: verifiedBinding)
@@ -226,17 +244,17 @@ final class SessionManager {
       }
       throw error
     }
-    guard linked == user else { throw SessionError.signedOut }
+    guard linked?.request == user.request && linked?.id == user.id else { throw SessionError.signedOut }
     let fingerprint = RememberedUser.fingerprint(token)
     if verifiedFingerprint != fingerprint {
       do {
         let owner = try await lookup(request.base, token)
         let current = try await account.accessToken(forSubject: request.subject)
-        guard linked == user, current == token, owner == user.id else { throw SessionError.signedOut }
+        guard linked?.request == user.request && linked?.id == user.id, current == token, owner == user.id else { throw SessionError.signedOut }
       } catch {
         // A different credential with no verified owner cannot leave the
         // previous account on screen while the linking task retries.
-        if linked == user, verifiedFingerprint != fingerprint, !keepLocal(user, after: error) {
+        if linked?.request == user.request && linked?.id == user.id, verifiedFingerprint != fingerprint, !keepLocal(user, after: error) {
           remembered.revoke(request, binding: verifiedBinding)
           select(profile)
         }

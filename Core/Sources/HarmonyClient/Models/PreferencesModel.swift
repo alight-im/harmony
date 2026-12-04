@@ -35,6 +35,18 @@ public final class PreferencesModel {
     (pendingEdits, editQueue) = AsyncStream.makeStream(of: PendingEdit.self)
   }
 
+  /// Restores the selected owner's appearance and navigation before the
+  /// first frame. Editing still waits for confirmed preferences.
+  public func loadLocalPreferences(owner: String) async {
+    do {
+      guard let saved = try await connection.preferences().localValue(),
+            saved.owner == owner, preferences == nil else { return }
+      preferences = saved
+    } catch {
+      failure = error
+    }
+  }
+
   /// The favorite models, in the order the user keeps them.
   public var favorites: [FavoriteModel] { preferences?.favorites ?? [] }
   /// The model new conversations start with.

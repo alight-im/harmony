@@ -170,14 +170,17 @@ final class AppModel {
     let files = FileTransfer(
       base: endpoint.filesBase, credentials: { try await session.token(for: user) },
       directory: URL.cachesDirectory.appending(path: "\(localDataFolder)/\(user.id)/files", directoryHint: .isDirectory))
-    return AppModel(user: user, connection: connection, files: files)
+    let model = AppModel(user: user, connection: connection, files: files)
+    await model.list.loadLocalPage(owner: user.id)
+    await model.preferences.loadLocalPreferences(owner: user.id)
+    return model
   }
 
   private static let logger = Logger(label: "harmony.app")
 
   /// Both Mac apps can run at once. Each needs its own replica and sync
   /// identity; keep the regular Mac app's existing data in place.
-  private static let localDataFolder: String = {
+  static let localDataFolder: String = {
     #if targetEnvironment(macCatalyst)
       "Harmony Catalyst"
     #else

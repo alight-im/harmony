@@ -164,6 +164,30 @@ struct AccountIsolationTests {
     #expect(cache.owner(for: request, binding: try #require(try account.localBinding(for: person))) == nil)
   }
 
+  @Test func editingTheNamePreservesTheVerifiedReplicaAndOpenTransfers() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let account = Account()
+    account.activeProfile = person
+    account.signIn = UUID().uuidString
+    var checks = 0
+    let session = SessionManager(account: account, defaults: defaults) { _, _ in
+      checks += 1
+      return "owner"
+    }
+    session.select(person)
+    await session.link(try #require(session.linkRequest(base: base)))
+    guard case .signedIn(let old) = session.state else { Issue.record("Expected an open account"); return }
+    account.activeProfile = DeviceAccountProfile(subject: person.subject, email: person.email, name: "Sam")
+    await session.resume()
+    guard case .signedIn(let renamed) = session.state else { Issue.record("Rename closed the account"); return }
+    #expect(renamed.request == old.request)
+    #expect(renamed.displayName == account.activeProfile?.name)
+    #expect(try await session.token(for: old) == account.token)
+    #expect(checks == 1)
+  }
+
   @Test func aLateOwnerLookupCannotReopenAPreviousSelection() async throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

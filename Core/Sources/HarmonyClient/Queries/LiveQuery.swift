@@ -43,6 +43,19 @@ public struct LiveQuery<Result: Decodable & Sendable>: AsyncSequence, Sendable {
     self.arguments = arguments
   }
 
+  /// Reads the local result before starting the transport. A replica that
+  /// hasn't received this query's tables yet has no result. It must not
+  /// wait for a server event just to let the window open.
+  func localValue() async throws -> Result? {
+    let replica = connection.replica
+    let encoded = try ValueEncoder().encode(arguments)
+    let id = try await replica.subscribe(name: name.rawValue, arguments: encoded)
+    let value = await replica.value(of: id)
+    try await replica.unsubscribe(id)
+    guard let value else { return nil }
+    return try ValueDecoder().decode(Result.self, from: value)
+  }
+
   public func makeAsyncIterator() -> Iterator {
     Iterator(query: self)
   }

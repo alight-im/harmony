@@ -64,6 +64,21 @@ public final class ConversationListModel {
     (recentIDs, recentIDsContinuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
   }
 
+  /// Primes the sidebar from the selected account's bounded local index
+  /// before the shell is presented. Only a live result can confirm it.
+  public func loadLocalPage(owner: String) async {
+    guard pages.isEmpty else { return }
+    do {
+      guard let page = try await connection.conversationPage().localValue(),
+            page.conversations.allSatisfy({ $0.owner == owner }), pages.isEmpty else { return }
+      pages[""] = page
+      pageOrder = [""]
+      await rebuildConversations()
+    } catch {
+      Self.logger.warning("Could not load local chat list", metadata: ["error": "\(error)"])
+    }
+  }
+
   /// The conversations in no project, in sections.
   public var sections: ConversationSections {
     ConversationSections(conversations.filter { $0.project == nil })

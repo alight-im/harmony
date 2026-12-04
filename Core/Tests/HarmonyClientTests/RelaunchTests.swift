@@ -28,7 +28,7 @@ struct RelaunchTests {
     let opened = ConversationModel(id: "c1", connection: first.connection)
     try await first.running(alongside: [{ await list.run() }, { await opened.run() }]) {
       do {
-        try await until { opened.conversation != nil && opened.messages.map(\.text) == ["hi", "hello"] && opened.isSynced }
+        try await until { list.isSynced && opened.conversation != nil && opened.messages.map(\.text) == ["hi", "hello"] && opened.isSynced }
       } catch {
         Issue.record("first launch: conversation \(opened.conversation != nil), messages \(opened.messages.map(\.text)), synced \(opened.isSynced)")
         throw error
@@ -39,6 +39,13 @@ struct RelaunchTests {
     try await first.connection.close()
     let second = try await first.relaunched()
     let relaunchedList = ConversationListModel(connection: second.connection)
+    let elapsed = await ContinuousClock().measure {
+      await relaunchedList.loadLocalPage(owner: ClientHarness.account)
+    }
+    print("Local sidebar before transport \(elapsed)")
+    #expect(relaunchedList.conversations.map(\.conversation) == ["c1"])
+    #expect(!relaunchedList.isSynced)
+    #expect(await second.tokens.requests == 0)
     let reopened = ConversationModel(id: "c1", connection: second.connection)
     try await second.running(alongside: [{ await relaunchedList.run() }]) {
       do { try await until { relaunchedList.isSynced } } catch {
