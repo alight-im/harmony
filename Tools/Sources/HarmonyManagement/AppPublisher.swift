@@ -7,9 +7,9 @@ import Kten
 
 /// Publishes an App on the box (`harmony app publish`, PLUGIN_ARCHITECTURE.md,
 /// The Plugins page): reads the `.hsr` here, never on the box, puts it and
-/// its icon in harmonyd's file store, then writes the small description
-/// harmonyd reads, last, so harmonyd never sees an App whose file is
-/// missing.
+/// its icon in harmonyd's file store under keys named by the package's
+/// SHA-256, then writes the small description harmonyd reads, last, so
+/// harmonyd never sees an App whose file is missing.
 public struct AppPublisher: Sendable {
   public let box: BoxConnection
   public let console: Console
@@ -32,7 +32,9 @@ public struct AppPublisher: Sendable {
     let package = try KtenDecoder().decode(HSRAppPackage.self, from: bytes)
     try package.validate()
     let sha256 = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-    let iconKey = package.icon.map { _ in AppPublication.iconKey(app: package.id, version: package.version) }
+    // Named by the package's hash: other bytes, even of the same version,
+    // go to new keys, and nothing already published is overwritten.
+    let iconKey = package.icon.map { _ in AppPublication.iconKey(app: package.id, sha256: sha256) }
     let functions = Self.functions(of: package)
     let publication = AppPublication(
       app: package.id, version: package.version, size: Int64(bytes.count), sha256: sha256,
@@ -45,7 +47,8 @@ public struct AppPublisher: Sendable {
         versionControl: package.versionControl.map { VersionControlDeclaration(system: $0.system, name: $0.name) },
         groups: Self.groups(of: package), skill: package.skill, build: package.build
       ).listing(of: functions),
-      sections: sections, builtIn: builtIn, publisher: publisher, publishedBy: publishedBy, functions: functions)
+      sections: sections, builtIn: builtIn, publisher: publisher, publishedBy: publishedBy, functions: functions,
+      file: AppPublication.fileKey(app: package.id, sha256: sha256))
 
     console("uploading \(package.name) \(package.version) (\(bytes.count / 1_000_000) MB)")
     try await box.run(

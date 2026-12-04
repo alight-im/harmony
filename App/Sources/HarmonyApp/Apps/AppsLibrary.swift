@@ -45,13 +45,14 @@ final class AppsLibrary {
   func follow(_ connection: HarmonyConnection, files: FileTransfer?) async {
     self.connection = connection
     do {
-      for try await listings in connection.apps().values {
+      for try await snapshot in connection.apps() {
+        let listings = snapshot.value
         self.listings = listings
         showListings()
         failure = nil
         if let files {
           await loadIcons(of: listings, files: files)
-          await downloads.sync(listings, files: files)
+          await downloads.sync(listings, synced: snapshot.isSynced, files: files)
         }
       }
     } catch is CancellationError {
@@ -67,9 +68,10 @@ final class AppsLibrary {
   /// Downloaded icons by their file store key.
   @ObservationIgnored private var icons: [String: Data] = [:]
 
+  /// Tries the failed icons and package downloads again at once.
   func retryDownloads(files: FileTransfer) async {
     async let icons: Void = loadIcons(of: listings, files: files)
-    await downloads.sync(listings, files: files)
+    await downloads.retry(files: files)
     await icons
   }
 

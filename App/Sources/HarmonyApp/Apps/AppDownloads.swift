@@ -17,13 +17,25 @@ final class AppDownloads {
   private(set) var states: [String: State] = [:]
   @ObservationIgnored private var folder: AppFolder?
 
-  /// Brings the folder in line with `listings`, downloading with `files`.
-  func sync(_ listings: [AppListing], files: FileTransfer) async {
+  /// Brings the folder in line with `listings`, downloading with `files`;
+  /// only a listing the server confirmed (`synced`) takes Apps away.
+  func sync(_ listings: [AppListing], synced: Bool, files: FileTransfer) async {
+    await folder(files).sync(listings, synced: synced)
+  }
+
+  /// Tries the failed downloads again at once.
+  func retry(files: FileTransfer) async {
+    await folder(files).retry()
+  }
+
+  /// The one folder every sync of this model goes through, so two never
+  /// download the same package.
+  private func folder(_ files: FileTransfer) -> AppFolder {
     let folder = self.folder ?? AppFolder(files: files) { [weak self] app, state in
       await self?.set(state, for: app)
     }
     self.folder = folder
-    await folder.sync(listings)
+    return folder
   }
 
   private func set(_ state: State?, for app: String) { states[app] = state }

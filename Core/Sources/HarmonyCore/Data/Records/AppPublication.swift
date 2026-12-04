@@ -2,8 +2,8 @@
 /// the server reads instead of the `.hsr` itself, which it never opens, so a
 /// large App costs it no memory (PLUGIN_ARCHITECTURE.md, The Plugins page).
 ///
-/// Kept as `<data>/apps/<app>.app` (Kten) next to the `.hsr` in the file
-/// store at `apps/<app>/<version>.hsr`.
+/// Kept as `<data>/apps/<app>.app` (Kten); the `.hsr` is in the file store
+/// at ``fileKey``.
 public struct AppPublication: Codable, Sendable, Equatable {
   public var app: String
   public var version: String
@@ -27,12 +27,19 @@ public struct AppPublication: Codable, Sendable, Equatable {
   /// functions); nil for an App without them and in descriptions written
   /// before. Never sent to devices: ``details`` lists only the ungrouped ones.
   public var functions: [AppDetails.Function]?
+  /// The `.hsr`'s key in the shared part of the file store, named by the
+  /// package's SHA-256 (``fileKey(app:sha256:)``), so a published package is
+  /// never overwritten (PLUGIN_ARCHITECTURE.md, Every device holds only its
+  /// installed Apps). Nil in descriptions written before packages were
+  /// named by their hash, whose file is `apps/<app>/<version>.hsr`.
+  public var file: String?
 
   public init(
     app: String, version: String, size: Int64, sha256: String, details: AppDetails,
     sections: [AppCatalogRecord.Section], builtIn: Bool, publisher: String? = nil, publishedBy: String? = nil,
-    functions: [AppDetails.Function]? = nil
+    functions: [AppDetails.Function]? = nil, file: String? = nil
   ) {
+    self.file = file
     self.functions = functions
     self.publisher = publisher
     self.publishedBy = publishedBy
@@ -46,8 +53,14 @@ public struct AppPublication: Codable, Sendable, Equatable {
   }
 
   /// The `.hsr`'s key in the shared part of the file store.
-  public var fileKey: String { "apps/\(app)/\(version).hsr" }
+  public var fileKey: String { file ?? "apps/\(app)/\(version).hsr" }
 
-  /// The icon's key, when the App has one.
-  public static func iconKey(app: String, version: String) -> String { "apps/\(app)/\(version).png" }
+  /// Where a package whose bytes hash to `sha256` (lowercase hex) is stored:
+  /// `apps/<app>/<sha256>.hsr`. Other bytes always get another key, so the
+  /// object under a key never changes.
+  public static func fileKey(app: String, sha256: String) -> String { "apps/\(app)/\(sha256).hsr" }
+
+  /// The icon's key, when the App has one: named by the package's SHA-256
+  /// like the package, so it never changes either.
+  public static func iconKey(app: String, sha256: String) -> String { "apps/\(app)/\(sha256).png" }
 }

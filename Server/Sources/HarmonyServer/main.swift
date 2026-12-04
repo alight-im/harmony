@@ -150,7 +150,13 @@ enum HarmonyServerMain {
 
     let router = Hummingbird.Router()
     router.get("health") { _, _ in "ok" }
-    FileRoutes(signIn: signIn, store: fileStore).add(to: router)
+    // Each App package is fetched from the file store once and then served
+    // from this disk (PLUGIN_ARCHITECTURE.md, Every device holds only its
+    // installed Apps).
+    let appPackages = AppPackages(database: database, cache: AppPackageCache(
+      directory: configuration.dataDirectory.appending(path: "app-packages", directoryHint: .isDirectory),
+      store: fileStore, limit: 2 << 30))
+    FileRoutes(signIn: signIn, store: fileStore, packages: appPackages).add(to: router)
     ColdBlobRoutes(signIn: signIn, archiver: archiver).add(to: router)
     AccountRoutes(signIn: signIn).add(to: router)
     ModelRoutes(signIn: signIn, transport: modelTransport, logins: loginRows, usage: usageLedger).add(to: router)

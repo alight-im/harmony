@@ -83,13 +83,14 @@ public actor FileTransfer {
     return data
   }
 
-  /// The `.hsr` file of `version` of the App `app`, from the server's
-  /// published Apps (PLUGIN_ARCHITECTURE.md, Every device holds only its installed Apps).
+  /// The `.hsr` package of the App `app` whose bytes hash to `sha256`
+  /// (`GET /apps/<app>/<sha256>.hsr`, PLUGIN_ARCHITECTURE.md, Every device
+  /// holds only its installed Apps). A hash always names the same bytes.
   /// Not cached here: the caller keeps it in the plugins folder.
-  public func appPackage(app: String, version: String) async throws -> Data {
+  public func appPackage(app: String, sha256: String) async throws -> Data {
     let valid = { (value: String) in !value.isEmpty && !value.contains("/") && value != "." && value != ".." }
-    guard valid(app), valid(version) else { throw FileTransferError.invalidFile("\(app)/\(version)") }
-    var request = URLRequest(url: base.appending(path: "apps").appending(path: app).appending(path: "\(version).hsr"))
+    guard valid(app), AppPackageHash.isValid(sha256) else { throw FileTransferError.invalidFile("\(app)/\(sha256)") }
+    var request = URLRequest(url: base.appending(path: "apps").appending(path: app).appending(path: "\(sha256).hsr"))
     request.setValue("Bearer \(try await credentials())", forHTTPHeaderField: "Authorization")
     let (data, response) = try await session.data(for: request)
     try Self.check(response, expecting: 200)
