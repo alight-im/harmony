@@ -28,7 +28,7 @@ struct HomeOverviewView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .safeAreaInset(edge: .bottom, spacing: 0) {
         askBar
-          .padding(.horizontal, ComposerBar.restingSideInset)
+          .padding(.horizontal, 24)
           .padding(.bottom, DockedComposerMetrics.tabBarSpacing)
       }
       .alightSurface(.page)
@@ -65,7 +65,7 @@ struct HomeOverviewView: View {
     HStack(spacing: 0) {
       Button(action: openChat) {
         HStack {
-          Image(systemName: "plus").font(.title3)
+          Image(systemName: "plus").font(.title3.weight(.medium))
           Text(draft.isEmpty ? "Ask anything" : draft)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -80,7 +80,7 @@ struct HomeOverviewView: View {
       #endif
     }
     .buttonStyle(.plain)
-    .frame(minHeight: 48)
+    .frame(minHeight: 46)
     .alightSurface(.glass(interactive: true), in: Capsule())
   }
 
@@ -95,6 +95,7 @@ struct HomeOverviewView: View {
         }
       } label: {
         Image(systemName: wantsDictation ? "stop.fill" : symbol)
+          .font(.title3.weight(.semibold))
           .frame(minWidth: 32, minHeight: 44)
       }
       .accessibilityLabel(wantsDictation ? "Stop dictation" : "Dictate a message")

@@ -26,7 +26,7 @@ enum HarmonyTab: Hashable {
     switch self {
     case .home: "house"
     case .bot: "cloud"
-    case .more: "circle.grid.2x2.fill"
+    case .more: "circle.grid.2x2"
     case .pinned(let card): card.symbol
     }
   }
