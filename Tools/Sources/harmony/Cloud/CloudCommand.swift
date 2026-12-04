@@ -15,7 +15,7 @@ struct CloudCommand: AsyncParsableCommand {
       Cloud is your own computer in Alight Cloud: new conversations work there until you pick one \
       of your machines with `harmony cloud use`, and the last pick stays this device's default.
       """,
-    subcommands: [Status.self, Start.self, Pause.self, Delete.self, Use.self, Serve.self]
+    subcommands: [Status.self, Start.self, Pause.self, Delete.self, Use.self, Serve.self, Image.self]
   )
 
   struct Status: AsyncParsableCommand {
