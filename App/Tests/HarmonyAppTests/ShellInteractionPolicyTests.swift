@@ -111,6 +111,50 @@ import Testing
     #expect(flick.frame(at: start.advanced(by: .seconds(1))).offset == 0)
   }
 
+  @Test func dragAndLiftShareTheDisplayedCurve() {
+    var clock = SidebarDisplayClock()
+    let start = clock.now
+    var pan = SidebarMotion()
+    pan.beginScrubbing(at: start)
+    pan.scrub(to: 1)
+    clock.step(timestamp: 12, target: 12 + 1.0 / 60)
+    let first = pan.frame(at: clock.now)
+    #expect(first.leadingBlur > first.list && !first.isReadable)
+    clock.step(timestamp: 13, target: 13 + 1.0 / 60)
+    let afterStall = pan.frame(at: clock.now)
+    #expect(afterStall.offset > first.offset && !afterStall.isReadable)
+    let held = start.advanced(by: .seconds(1))
+    func offset(_ p: Double) -> Double {
+      pan.scrub(to: p)
+      return pan.frame(at: held).offset
+    }
+    let offsets = (0...8).map { offset(Double($0) / 8) }
+    let steps = zip(offsets, offsets.dropFirst()).map { $1 - $0 }
+    #expect(steps.allSatisfy { $0 > 0 })
+    #expect(steps[2] > steps[0] && steps[5] > steps[6] && steps[6] > steps[7])
+    let before = offset(0.5 - 0.0001)
+    let lift = offset(0.5)
+    #expect(lift == offsets[4])
+    pan.animate(open: true, releaseVelocity: 1, at: held)
+    let after = pan.frame(at: held.advanced(by: .microseconds(100))).offset
+    #expect(Double(pan.frame(at: held).offset) == lift)
+    #expect(abs((after - lift) - (lift - before)) < 0.0001)
+  }
+
+  @Test func selectingARowWhileOpeningClosesFromThatFrame() {
+    let start = ContinuousClock.now
+    var motion = SidebarMotion()
+    motion.animate(open: true, at: start)
+    let tap = start.advanced(by: .milliseconds(210))
+    let visible = motion.frame(at: tap)
+    #expect(visible.isReadable && visible.offset < 0)
+    motion.animate(open: false, at: tap)
+    #expect(motion.frame(at: tap).offset == visible.offset)
+    #expect(motion.frame(at: tap).list == visible.list)
+    let finished = motion.frame(at: tap.advanced(by: motion.remaining(at: tap)))
+    #expect(finished.foregroundOpacity == 0 && finished.snapshotOpacity == 0)
+  }
+
   @Test func cancellingASwipeRetainsItsPresentationFrame() {
     for open in [true, false] {
       var motion = SidebarMotion(open: open)
@@ -199,19 +243,18 @@ import Testing
       motion.beginScrubbing(at: start.advanced(by: .milliseconds(-500)))
       motion.scrub(to: 1 - 80 / SidebarMotion.dragTravel)
       let dragged = motion.frame(at: start)
-      #expect(dragged.offset == -80)
-      #expect(dragged.list > 0.4 && dragged.list < 0.5)
       if open {
-        #expect(dragged.newChat < dragged.list && dragged.list < dragged.controls)
+        #expect(dragged.offset > -80 && dragged.offset < 0)
+        #expect(dragged.newChat > dragged.list && dragged.controls > dragged.list)
       } else {
+        #expect(dragged.offset == -80)
         #expect(dragged.controls == 1 && dragged.newChat == 1)
       }
       motion.scrub(to: position)
       if open {
-        #expect(motion.frame().leadingBlur * 56 < 1.5)
-        #expect(motion.frame().trailingBlur * 11 < 0.25)
-        #expect(motion.frame().foregroundOpacity == 0)
-        #expect(motion.frame().snapshotOpacity < 0.5)
+        let first = motion.frame(at: start)
+        #expect(first.leadingBlur > first.trailingBlur && first.trailingBlur > first.list)
+        #expect(first.snapshotOpacity > first.foregroundOpacity && !first.isReadable)
       } else {
         #expect(abs(motion.frame().offset + 18) < 5)
       }
@@ -220,10 +263,11 @@ import Testing
       motion.animate(open: open, releaseVelocity: sign * 4, at: start)
       #expect(motion.remaining(at: start) < slow.remaining(at: start))
       let initial = motion.progress(at: start.advanced(by: .microseconds(100)))
-      #expect(abs((initial - position) * 10_000 - sign * 4) < 0.05)
+      if open { #expect(initial > motion.progress(at: start)) }
+      else { #expect(abs((initial - position) * 10_000 - sign * 4) < 0.05) }
       let final = start.advanced(by: motion.remaining(at: start))
-      let lastTick = motion.progress(at: final.advanced(by: .milliseconds(-8)))
-      #expect(abs(lastTick - (open ? 1 : 0)) * controller.travel < 0.01)
+      let lastTick = motion.frame(at: final.advanced(by: .milliseconds(-8)))
+      #expect(abs(lastTick.offset - motion.frame(at: final).offset) < 0.1)
       let halfway = start.advanced(by: motion.remaining(at: start) / 2)
       let middle = motion.progress(at: halfway)
       #expect(open ? middle > position && middle < 1 : middle < position && middle > 0)
@@ -232,7 +276,7 @@ import Testing
         #expect(coast.offset > motion.frame(at: start).offset && coast.offset < 0)
         #expect(coast.list > 0 && coast.list < 1)
         #expect(coast.newChat > coast.controls && coast.controls > coast.list)
-        #expect(coast.leadingBlur > coast.trailingBlur && coast.trailingBlur > coast.list)
+        #expect(coast.leadingBlur > coast.trailingBlur && coast.isReadable)
       } else {
         #expect(coast.newChat > coast.list && coast.list > coast.controls && coast.controls > 0)
       }

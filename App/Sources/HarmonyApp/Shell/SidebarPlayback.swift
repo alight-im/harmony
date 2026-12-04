@@ -11,18 +11,24 @@ final class SidebarPlayback: NSObject {
   @ObservationIgnored private(set) var motion = SidebarMotion()
   private(set) var interaction = SidebarMotion.Interaction.page
   private(set) var frame = SidebarMotion().frame()
-  @ObservationIgnored private var presentedAt = ContinuousClock.now
+  private(set) var isPlaying = false
+  private(set) var acceptsSidebarTouches = false
+  @ObservationIgnored private var opening = false
+  @ObservationIgnored private var clock = SidebarDisplayClock()
+  var progress: Double { motion.progress(at: clock.now) }
   #if os(iOS)
     @ObservationIgnored private var link: CADisplayLink?
   #endif
 
   func reset(open: Bool) {
+    opening = open
     motion = SidebarMotion(open: open)
     update()
   }
 
   func beginScrubbing() {
-    motion.beginScrubbing(at: motion.running ? presentedAt : .now)
+    opening = false
+    motion.beginScrubbing(at: clock.now)
     update()
   }
 
@@ -32,16 +38,24 @@ final class SidebarPlayback: NSObject {
   }
 
   func animate(open: Bool, releaseVelocity: Double?) {
-    motion.animate(open: open, releaseVelocity: releaseVelocity, at: max(.now, presentedAt))
+    opening = open
+    motion.animate(open: open, releaseVelocity: releaseVelocity, at: clock.now)
     update()
+  }
+
+  private func present() {
+    frame = motion.frame(at: clock.now)
+    // The last few points coast for much longer than a tap. Activate the
+    // controls as soon as the rows are readable and near their resting place.
+    let ready = opening && frame.isReadable
+    if acceptsSidebarTouches != ready { acceptsSidebarTouches = ready }
   }
 
   private func update() {
     if interaction != motion.interaction { interaction = motion.interaction }
-    presentedAt = max(.now, presentedAt)
-    frame = motion.frame(at: presentedAt)
+    present()
     #if os(iOS)
-      guard motion.remaining(at: presentedAt) > .zero else {
+      guard motion.remaining(at: clock.now) > .zero else {
         stop()
         return
       }
@@ -50,6 +64,7 @@ final class SidebarPlayback: NSObject {
       display.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
       display.add(to: .main, forMode: .common)
       link = display
+      isPlaying = true
     #endif
   }
 
@@ -57,10 +72,9 @@ final class SidebarPlayback: NSObject {
     /// Sample for the refresh that will show this frame, not the varying
     /// time at which the main run loop happens to call us.
     @objc private func tick(_ display: CADisplayLink) {
-      let lead = max(0, display.targetTimestamp - CACurrentMediaTime())
-      presentedAt = max(presentedAt, ContinuousClock.now.advanced(by: .seconds(lead)))
-      frame = motion.frame(at: presentedAt)
-      if motion.remaining(at: presentedAt) == .zero { stop() }
+      clock.step(timestamp: display.timestamp, target: display.targetTimestamp)
+      present()
+      if motion.remaining(at: clock.now) == .zero { stop() }
     }
   #endif
 
@@ -68,6 +82,8 @@ final class SidebarPlayback: NSObject {
     #if os(iOS)
       link?.invalidate()
       link = nil
+      clock.stop()
+      if isPlaying { isPlaying = false }
     #endif
   }
 }

@@ -11,7 +11,7 @@
   final class SidebarBackdropCapture {
     @ObservationIgnored weak var host: UIView?
     private static let logger = Logger(label: "harmony.sidebar")
-    private var pixels: CGImage?
+    private(set) var pixels: CGImage?
     private(set) var prepared: SidebarBlurPyramid?
     private(set) var appearance: ColorScheme = .light
 

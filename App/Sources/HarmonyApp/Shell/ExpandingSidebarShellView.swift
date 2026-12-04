@@ -95,8 +95,9 @@ struct ExpandingSidebarShellView: View {
     .environment(\.openSidebar, OpenSidebarAction { openSidebar() })
     .environment(\.presentFromShell, PresentFromShellAction { presentation = $0 })
     .environment(\.settingsZoomNamespace, settingsZoomNamespace)
-    .task(id: settleRequest) { await settle() }
-    .task(id: pendingNavigation) { await commitNavigation() }
+    .task(id: playback.isPlaying ? nil : settleRequest) {
+      if !playback.isPlaying { await settle() }
+    }
     #if os(iOS)
       .task(id: backdrop.generation) { await backdrop.prepare() }
       .onChange(of: model.route) { backdrop.clear() }
@@ -127,7 +128,7 @@ struct ExpandingSidebarShellView: View {
         .overlay {
           if playback.interaction != .page {
             SidebarSurfaceShieldView {
-              if playback.interaction == .sidebar { closeSidebar() }
+              if playback.acceptsSidebarTouches { closeSidebar() }
             }
             .accessibilityHidden(true)
           }
@@ -174,7 +175,7 @@ struct ExpandingSidebarShellView: View {
   }
 
   private func floatingSidebar(geometry: SidebarGeometry) -> some View {
-    let isInteractive = playback.interaction == .sidebar
+    let isInteractive = playback.acceptsSidebarTouches
     return Group {
       #if os(iOS)
         // The page's keyboard can stay up, held transparent, behind the open
@@ -287,12 +288,9 @@ struct ExpandingSidebarShellView: View {
     withTransaction(transaction) { apply(navigation) }
   }
 
-  /// Waits for the sidebar's close animation, then commits the navigation with
-  /// animations off so the new screen appears at once instead of fighting it.
-  private func commitNavigation() async {
+  /// Commit the selected row when its own closing transition finishes.
+  private func commitNavigation() {
     guard let navigation = pendingNavigation else { return }
-    await Task.sleepUnlessCancelled(for: Constants.sidebarRouteCommitDelay)
-    guard !Task.isCancelled else { return }
     var transaction = Transaction()
     transaction.disablesAnimations = true
     #if os(iOS) && DEBUG
@@ -393,7 +391,7 @@ struct ExpandingSidebarShellView: View {
   /// Touches on a presented sheet never reach the pan (SidebarPanTouchFilter).
   private func shouldBeginSidebarOpenPan(velocity: CGSize) -> Bool {
     // The Bot timeline reserves a rightward drag for quoting a message.
-    model.selectedTab != .bot && SidebarInteractionPolicy.shouldBeginOpenPan(
+    pendingNavigation == nil && model.selectedTab != .bot && SidebarInteractionPolicy.shouldBeginOpenPan(
       isGestureEnabled: sidebarStore.isHorizontalGestureEnabled,
       progress: clampedRenderedSidebarProgress,
       velocity: velocity
@@ -418,6 +416,9 @@ struct ExpandingSidebarShellView: View {
 
   private func handleSurfacePanEnded(_ value: SidebarOpenPanValue, geometry: SidebarGeometry) {
     guard activeSidebarDragSource == .surface else { return }
+    if !value.cancelled {
+      updateRenderedSidebarProgress(translationWidth: value.translation.width, geometry: geometry)
+    }
     activeSidebarDragSource = nil
     if value.cancelled {
       transition(open: true, releaseVelocity: 0)
@@ -463,7 +464,7 @@ struct ExpandingSidebarShellView: View {
     settleRequest = nil
     activeSidebarDragSource = source
     playback.beginScrubbing()
-    dragStartProgress = playback.motion.progress()
+    dragStartProgress = playback.progress
     sidebarStore.beginDragging()
   }
 
@@ -493,8 +494,10 @@ struct ExpandingSidebarShellView: View {
   /// After the animation, snaps the rendered progress to its end state without animation.
   private func settle() async {
     guard let request = settleRequest else { return }
-    let remaining = playback.motion.remaining()
-    if remaining > .zero { await Task.sleepUnlessCancelled(for: remaining) }
+    #if !os(iOS)
+      let remaining = playback.motion.remaining()
+      if remaining > .zero { await Task.sleepUnlessCancelled(for: remaining) }
+    #endif
     // A drag that began meanwhile cleared the request, which cancelled this task.
     guard !Task.isCancelled, request == settleRequest, activeSidebarDragSource == nil else { return }
     var transaction = Transaction()
@@ -505,6 +508,7 @@ struct ExpandingSidebarShellView: View {
       sidebarStore.snap(open: request.open)
     }
     if !request.open {
+      commitNavigation()
       #if os(iOS)
         backdrop.clear()
         // Back at the screen's edge: UIKit took the leading margin away
@@ -522,7 +526,7 @@ struct ExpandingSidebarShellView: View {
       // A quick reopen may arrive before the previous close settles. Never
       // recapture an overlay or replay its frozen page in a new gesture.
       guard playback.interaction == .page else {
-        if playback.interaction == .locked && playback.motion.progress() < 0.01 { backdrop.clear() }
+        if playback.interaction == .locked && playback.progress < 0.01 { backdrop.clear() }
         return
       }
       backdrop.capture(appearance: colorScheme, keyboard: keyboardCapture.facade)
@@ -572,11 +576,24 @@ struct ExpandingSidebarShellView: View {
           // feathered handoff. Never blur the whole live tree during preparation.
           .blur(radius: live ? 15 * playback.frame.leadingBlur : 0)
           .overlay {
-            if visible, let page = backdrop.prepared {
-              SidebarPageBlur(page: page, frame: playback.frame, pageBackground: Color(uiColor: .systemBackground))
-                .environment(\.colorScheme, backdrop.appearance)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            if visible {
+              Group {
+                if let page = backdrop.prepared {
+                  SidebarPageBlur(page: page, frame: playback.frame, pageBackground: Color(uiColor: .systemBackground))
+                } else if let pixels = backdrop.pixels {
+                  // The same captured pixels, including the keyboard, soften
+                  // immediately while the variable-radius levels are prepared.
+                  let frame = playback.frame
+                  Image(decorative: pixels, scale: 1)
+                    .resizable()
+                    .scaleEffect(frame.pageScale)
+                    .blur(radius: 15 * frame.leadingBlur, opaque: true)
+                    .opacity(frame.snapshotOpacity)
+                }
+              }
+              .environment(\.colorScheme, backdrop.appearance)
+              .allowsHitTesting(false)
+              .accessibilityHidden(true)
             }
           }
       }

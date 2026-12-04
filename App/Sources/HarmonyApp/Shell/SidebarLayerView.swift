@@ -57,7 +57,7 @@ struct SidebarLayerView: View {
       if more, prefetch.nearEnd { model.list.loadMoreConversations() }
     }
     .scrollIndicators(.hidden)
-    .scrollDisabled(playback != nil && playback?.interaction != .sidebar)
+    .scrollDisabled(playback?.acceptsSidebarTouches == false)
     .scrollEdgeEffectStyle(.soft, for: .top)
     .scrollEdgeEffectStyle(.soft, for: .bottom)
     .safeAreaBar(edge: .bottom) {
@@ -173,7 +173,7 @@ struct SidebarLayerView: View {
         navigate(.conversation(id: conversation.conversation, project: conversation.project, kind: conversation.kind))
       }
     )
-    .warmsConversation(conversation.conversation)
+    .warmsConversation(playback?.acceptsSidebarTouches == false ? nil : conversation.conversation)
   }
 
   // MARK: Pages

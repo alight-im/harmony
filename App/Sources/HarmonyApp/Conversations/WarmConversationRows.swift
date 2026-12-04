@@ -34,16 +34,20 @@ private struct WarmConversationRow: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .onAppear {
-        guard let conversation else { return }
-        guard held.isEmpty else { return }
-        held = neighbors(of: conversation)
-        app.list.hold(held)
-      }
+      .onAppear { update() }
+      .onChange(of: conversation) { update() }
       .onDisappear {
-        app.list.release(held)
+        if !held.isEmpty { app.list.release(held) }
         held = []
       }
+  }
+
+  private func update() {
+    let next = conversation.map { neighbors(of: $0) } ?? []
+    guard next != held else { return }
+    if !held.isEmpty { app.list.release(held) }
+    held = next
+    if !held.isEmpty { app.list.hold(held) }
   }
 
   private func neighbors(of conversation: String) -> [String] {
