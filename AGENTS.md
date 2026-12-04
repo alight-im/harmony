@@ -6,7 +6,7 @@ Scope: the AI assistant only. Harmony is Swift end to end (Swift 6.4):
 - `Server/` — `harmonyd`: the database of record (KwiftDB `SyncServer`, replicated across instances), sync to apps over QUIC, the reply worker, Alight Account sign-in (Clerk until it is switched off), Hummingbird for HTTP.
 - `App/` — the SwiftUI app for iOS and macOS, on `HarmonyClient`.
 
-Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (docs/DATA.md, Model requests through the tunnel). No JSON except at the AI provider boundary (the AI SDK). Prompts live in Markdown files.
+Apps and server talk only through KwiftDB sync over QUIC bidirectional streams. Never WebSocket, never an HTTP API for app data. The one exception: model requests made with an account's logins go through its tunnel agent over a dedicated QUIC stream the agent opens to the server (../../docs/apps/Sources/AppsDocumentation/HarmonyDataGuide.swift, Model requests through the tunnel). No JSON except at the AI provider boundary (the AI SDK). Prompts live in Markdown files.
 
 **Pure Swift, no Xcode.** Everything builds with SwiftPM. No `.xcodeproj`, no xcodegen, no `project.yml`, no `xcodebuild`, no `devicectl`, no Xcode IDE. Never touch plists by hand; `harmony-server` generates what a bundle needs.
 
@@ -35,7 +35,7 @@ Before building or changing anything a person sees, think it through as a produc
 
 ## Every feature is controllable
 
-When Harmony gains a feature, the `harmony` CLI (`Tools`, docs/CLI.md: the server and data commands) and the HSR plugin (`Plugins/HSR`, the `HSR.*` API agents script) gain the ability to control it too, in the same task: read its state and make every change the apps can make. A feature only the apps can drive is unfinished.
+When Harmony gains a feature, the `harmony` CLI (`Tools`, ../../docs/apps/Sources/AppsDocumentation/HarmonyCLIGuide.swift: the server and data commands) and the HSR plugin (`Plugins/HSR`, the `HSR.*` API agents script) gain the ability to control it too, in the same task: read its state and make every change the apps can make. A feature only the apps can drive is unfinished.
 
 ## Code
 
@@ -72,4 +72,4 @@ A Harmony agent run lives inside `harmonyd`; stopping it ends the run.
 
 Any spec is the rule. Read it before changing what it covers and do exactly what it says. If the spec does not say it, it does not exist: never invent a layout, encoding, convention or meaning to make a case work, and never route around a limit the spec sets. A case the spec does not cover is a question for the user, not a decision.
 
-The specs: `docs/DATA.md` (data model, functions, worker, sign-in, server setup) and KiraDB's spec (`kira-packages/kira-db/docs/SPEC.md`) for sync and replication.
+The specs: `../../docs/apps/Sources/AppsDocumentation/HarmonyDataGuide.swift` (data model, functions, worker, sign-in, server setup) and KiraDB's spec (`kira-packages/kira-db/docs/SPEC.md`) for sync and replication.
