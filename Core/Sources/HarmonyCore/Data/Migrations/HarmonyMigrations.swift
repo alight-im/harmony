@@ -60,6 +60,10 @@ public enum HarmonyMigrations {
     // cold blobs (ACS Storage Vault / FileStore) and hydrate on interactive writes.
     TableColumnsMigration(id: 20, name: "conversation-cold-blob", tables: [.conversations]),
     TableColumnsMigration(id: 21, name: "account-navigation-layout", tables: [.preferences]),
+    // Cloud is a computer: tunnel devices are marked Cloud, logins name the
+    // one computer that holds them, and sign-ins the computer they are for
+    // (docs/DATA.md, Where a conversation works; Model logins).
+    TableColumnsMigration(id: 22, name: "cloud-computers", tables: [.tunnelDevices, .modelLogins, .modelLoginRequests, .accountIdentities]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

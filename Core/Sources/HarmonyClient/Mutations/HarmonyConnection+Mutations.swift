@@ -283,6 +283,12 @@ extension HarmonyConnection {
     _ = try await perform(.tunnelDeviceSave, device)
   }
 
+  /// Starts, pauses or deletes the account's Cloud computer (docs/DATA.md,
+  /// Where a conversation works); the server's Cloud worker makes it so.
+  public func setCloud(_ desired: CloudComputerDesire) async throws {
+    _ = try await perform(.cloudSet, CloudComputerSet(desired: desired, at: Int64(Date().timeIntervalSince1970 * 1000)))
+  }
+
   /// Removes a computer and its calls.
   public func deleteTunnelDevice(_ target: TunnelDeviceTarget) async throws {
     _ = try await perform(.tunnelDeviceDelete, target)

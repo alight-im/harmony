@@ -18,9 +18,10 @@ enum ModelLoginMutations {
     where start.at - stale.created > requestLifetime {
       try await rows.remove(stale.key)
     }
+    if let device = start.device { try await ModelLoginHolders.requireDevice(device, of: owner, rows: rows) }
     let record = ModelLoginRequestRecord(
       owner: owner, request: start.request, provider: start.provider, port: start.port,
-      created: start.at)
+      created: start.at, device: start.device)
     try await rows.save(record)
     return try Check.answer(ModelLoginRequest(record))
   }
@@ -54,9 +55,14 @@ enum ModelLoginMutations {
     if input.provider == .devin, !devinKey, !apiKey.hasPrefix("devin-session-token$") {
       throw FunctionFailure.refused("enter a Devin session token (`devin-session-token$…`) or a `cog_` API key")
     }
+    if let device = input.device { try await ModelLoginHolders.requireDevice(device, of: owner, rows: rows) }
     let allLogins = try await rows.all(ModelLoginRecord.self, where: [.equals("owner", owner)])
     let logins = allLogins.filter { $0.provider == input.provider }
-    let existing = logins.first { $0.access == apiKey || (!$0.refresh.isEmpty && $0.refresh == apiKey) }
+    // The same key on another computer is that computer's own login (one
+    // holder per login).
+    let existing = logins.first {
+      $0.holder == input.device && ($0.access == apiKey || (!$0.refresh.isEmpty && $0.refresh == apiKey))
+    }
     let requestedLabel = input.label.trimmingCharacters(in: .whitespacesAndNewlines)
     let label =
       requestedLabel.isEmpty
@@ -76,7 +82,8 @@ enum ModelLoginMutations {
       limited: existing?.limited,
       quotaUpdated: existing?.quotaUpdated,
       created: existing?.created ?? input.at,
-      updated: input.at)
+      updated: input.at,
+      holder: input.device)
     try await rows.save(record)
     return try Check.answer(ModelLogin(record))
   }

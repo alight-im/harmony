@@ -21,14 +21,18 @@ public struct ModelLoginRequestRecord: Codable, Sendable, Equatable {
   /// The callback's `state`, checked against `oauthState`.
   public var returnedState: String?
   public var client: String?
+  /// The computer the sign-in is for, which holds the login it makes; nil
+  /// for a sign-in from an app that names none.
+  public var device: String?
 
   public init(
     owner: String, request: String, provider: ModelLoginProvider, port: Int64,
     state: ModelLoginRequestState = .starting, url: String? = nil, error: String? = nil,
     login: String? = nil,
     created: Int64, verifier: String? = nil, oauthState: String? = nil, nonce: String? = nil,
-    code: String? = nil, returnedState: String? = nil, client: String? = nil
+    code: String? = nil, returnedState: String? = nil, client: String? = nil, device: String? = nil
   ) {
+    self.device = device
     self.owner = owner
     self.request = request
     self.provider = provider

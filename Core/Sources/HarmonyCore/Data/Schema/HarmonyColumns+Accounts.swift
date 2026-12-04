@@ -23,7 +23,10 @@ extension HarmonyColumns {
         columns: [
           text("issuer"), text("subject"), text("owner"), text("linked"), number("created"),
         ],
-        primaryKey: ["issuer", "subject"]
+        primaryKey: ["issuer", "subject"],
+        // An account's own identities, for the Cloud's delegation
+        // (docs/DATA.md, Where a conversation works).
+        indexes: [IndexSchema(name: "by-owner", columns: ["owner"])]
       )
     }
   }
@@ -50,7 +53,7 @@ extension HarmonyColumns {
           text("refresh"), number("expires"), text("client", optional: true), text("idToken", optional: true),
           list("windows", optional: true), number("limited", optional: true), number("quotaUpdated", optional: true),
           list("served", optional: true), number("servedUpdated", optional: true),
-          number("created"), number("updated"),
+          number("created"), number("updated"), text("holder", optional: true),
         ],
         primaryKey: ["owner", "login"]
       )
@@ -66,6 +69,7 @@ extension HarmonyColumns {
           text("url", optional: true), text("error", optional: true), text("login", optional: true), number("created"),
           text("verifier", optional: true), text("oauthState", optional: true), text("nonce", optional: true),
           text("code", optional: true), text("returnedState", optional: true), text("client", optional: true),
+          text("device", optional: true),
         ],
         primaryKey: ["owner", "request"]
       )

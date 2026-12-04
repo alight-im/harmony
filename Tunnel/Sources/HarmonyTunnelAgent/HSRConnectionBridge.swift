@@ -39,6 +39,11 @@ struct HSRConnectionBridge: Sendable {
           reply.complete(.success(try await host.perform(payload, from: conversation)))
           return
         }
+        if operation == "cloud.perform" {
+          guard appID.isEmpty else { throw HSRCapabilityError.appDataUnavailable }
+          reply.complete(.success(try await CloudOperations(connection: connection).perform(payload)))
+          return
+        }
         if HSRSchedulerOperations.handles(operation) {
           reply.complete(.success(try await HSRSchedulerOperations(connection: connection, appID: appID)
             .perform(operation, payload: payload)))

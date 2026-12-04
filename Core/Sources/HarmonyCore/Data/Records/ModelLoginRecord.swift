@@ -32,13 +32,20 @@ public struct ModelLoginRecord: Codable, Sendable, Equatable {
   public var servedUpdated: Int64?
   public var created: Int64
   public var updated: Int64
+  /// The one computer that holds the login: the `tunnel_devices` id of the
+  /// computer it was signed in for. A request uses the login only on that
+  /// computer (docs/DATA.md, Model logins). Nil for a login linked before
+  /// holders, which the first computer other than Cloud to use it takes.
+  public var holder: String?
 
   public init(
     owner: String, login: String, provider: ModelLoginProvider, email: String, order: Int64,
     access: String, refresh: String, expires: Int64, client: String? = nil, idToken: String? = nil,
     windows: [LoginUsageWindow]? = nil, limited: Int64? = nil, quotaUpdated: Int64? = nil,
-    served: [String]? = nil, servedUpdated: Int64? = nil, created: Int64, updated: Int64
+    served: [String]? = nil, servedUpdated: Int64? = nil, created: Int64, updated: Int64,
+    holder: String? = nil
   ) {
+    self.holder = holder
     self.served = served
     self.servedUpdated = servedUpdated
     self.owner = owner

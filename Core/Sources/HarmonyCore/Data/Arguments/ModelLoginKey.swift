@@ -7,8 +7,11 @@ public struct ModelLoginKey: Codable, Sendable, Equatable {
   /// A human-readable label; the secret itself is never returned by queries.
   public var label: String
   public var at: Int64
+  /// The computer the key is for, which holds it; nil when the app names none.
+  public var device: String?
 
-  public init(provider: ModelLoginProvider, apiKey: String, label: String, at: Int64) {
+  public init(provider: ModelLoginProvider, apiKey: String, label: String, at: Int64, device: String? = nil) {
+    self.device = device
     self.provider = provider
     self.apiKey = apiKey
     self.label = label

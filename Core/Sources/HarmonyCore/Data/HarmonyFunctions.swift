@@ -48,6 +48,7 @@ public enum HarmonyFunctions {
         ModelLoginMutations.delete,
         ModelLoginMutations.order,
         TunnelMutations.saveDevice,
+        CloudComputerMutations.set,
         TunnelMutations.deleteDevice,
         TunnelMutations.seen,
         TunnelMutations.claimCall,

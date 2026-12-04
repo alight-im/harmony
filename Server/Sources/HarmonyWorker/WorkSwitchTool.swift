@@ -72,8 +72,8 @@ struct WorkSwitchTool: Sendable {
   /// computer.
   private func place(of record: ConversationRecord) async throws -> String {
     guard let device = record.device else {
-      return record.folder.map { "Switched to Work in `\($0)` on Cloud, with no computer tools." }
-        ?? "Switched to Work on Cloud, with no computer tools."
+      return record.folder.map { "Switched to Work in `\($0)` on Cloud." }
+        ?? "Switched to Work on Cloud, with no Work folder there."
     }
     let owner = owner
     let name = try await WorkerReads.read(database) { rows in

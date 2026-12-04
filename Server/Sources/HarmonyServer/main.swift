@@ -143,7 +143,10 @@ enum HarmonyServerMain {
         resolveModel: { route in try resolver.model(for: route) },
         exportsDirectory: configuration.exportsDirectory,
         archiver: archiver,
-        coldAfterMs: configuration.coldAfterMs
+        coldAfterMs: configuration.coldAfterMs,
+        // Replies on Cloud start the account's sandbox when this server
+        // makes Cloud computers (docs/DATA.md, Where a conversation works).
+        cloudStartWait: configuration.cloud.map { _ in .seconds(90) }
       )
     )
     let host = try await SyncHost.bind(server: server, port: configuration.syncPort, certificate: certificate)
@@ -206,6 +209,19 @@ enum HarmonyServerMain {
             server: server, database: database, now: { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) })
           group.addTask { await reviews.run() }
           group.addTask { await ServedModelsRefresher(gateway: gateway, rows: loginRows).run() }
+          // Each account's Cloud sandbox, made, paused and deleted as asked.
+          if let cloud = configuration.cloud {
+            let cloudWorker = CloudComputerWorker(
+              server: server, database: database,
+              sandboxes: ACSCloudSandboxes(configuration: cloud, transport: network),
+              alightIssuer: configuration.alightAccount?.issuer.absoluteString,
+              // One member acts, so two never make the same person's sandbox.
+              isResponsible: {
+                let live = await server.liveMembers.map(\.id).sorted()
+                return live.first.map { $0 == instance } ?? true
+              })
+            group.addTask { await cloudWorker.run() }
+          }
           group.addTask { await prices.run() }
           group.addTask { await usageLedger.run() }
           group.addTask {

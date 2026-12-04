@@ -270,8 +270,19 @@ struct ReplyRun: Sendable {
     } else {
       bashMode = false
     }
-    let tunnel = try await TunnelTools.make(
+    // A computer's own conversation, else Cloud's: the account's sandbox,
+    // started when its tunnel is offline (docs/DATA.md, Where a
+    // conversation works).
+    let tunnel: TunnelTools?
+    if let own = try await TunnelTools.make(
       for: conversation, database: database, server: server, now: configuration.now)
+    {
+      tunnel = own
+    } else {
+      tunnel = try await CloudTunnelTools.make(
+        for: conversation, database: database, server: server, now: configuration.now,
+        wait: configuration.cloudStartWait)
+    }
     if let tunnel {
       profile.tools += tunnel.tools
       let owner = start.command.owner

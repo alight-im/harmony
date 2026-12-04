@@ -38,6 +38,8 @@ public enum ServerFunctions {
       function(.deviceLogsPrinted, DeviceLogWorkerMutations.deletePrinted),
       function(.modelUsageRecord, ModelUsageWorkerMutations.record),
       function(.modelUsagePrune, ModelUsageWorkerMutations.prune),
+      function(.cloudUpdate, CloudWorkerMutations.update),
+      function(.cloudWant, CloudWorkerMutations.want),
       function(.modelLoginSave, ModelLoginWorkerMutations.save),
       function(.modelLoginsPrune, ModelLoginWorkerMutations.prune),
       function(.modelLoginUsage, ModelLoginWorkerMutations.usage),

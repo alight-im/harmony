@@ -54,6 +54,21 @@ public struct ModelLoginRows: Sendable {
     }
   }
 
+  /// The computer the requests of `scope` go through: its conversation's
+  /// computer, Cloud when that is nil; nil for a scope with no conversation
+  /// (docs/DATA.md, Model logins).
+  public func computer(for scope: ModelLoginScope) async throws -> ModelLoginComputer? {
+    guard let id = scope.conversation else { return nil }
+    let owner = scope.owner
+    return try await WorkerReads.read(database) { rows in
+      guard let conversation = try await rows.find(ConversationRecord.Key(owner: owner, conversation: id)) else {
+        return nil
+      }
+      let devices = try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)])
+      return ModelLoginComputer.of(conversation, devices: devices)
+    }
+  }
+
   /// Creates or replaces a login.
   public func save(_ login: ModelLoginRecord) async throws {
     try await server.call(.modelLoginSave, login)

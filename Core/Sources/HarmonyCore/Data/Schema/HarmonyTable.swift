@@ -39,6 +39,9 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   /// The computers each account set up to run Work's tools; their query
   /// leaves out the key hash.
   case tunnelDevices = "tunnel_devices"
+  /// Each account's Cloud computer: what the person wants of its sandbox and
+  /// where it is.
+  case cloudComputers = "cloud_computers"
   /// Tool calls sent to those computers.
   case tunnelCalls = "tunnel_calls"
   /// The message search index: one row per term of each message.
@@ -129,6 +132,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       case .promptCaches: try HarmonyColumns.promptCaches
       case .deviceLogs: try HarmonyColumns.deviceLogs
       case .tunnelDevices: try HarmonyColumns.tunnelDevices
+      case .cloudComputers: try HarmonyColumns.cloudComputers
       case .tunnelCalls: try HarmonyColumns.tunnelCalls
       case .searchTerms: try HarmonyColumns.searchTerms
       case .searchBackfill: try HarmonyColumns.searchBackfill

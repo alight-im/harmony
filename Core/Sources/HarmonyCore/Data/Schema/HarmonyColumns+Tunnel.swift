@@ -10,6 +10,7 @@ extension HarmonyColumns {
           text("owner"), text("device"), text("name"), text("platform"), text("keyHash"),
           number("seen", optional: true), number("created"),
           list("hostTools", optional: true), list("missingTools", optional: true),
+          bool("cloud", optional: true),
         ],
         primaryKey: ["owner", "device"]
       )

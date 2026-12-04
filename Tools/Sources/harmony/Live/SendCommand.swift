@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import HarmonyClient
 import HarmonyCore
+import HarmonyTunnelConfiguration
 
 /// `harmony send <conv|--new> "text"`: sends as the account and prints the
 /// reply as it streams; exits when the reply ends, non-zero when it failed
@@ -80,6 +81,11 @@ struct SendCommand: AsyncParsableCommand {
         if let folder {
           let computer = try await WorkFolderPlace.device(for: folder, named: device, on: connection)
           newConversation = NewConversation(title: title, kind: .work, folder: folder, device: computer)
+        } else if let picked = try ComputerPick.stored().device {
+          // The machine last picked on this device (`harmony cloud use`);
+          // Cloud until one is picked (docs/DATA.md, Where a conversation works).
+          let first = try await connection.workFolders().synced().first { $0.device == picked }?.path
+          newConversation = NewConversation(title: title, folder: first, device: picked)
         } else {
           newConversation = NewConversation(title: title)
         }

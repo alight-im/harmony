@@ -13,7 +13,19 @@ struct ModelLoginsView: View {
   @Environment(AppModel.self) private var app
   @Environment(\.webAuthenticationSession) private var webAuthenticationSession
   @State private var orderedLogins: [ModelLogin]?
-  private var logins: [ModelLogin] { orderedLogins ?? app.modelLogins }
+  /// The computer whose logins the page shows and adds to: a machine's
+  /// device id, or nil for Cloud. Each login is held by one computer and
+  /// used only there (docs/DATA.md, Model logins).
+  @State private var computer: String?
+  /// The device that holds the logins of ``computer``; nil while Cloud has
+  /// never started.
+  private var holder: String? { computer ?? app.tunnelDevices.cloud?.device }
+  private var logins: [ModelLogin] {
+    (orderedLogins ?? app.modelLogins).filter { login in
+      // A login from before holders serves the first machine that uses it.
+      computer == nil ? (holder != nil && login.holder == holder) : (login.holder == computer || login.holder == nil)
+    }
+  }
   @State private var signingIn: ModelLoginProvider?
   @Environment(\.showBanner) private var showBanner
   @State private var change: ModelLoginChange?
@@ -22,6 +34,17 @@ struct ModelLoginsView: View {
 
   var body: some View {
     AlightSettingsPage {
+      AlightSettingsSection(footer: computerFooter) {
+        Picker("Computer", selection: $computer) {
+          Text("Cloud").tag(String?.none)
+          ForEach(app.tunnelDevices.machines) { device in
+            Text(device.name).tag(Optional(device.device))
+          }
+        }
+        if computer == nil, app.tunnelDevices.cloud == nil {
+          Button("Start Cloud") { startCloud() }
+        }
+      }
       ForEach(linkedProviders) { provider in
         section(for: provider)
       }
@@ -41,7 +64,11 @@ struct ModelLoginsView: View {
     .sheet(isPresented: $showAddLogin, onDismiss: resumeQueuedSignIn) {
       AddModelLoginSheet(
         onSignIn: { queuedSignIn = $0 },
-        onSaveKey: { key in try await app.connection.addModelLoginKey(key) })
+        onSaveKey: { key in
+          var key = key
+          key.device = holder
+          try await app.connection.addModelLoginKey(key)
+        })
     }
     .onChange(of: app.modelLogins) { orderedLogins = nil }
     .errorBanner(app.modelLoginsFailure)
@@ -51,7 +78,7 @@ struct ModelLoginsView: View {
         try await ModelLoginSignIn(
           connection: app.connection, minter: app.minter, session: webAuthenticationSession
         )
-        .run(provider)
+        .run(provider, for: holder)
       } catch is CancellationError {
         // The person closed the sign-in, which is no failure to show.
         signingIn = nil
@@ -125,6 +152,25 @@ struct ModelLoginsView: View {
     ModelLoginProvider.allCases.filter { provider in logins.contains { $0.provider == provider } }
   }
 
+  /// What the computer choice means, said once above the logins.
+  private var computerFooter: String {
+    if computer == nil, app.tunnelDevices.cloud == nil {
+      return "Cloud signs in to providers itself. Start Cloud, then add its logins with +."
+    }
+    return "A login belongs to the computer that signed in: conversations on \(computer.flatMap(app.tunnelDevices.device)?.name ?? "Cloud") use only these."
+  }
+
+  /// Asks the server to make the person's Cloud, so its logins can be added.
+  private func startCloud() {
+    Task {
+      do {
+        try await app.connection.setCloud(.running)
+      } catch {
+        showBanner(.error("Couldn't start Cloud: \(error.localizedDescription)"))
+      }
+    }
+  }
+
   /// Said once for the whole page, not under every provider.
   private var pageFooter: String {
     if logins.isEmpty { return "Use + to connect a provider and enable its models." }
@@ -138,6 +184,8 @@ struct ModelLoginsView: View {
     } label: {
       Image(systemName: "plus")
     }
+    // A login needs the computer that will hold it.
+    .disabled(holder == nil)
     .accessibilityLabel("Add model login")
     .disabled(signingIn != nil)
   }

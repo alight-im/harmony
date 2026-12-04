@@ -10,6 +10,8 @@ public struct ModelLogin: Codable, Sendable, Equatable, Identifiable {
   public var limited: Int64?
   public var quotaUpdated: Int64?
   public var created: Int64
+  /// The computer that holds the login (``ModelLoginRecord/holder``).
+  public var holder: String?
 
   public var id: String { login }
 
@@ -22,5 +24,6 @@ public struct ModelLogin: Codable, Sendable, Equatable, Identifiable {
     limited = record.provider == .claude ? nil : record.limited
     quotaUpdated = record.quotaUpdated
     created = record.created
+    holder = record.holder
   }
 }

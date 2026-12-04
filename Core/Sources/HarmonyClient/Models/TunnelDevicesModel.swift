@@ -22,6 +22,13 @@ public final class TunnelDevicesModel {
   }
 
   /// The computer `device`, when the account has it.
+  /// The person's machines: every computer but Cloud, which the apps show
+  /// as Cloud itself (docs/DATA.md, Where a conversation works).
+  public var machines: [TunnelDevice] { devices.filter { !$0.isCloud } }
+
+  /// The account's Cloud computer, once its tunnel registered.
+  public var cloud: TunnelDevice? { devices.first(where: \.isCloud) }
+
   public func device(_ device: String) -> TunnelDevice? {
     devices.first { $0.device == device }
   }

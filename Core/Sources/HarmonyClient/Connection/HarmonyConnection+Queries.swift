@@ -145,6 +145,12 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .tunnelDevices, arguments: NoArguments())
   }
 
+  /// The account's Cloud computer: its sandbox's state and its tunnel
+  /// (docs/DATA.md, Where a conversation works).
+  public nonisolated func cloud() -> LiveQuery<CloudComputer> {
+    LiveQuery(connection: self, name: .cloud, arguments: NoArguments())
+  }
+
   /// A computer's calls that are not done, oldest first.
   public nonisolated func tunnelCalls(_ device: String) -> LiveQuery<[TunnelCallRecord]> {
     LiveQuery(connection: self, name: .tunnelCalls, arguments: TunnelDeviceTarget(device: device))

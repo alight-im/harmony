@@ -22,7 +22,8 @@ struct WorkContextBar: View {
         } label: {
           Label("Cloud", systemImage: app.workDevice == nil ? "checkmark" : "cloud")
         }
-        ForEach(app.tunnelDevices.devices) { device in
+        // Cloud is the first choice; the Cloud's own tunnel device is it.
+        ForEach(app.tunnelDevices.machines) { device in
           Button {
             choose(device: device.device)
           } label: {
@@ -30,7 +31,7 @@ struct WorkContextBar: View {
           }
         }
       } label: {
-        if let device = app.workDevice.flatMap(app.tunnelDevices.device) {
+        if let device = app.workDevice.flatMap(app.tunnelDevices.device), !device.isCloud {
           row(icon: "laptopcomputer", title: device.name)
         } else {
           row(icon: "cloud", title: "Cloud")

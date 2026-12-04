@@ -124,9 +124,10 @@ struct ModelSignInWorker: Sendable {
 
     let at = Int64(now().timeIntervalSince1970 * 1000)
     let logins = try await rows.logins(of: request.owner, with: request.provider)
-    // Signing the same account in again replaces its tokens and keeps its
-    // place in the rotation.
-    let existing = logins.first { $0.email.lowercased() == email.lowercased() }
+    // Signing the same account in again on the same computer replaces its
+    // tokens and keeps its place in the rotation; on another computer it is
+    // that computer's own login, with its own tokens (one holder per login).
+    let existing = logins.first { $0.email.lowercased() == email.lowercased() && $0.holder == request.device }
     let login = ModelLoginRecord(
       owner: request.owner,
       login: existing?.login ?? UUID().uuidString.lowercased(),
@@ -141,7 +142,8 @@ struct ModelSignInWorker: Sendable {
       windows: existing?.windows,
       quotaUpdated: existing?.quotaUpdated,
       created: existing?.created ?? at,
-      updated: at)
+      updated: at,
+      holder: request.device)
     try await rows.save(login)
     try await rows.update(exchanging.settled(.linked, login: login.login))
   }

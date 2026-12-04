@@ -44,6 +44,10 @@ public enum ServerMutationName: String, CaseIterable, Sendable {
   case modelUsageRecord = "harmony-model-usage-record"
   /// Removes usage rows past their ninety days.
   case modelUsagePrune = "harmony-model-usage-prune"
+  /// Records where the Cloud worker left an account's sandbox.
+  case cloudUpdate = "harmony-cloud-update"
+  /// Asks for an account's Cloud to run (first use, a reply on Cloud).
+  case cloudWant = "harmony-cloud-want"
   /// Creates or replaces a `model_logins` row (sign-in, refresh).
   case modelLoginSave = "harmony-model-login-save"
   /// Deletes rows of `model_logins` nothing can read, hourly.

@@ -13,10 +13,12 @@ enum TunnelMutations {
     guard !save.keyHash.isEmpty, save.keyHash.count <= 128 else { throw FunctionFailure.refused("invalid key") }
     let rows = HarmonyRows(run)
     let existing = try await rows.find(TunnelDeviceRecord.Key(owner: owner, device: save.device))
+    let cloud = save.cloud == true
     let record = TunnelDeviceRecord(
       owner: owner, device: save.device, name: name, platform: save.platform, keyHash: save.keyHash,
-      seen: existing?.seen, created: existing?.created ?? save.at)
+      seen: existing?.seen, created: existing?.created ?? save.at, cloud: cloud ? true : nil)
     try await rows.save(record)
+    if cloud { try await CloudComputerPlace.settle(record, rows: rows) }
     return try Check.answer(TunnelDevice(record))
   }
 

@@ -21,7 +21,9 @@ struct ModelLoginSignIn {
   /// Signs in with `provider`. Returns once the login is linked; throws
   /// ``ModelLoginSignInFailure`` with the reason when it is not, and
   /// `CancellationError` when the person closed the sign-in.
-  func run(_ provider: ModelLoginProvider) async throws {
+  /// The login is held by `device`, the computer it is for, and used only
+  /// there (docs/DATA.md, Model logins).
+  func run(_ provider: ModelLoginProvider, for device: String?) async throws {
     guard !provider.usesAPIKey else {
       throw ModelLoginSignInFailure("\(provider.title) uses an API key instead of browser sign-in.")
     }
@@ -30,7 +32,7 @@ struct ModelLoginSignIn {
     let request = minter.id()
     try await connection.startModelLogin(
       ModelLoginStart(
-        request: request, provider: provider, port: Int64(listener.port), at: minter.now()))
+        request: request, provider: provider, port: Int64(listener.port), at: minter.now(), device: device))
 
     let opened = try await state(of: request) { $0.state != .starting }
     guard opened.state == .open, let link = opened.url.flatMap(URL.init(string:)) else {

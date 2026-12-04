@@ -23,6 +23,8 @@ public enum HarmonyQueryName: String, CaseIterable, Sendable {
   case modelLogins = "harmony-model-logins"
   case modelLoginRequest = "harmony-model-login-request"
   case tunnelDevices = "harmony-tunnel-devices"
+  /// The caller's Cloud computer: its sandbox's state and its tunnel.
+  case cloud = "harmony-cloud"
   /// A computer's calls that are not done, oldest first.
   case tunnelCalls = "harmony-tunnel-calls"
   case tunnelCall = "harmony-tunnel-call"
@@ -122,6 +124,8 @@ public enum HarmonyMutationName: String, CaseIterable, Sendable {
   case modelLoginDelete = "harmony-model-login-delete"
   case modelLoginOrder = "harmony-model-login-order"
   case tunnelDeviceSave = "harmony-tunnel-device-save"
+  /// Starts, pauses or deletes the caller's Cloud computer.
+  case cloudSet = "harmony-cloud-set"
   case tunnelDeviceDelete = "harmony-tunnel-device-delete"
   case tunnelSeen = "harmony-tunnel-seen"
   case tunnelCallClaim = "harmony-tunnel-call-claim"

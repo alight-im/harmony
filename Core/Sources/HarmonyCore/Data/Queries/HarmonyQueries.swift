@@ -8,7 +8,7 @@ enum HarmonyQueries {
       projects, conversations, conversationPage, conversation, projectItems, messages, command, preferences, models,
       artifacts, appData, BrowserFunctions.page, pages, files, workFolders, memories, memoryPages, memoryDocument, memoryHistory,
       modelLogins, modelLoginRequest, tunnelDevices, tunnelCalls, tunnelCall, tunnelJobs, tunnelJob, subagents, search, account, apps, recording,
-      pluginHooks, timers, librarianAsk,
+      pluginHooks, timers, librarianAsk, cloud,
     ] + ReviewQueries.all + InspectionQueries.all + AppFunctionQueries.all + BotQueries.all
   }
 
@@ -279,6 +279,15 @@ enum HarmonyQueries {
     let owner = try caller.owner
     let rows = try await HarmonyRows(run).all(TunnelDeviceRecord.self, where: [.equals("owner", owner)])
     return try Check.answer(rows.sorted { $0.created < $1.created }.map(TunnelDevice.init))
+  }
+
+  /// The caller's Cloud computer (docs/DATA.md, Where a conversation works).
+  static let cloud = QueryFunction(name: HarmonyQueryName.cloud.rawValue) { run, caller, _ in
+    let owner = try caller.owner
+    let rows = HarmonyRows(run)
+    let record = try await rows.find(CloudComputerRecord.Key(owner: owner))
+    let device = try await rows.all(TunnelDeviceRecord.self, where: [.equals("owner", owner)]).first(where: \.isCloud)
+    return try Check.answer(CloudComputer(record: record, device: device))
   }
 
   static let tunnelCalls = QueryFunction(name: HarmonyQueryName.tunnelCalls.rawValue) { run, caller, arguments in

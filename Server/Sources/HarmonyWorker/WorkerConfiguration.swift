@@ -7,6 +7,11 @@ import ModelBoard
 public struct WorkerConfiguration: Sendable {
   /// This server instance's id, unique in its replication group.
   public var instance: String
+  /// How long a reply on Cloud waits for the account's Cloud sandbox to come
+  /// online after asking for it; nil when this server makes no Cloud
+  /// computers, so a reply uses the Cloud tunnel only if one is registered
+  /// (docs/DATA.md, Where a conversation works).
+  public var cloudStartWait: Duration?
   /// The ids of the group's members that are up, this one included, in the
   /// leader's order (KiraDB spec section 9.5, `live`). Commands are spread
   /// across them.
@@ -76,8 +81,10 @@ public struct WorkerConfiguration: Sendable {
     resolveModel: (@Sendable (ModelRoute) throws -> ModelBoard.Model)? = nil,
     exportsDirectory: URL? = nil,
     archiver: ConversationArchiver? = nil,
-    coldAfterMs: Int64 = 0
+    coldAfterMs: Int64 = 0,
+    cloudStartWait: Duration? = nil
   ) {
+    self.cloudStartWait = cloudStartWait
     self.resolveModel = resolveModel
     self.exportsDirectory = exportsDirectory
     self.archiver = archiver

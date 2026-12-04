@@ -24,11 +24,17 @@ public struct TunnelDeviceRecord: Codable, Sendable, Equatable {
   /// its agent reported them.
   public var hostTools: [String]?
   public var missingTools: [String]?
+  /// True when the computer is the account's Cloud: its own ACS Sandbox
+  /// running the standalone tunnel (docs/DATA.md, Where a conversation
+  /// works); nil for every other computer.
+  public var cloud: Bool?
 
   public init(
     owner: String, device: String, name: String, platform: TunnelPlatform, keyHash: String,
-    seen: Int64? = nil, created: Int64, hostTools: [String]? = nil, missingTools: [String]? = nil
+    seen: Int64? = nil, created: Int64, hostTools: [String]? = nil, missingTools: [String]? = nil,
+    cloud: Bool? = nil
   ) {
+    self.cloud = cloud
     self.hostTools = hostTools
     self.missingTools = missingTools
     self.owner = owner
@@ -66,4 +72,7 @@ public struct TunnelDeviceRecord: Codable, Sendable, Equatable {
   public func isOnline(at now: Int64) -> Bool {
     seen.map { now - $0 < Self.onlineWindow } ?? false
   }
+
+  /// Whether the computer is the account's Cloud.
+  public var isCloud: Bool { cloud == true }
 }

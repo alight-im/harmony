@@ -65,6 +65,10 @@ struct ServerConfiguration: Sendable {
   /// (`ACS_VAULT_URL`, `ACS_VAULT_ID`, `ACS_VAULT_TOKEN`, optional `ACS_VAULT_TIER`).
   /// When nil, cold blobs are stored in the server's local `FileStore`.
   var acsVault: ACSVaultConfiguration? = nil
+  /// Where accounts' Cloud computers are made (`HARMONY_CLOUD_ACS_URL`,
+  /// `HARMONY_CLOUD_ACS_PROJECT`, `HARMONY_CLOUD_ACS_TOKEN`, optional
+  /// `HARMONY_CLOUD_TEMPLATE`); nil when this server makes none.
+  var cloud: CloudSandboxConfiguration? = nil
 
   /// Reads the configuration, failing on a missing required setting.
   /// `environment` is the process environment with the secrets resolved
@@ -118,7 +122,8 @@ struct ServerConfiguration: Sendable {
       harmonyOpenRouterKey: environment["HARMONY_OPENROUTER_KEY"].flatMap { $0.isEmpty ? nil : $0 },
       hooks: try hookConfiguration(environment),
       coldAfterMs: try coldAfterSetting(environment),
-      acsVault: try acsVaultConfiguration(environment)
+      acsVault: try acsVaultConfiguration(environment),
+      cloud: try cloudConfiguration(environment)
     )
   }
 }
@@ -165,6 +170,22 @@ extension ServerConfiguration {
       throw ConfigurationError.invalid("HARMONY_COLD_AFTER_SECONDS")
     }
     return seconds * 1_000
+  }
+
+  /// Cloud computer configuration: all of `HARMONY_CLOUD_ACS_URL`,
+  /// `HARMONY_CLOUD_ACS_PROJECT` and `HARMONY_CLOUD_ACS_TOKEN`, or none of them.
+  static func cloudConfiguration(_ environment: [String: String]) throws -> CloudSandboxConfiguration? {
+    func value(_ name: String) -> String? { environment[name].flatMap { $0.isEmpty ? nil : $0 } }
+    let urlText = value("HARMONY_CLOUD_ACS_URL")
+    let project = value("HARMONY_CLOUD_ACS_PROJECT")
+    let token = value("HARMONY_CLOUD_ACS_TOKEN")
+    if urlText == nil && project == nil && token == nil { return nil }
+    guard let urlText, let baseURL = URL(string: urlText), baseURL.scheme == "https" || baseURL.host() == "localhost"
+    else { throw ConfigurationError.invalid("HARMONY_CLOUD_ACS_URL") }
+    guard let project else { throw ConfigurationError.missing("HARMONY_CLOUD_ACS_PROJECT") }
+    guard let token else { throw ConfigurationError.missing("HARMONY_CLOUD_ACS_TOKEN") }
+    return CloudSandboxConfiguration(
+      baseURL: baseURL, project: project, token: token, template: value("HARMONY_CLOUD_TEMPLATE") ?? "harmony-cloud")
   }
 
   /// ACS Storage Vault configuration (`ACS_VAULT_URL`, `ACS_VAULT_ID`,

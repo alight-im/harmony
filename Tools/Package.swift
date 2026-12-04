@@ -55,6 +55,9 @@ let package = Package(
         .product(name: "Crypto", package: "swift-crypto"),
         .product(name: "ACSSDK", package: "acs-external"),
         .product(name: "HarmonyTunnelConfiguration", package: "Tunnel"),
+        // A Cloud sandbox's delegated identity, as Alight Account answers a
+        // sign-in (docs/DATA.md, Where a conversation works).
+        .product(name: "AlightAccountOutsiderFramework", package: "alight-account"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -74,6 +77,7 @@ let package = Package(
         .product(name: "ACSSDK", package: "acs-external"),
         .product(name: "HarmonyTunnelConfiguration", package: "Tunnel"),
         .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "Kten", package: "kten"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -111,7 +115,11 @@ let package = Package(
     ),
     .testTarget(
       name: "HarmonyManagementTests",
-      dependencies: ["HarmonyManagement", .product(name: "ACSSDK", package: "acs-external")],
+      dependencies: [
+        "HarmonyManagement", .product(name: "ACSSDK", package: "acs-external"),
+        .product(name: "AlightAccountOutsiderFramework", package: "alight-account"),
+        .product(name: "Kten", package: "kten"),
+      ],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),

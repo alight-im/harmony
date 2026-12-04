@@ -304,7 +304,7 @@ extension TunnelPlatform {
 
 extension Data {
   /// The data as unpadded base64url text.
-  fileprivate var base64URLText: String {
+  var base64URLText: String {
     base64EncodedString().replacing("+", with: "-").replacing("/", with: "_").replacing("=", with: "")
   }
 }

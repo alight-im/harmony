@@ -49,13 +49,21 @@ struct ModelLoginTransport: HTTPTransport {
     {
       throw Self.failure(403, "\(provider.title) is available only to Alight internal developers.")
     }
-    let all = try await rows.logins(of: scope.owner, with: provider)
+    let linked = try await rows.logins(of: scope.owner, with: provider)
+    // A login is held by one computer and used only there: a conversation's
+    // requests use the logins its computer holds (docs/DATA.md, Model
+    // logins). A pinned login (listing what it serves) is asked alone.
+    let computer = scope.login == nil ? try await rows.computer(for: scope) : nil
+    let all = ModelLoginHolding.eligible(linked, on: computer)
     guard !all.isEmpty else {
       // Harmony serves free OpenRouter models from the server itself.
       if provider == .openRouter, let key = harmonyOpenRouterKey, let model = try Self.model(of: request),
         HarmonyServedModels.serves(model)
       {
         return try await base.open(Self.signed(request, with: key))
+      }
+      if let computer, !linked.isEmpty {
+        throw Self.failure(401, ModelLoginHolding.noLogin(provider, on: computer))
       }
       throw Self.failure(401, "Link a \(provider.title) login in Settings first.")
     }
@@ -99,6 +107,7 @@ struct ModelLoginTransport: HTTPTransport {
       }
       if (200..<300).contains(response.head.status) {
         await recordConversation(scope, provider: provider, login: login.login)
+        await take(login, on: computer)
         if provider == .openai {
           let watched = response.body
           response.body = UsageLimitScanner.watching(watched) { [self] in
@@ -214,6 +223,18 @@ struct ModelLoginTransport: HTTPTransport {
     } catch {
       Self.logger.error(
         "login usage not saved", metadata: ["login": "\(login.login)", "error": "\(error)"])
+    }
+  }
+
+  /// Saves `login` as held by `computer` when it had no holder and served a
+  /// computer other than Cloud (``ModelLoginHolding/taken(_:by:)``).
+  private func take(_ login: ModelLoginRecord, on computer: ModelLoginComputer?) async {
+    guard let taken = ModelLoginHolding.taken(login, by: computer) else { return }
+    do {
+      try await rows.save(taken)
+    } catch {
+      Self.logger.error(
+        "login holder not saved", metadata: ["login": "\(login.login)", "error": "\(error)"])
     }
   }
 

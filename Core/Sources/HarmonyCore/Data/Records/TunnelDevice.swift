@@ -10,8 +10,14 @@ public struct TunnelDevice: Codable, Sendable, Equatable, Identifiable {
   /// Required host tools); nil before its agent reported them.
   public var hostTools: [String]?
   public var missingTools: [String]?
+  /// True when the computer is the account's Cloud (docs/DATA.md, Where a
+  /// conversation works); nil for every other computer.
+  public var cloud: Bool?
 
   public var id: String { device }
+
+  /// Whether the computer is the account's Cloud.
+  public var isCloud: Bool { cloud == true }
 
   /// The machine id `on:` names it by (PLUGIN_ARCHITECTURE.md, Calls on
   /// another machine).
@@ -24,6 +30,7 @@ public struct TunnelDevice: Codable, Sendable, Equatable, Identifiable {
     created = record.created
     hostTools = record.hostTools
     missingTools = record.missingTools
+    cloud = record.cloud
   }
 
   /// Whether the agent has said it is running within the last minute.
