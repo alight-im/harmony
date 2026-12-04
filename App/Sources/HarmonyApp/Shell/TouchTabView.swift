@@ -7,57 +7,54 @@ import SwiftUI
 struct TouchTabView: View {
   @Environment(AppModel.self) private var model
 
+  @Environment(DockedComposerMetrics.self) private var metrics
+
   var body: some View {
-    AlightTabView(selection: selection) {
-      ForEach(model.visibleTabs, id: \.self) { tab in
-        Tab(value: tab) {
-          content(tab)
-            .alightNativeTabItemColor()
-            #if os(iOS)
-              .toolbarBackgroundVisibility(model.route == .overview ? .hidden : .automatic, for: .tabBar)
-            #endif
-        } label: {
-          Label {
-            Text(tab.title)
-          } icon: {
-            if tab == .home {
-              homeIcon
-            } else {
-              Image(systemName: tab.systemImage)
-                .environment(\.symbolVariants, model.selectedTab == tab ? .fill : .none)
-            }
-          }
-          .labelStyle(.iconOnly)
+    GeometryReader { container in
+      VStack(spacing: 0) {
+        tabPages
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if !KeyboardVisibility.shared.isUp {
+          lensStrip
+            .padding(.bottom, max(0, metrics.resolvedBottomInset - container.safeAreaInsets.bottom))
         }
       }
     }
   }
 
-  /// Template images give UIKit a tab item it can refract through its native selection lens.
-  @ViewBuilder private var homeIcon: some View {
-    #if os(iOS)
-      Image(uiImage: model.selectedTab == .home ? Self.filledHome : Self.outlinedHome)
-    #else
-      Image(systemName: "house")
-    #endif
+  private var tabPages: some View {
+    TabView(selection: selection) {
+      ForEach(model.visibleTabs, id: \.self) { tab in
+        Tab(tab.title, systemImage: tab.systemImage, value: tab) {
+          content(tab)
+            #if os(iOS)
+              .toolbarVisibility(.hidden, for: .tabBar)
+            #endif
+        }
+      }
+    }
   }
 
-  #if os(iOS)
-    private static let filledHome = homeImage(selected: true)
-    private static let outlinedHome = homeImage(selected: false)
-
-    private static func homeImage(selected: Bool) -> UIImage {
-      let glyph = HomeTabGlyph()
-      let renderer = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20))
-      return renderer.image { context in
-        let path = glyph.path(in: CGRect(x: 0, y: 0, width: 20, height: 20)).cgPath
-        context.cgContext.addPath(path)
-        context.cgContext.setLineWidth(1.6)
-        context.cgContext.setLineJoin(.round)
-        context.cgContext.drawPath(using: selected ? .fill : .stroke)
-      }.withRenderingMode(.alwaysTemplate)
-    }
-  #endif
+  private var lensStrip: some View {
+    AlightLensTabBar(model.visibleTabs, selection: selection, title: \.title, bottomExtension: metrics.resolvedBottomInset,
+      showsRestingBlur: model.route != .overview) { tab, selected in
+        if tab == .home {
+          if selected {
+            HomeTabGlyph().fill().frame(width: 19, height: 18)
+          } else {
+            HomeTabGlyph().stroke(style: StrokeStyle(lineWidth: 1.8, lineJoin: .round))
+              .frame(width: 19, height: 18)
+          }
+        } else {
+          Image(systemName: tab.systemImage)
+        }
+      }
+      .onGeometryChange(for: CGFloat?.self) { proxy in
+        metrics.windowHeight.map { $0 - proxy.frame(in: .global).minY }
+      } action: { distance in
+        if let distance, distance > 0 { FloatingTabBarGeometry.shared.record(platterTopFromBottom: distance) }
+      }
+  }
 
   /// The bar's selection: the route's tab to read, ``AppModel/select(_:)``
   /// to set, so a tap does exactly what tapping the section meant before.
