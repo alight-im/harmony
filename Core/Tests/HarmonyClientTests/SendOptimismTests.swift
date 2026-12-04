@@ -26,14 +26,18 @@ struct SendOptimismTests {
       try await harness.server.change { run in
         let rows = HarmonyRows(run)
         var record = try #require(try await rows.find(ConversationRecord.Key(owner: ClientHarness.account, conversation: "c1")))
+        record.modelRoute = ModelRoute(provider: "anthropic", model: "claude-fable-5-2")
         record.unsent = failed
         record.failure = "Offline"
         try await rows.save(record)
       }
       try await until { model.unsent == failed }
-      #expect(await model.retryFailedReply())
+      let opus = ModelRoute(provider: "anthropic", model: "claude-opus-5-5")
+      #expect(await model.retryFailedReply(using: opus, thinking: "high"))
       try await until { model.messages.last?.text == failed.text && model.isSynced }
       let sent = try #require(model.messages.last)
+      #expect(model.conversation?.modelRoute == opus)
+      #expect(model.conversation?.thinking == "high")
       #expect(sent.attachments == [file])
       #expect(sent.record.quote?.message == original)
       #expect(sent.record.parent == "a1")

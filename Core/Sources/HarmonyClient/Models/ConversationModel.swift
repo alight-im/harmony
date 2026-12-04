@@ -296,18 +296,20 @@ public final class ConversationModel {
   /// Resends the failed turn with its own attachments and quote. If the
   /// original remains in history, ask for a new answer to that message.
   @discardableResult
-  public func retryFailedReply() async -> Bool {
+  public func retryFailedReply(using route: ModelRoute? = nil, thinking level: String? = nil) async -> Bool {
     guard !isReplying, replyFailure != nil else { return false }
+    let selected = route ?? modelRoute ?? conversation?.modelRoute
+    let effort = route == nil ? (thinking ?? conversation?.thinking) : (level ?? "")
     if let unsent {
       var request = SendMessage(
         command: minter.id(), conversation: id, message: minter.id(),
         parent: messages.last?.id ?? conversation?.activeLeaf, text: unsent.text, attachments: unsent.attachments,
-        replyTo: unsent.replyTo, modelRoute: modelRoute, thinking: thinking, at: minter.now())
+        replyTo: unsent.replyTo, modelRoute: selected, thinking: effort, at: minter.now())
       request.restoringUnsent = true
       return await submit(request)
     }
     guard let last = messages.last(where: { $0.role == .user }) else { return false }
-    return await retry(last)
+    return await retry(last, using: selected, thinking: effort)
   }
 
   // MARK: Actions
@@ -334,11 +336,15 @@ public final class ConversationModel {
   /// failed or disappointed is retried by retrying the message before it.
   @discardableResult
   public func retry(_ message: ChatMessage) async -> Bool {
+    await retry(message, using: modelRoute, thinking: thinking)
+  }
+
+  private func retry(_ message: ChatMessage, using route: ModelRoute?, thinking level: String?) async -> Bool {
     guard let userMessage = message.role == .user ? message.id : message.record.parent else { return false }
     return await submit(SendMessage(
       command: minter.id(), conversation: id, newConversation: newConversation(titled: ""),
       message: nil, parent: nil, text: "", retry: userMessage,
-      modelRoute: modelRoute, thinking: thinking, at: minter.now()
+      modelRoute: route, thinking: level, at: minter.now()
     ))
   }
 

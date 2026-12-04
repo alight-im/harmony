@@ -16,4 +16,15 @@ public struct LoginUsageWindow: Codable, Sendable, Equatable {
     self.resets = resets
     self.minutes = minutes
   }
+
+  /// Whether this window limits the requested model. With no model, only
+  /// shared windows apply, for example when listing available models.
+  public func applies(to model: String?, provider: ModelLoginProvider) -> Bool {
+    guard provider == .claude else { return true }
+    let parts = name.lowercased().split { !$0.isLetter && !$0.isNumber }
+    guard let family = parts.first(where: { ["fable", "opus", "sonnet", "haiku"].contains($0) })
+    else { return true }
+    guard let model else { return false }
+    return model.lowercased().split { !$0.isLetter && !$0.isNumber }.contains(family)
+  }
 }

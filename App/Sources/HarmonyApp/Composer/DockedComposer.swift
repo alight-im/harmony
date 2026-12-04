@@ -50,13 +50,13 @@ struct DockedComposer: View {
   @State private var isDropTargeted = false
   /// Counts stop requests; `.task(id:)` below runs each one.
   @State private var stopRequests = 0
-  @State private var replyRequests = ReplyFailureRequests()
+  @State private var replyRequest: ReplyFailureRequests?
   @Environment(SendFlight.self) private var flight: SendFlight?
   @Environment(\.showBanner) private var showBanner
   @Environment(DeviceSettings.self) private var settings
 
   private var canSend: Bool {
-    sending == nil && bot?.enabled != false
+    sending == nil && replyRequest == nil && bot?.enabled != false
       && ComposerRules.canSend(
         draft: AppMention.message(text, mentioning: mentions), isReplying: model.isReplying,
         hasAttachments: !attachments.isEmpty, replyingTo: replyingTo)
@@ -287,28 +287,30 @@ struct DockedComposer: View {
 
   /// Retry on the notice: only for a failed reply, not a failed send here.
   private var retryAction: (() -> Void)? {
-    guard model.failure == nil, model.replyFailure != nil else { return nil }
+    guard replyRequest == nil, model.failure == nil, model.replyFailure != nil,
+          model.unsent != nil || model.messages.contains(where: { $0.role == .user }) else { return nil }
     return { retryNotice() }
   }
 
   /// Retry always acts on the failed turn. New text and uploads belong to the draft.
   private func retryNotice() {
     guard !model.isReplying, sending == nil else { return }
-    replyRequests.retries += 1
+    let choice = ModelChoice(conversation: model, app: app)
+    replyRequest = .retry(choice.selection.route, choice.effectiveThinking)
   }
 
   private func dismissNotice() {
     if model.failure != nil {
       model.dismissFailure()
     } else {
-      replyRequests.dismissals += 1
+      if replyRequest == nil { replyRequest = .dismiss }
     }
   }
 
   private var sendTasks: SendTasks {
     SendTasks(
       model: model, text: $text, sending: $sending, attachments: attachments, files: app.files, showBanner: showBanner,
-      stopRequests: stopRequests, replyRequests: replyRequests, onAccepted: onAccepted)
+      stopRequests: stopRequests, replyRequest: $replyRequest, onAccepted: onAccepted)
   }
 
   /// Sends the composer's message: a new turn, or, while a reply runs, into
@@ -358,7 +360,7 @@ private struct SendTasks: ViewModifier {
   let files: FileTransfer?
   let showBanner: ShowBannerAction
   let stopRequests: Int
-  let replyRequests: ReplyFailureRequests
+  @Binding var replyRequest: ReplyFailureRequests?
   let onAccepted: () -> Void
 
   func body(content: Content) -> some View {
@@ -398,13 +400,15 @@ private struct SendTasks: ViewModifier {
         guard stopRequests > 0 else { return }
         await model.stop()
       }
-      .task(id: replyRequests.retries) {
-        guard replyRequests.retries > 0 else { return }
-        await model.retryFailedReply()
-      }
-      .task(id: replyRequests.dismissals) {
-        guard replyRequests.dismissals > 0 else { return }
-        await model.dismissReplyFailure()
+      .task(id: replyRequest) {
+        guard let request = replyRequest else { return }
+        defer { replyRequest = nil }
+        switch request {
+        case .retry(let route, let effort):
+          if await model.retryFailedReply(using: route, thinking: effort) { onAccepted() }
+        case .dismiss:
+          await model.dismissReplyFailure()
+        }
       }
   }
 }

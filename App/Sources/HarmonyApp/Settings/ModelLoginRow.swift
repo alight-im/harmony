@@ -21,7 +21,7 @@ struct ModelLoginRow: View {
   private var returns: Int64? {
     let waits =
       [login.limited].compactMap(\.self)
-      + (login.windows ?? []).filter { $0.used >= 100 }.compactMap(\.resets)
+      + (login.windows ?? []).filter { $0.used >= 100 && $0.applies(to: nil, provider: login.provider) }.compactMap(\.resets)
     return waits.filter { $0 > now }.max()
   }
 

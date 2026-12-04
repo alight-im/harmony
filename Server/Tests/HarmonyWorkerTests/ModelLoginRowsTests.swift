@@ -29,11 +29,25 @@ struct ModelLoginRowsTests {
     await harness.close()
   }
 
+  @Test func partialReportsPreserveUnexpiredLimits() async throws {
+    let harness = try await SyncHarness()
+    let rows = ModelLoginRows(server: harness.server, database: harness.database)
+    try await rows.save(Self.login("me", order: 1))
+    for window in [LoginUsageWindow(name: "7d-fable", used: 100, resets: 8_000),
+                   LoginUsageWindow(name: "5h", used: 25, resets: 4_000)] {
+      try await rows.record(ModelLoginUsage(owner: Chat.owner, login: "me", windows: [window], at: 2_000))
+    }
+    let login = try #require(try await rows.login("me", of: Chat.owner))
+    #expect(login.isOutOfUsage(at: 3_000, model: "claude-fable-5-2"))
+    #expect(!login.isOutOfUsage(at: 3_000, model: "claude-opus-5-5"))
+    await harness.close()
+  }
+
   @Test("usage sets the windows and the limit it names and keeps the rest")
   func usage() async throws {
     let harness = try await SyncHarness()
     let rows = ModelLoginRows(server: harness.server, database: harness.database)
-    try await rows.save(Self.login("first", order: 1))
+    try await rows.save(Self.login("first", order: 1, provider: .openai))
 
     let window = LoginUsageWindow(name: "5h", used: 42, resets: 9_000, minutes: 300)
     try await rows.record(ModelLoginUsage(owner: Chat.owner, login: "first", windows: [window], at: 3_000))

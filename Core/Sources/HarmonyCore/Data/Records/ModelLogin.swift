@@ -19,7 +19,7 @@ public struct ModelLogin: Codable, Sendable, Equatable, Identifiable {
     email = record.email
     order = record.order
     windows = record.windows
-    limited = record.limited
+    limited = record.provider == .claude ? nil : record.limited
     quotaUpdated = record.quotaUpdated
     created = record.created
   }

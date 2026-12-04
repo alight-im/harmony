@@ -69,7 +69,8 @@ struct ModelLoginTransport: HTTPTransport {
       // Never a login that does not serve the model the request names
       // (docs/DATA.md, Model logins, served models).
       let logins: [ModelLoginRecord]
-      if let model = try Self.model(of: request) {
+      let model = try Self.model(of: request)
+      if let model {
         logins = all.filter { ServedModels.serves($0, id: model) }
         guard !logins.isEmpty else {
           throw Self.failure(404, "None of your \(provider.title) logins serves \(model).")
@@ -77,7 +78,7 @@ struct ModelLoginTransport: HTTPTransport {
       } else {
         logins = all
       }
-      candidates = try await choose(from: logins, provider: provider, scope: scope)
+      candidates = try await choose(from: logins, provider: provider, scope: scope, model: model)
     }
     for (index, login) in candidates.enumerated() {
       let session = await sessions.session(for: login)
@@ -115,7 +116,8 @@ struct ModelLoginTransport: HTTPTransport {
   /// The logins to try in order: the conversation's own when it keeps to
   /// one, else every login with usage left, by `order`.
   private func choose(
-    from logins: [ModelLoginRecord], provider: ModelLoginProvider, scope: ModelLoginScope
+    from logins: [ModelLoginRecord], provider: ModelLoginProvider, scope: ModelLoginScope,
+    model: String?
   )
     async throws -> [ModelLoginRecord]
   {
@@ -128,19 +130,19 @@ struct ModelLoginTransport: HTTPTransport {
         for: provider),
       let login = logins.first(where: { $0.login == recorded })
     {
-      guard !login.isOutOfUsage(at: at) else {
+      guard !login.isOutOfUsage(at: at, model: model) else {
         throw Self.failure(
           429,
-          "This conversation stays on \(login.email), which is out of usage until \(Self.time(login.usageReturns(after: at)))."
+          "This conversation stays on \(login.email), which is out of usage until \(Self.time(login.usageReturns(after: at, model: model)))."
         )
       }
       return [login]
     }
-    let open = logins.filter { !$0.isOutOfUsage(at: at) }
+    let open = logins.filter { !$0.isOutOfUsage(at: at, model: model) }
     guard !open.isEmpty else {
-      let back = logins.compactMap { $0.usageReturns(after: at) }.min()
+      let back = logins.compactMap { $0.usageReturns(after: at, model: model) }.min()
       throw Self.failure(
-        429, "Every \(provider.title) login is out of usage until \(Self.time(back)).")
+        429, "Usage for \(model ?? provider.title) is exhausted until \(Self.time(back)).")
     }
     return open
   }
@@ -190,7 +192,7 @@ struct ModelLoginTransport: HTTPTransport {
   // MARK: Recording
 
   /// Saves what a response said about a login's usage: its windows, and,
-  /// when `limitedOn` is set, that it is out of usage until its fullest
+  /// for providers with login-wide limits, that it is out of usage until its fullest
   /// window resets (or an hour when that is unknown).
   private func note(
     usage windows: [LoginUsageWindow]?, limitedOn login: ModelLoginRecord, owner: String
@@ -205,7 +207,10 @@ struct ModelLoginTransport: HTTPTransport {
   ) async {
     let at = milliseconds()
     var limited: Int64?
-    if limitedLogin != nil {
+    // A Claude 429 alone does not establish a shared limit or a reset time.
+    // Keep the provider's actual windows and surface the rejection to the caller.
+    if login.provider == .claude && windows == nil { return }
+    if limitedLogin != nil && login.provider != .claude {
       let fullest = (windows ?? login.windows ?? []).max { $0.used < $1.used }
       limited = fullest?.resets.flatMap { $0 > at ? $0 : nil } ?? at + 60 * 60 * 1000
     }

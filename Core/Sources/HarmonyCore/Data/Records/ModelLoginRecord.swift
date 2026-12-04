@@ -58,17 +58,27 @@ public struct ModelLoginRecord: Codable, Sendable, Equatable {
     self.updated = updated
   }
 
-  /// Whether the login cannot serve a request at `now`: a limit error's
-  /// wait has not passed, or a window is full before its reset.
-  public func isOutOfUsage(at now: Int64) -> Bool {
-    if let limited, limited > now { return true }
-    return (windows ?? []).contains { $0.used >= 100 && ($0.resets ?? .max) > now }
+  /// Whether an applicable usage window or a login-wide wait prevents a request.
+  public func isOutOfUsage(at now: Int64, model: String? = nil) -> Bool {
+    if let wait = loginWait, wait > now { return true }
+    return (windows ?? []).contains {
+      $0.used >= 100 && ($0.resets ?? .max) > now && $0.applies(to: model, provider: provider)
+    }
   }
 
-  /// When the login has usage again, if it is out at `now`.
-  public func usageReturns(after now: Int64) -> Int64? {
-    let waits =
-      [limited].compactMap { $0 } + (windows ?? []).filter { $0.used >= 100 }.compactMap(\.resets)
-    return waits.filter { $0 > now }.max()
+  /// Last known reset among the limits blocking this model.
+  public func usageReturns(after now: Int64, model: String? = nil) -> Int64? {
+    var latest = loginWait.flatMap { $0 > now ? $0 : nil }
+    for window in windows ?? [] where window.used >= 100 && window.applies(to: model, provider: provider) {
+      guard let reset = window.resets else { return nil }
+      if reset > now { latest = max(latest ?? reset, reset) }
+    }
+    return latest
+  }
+
+  // Old Claude waits were inferred from the fullest window of any family.
+  // Only provider windows can identify which model is affected.
+  private var loginWait: Int64? {
+    provider == .claude ? nil : limited
   }
 }

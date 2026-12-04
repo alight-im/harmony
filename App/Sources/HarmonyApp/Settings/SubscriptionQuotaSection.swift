@@ -35,6 +35,8 @@ struct SubscriptionQuotaSection: View {
     switch (window.name, window.minutes) {
     case (_, 300?), ("5h", _): "Current session"
     case ("7d", _), ("secondary", 10_080?), ("primary", 10_080?): "Weekly"
+    case ("7d_fable", _): "Weekly · Fable"
+    case ("7d_haiku", _): "Weekly · Haiku"
     case ("7d_opus", _): "Weekly · Opus"
     case ("7d_sonnet", _): "Weekly · Sonnet"
     case (_, let minutes?) where minutes % 1440 == 0: "\(minutes / 1440)-day window"
