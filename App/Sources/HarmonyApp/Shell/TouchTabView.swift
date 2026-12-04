@@ -37,7 +37,7 @@ struct TouchTabView: View {
 
   private var lensStrip: some View {
     AlightLensTabBar(model.visibleTabs, selection: selection, title: \.title, bottomExtension: metrics.resolvedBottomInset,
-      showsRestingBlur: model.route != .overview) { tab, selected in
+      showsRestingBlur: false) { tab, selected in
         if tab == .home {
           if selected {
             HomeTabGlyph().fill().frame(width: 19, height: 18)
