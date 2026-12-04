@@ -190,7 +190,7 @@ struct MessageListView: View {
         .id(Self.bottomID)
     }
     .coordinateSpace(.named(Self.space))
-    .padding(.horizontal, 14)
+    .padding(.horizontal, Platform.isTouchDevice ? 21 : 14)
     .readableColumn()
     .padding(.bottom, messageDensity.listVerticalPadding)
   }

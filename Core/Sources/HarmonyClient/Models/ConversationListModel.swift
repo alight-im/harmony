@@ -175,7 +175,7 @@ public final class ConversationListModel {
     guard started == generation else { return }
     conversations = merged
     let warm = merged.prefix(Self.warmConversationCount)
-    for record in warm { connection.warmConversations.store(record) }
+    for record in warm { WarmConversations.store(record) }
     let recent = warm.map(\.conversation)
     if recent != lastRecentIDs {
       lastRecentIDs = recent
@@ -241,7 +241,7 @@ public final class ConversationListModel {
           // opening this conversation shows it in the first frame.
           for try await snapshot in connection.messages(in: id, latest: warmPageSize) {
             let tree = await MessageTree.building(snapshot.value)
-            await connection.warmConversations.store(tree, isSynced: snapshot.isSynced, for: id)
+            await WarmConversations.store(tree, isSynced: snapshot.isSynced, for: id)
           }
         } catch is CancellationError {
           // Let go: it left the recent conversations, or the list stopped.

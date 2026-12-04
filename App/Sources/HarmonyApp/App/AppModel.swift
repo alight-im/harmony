@@ -39,19 +39,16 @@ final class AppModel {
   let workFolders: WorkFoldersModel
   /// The computers set up to run Work's tools.
   let tunnelDevices: TunnelDevicesModel
-  /// Device preferences and drafts for the account that owns this replica.
-  let localStorage: AccountLocalStorage
-
   /// The computer every new conversation, chat or Work, works on: a tunnel
   /// device, or `nil` for the server (Cloud). Picked in the Work controls
   /// and kept on this device, so the next conversation starts where the last
   /// one was (docs/DATA.md, Where a conversation works).
-  var workDevice: String? {
-    didSet { localStorage.set(workDevice, forKey: "work.device") }
+  var workDevice: String? = UserDefaults.standard.string(forKey: "work.device") {
+    didSet { UserDefaults.standard.set(workDevice, forKey: "work.device") }
   }
   /// The Work folder last picked in the Work controls, kept on this device.
-  var workFolder: String? {
-    didSet { localStorage.set(workFolder, forKey: "work.folder") }
+  var workFolder: String? = UserDefaults.standard.string(forKey: "work.folder") {
+    didSet { UserDefaults.standard.set(workFolder, forKey: "work.folder") }
   }
   /// The folder a new conversation, chat or Work, is made with: the last
   /// picked while it is on ``workDevice``, else that computer's first
@@ -116,13 +113,7 @@ final class AppModel {
   private let preferenceEditSink: AsyncStream<PreferenceEdit>.Continuation
 
   /// Wraps an already built connection.
-  init(
-    connection: HarmonyConnection, minter: Minter = .system, files: FileTransfer? = nil, ownerID: String? = nil
-  ) {
-    let storage = AccountLocalStorage(ownerID: ownerID)
-    localStorage = storage
-    workDevice = storage.string(forKey: "work.device")
-    workFolder = storage.string(forKey: "work.folder")
+  init(connection: HarmonyConnection, minter: Minter = .system, files: FileTransfer? = nil) {
     self.connection = connection
     self.minter = minter
     self.files = files
@@ -144,8 +135,8 @@ final class AppModel {
   /// after ``run()`` returns.
   ///
   /// - Throws: When the replica's directory cannot be opened.
-  static func open(user: HarmonyUser, endpoint: ServerEndpoint, session: SessionManager) async throws -> AppModel {
-    let directory = replicaDirectory(user: user.id)
+  static func open(user: String, endpoint: ServerEndpoint, session: SessionManager) async throws -> AppModel {
+    let directory = replicaDirectory(user: user)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let replica = try await Replica.harmony(in: directory)
     let tracking: ConversationTracking
@@ -160,11 +151,11 @@ final class AppModel {
     let trust: SyncTrust = endpoint.trustRoots.map { .roots(path: $0) } ?? .systemRoots
     let transport = QUICSyncTransport(replica: replica, host: endpoint.host, port: endpoint.port, trust: trust)
     let connection = HarmonyConnection(
-      replica: replica, tracking: tracking, transport: transport, credentials: { try await session.token(for: user) })
+      replica: replica, tracking: tracking, transport: transport, credentials: { try await session.token() })
     let files = FileTransfer(
-      base: endpoint.filesBase, credentials: { try await session.token(for: user) },
-      directory: URL.cachesDirectory.appending(path: "\(localDataFolder)/\(user.id)/files", directoryHint: .isDirectory))
-    return AppModel(connection: connection, files: files, ownerID: user.id)
+      base: endpoint.filesBase, credentials: { try await session.token() },
+      directory: URL.cachesDirectory.appending(path: "\(localDataFolder)/\(user)/files", directoryHint: .isDirectory))
+    return AppModel(connection: connection, files: files)
   }
 
   private static let logger = Logger(label: "harmony.app")
@@ -333,6 +324,7 @@ final class AppModel {
     temporaryConversation = nil
     newChatKind = mode == .work ? .work : .chat
     homeVisit += 1
+    if Platform.isTouchDevice { sectionTab = .assistant }
     route = .home
   }
 
@@ -342,11 +334,14 @@ final class AppModel {
     startNewConversation()
   }
 
-  /// Shows a conversation in its kind's tab: a chat in Chat, a Work
-  /// conversation in Work. Without a kind the loaded list decides, which
-  /// only holds its first page; the sidebar and search pass the kind.
+  /// Shows a conversation in its kind's part of the app: a chat stays in
+  /// the touch section it was opened from (Home when it came from the Home
+  /// recap, AlightBot when it came from the assistant or sidebar), while a
+  /// Work conversation belongs to Codex. Without a kind the loaded list
+  /// decides, which only holds its first page; the sidebar and search pass
+  /// the kind.
   ///
-  /// On touch devices a Work conversation opens on the Work tab's own stack,
+  /// On touch devices a Work conversation opens on the Codex tab's own stack,
   /// pushed over the Work list (``workOpenRequest``), so its back button
   /// returns to the list like any conversation opened from it.
   func show(conversation id: String, project: String?, kind: ConversationKind?) {
@@ -357,7 +352,17 @@ final class AppModel {
       workOpenRequest = WorkOpenRequest(conversation: id, project: project)
       return
     }
-    if let kind { sectionTab = kind == .work ? .work : .chat }
+    if let kind {
+      if kind == .work {
+        sectionTab = .work
+      } else if Platform.isTouchDevice, selectedTab == .home {
+        sectionTab = .home
+      } else if Platform.isTouchDevice {
+        sectionTab = .assistant
+      } else {
+        sectionTab = .assistant
+      }
+    }
     route = .conversation(id: id, project: project)
   }
 
@@ -386,27 +391,27 @@ final class AppModel {
   // MARK: Tabs
 
   /// The tab the bar falls back to when the route is not one of the tabs'
-  /// own roots (a conversation, Apps or Images): the last one picked, or the
-  /// kind of the conversation just opened.
-  private(set) var sectionTab: HarmonyTab = .chat
+  /// own roots: the last one picked, or the kind of the conversation just
+  /// opened.
+  private(set) var sectionTab: HarmonyTab = Platform.isTouchDevice ? .home : .assistant
 
   /// Which bottom-bar tab is lit for the current route.
   var selectedTab: HarmonyTab {
     switch route {
+    case .overview: return .home
     case .work: return .work
-    case .projects: return .projects
-    case .library: return .library
-    case .apps: return .apps
-    // On touch devices the new-chat screen belongs to the Chat tab: new Work
-    // chats start from the Work list's composer.
-    case .home: return Platform.isTouchDevice || newChatKind != .work ? .chat : .work
+    case .projects, .library, .apps, .images, .paper, .memory, .more: return .more
+    // On touch devices the new-chat screen belongs to AlightBot: new Work
+    // chats start from the Codex list's composer.
+    case .home: return Platform.isTouchDevice || newChatKind != .work ? .assistant : .work
     case .conversation(let id, _):
       let record =
         list.conversations.first { $0.conversation == id }
         ?? (temporaryConversation?.conversation == id ? temporaryConversation : nil)
       guard let record else { return sectionTab }
-      return record.kind == .work ? .work : .chat
-    case .images, .paper, nil:
+      if record.kind == .work { return .work }
+      return sectionTab == .home ? .home : .assistant
+    case nil:
       return sectionTab
     }
   }
@@ -418,49 +423,48 @@ final class AppModel {
     if tab == selectedTab, let route { return route }
     if let last = tabRoutes[tab] { return last }
     switch tab {
-    case .chat: return .home
+    case .home: return .overview
+    case .assistant: return .home
     case .work: return .work
-    case .projects: return .projects
-    case .apps: return .apps
-    case .library: return .library
+    case .more: return .more
     }
   }
 
-  /// Switches to a bottom-bar tab: a chat tab picks the mode new chats are
-  /// made in. Another tab returns to where it was last (its root the first
-  /// time); tapping the tab you are already on goes to its root, and on the
-  /// chat tabs' new-chat screen keeps what is there (its draft included).
+  /// Switches to a bottom-bar tab. Another tab returns to where it was last
+  /// (its root the first time); tapping the tab you are already on goes to
+  /// its root, and on AlightBot's new-chat screen keeps what is there (its
+  /// draft included).
   func select(_ tab: HarmonyTab) {
     if tab != selectedTab, let last = tabRoutes[tab] {
       sectionTab = tab
       switch tab {
-      case .chat: mode = .chat
+      case .home: mode = .chat
+      case .assistant: mode = .chat
       case .work: mode = .work
-      case .projects, .apps, .library: break
+      case .more: break
       }
       if last == .home {
-        // The new-chat screen of this tab's kind; the same visit, so it is
-        // not a fresh new chat.
+        // The assistant's new-chat screen; the same visit, so it is not a
+        // fresh new chat.
         temporaryConversation = nil
-        newChatKind = tab == .work ? .work : .chat
+        newChatKind = .chat
       }
       route = last
       return
     }
     sectionTab = tab
     switch tab {
-    case .chat:
+    case .home:
+      mode = .chat
+      route = .overview
+    case .assistant:
       mode = .chat
       if route != .home { startNewConversation() }
     case .work:
       mode = .work
       route = .work
-    case .projects:
-      route = .projects
-    case .apps:
-      route = .apps
-    case .library:
-      route = .library
+    case .more:
+      route = .more
     }
   }
 }

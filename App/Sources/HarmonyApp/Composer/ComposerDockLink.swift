@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 
 #if canImport(UIKit)
   import UIKit
@@ -14,22 +13,11 @@ import Observation
 /// behind the composer and down through the keyboard, as it does behind a
 /// system bar.
 @MainActor
-@Observable
 final class ComposerDockLink {
-  /// Top of the dock stack, including work controls, for transcript insets.
+  /// The composer's top edge, once known.
   private(set) var top: CGFloat?
-  private var barOffset: CGFloat = 0
-
-  /// Top of the editor itself in window coordinates.
-  var editorTop: CGFloat? { top.map { $0 + barOffset } }
-
-  /// Records where the editor begins within the dock stack.
-  func positionEditor(at offset: CGFloat) {
-    guard abs(barOffset - offset) > 0.25 else { return }
-    barOffset = offset
-  }
   /// Called with the new top edge whenever it moves, and at once with the current one.
-  @ObservationIgnored var onMove: ((CGFloat) -> Void)? {
+  var onMove: ((CGFloat) -> Void)? {
     didSet { if let top { onMove?(top) } }
   }
 
@@ -43,13 +31,13 @@ final class ComposerDockLink {
   #if canImport(UIKit)
     /// The message list's scroll view, whose edge effects the composer (at
     /// the bottom) and the header (at the top) shape.
-    @ObservationIgnored weak var scrollView: UIScrollView? {
+    weak var scrollView: UIScrollView? {
       didSet {
         guard scrollView !== oldValue else { return }
         for observer in scrollViewObservers.values { observer(scrollView) }
       }
     }
-    @ObservationIgnored private var scrollViewObservers: [ObjectIdentifier: (UIScrollView?) -> Void] = [:]
+    private var scrollViewObservers: [ObjectIdentifier: (UIScrollView?) -> Void] = [:]
 
     /// Calls `observer` with the list's scroll view whenever it changes, and
     /// at once with the current one; a later call for the same `owner`

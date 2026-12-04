@@ -47,6 +47,7 @@ struct UserMessageText: View {
     Text(verbatim: text.isEmpty ? " " : text)
       .font(.system(size: ChatTypography.bodySize))
       .lineSpacing(ChatTypography.lineSpacing)
+      .foregroundStyle(Color.accentColor)
       .fixedSize(horizontal: false, vertical: true)
   }
 }

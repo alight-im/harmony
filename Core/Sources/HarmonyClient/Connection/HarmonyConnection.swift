@@ -25,9 +25,6 @@ public actor HarmonyConnection {
 
   let replica: Replica
   let tracking: ConversationTracking
-  /// The conversations kept warm from this connection's replica, which seed
-  /// a ``ConversationModel`` opened on it.
-  nonisolated let warmConversations = WarmConversations()
   private let transport: any SyncTransport
   private let credentials: Credentials
   private let clock: any Clock<Duration>

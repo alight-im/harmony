@@ -40,6 +40,10 @@ private struct ChatContent: View {
   /// Paper in this chat's sheet, while an agent here used the pages.
   @State private var paper = PaperChatSession()
   @State private var scrollTrigger = 0
+  /// The one-shot focus request a freshly opened new chat sends its composer.
+  @State private var initialComposerFocus = 0
+  /// Whether that first focus request has already been made for this visit.
+  @State private var focusedNewComposer = false
   /// The navigation bar's bottom edge from the top of the screen, as laid
   /// out by the system.
   @State private var barBottom: CGFloat = 0
@@ -153,6 +157,17 @@ private struct ChatContent: View {
         app.temporaryConversation = nil
       }
     }
+    // Starting a chat opens its composer, not a dead field the person has
+    // to find and tap first. The assistant's screen can already exist inside
+    // the tab bar while Home or More is selected, so wait until it is the
+    // selected surface and give its dock one beat to connect the editor.
+    .task(id: app.selectedTab) {
+      guard Platform.isTouchDevice, isNew, app.selectedTab == .assistant, !focusedNewComposer else { return }
+      focusedNewComposer = true
+      if await Task.sleepUnlessCancelled(for: .milliseconds(180)) {
+        initialComposerFocus += 1
+      }
+    }
     .task { await model.run() }
     .task(id: action?.id) { await action?.perform(on: model) }
     // PAPER.md, Paper in chats: the pages are only read once an agent used them.
@@ -206,7 +221,9 @@ private struct ChatContent: View {
   private var composer: some View {
     // Work's controls show on the home page only while the composer is up,
     // as on Work's (docs/DATA.md, Where a conversation works).
-    DockedComposer(model: model, dock: dock, workControlsWhileComposing: true, onSend: { scrollTrigger += 1 })
+    DockedComposer(
+      model: model, dock: dock, workControlsWhileComposing: true,
+      focusRequests: initialComposerFocus, onSend: { scrollTrigger += 1 })
       .environment(flight)
   }
 
@@ -220,12 +237,17 @@ private struct ChatContent: View {
   @ViewBuilder
   private var content: some View {
     if model.messages.isEmpty {
-      // Only a temporary chat has anything to say above the composer; Work
-      // leaves it no room either way (its bar sits over the composer).
-      if isNew, model.conversation == nil, app.newTemporary != nil, model.project == nil,
-        model.newKind != .work
-      {
-        ChatGreetingArea(dock: dock) { TemporaryChatGreeting() }
+      // A fresh assistant chat gets the centered welcome. Temporary chats
+      // replace it with their privacy controls; Work leaves no room either
+      // way (its bar sits over the composer).
+      if isNew, model.conversation == nil, model.project == nil, model.newKind != .work {
+        ChatGreetingArea(dock: dock) {
+          if app.newTemporary != nil {
+            TemporaryChatGreeting()
+          } else {
+            NewChatGreeting()
+          }
+        }
       }
     } else {
       MessageListView(

@@ -6,7 +6,8 @@ import SwiftUI
 
 /// The window's content: sign-in when the device has no Alight Account, the
 /// linking view while the server finds a new device account's Harmony
-/// account, and the app once the device's account selection has been verified.
+/// account, and the app once someone is signed in. A remembered account opens
+/// at once, before the device's account has been read.
 struct RootView: View {
   @Environment(SessionManager.self) private var session
   @Environment(DeviceSettings.self) private var settings
@@ -14,17 +15,15 @@ struct RootView: View {
   var body: some View {
     Group {
       switch session.state {
-      case .restoring:
-        ProgressView()
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .alightSurface(.page)
-      case .signedOut:
+      case .restoring, .signedOut:
+        // The sign-in screen is usable while the account is read. A first
+        // launch must not wait forever on a branded launch view.
         SignInView()
       case .linking(let profile):
         AccountLinkingView(profile: profile)
       case .signedIn(let user):
         // A new palette redraws the window: the color tokens resolve it when drawn.
-        SignedInRoot(user: user).id(user.subject ?? user.id)
+        SignedInRoot(user: user).id(user.id)
       }
     }
     // After a password sign-in or a new Alight Account, offer a passkey once.

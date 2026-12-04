@@ -1,4 +1,3 @@
-#if os(macOS) || os(Linux)
 import Foundation
 import HarmonyClient
 import HarmonyCore
@@ -209,4 +208,3 @@ private enum HSRConnectionBridgeError: Error, Sendable, LocalizedError {
     }
   }
 }
-#endif

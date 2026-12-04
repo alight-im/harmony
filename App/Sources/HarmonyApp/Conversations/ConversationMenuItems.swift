@@ -3,14 +3,17 @@ import HarmonyCore
 import SwiftUI
 
 /// Every action on one conversation, for a context menu or a toolbar menu:
-/// rename, regenerate the title, pin, move to a project, archive and delete. Pin and archive act at
-/// once; the others set `prompt`, which ``ConversationPrompts`` presents.
+/// a new chat, rename, regenerate the title, pin, move to a project, archive
+/// and delete. Pin and archive act at once; the others set `prompt`, which
+/// ``ConversationPrompts`` presents.
 struct ConversationMenuItems: View {
   var conversation: ConversationRecord
   @Binding var prompt: ConversationPrompt?
   @Environment(AppModel.self) private var app
 
   var body: some View {
+    Button("New Chat", systemImage: "square.and.pencil") { app.startNewConversation() }
+    Divider()
     Button("Rename", systemImage: "pencil") { prompt = .rename }
     Button("Regenerate Title", systemImage: "sparkles") {
       Task { await app.list.regenerateTitle(conversation) }

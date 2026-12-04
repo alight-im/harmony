@@ -17,7 +17,6 @@ let tunnelLog = URL.libraryDirectory.appending(path: "Logs/Harmony/tunnel.log")
 let tunnelLogLimit = 5 * 1024 * 1024
 #endif
 
-#if os(macOS) || os(Linux)
 // `harmony-tunnel --prepare-scripts`: builds the modules Work scripts link
 // against for this build and exits, so they are ready before the first
 // script (`harmony install mac` runs it after installing).
@@ -32,7 +31,6 @@ if CommandLine.arguments.contains("--prepare-scripts") {
     exit(1)
   }
 }
-#endif
 
 #if canImport(Darwin)
 do {

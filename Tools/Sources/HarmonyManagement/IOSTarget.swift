@@ -5,9 +5,6 @@ import Foundation
 /// Xcode. xtool reads `App/xtool.yml` (`version`, `bundleID` or `orgID`,
 /// `product`, `infoPath`, ...).
 public struct IOSTarget: DeploymentTarget {
-  /// The iOS app identifier declared by the xtool product.
-  public static let bundleIdentifier = "im.alight.harmony"
-
   /// Where to get xtool, shown when it is missing.
   public static let installHint =
     "Install it from https://xtool.sh (macOS: `brew install xtool-org/tap/xtool`), then run `xtool setup`."
@@ -70,22 +67,16 @@ public struct IOSTarget: DeploymentTarget {
     }
   }
 
-  /// xtool run as its command-line tool. The `xtool` on `PATH` is often the
-  /// app bundle's GUI executable (`xtool.app/Contents/MacOS/xtool`), which
-  /// starts a SwiftUI app and never returns unless `XTL_CLI` is set; the
-  /// bundle's own `bin/xtool` launcher sets it, so every spawn sets it too.
-  static func xtool(_ arguments: [String], in directory: URL, inheritsTerminal: Bool = false) -> Command {
-    Command(
-      executable: "xtool", arguments: arguments, directory: directory, environment: ["XTL_CLI": "1"],
-      inheritsTerminal: inheritsTerminal)
-  }
-
   public func build() async throws {
     try prepareResourceBundles()
     try AppVersion().infoPlist().write(to: workspace.versionInfoPlist, options: .atomic)
     console("ios: xtool dev build --configuration \(configuration.rawValue)")
     try await ProcessRunner.stream(
-      Self.xtool(["dev", "build", "--configuration", configuration.rawValue], in: workspace.app),
+      Command(
+        executable: "xtool",
+        arguments: ["dev", "build", "--configuration", configuration.rawValue],
+        directory: workspace.app
+      ),
       to: console
     )
   }
@@ -107,7 +98,12 @@ public struct IOSTarget: DeploymentTarget {
       arguments += ["--udid", udid]
     }
     console("ios: xtool \(arguments.joined(separator: " "))")
-    let command = Self.xtool(arguments, in: workspace.app, inheritsTerminal: true)
+    let command = Command(
+      executable: "xtool",
+      arguments: arguments,
+      directory: workspace.app,
+      inheritsTerminal: true
+    )
     let status = try await ProcessRunner.run(command)
     guard status == 0 else { throw ToolError.commandFailed(command: command.display, status: status) }
   }

@@ -36,6 +36,14 @@ struct ModelPickerSheet: View {
   var body: some View {
     NavigationStack {
       SheetList {
+        if model.conversation == nil {
+          Section {
+            modeRow(.chat, title: "Chat", systemImage: "bubble.left")
+            modeRow(.work, title: "Work", systemImage: "chevron.left.forwardslash.chevron.right")
+          } header: {
+            Text("Mode")
+          }
+        }
         Section {
           if app.preferences.favorites.isEmpty {
             emptyState
@@ -123,6 +131,46 @@ struct ModelPickerSheet: View {
     var detents: Set<PresentationDetent> = [.large, .medium]
     if let contentHeight { detents.insert(.height(contentHeight)) }
     return detents
+  }
+
+
+  /// One conversation-kind choice for a new chat. On touch devices the
+  /// kinds live in their own tabs, so choosing Work moves to Codex's real
+  /// composer rather than pretending AlightBot can become a work surface.
+  private func modeRow(_ kind: ConversationKind, title: String, systemImage: String) -> some View {
+    Button { choose(kind) } label: {
+      HStack(spacing: 12) {
+        Label(title, systemImage: systemImage)
+          .foregroundStyle(.primary)
+        Spacer(minLength: 8)
+        if app.newChatKind == kind {
+          Image(systemName: "checkmark")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.tint)
+            .accessibilityLabel("Selected")
+        }
+      }
+      .contentShape(Rectangle())
+    }
+    .tint(.primary)
+    .accessibilityLabel("New conversation kind: \(title)")
+  }
+
+  /// Chooses the kind the next conversation is, preserving Harmony's real
+  /// Chat/Work separation. On the Mac the same new-chat surface changes
+  /// kind; on touch, Work belongs to Codex's list composer.
+  private func choose(_ kind: ConversationKind) {
+    app.newChatKind = kind
+    model.newKind = kind
+    app.mode = kind == .work ? .work : .chat
+    if Platform.isTouchDevice {
+      if kind == .work {
+        app.startNewConversation()
+      } else {
+        app.select(.assistant)
+      }
+    }
+    dismiss()
   }
 
   /// Holds an empty picker at about half the screen.

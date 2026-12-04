@@ -31,7 +31,7 @@ struct SidebarConversationRow: View {
             .foregroundStyle(.secondary)
             .frame(width: 22)
         } else if showsKindIcon {
-          Image(systemName: conversation.kind == .work ? "hammer" : "bubble.left")
+          Image(systemName: conversation.kind == .work ? "cube" : "bubble.left")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .frame(width: 22)
@@ -39,7 +39,6 @@ struct SidebarConversationRow: View {
         Text(conversation.title)
           .lineLimit(1)
       }
-      Spacer()
       if marksWork, !showsKindIcon, conversation.kind == .work {
         Image(systemName: "chevron.left.forwardslash.chevron.right")
           .font(.caption2)
@@ -54,16 +53,20 @@ struct SidebarConversationRow: View {
           .tint(Color.alightLabel)
       } else if conversation.unread {
         Circle()
-          .fill(Color.alightLabel)
+          .fill(Color.accentColor)
           .frame(width: 7, height: 7)
       }
     }
     .font(.body)
     .foregroundStyle(.primary)
-    .padding(.vertical, 4)
-    .padding(.horizontal, 8)
+    .padding(.vertical, 7)
+    .padding(.horizontal, 10)
     .frame(minHeight: Constants.minimumTapTarget)
-    .alightSurface(isSelected ? .raised : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    .background(
+      RoundedRectangle(cornerRadius: 14, style: .continuous)
+        .fill(isSelected ? Color.primary.opacity(0.2) : Color.clear)
+    )
+    .animation(.snappy(duration: 0.18), value: isSelected)
     .sidebarTap(onSelect)
     .contextMenu {
       ConversationMenuItems(conversation: conversation, prompt: shellPrompt)

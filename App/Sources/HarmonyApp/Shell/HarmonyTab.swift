@@ -1,36 +1,34 @@
-/// The bottom tab bar's tabs on touch devices: the ChatGPT/Claude-style
-/// navigation. Catalyst and macOS keep the sidebar's page rows instead.
+/// The bottom tab bar's sections on touch devices, arranged after the
+/// assistant apps people already know: a home surface, the assistant itself,
+/// coding work, and a grid for everything else. Catalyst and macOS keep the
+/// sidebar's page rows instead.
 enum HarmonyTab: String, CaseIterable, Hashable {
-  /// New chats and chat conversations.
-  case chat
-  /// The projects page.
-  case projects
-  /// The Work page and work conversations.
+  /// Jump back into recent conversations and reach the assistant's surfaces.
+  case home
+  /// New chats and ordinary assistant conversations.
+  case assistant
+  /// Coding and computer work.
   case work
-  /// The Apps page: plugins and skills.
-  case apps
-  /// The library page.
-  case library
+  /// Projects, Paper, Images, Apps, Library and personalization.
+  case more
 
   var title: String {
     switch self {
-    case .chat: "Chat"
-    case .projects: "Projects"
-    case .work: "Work"
-    case .apps: "Apps"
-    case .library: "Library"
+    case .home: "Home"
+    case .assistant: "AlightBot"
+    case .work: "Codex"
+    case .more: "More"
     }
   }
 
-  /// The tab's icon, an outline symbol (AlightUI's ``AlightTab`` keeps it
-  /// outlined, selected or not).
+  /// The tab's icon. The bar is icon-only; these SF Symbols stand in for
+  /// product glyphs without copying another app's artwork.
   var systemImage: String {
     switch self {
-    case .chat: "bubble.left.and.bubble.right"
-    case .projects: "folder"
-    case .work: "hammer"
-    case .apps: "square.grid.2x2"
-    case .library: "books.vertical"
+    case .home: "house"
+    case .assistant: "cloud"
+    case .work: "chevron.left.forwardslash.chevron.right"
+    case .more: "circle.grid.2x2"
     }
   }
 }
