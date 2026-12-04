@@ -22,7 +22,7 @@ public actor FileTransfer {
   private var memoryBytes = 0
 
   /// The most bytes kept in memory; older entries go first past it.
-  private static let memoryLimit = 64 * 1024 * 1024
+  private static let memoryLimit = 12 * 1024 * 1024
 
   /// - Parameters:
   ///   - base: The server's HTTP root, such as `https://harmony.alight.im`.
@@ -72,7 +72,7 @@ public actor FileTransfer {
     if let data = memory[file] { return data }
     let cached = cacheURL(for: file)
     if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
-      let data = try Data(contentsOf: cached)
+      let data = try Data(contentsOf: cached, options: .mappedIfSafe)
       remember(data, for: file)
       return data
     }
@@ -108,7 +108,7 @@ public actor FileTransfer {
     if let data = memory[name] { return data }
     let cached = cacheURL(for: name)
     if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
-      let data = try Data(contentsOf: cached)
+      let data = try Data(contentsOf: cached, options: .mappedIfSafe)
       remember(data, for: name)
       return data
     }
@@ -138,7 +138,7 @@ public actor FileTransfer {
     }
     let cached = cacheURL(for: cacheName)
     if FileManager.default.fileExists(atPath: cached.path(percentEncoded: false)) {
-      let data = try Data(contentsOf: cached)
+      let data = try Data(contentsOf: cached, options: .mappedIfSafe)
       let snapshot = try ConversationColdSnapshot.decode(
         data, expectedSHA256: ref.sha256, expectedConversation: conversation
       )
@@ -201,7 +201,14 @@ public actor FileTransfer {
     guard http.statusCode == status else { throw FileTransferError.status(http.statusCode) }
   }
 
+  /// Releases downloaded bytes without changing the account's disk cache.
+  public func releaseMemory() {
+    memory.removeAll()
+    memoryBytes = 0
+  }
+
   private func remember(_ data: Data, for file: String) {
+    guard data.count <= Self.memoryLimit else { return }
     if let old = memory.updateValue(data, forKey: file) { memoryBytes -= old.count }
     memoryBytes += data.count
     while memoryBytes > Self.memoryLimit, let victim = memory.keys.first(where: { $0 != file }) {

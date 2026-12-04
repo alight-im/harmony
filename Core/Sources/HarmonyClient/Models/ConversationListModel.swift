@@ -39,7 +39,7 @@ public final class ConversationListModel {
   /// How many of the most recent conversations keep their messages
   /// subscribed while the list runs, so opening one shows it at once and
   /// synced (docs/DATA.md, Conversation subscriptions).
-  public static let warmConversationCount = 25
+  public static let warmConversationCount = 6
   /// The most recent conversations' ids, each time they change; the warm
   /// subscriptions follow them.
   private let recentIDs: AsyncStream<[String]>
@@ -50,7 +50,7 @@ public final class ConversationListModel {
   private var held: [String: Int] = [:]
   /// The newest messages a warm conversation keeps in memory: enough to
   /// fill the screen when it opens; the chat loads the rest itself.
-  public nonisolated static let warmPageSize = 40
+  public nonisolated static let warmPageSize = 12
   /// Ends a warm subscription, by conversation id.
   private var warmStops: [String: AsyncStream<Void>.Continuation] = [:]
   private let connection: HarmonyConnection
@@ -234,10 +234,24 @@ public final class ConversationListModel {
   }
 
   /// The recent conversations and the held ones, to the warm subscriptions.
+  private var constrained = false
+
+  /// Shed speculative subscriptions and cached message trees under pressure.
+  /// Visible conversations keep their own live subscriptions.
+  public func setMemoryConstrained(_ value: Bool) {
+    constrained = value
+    if value { connection.warmConversations.removeAll() }
+    yieldWarm()
+  }
+
   private func yieldWarm() {
-    var ids = lastRecentIDs
-    let recent = Set(ids)
-    ids += held.keys.filter { !recent.contains($0) }.sorted()
+    guard !constrained else {
+      recentIDsContinuation.yield([])
+      return
+    }
+    let visible = held.keys.sorted { (held[$0] ?? 0) > (held[$1] ?? 0) }
+    var ids = Array(visible.prefix(12))
+    ids += lastRecentIDs.filter { held[$0] == nil }
     recentIDsContinuation.yield(ids)
   }
 

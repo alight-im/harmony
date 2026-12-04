@@ -38,7 +38,21 @@ struct MessageTree: Sendable {
   private let byID: [String: MessageRecord]
   private let children: [String?: [MessageRecord]]
 
+  /// Budget the variable-sized payloads as well as both record indexes.
+  let cacheCost: Int
+
   init(_ records: [MessageRecord]) {
+    var bytes = records.count * (2 * MemoryLayout<MessageRecord>.stride + 256)
+    for record in records {
+      bytes += record.text.utf8.count + (record.thinking?.utf8.count ?? 0)
+      for part in record.parts {
+        bytes += MemoryLayout<MessagePart>.stride + part.input.utf8.count + (part.output?.utf8.count ?? 0)
+      }
+      for block in record.blocks {
+        bytes += MemoryLayout<MessageBlock>.stride + (block.text?.utf8.count ?? 0) + (block.signature?.utf8.count ?? 0)
+      }
+    }
+    cacheCost = bytes
     byID = Dictionary(records.map { ($0.message, $0) }, uniquingKeysWith: { _, latest in latest })
     let sorted = records.sorted { ($0.created, $0.message) < ($1.created, $1.message) }
     children = Dictionary(grouping: sorted, by: \.parent)

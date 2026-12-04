@@ -9,7 +9,15 @@ import HarmonyCore
 /// replaces what it shows as soon as its first snapshot arrives.
 @MainActor
 final class WarmConversations {
-  nonisolated init() {}
+  private let byteLimit: Int
+  private var used = 0
+  nonisolated init(byteLimit: Int = 12 * 1024 * 1024) { self.byteLimit = byteLimit }
+
+  func removeAll() {
+    entries.removeAll()
+    order.removeAll()
+    used = 0
+  }
 
   struct Entry {
     var tree: MessageTree?
@@ -19,7 +27,7 @@ final class WarmConversations {
 
   /// At most this many conversations are held; the least recently stored
   /// goes first.
-  static let capacity = 150
+  static let capacity = 32
 
   private var entries: [String: Entry] = [:]
   /// Conversation ids, least recently stored first.
@@ -28,6 +36,10 @@ final class WarmConversations {
   func entry(_ id: String) -> Entry? { entries[id] }
 
   func store(_ tree: MessageTree, isSynced: Bool, for id: String) {
+    guard tree.cacheCost <= byteLimit else {
+      remove(id)
+      return
+    }
     update(id) {
       $0.tree = tree
       $0.isSynced = isSynced
@@ -39,9 +51,18 @@ final class WarmConversations {
   }
 
   private func update(_ id: String, _ change: (inout Entry) -> Void) {
+    used -= entries[id]?.tree?.cacheCost ?? 0
     change(&entries[id, default: Entry()])
+    used += entries[id]?.tree?.cacheCost ?? 0
     order.removeAll { $0 == id }
     order.append(id)
-    while order.count > Self.capacity { entries[order.removeFirst()] = nil }
+    while order.count > Self.capacity || used > byteLimit {
+      remove(order[0])
+    }
+  }
+
+  private func remove(_ id: String) {
+    order.removeAll { $0 == id }
+    used -= entries.removeValue(forKey: id)?.tree?.cacheCost ?? 0
   }
 }

@@ -4,6 +4,25 @@ import Testing
 
 @MainActor
 struct ConversationPageTests {
+  @Test func speculativeTreesRespectPayloadSizeAndPressure() {
+    func tree(_ text: String) -> MessageTree {
+      MessageTree([MessageRecord(owner: "person", conversation: "one", message: "first", parent: nil,
+        role: .user, text: text, state: .sent, created: 1, updated: 1)])
+    }
+    let small = tree("short")
+    let cache = WarmConversations(byteLimit: small.cacheCost * 2)
+    let started = ContinuousClock.now
+    for id in 0..<10_000 { cache.store(small, isSynced: true, for: String(id)) }
+    print("Warm tree replacement", started.duration(to: .now))
+    #expect(cache.entry("9997") == nil)
+    #expect(cache.entry("9998")?.tree != nil)
+    cache.store(tree(String(repeating: "long", count: small.cacheCost)), isSynced: true, for: "9999")
+    #expect(cache.entry("9999") == nil)
+    #expect(cache.entry("9998")?.tree != nil)
+    cache.removeAll()
+    #expect(cache.entry("9998") == nil)
+  }
+
   private func row(_ id: String, owner: String = "alice", updated: Int64 = 1) -> ConversationRecord {
     ConversationRecord(owner: owner, conversation: id, title: id, created: 1, updated: updated)
   }
