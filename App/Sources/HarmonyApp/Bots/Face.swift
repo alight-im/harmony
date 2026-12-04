@@ -1,20 +1,25 @@
 import SwiftUI
 import Foundation
+#if os(iOS)
+  import UIKit
+#endif
 
-/// The Chat Bot's rounded flower and the monochrome outline used in the tab strip.
+/// The Chat Bot's rounded flower and the monochrome masks used in the tab strip.
 struct Face: View {
   var template = false
+  var filled = false
 
   #if os(iOS)
-    /// Keep the portrait’s outline and eyes at tab size.
-    /// The native bar tints the same bitmap in both selection states.
-    static let navigationIcon: Image = {
-      let renderer = ImageRenderer(content: Face(template: true))
+    static let outlineMask = tabMask(filled: false)
+    static let filledMask = tabMask(filled: true)
+    static let navigationIcon = Image(uiImage: outlineMask).renderingMode(.template)
+
+    private static func tabMask(filled: Bool) -> UIImage {
+      let renderer = ImageRenderer(content: Face(template: true, filled: filled))
       renderer.proposedSize = ProposedViewSize(width: 22, height: 22)
       renderer.scale = 3
-      guard let image = renderer.uiImage else { return Image(systemName: "bubble.left.fill") }
-      return Image(uiImage: image).renderingMode(.template)
-    }()
+      return renderer.uiImage ?? UIImage(systemName: filled ? "bubble.left.fill" : "bubble.left") ?? UIImage()
+    }
   #else
     static let navigationIcon = Image(systemName: "bubble.left.fill")
   #endif
@@ -24,8 +29,11 @@ struct Face: View {
       let side = min(proxy.size.width, proxy.size.height)
       ZStack {
         if template {
-          Petals().stroke(.primary, lineWidth: side * 0.055)
-            .padding(side * 0.035)
+          if filled {
+            Petals().fill(.primary)
+          } else {
+            Petals().stroke(.primary, lineWidth: side * 0.08).padding(side * 0.04)
+          }
         } else {
           Petals().fill(RadialGradient(colors: [
             Color(red: 0.41, green: 0.97, blue: 1),
@@ -43,7 +51,7 @@ struct Face: View {
           ForEach(0..<2, id: \.self) { _ in
             Capsule()
               .fill(template ? Color.primary : Color(white: 0.11))
-              .frame(width: side * (template ? 0.075 : 0.15), height: side * (template ? 0.19 : 0.28))
+              .frame(width: side * (template ? 0.105 : 0.15), height: side * (template ? 0.23 : 0.28))
               .overlay(alignment: .top) {
                 if !template {
                   Circle().fill(.white).frame(width: side * 0.062).padding(.top, side * 0.055)
@@ -52,6 +60,7 @@ struct Face: View {
           }
         }
         .offset(y: -side * 0.018)
+        .blendMode(template && filled ? .destinationOut : .normal)
       }
       .frame(width: side, height: side)
       .compositingGroup()

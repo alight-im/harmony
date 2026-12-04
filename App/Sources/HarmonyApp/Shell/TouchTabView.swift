@@ -15,7 +15,11 @@ struct TouchTabView: View {
         } else if let symbol = tab.systemImage {
           AlightTab(tab.title, systemImage: symbol, value: tab) { content(tab) }
         } else {
-          AlightTab(tab.title, image: Face.navigationIcon, value: tab) { content(tab) }
+          #if os(iOS)
+            AlightTab(tab.title, image: Face.outlineMask, selectedImage: Face.filledMask, value: tab) { content(tab) }
+          #else
+            AlightTab(tab.title, image: Face.navigationIcon, value: tab) { content(tab) }
+          #endif
         }
       }
     }
