@@ -62,7 +62,7 @@
           Color.black.opacity(0.001)
             .onTapGesture { close(nil) }
           ComposerPlusGlyph()
-            .foregroundStyle(Color.alightLabel.opacity(0.8))
+            .foregroundStyle(Color.alightLabel)
             .position(x: anchor.midX + (shown ? Self.plusTravel : 0), y: anchor.midY)
             .opacity(plusShown ? 1 : 0)
             .allowsHitTesting(false)

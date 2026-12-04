@@ -65,14 +65,14 @@ struct BotScreen: View {
     #endif
   }
 
-
   private var header: some View {
     ZStack(alignment: .top) {
       HStack {
         if reply == nil && Platform.isTouchDevice {
           Button { openSidebar() } label: {
-            SidebarGlyph().frame(width: 40, height: 40)
-              .alightSurface(.glass(interactive: true), in: Circle()).frame(width: 44, height: 44)
+            SidebarGlyph()
+              .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
+              .glassCircle()
           }.accessibilityLabel("Open sidebar")
         }
         Spacer()
@@ -97,10 +97,11 @@ struct BotScreen: View {
   }
 
   private func symbol(_ symbol: String) -> some View {
-    Image(systemName: symbol).font(.body.weight(.medium))
-      .frame(width: 40, height: 40)
-      .alightSurface(.glass(interactive: true), in: Circle())
-      .frame(width: 44, height: 44)
+    Image(systemName: symbol)
+      .font(.title3.weight(.medium))
+      .foregroundStyle(.primary)
+      .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
+      .glassCircle()
   }
 
   private static let replyDate: DateFormatter = {
@@ -136,5 +137,4 @@ struct BotScreen: View {
   private func endReply() {
     withAnimation(reduceMotion ? nil : .snappy(duration: 0.23)) { reply = nil }
   }
-
 }

@@ -38,7 +38,10 @@ struct ComposerBarLayout: Layout {
     let rowTop = bounds.maxY - rowHeight
     let add = subviews[Part.add.rawValue].sizeThatFits(.unspecified)
     let trailing = subviews[Part.trailing.rawValue].sizeThatFits(.unspecified)
-    let model = subviews[Part.model.rawValue].sizeThatFits(.unspecified)
+    // Long model names must leave room for the context and send controls.
+    let available = max(0, bounds.width - add.width - trailing.width)
+    let model = subviews[Part.model.rawValue].sizeThatFits(
+      ProposedViewSize(width: available, height: rowHeight))
 
     subviews[Part.add.rawValue].place(
       at: CGPoint(x: bounds.minX, y: rowTop + (rowHeight - add.height) / 2), proposal: ProposedViewSize(add))

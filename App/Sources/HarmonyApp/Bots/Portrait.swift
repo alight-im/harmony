@@ -10,11 +10,12 @@ struct Portrait: View {
     Button(action: open) {
       VStack(spacing: -2) {
         Face().frame(width: 52, height: 52).zIndex(1)
-        Text(name).font(.subheadline.weight(.semibold))
+        Text(name).font(.headline)
           .lineLimit(1).truncationMode(.tail)
-          .padding(.horizontal, 12).frame(minHeight: 34)
+          .padding(.horizontal, 14).frame(minHeight: 38)
           .alightSurface(.glass(interactive: true), in: Capsule())
       }
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Tasks for \(name)")

@@ -30,10 +30,12 @@ struct ModelPickerChip: View {
       showPicker = true
     } label: {
       Text(choice.modelName)
-        .font(.subheadline.weight(.medium))
+        .font(.body.weight(.medium))
+        .lineLimit(1)
         .foregroundStyle(Color.alightLabel)
-        .frame(height: 38)
-      .padding(.horizontal, 4)
+        .frame(minHeight: AlightMetrics.minimumTapTarget)
+        .padding(.horizontal, 4)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Model: \(choice.modelName)")

@@ -51,7 +51,7 @@
           if !words.isEmpty {
             Button { submitting = true } label: {
               Image(systemName: "arrow.up").frame(width: 62, height: 62)
-                .foregroundStyle(.white).background(.blue, in: Circle())
+                .foregroundStyle(Color.alightOnPrimary).background(Color.alightPrimaryFill, in: Circle())
             }
             .accessibilityLabel("Send")
             .disabled(model.isReplying || submitting)

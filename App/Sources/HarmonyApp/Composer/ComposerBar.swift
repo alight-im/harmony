@@ -92,7 +92,6 @@ struct ComposerBar: View {
   /// keyboard up, ``openDelay`` after focus); nil follows the field's focus
   /// directly, for a bar no dock drives.
   var isExpanded: Bool?
-  var permanentThread = false
   var replyingTo: String?
 
   private var cornerRadius: CGFloat {
@@ -159,8 +158,7 @@ struct ComposerBar: View {
         } action: { frame in
           flight?.source = frame
         }
-        ComposerAddButton(attachments: attachments, composerFrame: glassFrame,
-          showsWorkContext: !permanentThread && Platform.isTouchDevice && model.conversation == nil && model.project == nil)
+        ComposerAddButton(attachments: attachments, composerFrame: glassFrame)
         // Under the field while resting; it comes out with the row.
         ModelPickerChip(model: model, editor: editorProxy)
           .opacity(isComposing ? 1 : 0)
@@ -223,7 +221,7 @@ struct ComposerBar: View {
         }
       } label: {
         Image(systemName: dictation.isListening ? "waveform" : "mic")
-          .font(.callout)
+          .font(.title3.weight(.medium))
           .symbolEffect(.variableColor.iterative, isActive: dictation.isListening)
           .foregroundStyle(Color.alightLabel)
           .frame(width: 38, height: 38)
@@ -237,7 +235,7 @@ struct ComposerBar: View {
       .onDisappear { dictation.stop() }
     #else
       Image(systemName: "mic")
-        .font(.callout)
+        .font(.title3.weight(.medium))
         .foregroundStyle(Color.alightLabel.opacity(0.35))
         .frame(width: 38, height: 38)
         .frame(width: 44, height: 44)
@@ -265,7 +263,7 @@ struct ComposerBar: View {
           Image(systemName: stops ? "stop.fill" : "paperplane.fill")
         }
       }
-      .font(.callout)
+      .font(.title3.weight(.medium))
       .frame(width: 38, height: 38)
       .foregroundStyle(lit ? Color.alightRaised : stops ? Color.alightLabel : Color.secondary)
       // Filled only once it does something: black to send, grey to stop;

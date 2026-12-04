@@ -181,10 +181,7 @@ struct DockedComposer: View {
     if text.isEmpty { text = draft }
   }
 
-  /// The composer, with the Work controls (computer and folder) above it on
-  /// the new-chat screen, Chat's home page and Work's alike: every
-  /// conversation is made with its computer and folder (docs/DATA.md, Where
-  /// a conversation works). Touch devices offer these controls in the add menu.
+  /// Keeps the desktop Work controls outside the attachment menu.
   private var composerWithWorkContext: some View {
     ComposerOpenReader(proxy: editorProxy, holdsOpen: !text.isEmpty || !attachments.isEmpty) { open in
       composerStack(open: open)
@@ -224,7 +221,7 @@ struct DockedComposer: View {
       placeholder: placeholder ?? "Ask Harmony",
       attachments: attachments,
       mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
-      isExpanded: open, permanentThread: permanentThread, replyingTo: replyingTo
+      isExpanded: open, replyingTo: replyingTo
     )
     // Push the whole composer down to dismiss the keyboard; flick it up (while
     // unfocused) to bring it up. Runs alongside text selection and scrolling;

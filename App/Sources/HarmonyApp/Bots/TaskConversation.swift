@@ -43,7 +43,9 @@ struct TaskConversation: View {
             Text(reply.text).lineLimit(1).foregroundStyle(.secondary)
             Spacer()
             Button("Cancel Reply", systemImage: "xmark.circle.fill") { self.reply = nil }
-              .labelStyle(.iconOnly).disabled(sending)
+              .labelStyle(.iconOnly).font(.title3.weight(.medium)).tint(Color.primary)
+              .frame(width: AlightMetrics.minimumTapTarget, height: AlightMetrics.minimumTapTarget)
+              .disabled(sending)
           }.font(.subheadline).padding(10)
         }
       }

@@ -71,8 +71,9 @@ struct TaskHistory: View {
       ZStack(alignment: .top) {
         HStack {
           Button { dismiss() } label: {
-            Image(systemName: "xmark").frame(width: 40, height: 40)
-              .alightSurface(.glass(interactive: true), in: Circle()).frame(width: 44, height: 44)
+            Image(systemName: "xmark")
+              .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
+              .glassCircle()
           }.accessibilityLabel("Close tasks")
           Spacer()
           HStack(spacing: 0) {
@@ -83,25 +84,27 @@ struct TaskHistory: View {
                 Text("Scheduled").tag(BotTaskFilter.scheduled)
               }
             } label: {
-              Image(systemName: "line.3.horizontal.decrease")
-                .foregroundStyle(filter == .all ? Color.primary : .blue)
-                .frame(width: 44, height: 40)
+              Image(systemName: filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                .frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
             }.accessibilityLabel("Filter tasks")
             Menu {
               Button("New Task", systemImage: "plus") { editor = .create }
               Button("Edit Bot", systemImage: "pencil") { editor = .profile(bot) }
             } label: {
-              Image(systemName: "ellipsis").frame(width: 44, height: 40)
+              Image(systemName: "ellipsis").frame(width: AlightMetrics.floatingButtonSize, height: AlightMetrics.floatingButtonSize)
             }.accessibilityLabel("More options")
           }
           .menuIndicator(.hidden)
           .alightSurface(.glass(interactive: true), in: Capsule())
         }
+        .font(.title3.weight(.medium))
+        .foregroundStyle(.primary)
+        .tint(Color.primary)
         Button { editor = .profile(bot) } label: {
           Face().frame(width: 56, height: 56)
             .overlay(alignment: .bottomTrailing) {
               Image(systemName: "pencil").font(.body.weight(.medium))
-                .frame(width: 26, height: 26).alightSurface(.glass, in: Circle())
+                .frame(width: 30, height: 30).alightSurface(.glass, in: Circle())
                 .offset(x: 8, y: 8)
             }
         }
@@ -134,7 +137,8 @@ private struct TimelinePage: View {
             Text(filter == .all ? "Ask your Bot to take on a task or start one here." :
                   filter == .running ? "No tasks are running." : "No tasks are scheduled.")
               .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button("New Task", systemImage: "plus") { edit(.create) }.buttonStyle(.bordered)
+            Button("New Task", systemImage: "plus") { edit(.create) }
+              .font(.headline).controlSize(.large).buttonStyle(.bordered).tint(Color.primary)
           }
           .padding(.vertical, 48)
         }
