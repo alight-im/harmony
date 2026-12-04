@@ -68,6 +68,17 @@ public actor AppPackageCache {
     }
   }
 
+  /// Deletes the held copy of `sha256`, if any: called once no row names
+  /// the package (``AppPackageReleaser``).
+  ///
+  /// - Throws: When the file is there and cannot be deleted.
+  public func remove(sha256: String) throws {
+    guard AppPackageHash.isValid(sha256) else { return }
+    let path = file(sha256).path(percentEncoded: false)
+    guard FileManager.default.fileExists(atPath: path) else { return }
+    try FileManager.default.removeItem(atPath: path)
+  }
+
   /// Opens the held package `sha256` and marks it read now; nil when none
   /// is held.
   private func open(_ sha256: String) throws -> Package? {

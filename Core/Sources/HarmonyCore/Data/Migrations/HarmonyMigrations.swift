@@ -64,6 +64,9 @@ public enum HarmonyMigrations {
     // one computer that holds them, and sign-ins the computer they are for
     // (docs/DATA.md, Where a conversation works; Model logins).
     TableColumnsMigration(id: 22, name: "cloud-computers", tables: [.tunnelDevices, .modelLogins, .modelLoginRequests, .accountIdentities]),
+    // App versions are found by their package's hash, so a package no row
+    // names is deleted (plugin architecture, Serving packages).
+    TableColumnsMigration(id: 23, name: "app-version-hashes", tables: [.appVersions]),
   ]
 
   /// The directory inside a data directory that holds migration checkpoints.

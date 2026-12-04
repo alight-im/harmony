@@ -156,9 +156,10 @@ enum HarmonyServerMain {
     // Each App package is fetched from the file store once and then served
     // from this disk (PLUGIN_ARCHITECTURE.md, Every device holds only its
     // installed Apps).
-    let appPackages = AppPackages(database: database, cache: AppPackageCache(
+    let appPackageCache = AppPackageCache(
       directory: configuration.dataDirectory.appending(path: "app-packages", directoryHint: .isDirectory),
-      store: fileStore, limit: 2 << 30))
+      store: fileStore, limit: 2 << 30)
+    let appPackages = AppPackages(database: database, cache: appPackageCache)
     FileRoutes(signIn: signIn, store: fileStore, packages: appPackages).add(to: router)
     ColdBlobRoutes(signIn: signIn, archiver: archiver).add(to: router)
     AccountRoutes(signIn: signIn).add(to: router)
@@ -227,7 +228,8 @@ enum HarmonyServerMain {
           group.addTask {
             await AppCatalogPublisher(
               dataDirectory: configuration.dataDirectory,
-              owner: environment["HARMONY_OWNER"], server: server
+              owner: environment["HARMONY_OWNER"], server: server,
+              packages: AppPackageReleaser(store: fileStore, cache: appPackageCache)
             ).run()
           }
           try await group.waitForAll()

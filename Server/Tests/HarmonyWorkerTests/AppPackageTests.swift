@@ -154,7 +154,93 @@ struct AppPackageTests {
     await harness.close()
   }
 
+  /// Publishes `bytes` as `version` of `notes`, storing it and its icon
+  /// under its hash as `harmony app publish` does.
+  private static func publish(
+    _ bytes: Data, version: String = "26.12.3", builtIn: Bool, at: Int64, server: SyncServer, store: MemoryStore
+  ) async throws -> (AppPublication, AppCatalogAnswer) {
+    let hash = AppPackageHash.of(bytes)
+    let publication = AppPublication(
+      app: "notes", version: version, size: Int64(bytes.count), sha256: hash,
+      details: AppDetails(
+        name: "Notes", summary: "", description: "", publisher: "studio",
+        icon: AppPublication.iconKey(app: "notes", sha256: hash), hasUI: false, hasPlugin: true, hasHelper: false,
+        functions: []),
+      sections: [], builtIn: builtIn, publisher: "studio", publishedBy: "author",
+      file: AppPublication.fileKey(app: "notes", sha256: hash))
+    await store.store(bytes, at: publication.fileKey)
+    await store.store(Data("icon".utf8), at: AppPublication.iconKey(app: "notes", sha256: hash))
+    let answer = try await server.call(
+      .appCatalogPublish, AppCatalogPublication(apps: [publication], owner: "person", at: at), answer: AppCatalogAnswer.self)
+    return (publication, answer)
+  }
+
+  @Test("a superseded package is deleted from the file store and harmonyd's cache")
+  func supersededPackageDeleted() async throws {
+    let harness = try await SyncHarness()
+    let server = await harness.server
+    try await server.change { run in
+      try await HarmonyRows(run).save(PublisherRecord(publisher: "studio", name: "Studio", members: ["author"], updated: 1))
+    }
+    let store = MemoryStore()
+    let directory = Self.temporaryDirectory()
+    defer { remove(directory) }
+    let cache = AppPackageCache(directory: directory, store: store, limit: 1 << 30)
+    let packages = AppPackages(database: await harness.database, cache: cache)
+    let releaser = AppPackageReleaser(store: store, cache: cache)
+
+    let (first, _) = try await Self.publish(Data("notes 1".utf8), builtIn: true, at: 10, server: server, store: store)
+    _ = try Self.read(try await packages.package(owner: "person", app: "notes", sha256: first.sha256))
+    // A patch of the same version: no row names the first package any more.
+    let (second, answer) = try await Self.publish(Data("notes 2".utf8), builtIn: true, at: 20, server: server, store: store)
+    await releaser.release(answer.unreferenced)
+
+    #expect(answer.unreferenced.map(\.sha256) == [first.sha256])
+    #expect(try await store.metadata(of: FileKey(first.fileKey)) == nil)
+    #expect(try await store.metadata(of: FileKey(AppPublication.iconKey(app: "notes", sha256: first.sha256))) == nil)
+    #expect(!FileManager.default.fileExists(atPath: directory.appending(path: "\(first.sha256).hsr").path(percentEncoded: false)))
+    #expect(try await store.metadata(of: FileKey(second.fileKey)) != nil)
+    await harness.close()
+  }
+
+  @Test("a package some row still names is never deleted")
+  func referencedPackageKept() async throws {
+    let harness = try await SyncHarness()
+    let server = await harness.server
+    try await server.change { run in
+      try await HarmonyRows(run).save(PublisherRecord(publisher: "studio", name: "Studio", members: ["author"], updated: 1))
+    }
+    let store = MemoryStore()
+
+    // A built-in App's next version: the account keeps the old version's row.
+    let (kept, _) = try await Self.publish(Data("notes 1".utf8), builtIn: true, at: 10, server: server, store: store)
+    let (_, nextVersion) = try await Self.publish(
+      Data("notes 2".utf8), version: "26.12.4", builtIn: true, at: 20, server: server, store: store)
+    // A catalog App someone added, then replaced in the catalog: their row still names it.
+    try await server.change { run in
+      try await HarmonyRows(run).save(AppVersionRecord(
+        owner: "other", app: "notes", version: "26.12.4", file: AppPublication.fileKey(app: "notes", sha256: kept.sha256),
+        size: 7, sha256: kept.sha256, details: kept.details, uploaded: 25))
+    }
+    let (_, replaced) = try await Self.publish(
+      Data("notes 3".utf8), version: "26.12.5", builtIn: false, at: 30, server: server, store: store)
+    let withdrawn = try await server.call(
+      .appCatalogPublish, AppCatalogPublication(apps: [], owner: "person", at: 40), answer: AppCatalogAnswer.self)
+      .unreferenced
+    let directory = Self.temporaryDirectory()
+    defer { remove(directory) }
+    let releaser = AppPackageReleaser(store: store, cache: AppPackageCache(directory: directory, store: store, limit: 1 << 30))
+    await releaser.release(nextVersion.unreferenced + replaced.unreferenced + withdrawn)
+
+    #expect(nextVersion.unreferenced.isEmpty)
+    #expect(!replaced.unreferenced.contains { $0.sha256 == kept.sha256 })
+    #expect(!withdrawn.contains { $0.sha256 == kept.sha256 })
+    #expect(try await store.metadata(of: FileKey(kept.fileKey)) != nil)
+    await harness.close()
+  }
+
   private func remove(_ directory: URL) {
+    guard FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) else { return }
     do { try FileManager.default.removeItem(at: directory) } catch {
       Issue.record("test folder not removed: \(error)")
     }

@@ -17,6 +17,8 @@ enum AppWorkerMutations {
   /// Answers how many rows it changed.
   static func publishCatalog(_ rows: HarmonyRows, _ given: AppCatalogPublication) async throws -> AppCatalogAnswer {
     var changed = 0
+    // Every package a row stopped naming; answered if no row names it at the end.
+    var superseded: [UnreferencedAppPackage] = []
     // An App is published only as a publisher its publishing account is a
     // member of; the package's own word is never taken (docs/DATA.md,
     // Publishers). A refused one is left exactly as it was: neither
@@ -25,6 +27,7 @@ enum AppWorkerMutations {
     let published = Set(publication.apps.map(\.app)).union(refused)
     for old in try await rows.all(AppCatalogRecord.self) where !published.contains(old.app) {
       try await rows.remove(old.key)
+      superseded.append(UnreferencedAppPackage(app: old.app, sha256: old.sha256, file: old.file))
       changed += 1
     }
     for app in publication.apps {
@@ -38,6 +41,9 @@ enum AppWorkerMutations {
       if stored != record {
         record.updated = publication.at
         try await rows.save(record)
+        if let stored, stored.sha256 != record.sha256 {
+          superseded.append(UnreferencedAppPackage(app: stored.app, sha256: stored.sha256, file: stored.file))
+        }
         changed += 1
       }
       // A new version's functions, or a version published before they were kept.
@@ -60,6 +66,9 @@ enum AppWorkerMutations {
     // A refused App is left as it was, so it counts as still built in.
     let publishedBuiltIn = Set(publication.apps.filter(\.builtIn).map(\.app)).union(refused)
     for record in try await rows.all(AppRecord.self) where record.builtIn && !publishedBuiltIn.contains(record.app) {
+      superseded += try await rows.all(AppVersionRecord.self, where: [
+        .equals("owner", record.owner), .equals("app", record.app),
+      ]).map { UnreferencedAppPackage(app: $0.app, sha256: $0.sha256, file: $0.file) }
       try await AppRemoval.remove(record, in: rows)
       changed += 1
     }
@@ -68,10 +77,25 @@ enum AppWorkerMutations {
     if let owner = publication.owner { owners.insert(owner) }
     for app in publication.apps where app.builtIn {
       for owner in owners {
-        changed += try await giveBuiltIn(app, to: owner, rows: rows, at: publication.at)
+        changed += try await giveBuiltIn(app, to: owner, rows: rows, at: publication.at, superseded: &superseded)
       }
     }
-    return AppCatalogAnswer(changed: changed, refused: refused.sorted())
+    return AppCatalogAnswer(
+      changed: changed, refused: refused.sorted(), unreferenced: try await unreferenced(superseded, rows))
+  }
+
+  /// The packages of `candidates` that no `app_versions` row (found by its
+  /// `by-sha256` index) and no `app_catalog` row names, once each.
+  static func unreferenced(_ candidates: [UnreferencedAppPackage], _ rows: HarmonyRows) async throws -> [UnreferencedAppPackage] {
+    var seen: Set<String> = []
+    var answer: [UnreferencedAppPackage] = []
+    for candidate in candidates where seen.insert(candidate.sha256).inserted {
+      let versions = try await rows.all(AppVersionRecord.self, where: [.equals("sha256", candidate.sha256)], limit: 1)
+      guard versions.isEmpty else { continue }
+      guard try await rows.find(AppCatalogRecord.Key(app: candidate.app))?.sha256 != candidate.sha256 else { continue }
+      answer.append(candidate)
+    }
+    return answer
   }
 
   /// Replaces the `app_functions` rows of `app`'s version with `functions`,
@@ -124,11 +148,15 @@ enum AppWorkerMutations {
     return (checked, refused)
   }
 
-  private static func giveBuiltIn(_ app: AppPublication, to owner: String, rows: HarmonyRows, at: Int64) async throws -> Int {
+  private static func giveBuiltIn(
+    _ app: AppPublication, to owner: String, rows: HarmonyRows, at: Int64, superseded: inout [UnreferencedAppPackage]
+  ) async throws -> Int {
     let versionKey = AppVersionRecord.Key(owner: owner, app: app.app, version: app.version)
     // The same version uploaded again with other bytes is a patch: it
     // replaces that version's file and hash, so devices install it.
-    if let held = try await rows.find(versionKey), held.sha256 == app.sha256 { return 0 }
+    let held = try await rows.find(versionKey)
+    if let held, held.sha256 == app.sha256 { return 0 }
+    if let held { superseded.append(UnreferencedAppPackage(app: held.app, sha256: held.sha256, file: held.file)) }
     try await rows.save(AppVersionRecord(
       owner: owner, app: app.app, version: app.version, file: app.fileKey, size: app.size, sha256: app.sha256,
       details: app.details, uploaded: at))
@@ -146,7 +174,10 @@ enum AppWorkerMutations {
     }
     let kept = try await rows.all(AppVersionRecord.self, where: [.equals("owner", owner), .equals("app", app.app)])
       .sorted { $0.uploaded > $1.uploaded }
-    for old in kept.dropFirst(keptVersions) { try await rows.remove(old.key) }
+    for old in kept.dropFirst(keptVersions) {
+      try await rows.remove(old.key)
+      superseded.append(UnreferencedAppPackage(app: old.app, sha256: old.sha256, file: old.file))
+    }
     return 1
   }
 }

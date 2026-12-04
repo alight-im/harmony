@@ -36,7 +36,10 @@ extension HarmonyColumns {
           text("owner"), text("app"), text("version"), text("file"), number("size"), text("sha256"),
           document("details", optional: false), number("uploaded"),
         ],
-        primaryKey: ["owner", "app", "version"]
+        primaryKey: ["owner", "app", "version"],
+        // Whether any account still holds a package, without reading the
+        // rest (PLUGIN_ARCHITECTURE.md, Serving packages).
+        indexes: [IndexSchema(name: "by-sha256", columns: ["sha256"])]
       )
     }
   }

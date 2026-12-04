@@ -8,19 +8,22 @@ import Logging
 /// publish`) at start and whenever they change, checking every minute
 /// (PLUGIN_ARCHITECTURE.md, The Plugins page). It reads only the small
 /// `<app>.app` descriptions, never the `.hsr` files, so a large App costs
-/// harmonyd no memory.
+/// harmonyd no memory. The packages a publication leaves unreferenced are
+/// deleted once it has committed (``AppPackageReleaser``).
 public struct AppCatalogPublisher: Sendable {
   static let interval = Duration.seconds(60)
 
   let directory: URL
   let owner: String?
   let server: SyncServer
+  let packages: AppPackageReleaser
   private let logger = Logger(label: "harmony.app-catalog")
 
-  public init(dataDirectory: URL, owner: String?, server: SyncServer) {
+  public init(dataDirectory: URL, owner: String?, server: SyncServer, packages: AppPackageReleaser) {
     directory = dataDirectory.appending(path: "apps", directoryHint: .isDirectory)
     self.owner = owner
     self.server = server
+    self.packages = packages
   }
 
   /// Publishes now and after every change, until cancelled.
@@ -33,7 +36,10 @@ public struct AppCatalogPublisher: Sendable {
           let at = Int64(Date().timeIntervalSince1970 * 1000)
           let answer = try await server.call(
             .appCatalogPublish, AppCatalogPublication(apps: apps, owner: owner, at: at), answer: AppCatalogAnswer.self)
-          logger.info("apps published", metadata: ["apps": "\(apps.map(\.app))", "changed": "\(answer.changed)"])
+          logger.info("apps published", metadata: [
+            "apps": "\(apps.map(\.app))", "changed": "\(answer.changed)", "unreferenced": "\(answer.unreferenced.count)",
+          ])
+          await packages.release(answer.unreferenced)
           for app in apps where answer.refused.contains(app.app) {
             logger.error("app publication refused: its account is not a member of its publisher", metadata: [
               "app": "\(app.app)", "publisher": "\(app.publisher ?? app.details.publisher)",
