@@ -80,7 +80,7 @@ struct CloudImageTests {
       try CloudImageAssembly(baseManifest: try Self.base().manifest, baseConfig: wrong, layer: try ImageLayer(files: []), toolchain: "6.4.2")
     }
     #expect(throws: CloudImageError.self) { try PinnedImage("docker.io/library/swift:latest") }
-    #expect(throws: CloudImageInputError.self) { try CloudImageInput("/usr/local/bin/xtool=https://example.com/xtool") }
-    #expect(try CloudImageInput("/usr/local/bin/xtool=/tmp/xtool").sha256 == nil)
+    #expect(throws: CloudImageInputError.self) { try CloudImageInput("/usr/local/bin/cairn=https://example.com/cairn") }
+    #expect(try CloudImageInput("/usr/local/bin/cairn=/tmp/cairn").sha256 == nil)
   }
 }

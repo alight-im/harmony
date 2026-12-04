@@ -5,8 +5,8 @@ import Foundation
 /// Harmony's layer on top (Infrastructure: Sandbox, First customer: Harmony
 /// Cloud). The base brings Linux, git and what swiftly needs; the layer
 /// brings `harmony` (whose `harmony cloud serve` is the entry point), the
-/// standalone `harmony-tunnel` with its resource bundles, swiftly, xtool and
-/// Cairn's CLI. The configuration puts the home under the persistent `/data`,
+/// standalone `harmony-tunnel` with its resource bundles, swiftly and Cairn's
+/// CLI. The configuration puts the home under the persistent `/data`,
 /// so `~/.alight`, swiftly's toolchains and Cloud's folders survive restarts.
 ///
 /// OCI manifests and configurations are JSON because the OCI image format

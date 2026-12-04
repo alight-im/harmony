@@ -34,7 +34,9 @@ The other `harmony server` commands (`status`, `logs`, `deploy`, `restart`, `sto
 
 ## Putting the iOS app on the iPhone
 
-No signing is required. Never ask for an Apple ID or password, and never run `xtool auth`, `harmony install ios` or anything else that signs. Build the unsigned IPA with `harmony build ios --ipa` (the binary is `Tools/.build/debug/harmony`; build it with `swift build --package-path Tools --product harmony`). It lands in iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`, and the user installs it from there.
+No certificate is required. Never ask for an Apple ID or password, and never sign with a developer identity. Build the unsigned IPA with `harmony build ios --ipa` (the binary is `Tools/.build/debug/harmony`; build it with `swift build --package-path Tools --product harmony`; pass `--scratch-path` to build outside the source tree). It lands in iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`, and the user installs it from there.
+
+`harmony build ios` builds with SwiftPM and KwiftBundle (`swift-packages/kwift-bundle`), never Xcode. The app's identity, version, permissions, URL schemes and entitlements are Swift in `Tools` (`HarmonyiOSApp`); the `Info.plist` and entitlements are generated from it. The app is sealed ad hoc (no certificate) so it carries its entitlements to whatever signs it on install.
 
 ## UX first
 

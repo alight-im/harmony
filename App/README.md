@@ -10,9 +10,11 @@ credential (see `../docs/DATA.md`, Sign-in).
   sidebar rows, `Chat/` the conversation, `Composer/` and `ModelPicker/` the
   input, `Settings/` the settings and `Auth/` sign-in.
 - `Sources/Harmony` is the executable with the `@main` app.
-- `xtool.yml` is xtool's manifest for the iOS build.
+- `Sources/HarmonyAppMain` is the iOS app's `@main`, behind the `HarmonyiOS`
+  library product. The iOS app's identity, permissions and entitlements are
+  described in Swift in `../Tools` (`HarmonyiOSApp`).
 
-Build with `harmony-server build mac` and `harmony-server build ios`; both
-build the `Harmony` product. The server to dial is a device setting
+Build with `harmony build mac` and `harmony build ios` (`--ipa` for the
+unsigned IPA). The server to dial is a device setting
 (Settings > Server), seeded from `HARMONY_SYNC_HOST`, `HARMONY_SYNC_PORT` and
 `HARMONY_SYNC_TRUST` when the app starts from a shell.

@@ -1,37 +1,47 @@
 import Foundation
+import KwiftBundle
+import KwiftBundleApple
 
-/// The iOS app, built and installed on a connected device by xtool, which
-/// drives SwiftPM, signs with the user's Apple account and installs without
-/// Xcode. xtool reads `App/xtool.yml` (`version`, `bundleID` or `orgID`,
-/// `product`, `infoPath`, ...).
+/// The iOS app, built and packaged by KwiftBundle: SwiftPM builds the app
+/// package's `HarmonyiOS` product for `arm64-apple-ios` against the iPhoneOS
+/// SDK, and the app is laid out as `Payload/HarmonyiOS.app` with an
+/// `Info.plist` generated from `HarmonyiOSApp`. The app is sealed ad hoc with
+/// its entitlements (no certificate, no Apple account), which installers keep
+/// when they sign it again; nothing installs it on a device from here.
 public struct IOSTarget: DeploymentTarget {
-  /// Where to get xtool, shown when it is missing.
-  public static let installHint =
-    "Install it from https://xtool.sh (macOS: `brew install xtool-org/tap/xtool`), then run `xtool setup`."
-
   private let workspace: HarmonyWorkspace
-  private let environment: [String: String]
   private let configuration: BuildConfiguration
   private let console: Console
-  private let path: String?
+  private let scratchPath: URL?
 
-  /// Creates the iOS target; `environment` may set `HARMONY_IOS_UDID` to pick
-  /// a device and `path` overrides where xtool is searched for.
+  /// Creates the iOS target; the build writes under `scratchPath`, or the app
+  /// package's `.build/kwift-bundle` without one.
   public init(
     workspace: HarmonyWorkspace,
-    environment: [String: String],
     configuration: BuildConfiguration = .debug,
     console: Console,
-    path: String? = ProcessInfo.processInfo.environment["PATH"]
+    scratchPath: URL? = nil
   ) {
     self.workspace = workspace
-    self.environment = environment
     self.configuration = configuration
     self.console = console
-    self.path = path
+    self.scratchPath = scratchPath
   }
 
   public var target: BuildTarget { .ios }
+
+  /// Where the build writes: SwiftPM's scratch path and the assembled app.
+  var workDirectory: URL {
+    scratchPath ?? workspace.app.appending(path: ".build/kwift-bundle", directoryHint: .isDirectory)
+  }
+
+  /// The folder the IPA holds, containing `Payload/`.
+  var packageDirectory: URL { workDirectory.appending(path: "package", directoryHint: .isDirectory) }
+
+  /// The assembled app.
+  var builtApp: URL {
+    packageDirectory.appending(path: "Payload/\(HarmonyiOSApp.product).app", directoryHint: .isDirectory)
+  }
 
   public func checkAvailable() throws {
     guard FileManager.default.fileExists(atPath: workspace.appManifest.path) else {
@@ -40,76 +50,25 @@ public struct IOSTarget: DeploymentTarget {
         reason: "\(workspace.appManifest.path) does not exist; the app is not a SwiftPM package yet."
       )
     }
-    guard FileManager.default.fileExists(atPath: workspace.xtoolManifest.path) else {
-      throw ToolError.targetUnavailable(
-        target: "ios",
-        reason: "\(workspace.xtoolManifest.path) does not exist; xtool needs it (`version: 1` and a `bundleID` or `orgID`)."
-      )
-    }
-    guard ExecutableLocator.find("xtool", path: path) != nil else {
-      throw ToolError.programMissing(name: "xtool", hint: Self.installHint)
-    }
   }
 
-  /// Resource bundles a dependency declares but SwiftPM never writes for
-  /// iphoneos; xtool's packaging fails unless each exists. swift-crypto's
-  /// `CXKCPShims` is one: it has a resource rule and no resources.
-  static let emptyResourceBundles = ["swift-crypto_CXKCPShims.bundle"]
-
-  /// Creates the empty bundles in `emptyResourceBundles` where xtool looks.
-  func prepareResourceBundles() throws {
-    let products = workspace.app.appending(
-      path: ".build/out/Products/\(configuration.productFolderName)-iphoneos", directoryHint: .isDirectory)
-    for name in Self.emptyResourceBundles {
-      try FileManager.default.createDirectory(
-        at: products.appending(path: name, directoryHint: .isDirectory),
-        withIntermediateDirectories: true)
-    }
+  private var bundler: Bundler {
+    Bundler(format: AppleFormat(options: HarmonyiOSApp.appleOptions), signer: CodesignSigner(identity: .adHoc))
   }
 
   public func build() async throws {
-    try prepareResourceBundles()
-    let source = try Data(contentsOf: workspace.app.appending(path: "iOS/Info.plist"))
-    let metadata = try AppVersion().infoPlist(appMetadata: source)
-    try FileManager.default.createDirectory(
-      at: workspace.versionInfoPlist.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try metadata.write(to: workspace.versionInfoPlist, options: .atomic)
-    console("ios: xtool dev build --configuration \(configuration.rawValue)")
-    try await ProcessRunner.stream(
-      Command(
-        executable: "xtool",
-        arguments: ["dev", "build", "--configuration", configuration.rawValue],
-        directory: workspace.app
-      ),
-      to: console
-    )
-  }
-
-  /// The `.app` xtool wrote to `App/xtool/`.
-  func builtApp() throws -> URL {
-    let directory = workspace.app.appending(path: "xtool", directoryHint: .isDirectory)
-    let apps = try FileManager.default.contentsOfDirectoryIfPresent(at: directory)
-    guard let app = apps.first(where: { $0.pathExtension == "app" }) else {
-      throw ToolError.artifactMissing("an .app in \(directory.path)")
-    }
-    return app
+    let app = HarmonyiOSApp.description(version: AppVersion())
+    console("ios: swift build \(app.executable.product) for arm64-apple-ios\(HarmonyiOSApp.minimumOS) (\(configuration.rawValue))")
+    let kwiftConfiguration: KwiftBundle.BuildConfiguration = configuration == .release ? .release : .debug
+    let output = try await bundler.build(
+      app, package: workspace.app, configuration: kwiftConfiguration, workDirectory: workDirectory, jobs: 4)
+    _ = try await bundler.assemble(app, from: output, into: packageDirectory)
+    console("ios: assembled \(builtApp.path(percentEncoded: false)), \(app.version.marketing) build \(app.version.build)")
   }
 
   public func install() async throws {
-    let app = try builtApp()
-    var arguments = ["install", app.path]
-    if let udid = environment["HARMONY_IOS_UDID"], !udid.isEmpty {
-      arguments += ["--udid", udid]
-    }
-    console("ios: xtool \(arguments.joined(separator: " "))")
-    let command = Command(
-      executable: "xtool",
-      arguments: arguments,
-      directory: workspace.app,
-      inheritsTerminal: true
-    )
-    let status = try await ProcessRunner.run(command)
-    guard status == 0 else { throw ToolError.commandFailed(command: command.display, status: status) }
+    throw ToolError.targetUnavailable(
+      target: "ios", reason: "nothing installs the iOS app from here; build the unsigned IPA with `harmony build ios --ipa`.")
   }
 }
 
@@ -120,45 +79,33 @@ extension IOSTarget {
       .appending(path: "Library/Mobile Documents/com~apple~CloudDocs", directoryHint: .isDirectory)
   }
 
-  /// `CFBundleShortVersionString` and `CFBundleVersion` of a built app.
-  private static func version(of app: URL) throws -> (version: String, build: String) {
-    let data = try Data(contentsOf: app.appending(path: "Info.plist"))
-    let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
-    guard let dictionary = plist as? [String: Any],
-      let version = dictionary["CFBundleShortVersionString"] as? String,
-      let build = dictionary["CFBundleVersion"] as? String
-    else { throw ToolError.artifactMissing("CFBundleShortVersionString/CFBundleVersion in \(app.path)/Info.plist") }
+  /// `CFBundleShortVersionString` and `CFBundleVersion` of the built app.
+  func version() throws -> (version: String, build: String) {
+    let info = try PropertyListValue(propertyList: Data(contentsOf: builtApp.appending(path: "Info.plist")))
+    guard case .dictionary(let keys) = info,
+      case .string(let version)? = keys["CFBundleShortVersionString"],
+      case .string(let build)? = keys["CFBundleVersion"]
+    else { throw ToolError.artifactMissing("CFBundleShortVersionString/CFBundleVersion in \(builtApp.path)/Info.plist") }
     return (version, build)
   }
 
-  /// Packages the built app as an **unsigned** IPA — xtool's `dev build`
-  /// output carries no signature — and copies it to iCloud Drive under the
-  /// build's own unique name, `HarmonyiOS-<version>-b<build>-unsigned.ipa`:
-  /// the build number is the build minute, so a name is never reused
-  /// (docs/CLI.md, Builds). Returns the IPA.
+  /// The IPA's file name: the build number is the build minute, so a name is
+  /// never reused (docs/apps CLI, Builds).
+  static func ipaName(version: String, build: String) -> String {
+    "HarmonyiOS-\(version)-b\(build)-unsigned.ipa"
+  }
+
+  /// Archives the built app as an IPA (no certificate: see the type) in
+  /// iCloud Drive as `HarmonyiOS-<version>-b<build>-unsigned.ipa`. Returns it.
   public func ipa() async throws -> URL {
-    let app = try builtApp()
-    let (version, build) = try Self.version(of: app)
-    let name = "HarmonyiOS-\(version)-b\(build)-unsigned.ipa"
-
-    let temporary = FileManager.default.temporaryDirectory
-      .appending(path: "harmony-ipa-\(UUID().uuidString)", directoryHint: .isDirectory)
-    let payload = temporary.appending(path: "Payload", directoryHint: .isDirectory)
-    try FileManager.default.createDirectory(at: payload, withIntermediateDirectories: true)
-    defer {
-      do { try FileManager.default.removeItemIfPresent(at: temporary) } catch {
-        console("ios: could not remove \(temporary.path): \(error)")
-      }
+    guard FileManager.default.fileExists(atPath: builtApp.path(percentEncoded: false)) else {
+      throw ToolError.artifactMissing(builtApp.path(percentEncoded: false))
     }
-    try FileManager.default.copyItem(at: app, to: payload.appending(path: app.lastPathComponent))
-
+    let (version, build) = try version()
+    let name = Self.ipaName(version: version, build: build)
     let destination = Self.iCloudDrive.appending(path: name)
-    let zipped = temporary.appending(path: name)
-    console("ios: packaging unsigned \(name)")
-    let zip = Command(executable: "/usr/bin/zip", arguments: ["-q", "-r", zipped.path, "Payload"], directory: temporary)
-    let status = try await ProcessRunner.run(zip)
-    guard status == 0 else { throw ToolError.commandFailed(command: zip.display, status: status) }
-    try FileManager.default.copyItem(at: zipped, to: destination)
+    console("ios: packaging \(name)")
+    try ZipArchive.write(contentsOf: packageDirectory, to: destination)
     console("ios: copied to iCloud Drive as \(name)")
     return destination
   }

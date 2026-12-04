@@ -40,6 +40,8 @@ let package = Package(
     .package(path: "../../../swift-packages/alight-account"),
     // A standalone tunnel's settings and its service on each platform.
     .package(path: "../Tunnel"),
+    // Builds the iOS app with SwiftPM and packages it as an IPA.
+    .package(path: "../../../swift-packages/kwift-bundle"),
   ],
   targets: [
     // Everything the tool does: settings, process control, builds, bundles,
@@ -58,6 +60,8 @@ let package = Package(
         // A Cloud sandbox's delegated identity, as Alight Account answers a
         // sign-in (docs/DATA.md, Where a conversation works).
         .product(name: "AlightAccountOutsiderFramework", package: "alight-account"),
+        .product(name: "KwiftBundle", package: "kwift-bundle"),
+        .product(name: "KwiftBundleApple", package: "kwift-bundle"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -117,6 +121,8 @@ let package = Package(
       name: "HarmonyManagementTests",
       dependencies: [
         "HarmonyManagement", .product(name: "ACSSDK", package: "acs-external"),
+        .product(name: "KwiftBundle", package: "kwift-bundle"),
+        .product(name: "KwiftBundleApple", package: "kwift-bundle"),
         .product(name: "AlightAccountOutsiderFramework", package: "alight-account"),
         .product(name: "Kten", package: "kten"),
       ],

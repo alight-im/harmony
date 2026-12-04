@@ -29,9 +29,9 @@ let package = Package(
   name: "HarmonyApp",
   platforms: [.iOS("27.0"), .macOS("27.0")],
   products: [
-    // xtool bundles the iOS app from the package's one library product, whose
-    // target holds the `@main` app. `harmony-server build mac` builds the
-    // executable product that SwiftPM makes for the `Harmony` target.
+    // `harmony build ios` links the iOS app's executable from the package's
+    // one library product, whose target holds the `@main` app. `harmony build
+    // mac` builds the executable product SwiftPM makes for the `Harmony` target.
     .library(name: "HarmonyiOS", targets: ["HarmonyAppMain"]),
   ],
   dependencies: [
@@ -79,14 +79,14 @@ let package = Package(
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),
-    // The iOS app's `@main`, which xtool wraps in the app bundle.
+    // The iOS app's `@main`, which `harmony build ios` links into the app.
     .target(
       name: "HarmonyAppMain",
       dependencies: ["HarmonyApp"],
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),
-    // The Mac app's `@main`, which `harmony-server build mac` bundles.
+    // The Mac app's `@main`, which `harmony build mac` bundles.
     .executableTarget(
       name: "Harmony",
       dependencies: ["HarmonyApp"],

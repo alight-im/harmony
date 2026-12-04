@@ -52,8 +52,4 @@ public struct HarmonyWorkspace: Sendable, Equatable {
   }
   /// The app package manifest, absent until the app is a SwiftPM package.
   public var appManifest: URL { app.appending(path: "Package.swift", directoryHint: .notDirectory) }
-  /// xtool's manifest for the app.
-  public var xtoolManifest: URL { app.appending(path: "xtool.yml", directoryHint: .notDirectory) }
-  /// The version keys written before each iOS build; `xtool.yml` names it as `infoPath`.
-  public var versionInfoPlist: URL { app.appending(path: ".build/Version-Info.plist", directoryHint: .notDirectory) }
 }

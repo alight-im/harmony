@@ -12,7 +12,7 @@ extension CloudCommand {
       discussion: """
         Every file is pinned: the base by digest, each --add by SHA-256 (a download must name \
         one). The image needs harmony and harmony-tunnel built for linux/arm64 (swift build \
-        --swift-sdk with the static Linux SDK, -c release), and swiftly, xtool and cairn. It \
+        --swift-sdk with the static Linux SDK, -c release), and swiftly and cairn. It \
         prints the digest to register (`POST v1/compute/images`, kind container) and publish as \
         the harmony-cloud template; it registers nothing itself. ACS_TOKEN is the ACS key used \
         to push.
@@ -40,7 +40,7 @@ extension CloudCommand {
     @Flag(help: "Assemble and check the image without pushing it.")
     var dryRun = false
 
-    static let required = ["harmony", "harmony-tunnel", "swiftly", "xtool", "cairn"]
+    static let required = ["harmony", "harmony-tunnel", "swiftly", "cairn"]
 
     func run() async throws {
       let added = try inputs.map(CloudImageInput.init)

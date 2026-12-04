@@ -1,6 +1,0 @@
-version: 1
-bundleID: im.alight.harmony
-product: HarmonyiOS
-# harmony build ios prepares the versioned metadata before xtool applies entitlements.
-infoPath: .build/Version-Info.plist
-entitlementsPath: HarmonyiOS.entitlements

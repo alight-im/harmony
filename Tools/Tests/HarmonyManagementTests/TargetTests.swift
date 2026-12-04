@@ -17,22 +17,15 @@ struct TargetTests {
     }
   }
 
-  @Test func iosFailsWithoutAppPackageManifestOrXtool() async throws {
+  @Test func iosNeedsOnlyTheAppPackage() async throws {
     try await withTemporaryDirectory { directory in
       let workspace = workspace(in: directory)
-      let ios = IOSTarget(workspace: workspace, environment: [:], console: .silent, path: "")
+      let ios = IOSTarget(workspace: workspace, console: .silent)
       #expect(throws: ToolError.self) { try ios.checkAvailable() }
 
       try FileManager.default.createDirectory(at: workspace.app, withIntermediateDirectories: true)
       try "// package".write(to: workspace.appManifest, atomically: true, encoding: .utf8)
-      #expect(throws: ToolError.self) { try ios.checkAvailable() }
-
-      try "version: 1\n".write(to: workspace.xtoolManifest, atomically: true, encoding: .utf8)
-      #expect(throws: ToolError.programMissing(name: "xtool", hint: IOSTarget.installHint)) {
-        try ios.checkAvailable()
-      }
-      let message = ToolError.programMissing(name: "xtool", hint: IOSTarget.installHint).errorDescription
-      #expect(message?.contains("xtool.sh") == true)
+      try ios.checkAvailable()
     }
   }
 
