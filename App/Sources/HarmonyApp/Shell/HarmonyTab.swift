@@ -22,10 +22,11 @@ enum HarmonyTab: Hashable {
     }
   }
 
-  var systemImage: String {
+  /// The Bot uses its own portrait instead of a system symbol.
+  var systemImage: String? {
     switch self {
     case .home: "house"
-    case .bot: "flower"
+    case .bot: nil
     case .more: "circle.grid.2x2"
     case .pinned(let card): card.symbol
     }

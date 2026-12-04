@@ -196,7 +196,7 @@ struct SidebarLayerView: View {
           navigate(.newConversation)
         }
         if !Platform.isPhone {
-          navButton(title: "Bot", icon: "flower") { navigate(.page(.bot)) }
+          navButton(title: "Bot", image: Face.navigationIcon) { navigate(.page(.bot)) }
         }
         navButton(title: "Work", icon: "chevron.left.forwardslash.chevron.right") {
           model.mode = .work
@@ -204,7 +204,7 @@ struct SidebarLayerView: View {
         }
         navButton(title: "More", icon: "circle.grid.2x2") { navigate(.page(.more)) }
       } else {
-        navButton(title: "Bot", icon: "flower") { navigate(.page(.bot)) }
+        navButton(title: "Bot", image: Face.navigationIcon) { navigate(.page(.bot)) }
         navButton(title: "Projects", icon: "folder") { navigate(.page(.projects)) }
         navButton(title: "Library", icon: "books.vertical") { navigate(.page(.library)) }
         navButton(title: "Apps", icon: "square.grid.2x2") { navigate(.page(.apps)) }
@@ -215,8 +215,12 @@ struct SidebarLayerView: View {
   }
 
   private func navButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
+    navButton(title: title, image: Image(systemName: icon), action: action)
+  }
+
+  private func navButton(title: String, image: Image, action: @escaping () -> Void) -> some View {
     HStack(spacing: 16) {
-      Image(systemName: icon)
+      image
         .font(Platform.isTouchDevice ? .title2.weight(.medium) : .body)
         .frame(width: 27, alignment: .leading)
       Text(title)

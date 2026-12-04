@@ -5,6 +5,20 @@ import Foundation
 struct Face: View {
   var template = false
 
+  #if os(iOS)
+    /// Keep the portrait's silhouette and transparent eyes at tab size.
+    /// The native bar tints the same bitmap in both selection states.
+    static let navigationIcon: Image = {
+      let renderer = ImageRenderer(content: Face(template: true))
+      renderer.proposedSize = ProposedViewSize(width: 22, height: 22)
+      renderer.scale = 3
+      guard let image = renderer.uiImage else { return Image(systemName: "bubble.left.fill") }
+      return Image(uiImage: image).renderingMode(.template)
+    }()
+  #else
+    static let navigationIcon = Image(systemName: "bubble.left.fill")
+  #endif
+
   var body: some View {
     GeometryReader { proxy in
       let side = min(proxy.size.width, proxy.size.height)
