@@ -2,13 +2,19 @@ import AlightUIOutsiderUI
 import SwiftUI
 
 extension View {
-  /// Attenuates the transcript behind the resting glass while keeping its controls crisp.
+  /// Blurs the transcript within the resting glass, below the editor and its controls.
   func composerGlass(radius: CGFloat, resting: Bool) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     return Group {
       if #available(iOS 26, macOS 26, *), Platform.isTouchDevice {
         glassEffect((resting ? Glass.clear : Glass.regular).interactive(), in: shape)
-          .background { shape.fill(Color.alightPage.opacity(resting ? 0.78 : 0)) }
+          .background {
+            if resting {
+              shape.fill(.ultraThinMaterial)
+                .overlay { shape.fill(Color.alightPage.opacity(0.35)) }
+                .allowsHitTesting(false)
+            }
+          }
       } else {
         alightSurface(.glass(interactive: true), in: shape)
       }
