@@ -33,6 +33,13 @@ let package = Package(
     .package(path: "../Plugins/HSR"),
     .package(path: "../../../swift-packages/kten"),
     .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0" ..< "6.0.0"),
+    // The ACS control plane client: harmonyd's secrets in ACS Secrets.
+    .package(path: "../../../swift-packages/acs-external"),
+    // The computer's Alight Account sign-ins in `~/.alight`, shared by every
+    // Alight command-line tool.
+    .package(path: "../../../swift-packages/alight-account"),
+    // A standalone tunnel's settings and its service on each platform.
+    .package(path: "../Tunnel"),
   ],
   targets: [
     // Everything the tool does: settings, process control, builds, bundles,
@@ -46,6 +53,8 @@ let package = Package(
         .product(name: "HSRToolList", package: "hsr"),
         .product(name: "Kten", package: "kten"),
         .product(name: "Crypto", package: "swift-crypto"),
+        .product(name: "ACSSDK", package: "acs-external"),
+        .product(name: "HarmonyTunnelConfiguration", package: "Tunnel"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -60,6 +69,11 @@ let package = Package(
         .product(name: "HarmonyClient", package: "core"),
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "KwiftDBQUIC", package: "kwift-db"),
+        .product(name: "AlightAccountSessions", package: "alight-account"),
+        .product(name: "AlightAccountOutsiderFramework", package: "alight-account"),
+        .product(name: "ACSSDK", package: "acs-external"),
+        .product(name: "HarmonyTunnelConfiguration", package: "Tunnel"),
+        .product(name: "Crypto", package: "swift-crypto"),
       ],
       swiftSettings: languageSettings,
       plugins: errorHandling
@@ -97,7 +111,7 @@ let package = Package(
     ),
     .testTarget(
       name: "HarmonyManagementTests",
-      dependencies: ["HarmonyManagement"],
+      dependencies: ["HarmonyManagement", .product(name: "ACSSDK", package: "acs-external")],
       swiftSettings: languageSettings,
       plugins: errorHandling
     ),

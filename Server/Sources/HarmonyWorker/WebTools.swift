@@ -16,13 +16,20 @@ public struct WebTools: Sendable {
   /// How much text reading pages gives the model, across them.
   static let fetchCharacters = 40_000
 
-  private let key: String
+  private let keys: KeyFallback
   private let transport: any HTTPTransport
 
-  /// Tools that use Parallel's API with `key` (`PARALLEL_API_KEY`).
-  public init(key: String, transport: any HTTPTransport = URLSessionTransport()) {
-    self.key = key
+  /// Tools that use Parallel's API with the keys of ACS secret
+  /// `harmony-parallel-api-key` (`PARALLEL_API_KEY`), as `keys` holds them at
+  /// each request: the newest first, the next when Parallel refuses it.
+  public init(keys: ServerKeys, transport: any HTTPTransport = URLSessionTransport()) {
+    self.keys = KeyFallback(secret: .parallel, keys: keys)
     self.transport = transport
+  }
+
+  /// Tools that use Parallel's API with the one key `key`.
+  public init(key: String, transport: any HTTPTransport = URLSessionTransport()) {
+    self.init(keys: ServerKeys([ServerSecret.parallel.variable: SecretKeys([key])]), transport: transport)
   }
 
   /// The tools a reply on `model` gets; Parallel is told which model reads
@@ -69,11 +76,14 @@ public struct WebTools: Sendable {
     request.httpMethod = "POST"
     request.timeoutInterval = 60
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.setValue(key, forHTTPHeaderField: "x-api-key")
     request.httpBody = try JSONEncoder().encode(body)
     let response: HTTPResponse
     do {
-      response = try await transport.open(request)
+      response = try await keys.open(via: transport) { key in
+        var signed = request
+        signed.setValue(key, forHTTPHeaderField: "x-api-key")
+        return signed
+      }
     } catch {
       return "The web request failed: \(error.localizedDescription)"
     }
