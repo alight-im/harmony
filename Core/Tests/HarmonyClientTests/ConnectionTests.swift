@@ -5,8 +5,8 @@ import Testing
 
 @Suite("Connection")
 struct ConnectionTests {
-  @Test("refused sessions are retried at a steady interval and fresh credentials", .timeLimit(.minutes(1)))
-  func retriesAtFixedIntervals() async throws {
+  @Test("refused sessions are retried after growing, jittered waits and with fresh credentials", .timeLimit(.minutes(1)))
+  func retriesWithBackoff() async throws {
     let clock = RecordingClock()
     // The first three tokens are empty, which the server refuses.
     let harness = try await ClientHarness(token: { $0 <= 3 ? "" : "ada" }, clock: clock)
@@ -16,7 +16,13 @@ struct ConnectionTests {
     }
     let delays = await clock.log.delays
     #expect(delays.count == 3)
-    #expect(delays.allSatisfy { $0 == HarmonyConnection.retryDelay && $0 > .zero })
+    // Each wait is within its attempt's ceiling, and the ceilings grow.
+    var backoff = HarmonyConnection.redial
+    for delay in delays {
+      let ceiling = backoff.ceiling
+      #expect(delay >= ceiling / 2 && delay <= ceiling, "wait \(delay) outside \(ceiling / 2)...\(ceiling)")
+      _ = backoff.next()
+    }
     #expect(await harness.tokens.requests == 4)
   }
 

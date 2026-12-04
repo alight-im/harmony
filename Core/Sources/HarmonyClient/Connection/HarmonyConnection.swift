@@ -7,8 +7,10 @@ import Logging
 /// by a ``SyncTransport``, with typed live queries and mutations on top.
 ///
 /// ``run()`` keeps a session up until its task is cancelled. When a session
-/// ends it asks `credentials` for a fresh token and dials again after a short,
-/// fixed interval. Mount it once, for example in the app's
+/// ends it asks `credentials` for a fresh token and dials again after
+/// ``SyncBackoff``'s jittered wait, which starts over after every session the
+/// server welcomed; the log says why each session ended and when one is back.
+/// Mount it once, for example in the app's
 /// `.task`:
 ///
 /// ```swift
@@ -30,8 +32,10 @@ public actor HarmonyConnection {
   private let transport: any SyncTransport
   private let credentials: Credentials
   private let clock: any Clock<Duration>
-  /// Time between attempts to restore the account or reconnect its replica.
+  /// Time between attempts to restore the account.
   public static let retryDelay: Duration = .seconds(3)
+  /// The waits between attempts to reconnect the replica.
+  public static let redial = SyncBackoff(first: .seconds(1), longest: .seconds(30))
 
   private var state = ConnectionState.idle
   private var stateObservers: [UUID: AsyncStream<ConnectionState>.Continuation] = [:]
@@ -165,27 +169,30 @@ public actor HarmonyConnection {
   // MARK: Sessions
 
   private func keepSessionUp() async {
-    var failures = 0
+    var backoff = Self.redial
     while !Task.isCancelled {
-      setState(.connecting(attempt: failures + 1))
+      setState(.connecting(attempt: backoff.attempts + 1))
       sessionWelcomed = false
       sessionReason = nil
       var reason: String?
       do {
         let token = try await credentials()
         await transport.run(credentials: .text(token)) { [self] event in await handle(event) }
-        failures = sessionWelcomed ? 1 : failures + 1
         reason = sessionReason
       } catch {
-        failures += 1
         // People read the reason in the app: its readable description, with
         // the full error in the log.
         Self.logger.notice("session credentials failed", metadata: ["error": "\(error)"])
         reason = (error as? any LocalizedError)?.errorDescription ?? "Sign-in is unavailable."
       }
       if Task.isCancelled { break }
-      let delay = Self.retryDelay
-      setState(.waiting(attempt: failures, delay: delay, reason: reason))
+      // A session the server welcomed worked: the next attempt is quick.
+      if sessionWelcomed { backoff.reset() }
+      let delay = backoff.next()
+      Self.logger.notice(
+        "session ended; reconnecting",
+        metadata: ["reason": "\(reason ?? "closed")", "attempt": "\(backoff.attempts)", "in": "\(delay)"])
+      setState(.waiting(attempt: backoff.attempts, delay: delay, reason: reason))
       do { try await clock.sleep(for: delay) } catch { break }
     }
   }
@@ -199,6 +206,9 @@ public actor HarmonyConnection {
       // The replica is no longer synced; tell every live query.
       for query in watchers.keys { await publish(query) }
     case .replica(.welcomed):
+      if case .connecting(let attempt) = state, attempt > 1 {
+        Self.logger.notice("session reconnected", metadata: ["attempt": "\(attempt)"])
+      }
       sessionWelcomed = true
       setState(.connected)
     case .replica(.refused(let reason)):

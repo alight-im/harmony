@@ -87,21 +87,44 @@ public struct TunnelAgent: Sendable {
     }
   }
 
-  /// Writes `seen` every ``heartbeat`` so the server knows the computer is
-  /// online.
+  /// Every ``heartbeat``: logs whether the sync link is connected, so a dead
+  /// link shows in the log, and while it is, writes `seen` so the server knows
+  /// the computer is online.
+  private func beat(_ connection: HarmonyConnection, device: String) async {
+    await withDiscardingTaskGroup { group in
+      // Apart from `seen`, whose write waits for the server's answer and so
+      // stalls while the link is down.
+      group.addTask { await report(connection) }
+      group.addTask { await markSeen(connection, device: device) }
+    }
+  }
+
+  /// Logs the connection's state every ``heartbeat``.
+  private func report(_ connection: HarmonyConnection) async {
+    while !Task.isCancelled {
+      let state = await connection.currentState
+      logger.info("heartbeat", metadata: ["connected": "\(state == .connected)", "connection": "\(state)"])
+      do { try await Task.sleep(for: Self.heartbeat) } catch { return }
+    }
+  }
+
+  /// Writes `seen` every ``heartbeat`` while connected; a `seen` written
+  /// offline would only reach the server stale, after the next one.
   /// With it, the declared host tools of the installed Apps this computer
   /// has and lacks (PLUGIN_ARCHITECTURE.md, Required host tools).
-  private func beat(_ connection: HarmonyConnection, device: String) async {
+  private func markSeen(_ connection: HarmonyConnection, device: String) async {
     var declared = DeclaredHostTools()
     while !Task.isCancelled {
-      let report = declared.report(logger: logger)
-      do {
-        try await connection.markTunnelSeen(TunnelSeen(
-          device: device, at: Self.now(), hostTools: report?.found, missingTools: report?.missing))
-      } catch is CancellationError {
-        return
-      } catch {
-        logger.warning("heartbeat failed", metadata: ["error": "\(error)"])
+      if await connection.currentState == .connected {
+        let report = declared.report(logger: logger)
+        do {
+          try await connection.markTunnelSeen(TunnelSeen(
+            device: device, at: Self.now(), hostTools: report?.found, missingTools: report?.missing))
+        } catch is CancellationError {
+          return
+        } catch {
+          logger.warning("heartbeat failed", metadata: ["error": "\(error)"])
+        }
       }
       do { try await Task.sleep(for: Self.heartbeat) } catch { return }
     }
