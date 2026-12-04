@@ -1,5 +1,6 @@
 // swift-tools-version: 6.4
 import PackageDescription
+import Foundation
 
 /// Harmony's release version, the same in every Harmony package. CI
 /// releases it when it names the current release week (RELEASES.md).
@@ -23,6 +24,18 @@ let quicSettings: [SwiftSetting] = languageSettings + [
 /// Fails the build on `try?` and on an empty `catch` (AGENTS.md, Errors).
 /// Every target of every Harmony package uses it.
 let errorHandling: [Target.PluginUsage] = [.plugin(name: "HarmonyErrorHandling", package: "ErrorHandling")]
+
+// Only the native tunnel host uses the SDK. Standalone Harmony checkouts
+// without the SDK have no ACS capability.
+let sdkPath = "../../../swift-packages/acs-external"
+let hasSDK = FileManager.default.fileExists(
+  atPath: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent(sdkPath).appendingPathComponent("Package.swift").path)
+let sdkDependency: [Target.Dependency] = hasSDK ? [
+  .product(name: "ACSSDK", package: "acs-external"),
+  .product(name: "AlightAccountSessions", package: "alight-account"),
+  .product(name: "AlightAccountOutsiderFramework", package: "alight-account"),
+] : []
 
 let package = Package(
   name: "HarmonyApp",
@@ -48,7 +61,7 @@ let package = Package(
     .package(url: "https://github.com/gonzalezreal/swift-markdown-ui", from: "2.4.1"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.12.1"),
     .package(path: "../Tools/ErrorHandling"),
-  ],
+  ] + (hasSDK ? [.package(path: sdkPath)] : []),
   targets: [
     // The views and app logic.
     .target(
@@ -101,7 +114,7 @@ let package = Package(
         .product(name: "KwiftDBQUIC", package: "kwift-db"),
         .product(name: "Logging", package: "swift-log"),
         .product(name: "HarmonyHSR", package: "HSR"),
-      ],
+      ] + sdkDependency,
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),
@@ -126,7 +139,8 @@ let package = Package(
         .product(name: "Logging", package: "swift-log"),
         // ThemeMode, which DeviceSettings exposes and the settings tests use.
         .product(name: "AlightUIOutsiderUI", package: "alight-ui"),
-      ],
+        .product(name: "HarmonyHSR", package: "HSR", condition: .when(platforms: [.macOS])),
+      ] + sdkDependency,
       swiftSettings: quicSettings,
       plugins: errorHandling
     ),

@@ -2,14 +2,10 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
 // interface from it, and the App's plugin shares its types.
 
-/// Typed Alight Cloud Services operations, answered by the ACS App
-/// (`acs`), whose HSR plugin runs the `acs` CLI on the computer. Every
-/// region is its own control plane: each function takes `region:` (a name
-/// from ``HSRACS/regions(on:)`` or a control plane URL; nil for the default
-/// one), while identity (users, keys, policies) is the same in every region.
-/// Each also takes an optional `on:` machine (PLUGIN_ARCHITECTURE.md, Calls
-/// on another machine). Credentials come from the computer: `ACS_ADDRESS`
-/// and `ACS_TOKEN`, or `~/.acs/config.json`.
+/// Typed operations on the ACS SDK of the selected computer. Omit the
+/// region for its default control plane or use a name from HSRACS.regions().
+/// The host supplies the endpoint and authenticates requests. Use the
+/// optional machine argument to run on another computer of the account.
 public enum HSRACS {
   /// The caller's identity on the control plane: who the credentials are.
   public static func whoami(region: String? = nil, on machine: String? = nil) throws -> HSRACSIdentity {
@@ -31,7 +27,7 @@ public enum HSRACS {
   /// Any control-plane call, for what no typed function covers: `method`
   /// (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), `path` such as
   /// `v1/queues` or `v1/iam/audit?limit=20`, and an optional JSON `body`
-  /// (sent on standard input). Answers the response body, JSON as text.
+  /// for the request. Answers the response body, JSON as text.
   public static func call(
     method: String, path: String, body: String? = nil, region: String? = nil, on machine: String? = nil
   ) throws -> String {
@@ -50,7 +46,7 @@ public enum HSRACS {
     public init() {}
   }
 
-  /// Applies a declarative spec from the Work folder (`acs apply -f`): a
+  /// Applies a declarative spec from the Work folder: a
   /// `{"resources": [...]}` file whose resources are created in order,
   /// `${kind.name}` resolving to earlier ids; existing names are skipped
   /// (or updated with `"update": true`). Run it with

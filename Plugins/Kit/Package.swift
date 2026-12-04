@@ -162,8 +162,7 @@ let package = Package(
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),
-    // Alight Cloud Services and AWS: their HSR plugins run the `acs` and
-    // `aws` CLIs; the operations and parsing live in HSR's HSRCloudPlugins.
+    // ACS uses the native SDK capability and AWS uses its CLI adapter.
     .executableTarget(
       name: "ACSHSR",
       dependencies: [.product(name: "HarmonyHSR", package: "HSR"), .product(name: "HSRCloudPlugins", package: "HSR")],

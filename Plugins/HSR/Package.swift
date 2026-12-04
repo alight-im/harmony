@@ -85,10 +85,8 @@ let package = Package(
       ],
       plugins: errorHandling
     ),
-    // The ACS and AWS Apps' HSR plugins' logic: `acs` and `aws` argument
-    // arrays and the parsing of their output into the `HSRACS` and `HSRAWS`
-    // records. It lives here rather than in the Kit so its tests need no
-    // Kios (PLUGIN_ARCHITECTURE.md, Harmony's Apps).
+    // The ACS SDK capability and the AWS CLI adapter share script records
+    // with the runtime. Neither requires KiOS to run its plugin tests.
     .target(name: "HSRCloudPlugins", dependencies: ["HarmonyHSR", "HSRAWSCatalog"], plugins: errorHandling),
     // The Cairn, GitHub and Git Apps' code review adapters (docs/REVIEW.md,
     // Adapters): their command lines' arguments and the reading of their

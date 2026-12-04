@@ -12,12 +12,27 @@ struct HSRConnectionBridge: Sendable {
   /// The conversation the script works for: whose sub-agents `HSR.agents`
   /// reaches; nil for a call that has none.
   var conversation: String? = nil
+  let workFolder: URL
+  let hasFolder: Bool
 
   func call(appID: String, operation: String, payload: Data) throws -> Data {
     let reply = HSRBlockingReply()
     let conversation = conversation
     let task = Task.detached { [connection] in
       do {
+        #if canImport(ACSSDK)
+          if appID == "acs", operation.hasPrefix("acs.") {
+            if !hasFolder && ["acs.files.upload", "acs.files.download", "acs.apply"].contains(operation) {
+              throw HSRCapabilityError.processNotAllowed
+            }
+            guard let standing = try await connection.account().first(where: { $0.isSynced }),
+                  let owner = standing.value.owner else { throw HSRCapabilityError.pluginUnavailable("acs") }
+            try Task.checkCancellation()
+            let host = try ACSOperations(workFolder: workFolder, owner: owner)
+            reply.complete(.success(try await host.perform(operation, payload: payload)))
+            return
+          }
+        #endif
         if HSRSchedulerOperations.handles(operation) {
           reply.complete(.success(try await HSRSchedulerOperations(connection: connection, appID: appID)
             .perform(operation, payload: payload)))

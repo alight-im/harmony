@@ -305,7 +305,8 @@ struct TunnelCallRunner: Sendable {
   ) -> HSRCapabilityRouter {
     let conversation = conversation
     let bridge = HSRConnectionBridge(
-      connection: connection, timeoutSeconds: timeout, cancellation: cancellation, conversation: conversation)
+      connection: connection, timeoutSeconds: timeout, cancellation: cancellation, conversation: conversation,
+      workFolder: folder, hasFolder: hasFolder)
     var relay: (@Sendable (String, Data) throws -> Data)?
     if forwards {
       relay = { target, request in

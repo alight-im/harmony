@@ -2,14 +2,9 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
 // interface from it, and the App's plugin shares its types.
 
-/// The arguments of a ACS call, shared by the script API and the ACS App's
-/// HSR plugin, which turns them into a `acs` invocation. Credentials are
-/// never here: `acs` reads `ACS_ADDRESS` and `ACS_TOKEN` from the computer's
-/// environment (or `~/.acs/config.json`), and bodies that may hold secrets
-/// reach it on standard input, never in its argument list.
+/// One request to the host's ACS SDK. Authentication stays on the host.
 public struct HSRACSRequest: Codable, Sendable, Equatable {
-  /// The region to act in: a region name from `HSRACS.regions()` or a
-  /// control plane URL; nil for the default control plane.
+  /// An advertised region name, or nil for the host's control plane.
   public var region: String?
   /// The resource the call acts on.
   public var id: String?
@@ -41,7 +36,7 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var code: String?
   /// A version: a number or an alias name.
   public var version: String?
-  /// An invocation payload, sent on standard input.
+  /// An invocation payload.
   public var payload: String?
   /// How long a synchronous invocation waits.
   public var waitSeconds: Int?
@@ -51,6 +46,10 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var limit: Int?
   /// Results to skip.
   public var offset: Int?
+  /// Resume a log stream after this event sequence.
+  public var after: Int?
+  /// Fleet machines explicitly selected for a release.
+  public var machines: [String]?
   /// A log group.
   public var group: String?
   /// A log stream.
@@ -67,7 +66,7 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var localPath: String?
   /// A share link's lifetime in seconds.
   public var ttlSeconds: Int?
-  /// A secret's value, sent on standard input.
+  /// A secret's value.
   public var value: String?
   /// A DNS zone.
   public var zone: String?
@@ -79,13 +78,13 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var principal: String?
   /// An audit action filter.
   public var action: String?
-  /// Plan only, without changing anything (`acs apply --dry-run`).
+  /// Plan only, without changing anything.
   public var dryRun: Bool?
-  /// Delete what the spec does not declare (`acs apply --prune`).
+  /// Delete what the spec does not declare.
   public var prune: Bool?
   /// An HTTP method, for `call`.
   public var method: String?
-  /// A JSON body, for `call`; sent on standard input.
+  /// A JSON body, for `call`.
   public var body: String?
 
   /// A request with only the fields a call needs.
@@ -98,7 +97,7 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     tail: Int? = nil, filter: String? = nil, vault: String? = nil, path: String? = nil, localPath: String? = nil,
     ttlSeconds: Int? = nil, value: String? = nil, zone: String? = nil, recordType: String? = nil, ttl: Int? = nil,
     principal: String? = nil, action: String? = nil, dryRun: Bool? = nil, prune: Bool? = nil,
-    method: String? = nil, body: String? = nil
+    method: String? = nil, body: String? = nil, after: Int? = nil, machines: [String]? = nil
   ) {
     self.region = region
     self.id = id
@@ -121,6 +120,8 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     self.function = function
     self.limit = limit
     self.offset = offset
+    self.after = after
+    self.machines = machines
     self.group = group
     self.stream = stream
     self.tail = tail

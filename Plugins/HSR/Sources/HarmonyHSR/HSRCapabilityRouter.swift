@@ -116,8 +116,15 @@ public struct HSRCapabilityRouter: Sendable {
         let installed = try installedApps ?? HSRInstalledApps.interfaces(in: pluginDirectories)
         return try JSONEncoder().encode(HSRHostResponse.success(HSRHostTools.statuses(of: installed, app: app)))
       }
+      if request.plugin == "HSR", request.operation.hasPrefix("acs.") {
+        // Only the installed ACS plugin gets this capability. The app ID
+        // in a script's payload is never proof of which plugin called us.
+        guard app == "acs", let appData else { throw HSRCapabilityError.pluginUnavailable("acs") }
+        let value = try appData("acs", request.operation, request.payload)
+        return try JSONEncoder().encode(HSRHostResponse.success(value))
+      }
       if request.plugin == "HSR", request.operation == "process.run" {
-        guard let app else { throw HSRCapabilityError.processNotAllowed }
+        guard let app, app != "acs" else { throw HSRCapabilityError.processNotAllowed }
         let process = try JSONDecoder().decode(HSRProcessRequest.self, from: request.payload)
         return try JSONEncoder().encode(HSRHostResponse.success(run(process, for: app)))
       }
@@ -339,7 +346,6 @@ public struct HSRCapabilityRouter: Sendable {
   /// passes a credential and none ever shows in a process's arguments.
   /// Every other App's processes get only the safe environment.
   private static let inheritedCredentials: [String: [String]] = [
-    "acs": [HSRACSCommandLine.addressVariable, HSRACSCommandLine.tokenVariable],
     "aws": [
       "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
       "AWS_SESSION_TOKEN", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "AWS_CA_BUNDLE",

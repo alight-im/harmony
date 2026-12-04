@@ -1,0 +1,34 @@
+extension HSRACS {
+  /// Regional service, certificate and maintenance health.
+  public static func health(region: String? = nil, on machine: String? = nil) throws -> HSRACSHealth {
+    try call("health", HSRACSRequest(region: region), on: machine)
+  }
+
+  /// Desired component releases, including any explicit machine selection.
+  public static func rollouts(region: String? = nil, on machine: String? = nil) throws -> [HSRACSRollout] {
+    try call("rollouts", HSRACSRequest(region: region), on: machine)
+  }
+
+  /// The latest progress of a single machine for a component.
+  public static func rolloutReport(
+    component: String, machine: String, region: String? = nil, on host: String? = nil
+  ) throws -> HSRACSReport {
+    try call("rollouts.report", HSRACSRequest(region: region, id: machine, name: component), on: host)
+  }
+
+  /// Sets a component release for an explicit, nonempty machine list.
+  public static func deploy(
+    release: String, component: String, machines: [String], region: String? = nil, on host: String? = nil
+  ) throws -> HSRACSRollout {
+    try call("rollouts.deploy", HSRACSRequest(region: region, name: component, version: release, machines: machines), on: host)
+  }
+
+  /// Reads a bounded page of group/stream events. Pass the previous
+  /// page's next cursor as after to continue without repeating events.
+  public static func logPage(
+    _ stream: String, after: Int? = nil, limit: Int = 20, filter: String? = nil,
+    region: String? = nil, on machine: String? = nil
+  ) throws -> HSRACSLogPage {
+    try call("logs.page", HSRACSRequest(region: region, limit: limit, stream: stream, filter: filter, after: after), on: machine)
+  }
+}

@@ -5,111 +5,78 @@ import Testing
 
 @Suite("ACS plugin")
 struct ACSPluginTests {
-  @Test func listsInstancesFilteredByState() throws {
-    let host = RecordingHost { _ in try CloudPluginFixtures.output("acs-call-instances.txt") }
-    let data = try ACSPlugin.handle(
-      "instances.list", payload: try CloudPluginFixtures.payload(HSRACSRequest(state: "running")), run: host.run)
+  private func body(_ fixture: String) throws -> Data {
+    Data(try CloudPluginFixtures.text("acs-call-\(fixture).txt").utf8)
+  }
+
+  @Test func listsInstancesInTheRequestedRegionAndState() throws {
+    let request = HSRACSRequest(region: "us-west-2", state: "running")
+    let data = try ACSPlugin.handle("instances.list", payload: try JSONEncoder().encode(request)) { operation, input in
+      #expect(operation == "raw")
+      #expect(input.method == "GET" && input.path == "v1/compute/instances")
+      #expect(input.region == request.region)
+      return try body("instances")
+    }
     let instances = try JSONDecoder().decode([HSRACSInstance].self, from: data)
     #expect(instances.map(\.id) == ["i-9f2c"])
     #expect(instances.first?.size == HSRACSCapacity(cpus: 2, memoryMib: 2048, storageGib: 20))
     #expect(instances.first?.tags == ["team": "web"])
-    #expect(host.commands.map(\.arguments) == [["call", "GET", "v1/compute/instances"]])
-    #expect(host.commands.first?.environment == [:])
-  }
-
-  @Test func aRegionNameRunsAgainstThatRegionsControlPlane() throws {
-    let host = RecordingHost { command in
-      command.arguments == ["call", "GET", "v1/system/regions"]
-        ? try CloudPluginFixtures.output("acs-call-regions.txt")
-        : try CloudPluginFixtures.output("acs-call-instances.txt")
+    let catalog = try ACSPlugin.handle("regions", payload: try JSONEncoder().encode(HSRACSRequest())) { _, input in
+      #expect(input.region == nil)
+      return try body("regions")
     }
-    _ = try ACSPlugin.handle(
-      "instances.list", payload: try CloudPluginFixtures.payload(HSRACSRequest(region: "us-west-2")), run: host.run)
-    #expect(host.commands.count == 2)
-    #expect(host.commands.first?.environment == [:])
-    #expect(host.commands.last?.environment == ["ACS_ADDRESS": "https://[fd7a:115c:a1e0::2]:8090"])
+    #expect(try JSONDecoder().decode([HSRACSRegion].self, from: catalog).contains { $0.name == request.region })
   }
 
-  @Test func anUnknownRegionNamesTheKnownOnes() throws {
-    let host = RecordingHost { _ in try CloudPluginFixtures.output("acs-call-regions.txt") }
-    #expect(throws: CloudCommandError.unknownRegion("eu-west-9", known: ["us-east-1", "us-west-2"])) {
-      try ACSPlugin.handle(
-        "regions", payload: try CloudPluginFixtures.payload(HSRACSRequest(region: "eu-west-9")), run: host.run)
+  @Test func aSecretVersionTravelsOnlyInTheBody() throws {
+    let value = UUID().uuidString
+    let request = HSRACSRequest(project: "prj_web", name: "db-pw", value: value)
+    let data = try ACSPlugin.handle("secrets.put", payload: try JSONEncoder().encode(request)) { _, input in
+      if input.method == "GET" { return try body("secrets") }
+      #expect(input.method == "POST" && input.path == "v1/secrets/sec_41/versions")
+      let bytes = Data(try #require(input.body).utf8)
+      #expect(try JSONDecoder().decode([String: String].self, from: bytes)["value"] == value)
+      return Data(#"{"id":"sec_41","name":"db-pw","versions":[{"version":1},{"version":2}]}"#.utf8)
     }
+    #expect(try JSONDecoder().decode(HSRACSSecret.self, from: data).versions?.count == 2)
   }
 
-  @Test func putSecretAddsAVersionWithTheValueOnStandardInput() throws {
-    let host = RecordingHost { command in
-      command.arguments.contains("-")
-        ? HSRCommandResult(exitCode: 0, output: "status 201\n{\"id\":\"sec_41\",\"name\":\"db-pw\",\"versions\":[{\"version\":1},{\"version\":2}]}\n")
-        : try CloudPluginFixtures.output("acs-call-secrets.txt")
+  @Test func invokeWaitsForTheResultAndSendsThePayload() throws {
+    let request = HSRACSRequest(id: "fn_resize", version: "3", payload: #"{"w":64}"#, waitSeconds: 10)
+    let data = try ACSPlugin.handle("functions.invoke", payload: try JSONEncoder().encode(request)) { _, input in
+      #expect(input.method == "POST" && input.body == request.payload)
+      #expect(input.path == "v1/workers/functions/fn_resize/invoke?sync=true&wait=10&version=3")
+      return try body("invocation")
     }
-    let data = try ACSPlugin.handle(
-      "secrets.put",
-      payload: try CloudPluginFixtures.payload(HSRACSRequest(project: "prj_web", name: "db-pw", value: "hunter2")),
-      run: host.run)
-    let secret = try JSONDecoder().decode(HSRACSSecret.self, from: data)
-    #expect(secret.versions?.count == 2)
-    let write = try #require(host.commands.last)
-    #expect(write.arguments == ["call", "POST", "v1/secrets/sec_41/versions", "-"])
-    #expect(!write.arguments.joined().contains("hunter2"))
-    #expect(String(decoding: try #require(write.input), as: UTF8.self) == #"{"value":"hunter2"}"#)
-  }
-
-  @Test func invokeWaitsForTheResultAndSendsThePayloadOnInput() throws {
-    let host = RecordingHost { _ in try CloudPluginFixtures.output("acs-call-invocation.txt") }
-    let data = try ACSPlugin.handle(
-      "functions.invoke",
-      payload: try CloudPluginFixtures.payload(HSRACSRequest(id: "fn_resize", version: "3", payload: #"{"w":64}"#, waitSeconds: 10)),
-      run: host.run)
     let invocation = try JSONDecoder().decode(HSRACSInvocation.self, from: data)
     #expect(invocation.state == "completed")
     #expect(invocation.result == #"{"ok":true}"#)
-    #expect(host.commands.first?.arguments == ["call", "POST", "v1/workers/functions/fn_resize/invoke?sync=true&wait=10&version=3", "-"])
-    #expect(host.commands.first?.input == Data(#"{"w":64}"#.utf8))
   }
 
-  @Test func readsShareLinksDownloadsAndStatus() throws {
-    let host = RecordingHost { command in
-      switch command.arguments.first {
-      case "share": HSRCommandResult(exitCode: 0, output: "https://acs.test/v1/storage/shared/abc.sig  (expires 2026-11-28 13:00:00 +0000)\n")
-      case "download": HSRCommandResult(exitCode: 0, output: "wrote 1234 bytes to out/report.pdf\n")
-      default: HSRCommandResult(exitCode: 1, output: "error: transport failure\n")
+  @Test func refusesUntrustedRegionsAndEscapingPathsBeforeCallingTheHost() throws {
+    for input in [
+      HSRACSRequest(region: "https://untrusted.example", vault: "v", path: "a", localPath: "local"),
+      HSRACSRequest(vault: "v", path: "a", localPath: "../private"),
+    ] {
+      let payload = try JSONEncoder().encode(input)
+      #expect(throws: CloudCommandError.self) {
+        try ACSPlugin.handle("files.upload", payload: payload) { _, _ in
+          Issue.record("Invalid transfer reached the host")
+          return Data()
+        }
       }
     }
-    let link = try JSONDecoder().decode(
-      HSRACSShareLink.self,
-      from: try ACSPlugin.handle(
-        "files.share", payload: try CloudPluginFixtures.payload(HSRACSRequest(vault: "v-1", path: "pub/report.pdf", ttlSeconds: 600)),
-        run: host.run))
-    #expect(link == HSRACSShareLink(url: "https://acs.test/v1/storage/shared/abc.sig", expires: "2026-11-28 13:00:00 +0000"))
-    #expect(host.commands.last?.arguments == ["share", "v-1", "pub/report.pdf", "--ttl", "600"])
-    let download = try JSONDecoder().decode(
-      HSRACSDownload.self,
-      from: try ACSPlugin.handle(
-        "files.download",
-        payload: try CloudPluginFixtures.payload(HSRACSRequest(vault: "v-1", path: "pub/report.pdf", localPath: "out/report.pdf")),
-        run: host.run))
-    #expect(download == HSRACSDownload(path: "out/report.pdf", bytes: 1234))
-    let status = try JSONDecoder().decode(
-      HSRACSStatus.self, from: try ACSPlugin.handle("status", payload: try CloudPluginFixtures.payload(HSRACSRequest()), run: host.run))
-    #expect(!status.healthy)
-    #expect(status.configuration.contains("transport"))
   }
 
-  @Test func refusesPathsOutsideTheWorkFolderAndAFailureCarriesTheCLIsWords() throws {
-    let host = RecordingHost { _ in HSRCommandResult(exitCode: 1, output: "error: 403 forbidden: compute:StopInstances\n") }
-    #expect(throws: CloudCommandError.self) {
-      try ACSPlugin.handle(
-        "files.upload", payload: try CloudPluginFixtures.payload(HSRACSRequest(vault: "v-1", path: "a", localPath: "../secrets")),
-        run: host.run)
-    }
-    #expect(host.commands.isEmpty)
-    do {
-      _ = try ACSPlugin.handle("instances.stop", payload: try CloudPluginFixtures.payload(HSRACSRequest(id: "i-9f2c")), run: host.run)
-      Issue.record("stopping should have failed")
-    } catch let error as CloudCommandError {
-      #expect(error.errorDescription?.contains("compute:StopInstances") == true)
+  @Test func passesCursorAndPropagatesHostRefusals() throws {
+    let request = HSRACSRequest(limit: 4, stream: "instances/app", after: 26)
+    let payload = try JSONEncoder().encode(request)
+    let error = CloudCommandError.unknownRegion("unknown", known: ["east"])
+    #expect(throws: error) {
+      try ACSPlugin.handle("logs.page", payload: payload) { operation, input in
+        #expect(operation == "logs.page" && input == request)
+        throw error
+      }
     }
   }
 }

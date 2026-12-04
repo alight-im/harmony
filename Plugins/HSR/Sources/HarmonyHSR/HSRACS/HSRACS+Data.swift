@@ -22,8 +22,8 @@ extension HSRACS {
   }
 
   /// Stores `value` as the secret `name`: a new version when the project
-  /// already has a secret of that name, else a new secret. The value goes
-  /// to `acs` on standard input, never in its arguments, and is not answered.
+  /// already has a secret of that name, else a new secret. The host sends
+  /// the value in the request body and returns the secret metadata.
   public static func putSecret(
     name: String, value: String, project: String? = nil, region: String? = nil, on machine: String? = nil
   ) throws -> HSRACSSecret {

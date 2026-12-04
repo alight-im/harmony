@@ -7,7 +7,7 @@
 public struct HSRACSShareLink: Codable, Sendable, Equatable {
   /// The link; anyone holding it can read the file until it expires.
   public var url: String
-  /// When it expires, as `acs` prints it.
+  /// Expiry time in ISO 8601.
   public var expires: String
 
   /// A ShareLink from its parts.

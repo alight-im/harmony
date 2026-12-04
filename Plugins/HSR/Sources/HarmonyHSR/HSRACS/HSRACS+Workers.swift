@@ -75,7 +75,7 @@ extension HSRACS {
   /// `waitSeconds` for it to finish; the answer is still `queued` or
   /// `running` when the wait lapses:
   /// `invokeFunction("resize", payload: json, HSRACS.InvokeFunction().waitSeconds(120))`.
-  /// The payload goes on standard input, never in the process's arguments.
+  /// The host sends the payload as the invocation body.
   public static func invokeFunction(
     _ id: String, payload: String = "", _ options: InvokeFunction = InvokeFunction(), on machine: String? = nil
   ) throws -> HSRACSInvocation {

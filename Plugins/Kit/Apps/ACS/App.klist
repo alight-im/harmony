@@ -13,6 +13,11 @@
     <array key="CoreTools">
         <string>HSRACS.whoami</string>
         <string>HSRACS.regions</string>
+        <string>HSRACS.health</string>
+        <string>HSRACS.certificates</string>
+        <string>HSRACS.rollouts</string>
+        <string>HSRACS.rolloutReport</string>
+        <string>HSRACS.logPage</string>
         <string>HSRACS.instances</string>
         <string>HSRACS.launchInstance</string>
         <string>HSRACS.functions</string>

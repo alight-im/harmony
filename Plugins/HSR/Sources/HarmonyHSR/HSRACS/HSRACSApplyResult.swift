@@ -2,7 +2,7 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
 // interface from it, and the App's plugin shares its types.
 
-/// What `acs apply` did, one line per resource (`+` created, `=` exists, `~` updated, `-`
+/// The SDK’s declarative apply report, one line per resource (`+` created, `=` exists, `~` updated, `-`
 /// pruned, `!` failed).
 public struct HSRACSApplyResult: Codable, Sendable, Equatable {
   /// Whether every resource applied.

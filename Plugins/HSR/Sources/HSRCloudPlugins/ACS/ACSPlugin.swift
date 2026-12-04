@@ -1,17 +1,15 @@
 import Foundation
 import HarmonyHSR
 
-/// The ACS App's HSR plugin (PLUGIN_ARCHITECTURE.md, Harmony's Apps): turns
-/// each `HSRACS` operation into `acs` CLI processes and their output into
-/// the typed values the script decodes. `run` runs one process on the host;
-/// the plugin passes `HSRProcess.run`, tests a stub with recorded output.
+/// Translates the ACS script API into requests to the trusted host SDK.
+/// Credentials and the control-plane origin never cross this interface.
 public enum ACSPlugin {
-  /// Answers `operation` for the `HSRACSRequest` in `payload`, as JSON.
+  /// Returns a typed result encoded for HSR's host ABI.
   public static func handle(
-    _ operation: String, payload: Data, run: @escaping (CloudCommand) throws -> HSRCommandResult
+    _ operation: String, payload: Data, send: @escaping (String, HSRACSRequest) throws -> Data
   ) throws -> Data {
     let request = try JSONDecoder().decode(HSRACSRequest.self, from: payload)
-    var acs = ACSSession(region: request.region, run: run)
+    let acs = try ACSSession(region: request.region, send: send)
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
     func answer<Value: Encodable>(_ value: Value) throws -> Data { try encoder.encode(value) }
@@ -19,10 +17,15 @@ public enum ACSPlugin {
 
     switch operation {
     case "whoami": return try answer(acs.decode(HSRACSIdentity.self, "GET", "v1/iam/whoami"))
-    case "status": return try answer(status(&acs))
+    case "status", "health", "rollouts", "logs.page", "rollouts.report", "rollouts.deploy",
+         "certificates.list", "certificates.get", "certificates.register", "certificates.verify",
+         "certificates.issue", "certificates.wildcard", "certificates.renew", "certificates.enable", "certificates.pause":
+      return try send(operation, request)
     case "regions": return try answer(acs.items(HSRACSRegion.self, "v1/system/regions"))
-    case "call": return try answer(rawCall(request, &acs))
-    case "apply": return try answer(apply(request, &acs))
+    case "call": return try answer(rawCall(request, acs))
+    case "apply":
+      _ = try CloudArgument.workPath(request.localPath, "spec path")
+      return try send(operation, request)
 
     case "instances.list":
       let instances = try acs.items(HSRACSInstance.self, "v1/compute/instances")
@@ -38,8 +41,7 @@ public enum ACSPlugin {
       _ = try acs.call("DELETE", "v1/compute/instances/\(instance)")
       return try answer(HSRACSDeleted(id: instance))
     case "instances.console":
-      let text = try acs.output(["console", try id()])
-      return try answer(text.hasSuffix("\n") ? String(text.dropLast()) : text)
+      return try answer(acs.call("GET", "v1/compute/instances/\(id())/console"))
     case "hosts.list": return try answer(acs.items(HSRACSHost.self, "v1/compute/hosts"))
 
     case "functions.list":
@@ -83,16 +85,15 @@ public enum ACSPlugin {
       let vault = try CloudArgument.name(request.vault, "vault")
       let path = try CloudArgument.urlPath(request.path, "path", allowEmpty: true)
       return try answer(acs.items(HSRACSFileEntry.self, "v1/storage/vaults/\(vault)/files?path=\(CloudArgument.query(path))"))
-    case "files.upload":
+    case "files.upload", "files.download", "files.share":
+      _ = try CloudArgument.name(request.vault, "vault")
+      _ = try CloudArgument.urlPath(request.path, "path")
+      if operation != "files.share" { _ = try CloudArgument.workPath(request.localPath, "local path") }
+      return try send(operation, request)
+    case "files.read":
       let vault = try CloudArgument.name(request.vault, "vault")
       let path = try CloudArgument.urlPath(request.path, "path")
-      let text = try acs.output(["upload", vault, path, try CloudArgument.workPath(request.localPath, "local path")])
-      return try answer(ACSOutput.decode(HSRACSFile.self, from: text, command: "upload \(vault) \(path)"))
-    case "files.download": return try answer(download(request, &acs))
-    case "files.read":
-      let text = try acs.output(["cat", try CloudArgument.name(request.vault, "vault"), try CloudArgument.urlPath(request.path, "path")])
-      return try answer(text.hasSuffix("\n") ? String(text.dropLast()) : text)
-    case "files.share": return try answer(share(request, &acs))
+      return try answer(acs.call("GET", "v1/storage/vaults/\(vault)/files/\(path)"))
 
     case "databases.list":
       return try answer(acs.items(HSRACSDatabase.self, "v1/db/clusters").filter {
@@ -103,10 +104,9 @@ public enum ACSPlugin {
       return try answer(acs.items(HSRACSSecret.self, "v1/secrets").filter {
         request.project == nil || $0.project == request.project
       })
-    case "secrets.put": return try answer(putSecret(request, &acs))
+    case "secrets.put": return try answer(putSecret(request, acs))
     case "secrets.reveal":
-      let text = try acs.output(["unseal", try id()])
-      return try answer(text.hasSuffix("\n") ? String(text.dropLast()) : text)
+      return try answer(acs.call("GET", "v1/secrets/\(id())/value"))
 
     case "dns.zones": return try answer(acs.items(HSRACSZone.self, "v1/dns/zones"))
     case "dns.records":
@@ -144,20 +144,7 @@ public enum ACSPlugin {
     }
   }
 
-  /// `acs status`: `health <code>` and the advertised configuration. An
-  /// unreachable or unhealthy control plane is an answer, not an error.
-  private static func status(_ acs: inout ACSSession) throws -> HSRACSStatus {
-    do {
-      let text = try acs.output(["status"])
-      let lines = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-      let healthy = lines.first.map { $0.trimmingCharacters(in: .whitespaces) == "health 200" } ?? false
-      return HSRACSStatus(healthy: healthy, configuration: lines.count > 1 ? String(lines[1]).trimmingCharacters(in: .whitespacesAndNewlines) : "")
-    } catch CloudCommandError.failed(_, _, _, let output) {
-      return HSRACSStatus(healthy: false, configuration: output.trimmingCharacters(in: .whitespacesAndNewlines))
-    }
-  }
-
-  private static func rawCall(_ request: HSRACSRequest, _ acs: inout ACSSession) throws -> String {
+  private static func rawCall(_ request: HSRACSRequest, _ acs: ACSSession) throws -> String {
     let method = try CloudArgument.plain(request.method, "method").uppercased()
     guard ["GET", "POST", "PUT", "PATCH", "DELETE"].contains(method) else {
       throw CloudCommandError.invalidArgument(name: "method", value: method, reason: "use GET, POST, PUT, PATCH or DELETE")
@@ -169,18 +156,6 @@ public enum ACSPlugin {
       throw CloudCommandError.invalidArgument(name: "path", value: target, reason: "percent-encode spaces")
     }
     return try acs.call(method, target, body: request.body.map { Data($0.utf8) })
-  }
-
-  private static func apply(_ request: HSRACSRequest, _ acs: inout ACSSession) throws -> HSRACSApplyResult {
-    var arguments = ["apply", "-f", try CloudArgument.workPath(request.localPath, "spec path")]
-    if request.dryRun == true { arguments.append("--dry-run") }
-    if request.prune == true { arguments.append("--prune") }
-    do {
-      return HSRACSApplyResult(succeeded: true, lines: ACSOutput.lines(try acs.output(arguments)))
-    } catch CloudCommandError.failed(_, _, 1, let output) {
-      // Exit 1 is a finished apply with failed resources; 2 is a usage error.
-      return HSRACSApplyResult(succeeded: false, lines: ACSOutput.lines(output))
-    }
   }
 
   private static func launchBody(_ request: HSRACSRequest) throws -> [String: Any] {
@@ -198,35 +173,7 @@ public enum ACSPlugin {
     return body
   }
 
-  /// `acs download` prints `wrote <n> bytes to <file>`.
-  private static func download(_ request: HSRACSRequest, _ acs: inout ACSSession) throws -> HSRACSDownload {
-    let local = try CloudArgument.workPath(request.localPath, "local path")
-    let text = try acs.output([
-      "download", try CloudArgument.name(request.vault, "vault"), try CloudArgument.urlPath(request.path, "path"), local,
-    ])
-    let words = text.split(separator: " ")
-    guard words.count >= 3, words[0] == "wrote", let bytes = Int(words[1]) else {
-      throw CloudCommandError.unexpectedOutput(tool: HSRACSCommandLine.executable, command: "download", reason: "\"\(text.prefix(200))\"")
-    }
-    return HSRACSDownload(path: local, bytes: bytes)
-  }
-
-  /// `acs share` prints `<url>  (expires <date>)`.
-  private static func share(_ request: HSRACSRequest, _ acs: inout ACSSession) throws -> HSRACSShareLink {
-    let ttl = max(60, min(request.ttlSeconds ?? 3600, 7 * 24 * 3600))
-    let text = try acs.output([
-      "share", try CloudArgument.name(request.vault, "vault"), try CloudArgument.urlPath(request.path, "path"),
-      "--ttl", String(ttl),
-    ]).trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let gap = text.range(of: "  (expires "), text.hasSuffix(")") else {
-      throw CloudCommandError.unexpectedOutput(tool: HSRACSCommandLine.executable, command: "share", reason: "\"\(text.prefix(200))\"")
-    }
-    return HSRACSShareLink(url: String(text[..<gap.lowerBound]), expires: String(text[gap.upperBound...].dropLast()))
-  }
-
-  /// A new version of the project's secret `name`, or a new secret. The
-  /// value rides in the body, on standard input.
-  private static func putSecret(_ request: HSRACSRequest, _ acs: inout ACSSession) throws -> HSRACSSecret {
+  private static func putSecret(_ request: HSRACSRequest, _ acs: ACSSession) throws -> HSRACSSecret {
     let name = try CloudArgument.plain(request.name, "name")
     guard let value = request.value else { throw CloudCommandError.missingArgument("a value") }
     let existing = try acs.items(HSRACSSecret.self, "v1/secrets").first {
