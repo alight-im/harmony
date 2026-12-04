@@ -72,8 +72,11 @@ enum MessageSearch {
     } else {
       conditions.append(.equals("term", .text(word)))
     }
-    return try await rows.all(
-      SearchTermRecord.self, where: conditions, orderedBy: [Order(column: "position")], limit: perTerm)
+    // Read a bounded term page in primary-key order. Exact matches come
+    // first, then completions. Rank only this page by message recency.
+    let order = prefix ? [Order(column: "term"), Order(column: "position")] : [Order(column: "position")]
+    let page = try await rows.all(SearchTermRecord.self, where: conditions, orderedBy: order, limit: perTerm)
+    return prefix ? page.sorted { $0.position < $1.position } : page
   }
 
   /// The double-quoted parts of `text`, folded, for exact matching.

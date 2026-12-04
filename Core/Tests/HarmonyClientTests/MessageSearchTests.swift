@@ -19,7 +19,7 @@ struct MessageSearchTests {
           command: "k1", conversation: "c1", newConversation: NewConversation(project: "p1", title: "Trip"),
           message: "m1", parent: nil, text: "Où dormir à Kyōto en décembre ?", at: ClientHarness.at))
       try await harness.finishReply(
-        message: "m2", parent: "m1", text: "Stay near Gion for the old streets of Kyoto.", at: ClientHarness.at + 1)
+        message: "m2", parent: "m1", text: "Stay near Gion for the old streets of Kyoto. Anthropic.", at: ClientHarness.at + 1)
 
       // Every word, in any case and without accents.
       let both = try await firstValue(of: connection.search("kyoto decembre").values) { !$0.hits.isEmpty }
@@ -29,6 +29,11 @@ struct MessageSearchTests {
       // The last word may be the start of one; newest first.
       let started = try await firstValue(of: connection.search("kyo").values) { $0.hits.count == 2 }
       #expect(started.hits.map(\.message) == ["m2", "m1"])
+
+      for text in ["Anthropic", "anthrop", "\"Anthropic\""] {
+        let matches = try await firstValue(of: connection.search(text).values) { !$0.hits.isEmpty }
+        #expect(matches.hits.map(\.message) == ["m2"])
+      }
 
       // Quoted text must appear as written.
       let phrase = try await firstValue(of: connection.search("\"old streets\"").values) { !$0.hits.isEmpty }
