@@ -11,7 +11,6 @@ struct Transcript: View {
   let topInset: CGFloat
   let reply: (ChatMessage) -> Void
   @State private var following = true
-  @State private var retry = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -40,16 +39,6 @@ struct Transcript: View {
               }
             }
           }
-          if model.replyFailure != nil {
-            VStack(alignment: .trailing, spacing: 6) {
-              if let failed = model.unsent {
-                Text(verbatim: failed.text).lineLimit(3).multilineTextAlignment(.leading)
-                ForEach(failed.attachments) { item in AttachmentChip(attachment: item) }
-              }
-              Button("Retry Reply", systemImage: "arrow.clockwise") { retry = true }
-                .disabled(retry || model.isReplying)
-            }.frame(maxWidth: .infinity, alignment: .trailing)
-          }
           Color.clear.frame(height: 1).id("end")
         }
         .padding(.top, topInset)
@@ -75,11 +64,6 @@ struct Transcript: View {
           }.buttonStyle(.plain).accessibilityLabel("Latest messages").padding(.bottom, 8)
         }
       }
-    }
-    .task(id: retry) {
-      guard retry else { return }
-      defer { retry = false }
-      _ = await model.retryFailedReply()
     }
   }
 

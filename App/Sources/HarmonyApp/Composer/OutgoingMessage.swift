@@ -6,6 +6,8 @@ struct OutgoingMessage: Equatable, Sendable {
   let id = UUID()
   let text: String
   let attachments: [PendingAttachment]
+  /// Capture the quote at submission, before asynchronous uploads start.
+  var replyingTo: String? = nil
   /// How it goes into a running reply; nil starts a reply (docs/DATA.md,
   /// Steering).
   var steering: Steering? = nil

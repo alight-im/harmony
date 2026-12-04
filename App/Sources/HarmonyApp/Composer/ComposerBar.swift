@@ -92,6 +92,8 @@ struct ComposerBar: View {
   /// keyboard up, ``openDelay`` after focus); nil follows the field's focus
   /// directly, for a bar no dock drives.
   var isExpanded: Bool?
+  var permanentThread = false
+  var replyingTo: String?
 
   private var cornerRadius: CGFloat {
     isComposing ? Self.composingCornerRadius : Self.restingCornerRadius
@@ -158,7 +160,7 @@ struct ComposerBar: View {
           flight?.source = frame
         }
         ComposerAddButton(attachments: attachments, composerFrame: glassFrame,
-          showsWorkContext: Platform.isTouchDevice && model.conversation == nil && model.project == nil)
+          showsWorkContext: !permanentThread && Platform.isTouchDevice && model.conversation == nil && model.project == nil)
         // Under the field while resting; it comes out with the row.
         ModelPickerChip(model: model, editor: editorProxy)
           .opacity(isComposing ? 1 : 0)
@@ -176,7 +178,7 @@ struct ComposerBar: View {
           // a reply to stop) it gives its place to send/stop with the same
           // 44-point frame, so the glass never jumps.
           ZStack {
-            if ComposerRules.stops(isReplying: model.isReplying, draft: text) || canSend {
+            if ComposerRules.stops(isReplying: model.isReplying, draft: replyingTo == nil ? text : "") || canSend {
               actionButton
                 .transition(.scale(scale: 0.72).combined(with: .opacity))
             } else {
@@ -185,7 +187,7 @@ struct ComposerBar: View {
             }
           }
           .frame(width: 44, height: 44)
-          .animation(.snappy(duration: 0.18), value: ComposerRules.stops(isReplying: model.isReplying, draft: text) || canSend)
+          .animation(.snappy(duration: 0.18), value: ComposerRules.stops(isReplying: model.isReplying, draft: replyingTo == nil ? text : "") || canSend)
         }
       }
     }
@@ -231,6 +233,7 @@ struct ComposerBar: View {
       .buttonStyle(.plain)
       .accessibilityLabel(dictation.isListening ? "Stop dictation" : "Dictate")
       .errorBanner(dictation.failure)
+      .onChange(of: replyingTo) { _, _ in dictation.stop() }
       .onDisappear { dictation.stop() }
     #else
       Image(systemName: "mic")
@@ -248,7 +251,7 @@ struct ComposerBar: View {
   /// button's menu (a long press) holds it for the reply's next step
   /// instead (docs/DATA.md, Steering).
   private var actionButton: some View {
-    let stops = ComposerRules.stops(isReplying: model.isReplying, draft: text)
+    let stops = ComposerRules.stops(isReplying: model.isReplying, draft: replyingTo == nil ? text : "")
     let steers = !stops && ComposerRules.steers(isReplying: model.isReplying)
     let lit = !stops && canSend
     return Button {

@@ -33,6 +33,11 @@ struct DockedComposer: View {
   /// The field's placeholder; a new conversation asks openly, an existing
   /// one invites the next message.
   var placeholder: String?
+  /// A permanent thread has its own draft even before the first send.
+  var permanentThread = false
+  var replyingTo: String?
+  var onSendingChange: (Bool) -> Void = { _ in }
+  @State private var suspended: [String: (attachments: ComposerAttachments, mentions: [Plugin])] = [:]
 
   @State private var text = ""
   @State private var editorProxy = ComposerEditorProxy()
@@ -54,7 +59,7 @@ struct DockedComposer: View {
     sending == nil
       && ComposerRules.canSend(
         draft: AppMention.message(text, mentioning: mentions), isReplying: model.isReplying,
-        hasAttachments: !attachments.isEmpty)
+        hasAttachments: !attachments.isEmpty, replyingTo: replyingTo)
       // Files upload as they are added; the message waits for all of them.
       && attachments.isReady
   }
@@ -71,6 +76,10 @@ struct DockedComposer: View {
       .ignoresSafeArea()
       .modifier(sendTasks)
       .onAppear(perform: takeDraft)
+      .onChange(of: sending != nil) { _, busy in onSendingChange(busy) }
+      .onChange(of: replyingTo) { _, target in
+        if target != nil { editorProxy.focus() } else { editorProxy.blur() }
+      }
       .onChange(of: focusRequests) { editorProxy.focus() }
       .task(id: editorProxy.isFocused) { await followFocus() }
       .onChange(of: text) { app.drafts.save(text, for: draftKey) }
@@ -81,6 +90,10 @@ struct DockedComposer: View {
         .padding(.bottom, 8)
         .modifier(sendTasks)
         .onAppear(perform: takeDraft)
+      .onChange(of: sending != nil) { _, busy in onSendingChange(busy) }
+      .onChange(of: replyingTo) { _, target in
+        if target != nil { editorProxy.focus() } else { editorProxy.blur() }
+      }
         .onChange(of: text) { app.drafts.save(text, for: draftKey) }
         .onChange(of: draftKey) { old, new in moveDraft(from: old, to: new) }
     #endif
@@ -91,6 +104,9 @@ struct DockedComposer: View {
   /// a draft started there is still there on the next visit, which mints a
   /// fresh id.
   private var draftKey: String {
+    if permanentThread {
+      return ComposerRules.draftKey(conversation: model.id, replyingTo: replyingTo)
+    }
     guard model.conversation == nil else { return model.id }
     return "new.\(model.newKind.rawValue).\(model.project ?? "none")"
   }
@@ -101,6 +117,12 @@ struct DockedComposer: View {
   /// each; a new conversation becoming real on send has an empty field by
   /// then, which clears the new-chat draft.
   private func moveDraft(from old: String, to new: String) {
+    if permanentThread {
+      if !attachments.isEmpty || !mentions.isEmpty { suspended[old] = (attachments, mentions) }
+      let next = suspended.removeValue(forKey: new)
+      attachments = next?.attachments ?? ComposerAttachments()
+      mentions = next?.mentions ?? []
+    }
     app.drafts.save(text, for: old)
     text = app.drafts.text(for: new)
   }
@@ -149,6 +171,7 @@ struct DockedComposer: View {
   /// for the next new chat, which the composer takes once.
   private func takeDraft() {
     if text.isEmpty { text = app.drafts.text(for: draftKey) }
+    guard !permanentThread else { return }
     if !app.pendingAttachments.isEmpty {
       attachments.add(app.pendingAttachments)
       app.pendingAttachments = []
@@ -179,7 +202,7 @@ struct DockedComposer: View {
           .padding(.horizontal, sideInset(open: open))
           .padding(.bottom, 8)
           .transition(.move(edge: .bottom).combined(with: .opacity))
-      } else if !Platform.isTouchDevice, model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
+      } else if !permanentThread, !Platform.isTouchDevice, model.conversation == nil, model.project == nil, !workControlsWhileComposing || open {
         WorkContextBar()
           .readableColumn()
           .padding(.bottom, 14)
@@ -201,7 +224,7 @@ struct DockedComposer: View {
       placeholder: placeholder ?? "Ask Harmony",
       attachments: attachments,
       mentions: mentions, onRemoveMention: { app in mentions.removeAll { $0.id == app.id } },
-      isExpanded: open
+      isExpanded: open, permanentThread: permanentThread, replyingTo: replyingTo
     )
     // Push the whole composer down to dismiss the keyboard; flick it up (while
     // unfocused) to bring it up. Runs alongside text selection and scrolling;
@@ -296,7 +319,7 @@ struct DockedComposer: View {
     flight?.launch(
       outgoing, images: flyingImages, known: Set(model.messages.map(\.id)), messages: model.messages,
       padding: settings.messageDensity.bubblePadding)
-    sending = OutgoingMessage(text: outgoing, attachments: attachments.itemsForSending)
+    sending = OutgoingMessage(text: outgoing, attachments: attachments.itemsForSending, replyingTo: replyingTo)
     onSend()
     // The message shows in the conversation at once; clear the field now and
     // put the text and files back if the server refuses it.
@@ -354,7 +377,7 @@ private struct SendTasks: ViewModifier {
           sending = nil
           return
         }
-        let accepted = await model.send(outgoing.text, attachments: uploaded)
+        let accepted = await model.send(outgoing.text, attachments: uploaded, replyingTo: outgoing.replyingTo)
         guard !Task.isCancelled else { return }
         if accepted { onAccepted() }
         if !accepted {

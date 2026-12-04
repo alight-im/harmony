@@ -13,8 +13,7 @@ struct TaskConversation: View {
   @State private var editor: TaskEditor.Mode?
   @State private var failure: String?
   @State private var reply: ChatMessage?
-  @FocusState private var focused: Bool
-  @FocusState private var draftFocused: Bool
+  @State private var sending = false
 
   init(id: String, app: AppModel) {
     self.id = id
@@ -23,8 +22,10 @@ struct TaskConversation: View {
   }
 
   var body: some View {
-    GeometryReader { proxy in
-      let width = min(max(1, proxy.size.width - 44), 720)
+    BotThreadLayout(
+      model: model, name: task?.bot.name ?? "Bot", reply: reply, enabled: task?.bot.enabled == true,
+      sending: $sending, onAccepted: { reply = nil }
+    ) { width in
       VStack(spacing: 0) {
         if let next = task?.nextRun {
           let date = Date(timeIntervalSince1970: Double(next) / 1000)
@@ -32,38 +33,20 @@ struct TaskConversation: View {
             .font(.footnote).foregroundStyle(.secondary)
         }
         Transcript(model: model, width: width, topInset: 16) { message in
-          draftFocused = false
+          guard !sending, task?.bot.enabled == true else { return }
           reply = message
         }
         if task?.bot.enabled == false {
           Button("Edit Paused Task") { if let task { editor = .agent(task) } }.padding()
-        } else if let task {
-          if let reply {
-            HStack {
-              Text(reply.text).lineLimit(1).foregroundStyle(.secondary)
-              Spacer()
-              Button("Cancel Reply", systemImage: "xmark.circle.fill") { self.reply = nil }
-                .labelStyle(.iconOnly)
-            }.font(.subheadline).padding(10)
-          }
-          ZStack {
-            MessageField(model: model, name: task.bot.name, reply: nil,
-                         active: reply == nil && editor == nil, focused: $draftFocused)
-              .opacity(reply == nil ? 1 : 0)
-              .allowsHitTesting(reply == nil)
-              .accessibilityHidden(reply != nil)
-              .frame(height: reply == nil ? nil : 0).clipped()
-            if let reply {
-              MessageField(model: model, name: task.bot.name, reply: reply, active: editor == nil,
-                           sent: { self.reply = nil }, focused: $focused)
-                .id(reply.id)
-                .task { focused = true }
-            }
-          }
-          .padding(.bottom, 8)
+        } else if let reply {
+          HStack {
+            Text(reply.text).lineLimit(1).foregroundStyle(.secondary)
+            Spacer()
+            Button("Cancel Reply", systemImage: "xmark.circle.fill") { self.reply = nil }
+              .labelStyle(.iconOnly).disabled(sending)
+          }.font(.subheadline).padding(10)
         }
       }
-      .frame(width: width).frame(maxWidth: .infinity)
     }
     .navigationTitle(task?.bot.name ?? "")
     #if os(iOS)
@@ -81,9 +64,9 @@ struct TaskConversation: View {
       }
     }
     .sheet(item: $editor) { mode in TaskEditor(mode: mode) { updated in
-      if !updated.enabled { focused = false; reply = nil }
+      if !updated.enabled { reply = nil }
     } }
-    .errorBanner(failure ?? model.failure.map { String(describing: $0) } ?? model.replyFailure)
+    .errorBanner(failure)
     .task { await model.run() }
     .task(id: id) {
       do {

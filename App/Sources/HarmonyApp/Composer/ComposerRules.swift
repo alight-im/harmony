@@ -7,6 +7,13 @@ enum ComposerRules {
     draft.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  /// Replies keep the original conversation draft intact, even before
+  /// the first message creates the conversation record.
+  static func draftKey(conversation: String, replyingTo: String?) -> String {
+    guard let replyingTo else { return conversation }
+    return "reply.\(conversation.utf8.count).\(conversation).\(replyingTo)"
+  }
+
   /// Whether the send button is live.
   ///
   /// - Parameters:
@@ -17,7 +24,9 @@ enum ComposerRules {
   ///     runs, text goes into it (``steers(isReplying:)``, docs/DATA.md,
   ///     Steering) and files wait for the next message.
   ///   - hasAttachments: Files wait in the composer, which may go without text.
-  static func canSend(draft: String, isReplying: Bool, hasAttachments: Bool = false) -> Bool {
+  static func canSend(draft: String, isReplying: Bool, hasAttachments: Bool = false, replyingTo: String? = nil) -> Bool {
+    // Steering has no quote field. Never silently turn a reply into a steer.
+    if isReplying && replyingTo != nil { return false }
     if isReplying { return !outgoing(draft).isEmpty && !hasAttachments }
     return !outgoing(draft).isEmpty || hasAttachments
   }
