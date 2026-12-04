@@ -200,7 +200,10 @@
       /// safe area (never less than the gap, so a flat-bottomed window still
       /// clears the tab bar), the gap, and the tab bar's lift.
       private var restingGap: CGFloat {
-        max(window?.safeAreaInsets.bottom ?? 0, gap) + gap + (metrics?.tabBarLift ?? 0)
+        let windowGap = max(window?.safeAreaInsets.bottom ?? 0, gap) + gap + (metrics?.tabBarLift ?? 0)
+        guard let window else { return windowGap }
+        let spaceBelowDock = max(0, window.bounds.maxY - convert(bounds, to: window).maxY)
+        return max(gap, windowGap - spaceBelowDock)
       }
 
       private func updateResting() {

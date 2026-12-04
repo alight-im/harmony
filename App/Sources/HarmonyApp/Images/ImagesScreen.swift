@@ -46,6 +46,7 @@ private struct ImagesContent: View {
   /// The request being sent; `.task(id:)` below runs the send for it.
   @State private var sending: String?
   @State private var keyboardHeight: CGFloat = 0
+  @State private var spaceBelowPage: CGFloat = 0
   /// The keyboard height kept while the keyboard is held, so the composer
   /// does not move.
   @State private var heldKeyboardHeight: CGFloat?
@@ -92,9 +93,13 @@ private struct ImagesContent: View {
       }
       // The resting composer clears the tab bar; the keyboard, taller,
       // covers it, so only the safe area's own height lifts for it.
-      .padding(.bottom, max(bottomInset + composerMetrics.tabBarLift, heldKeyboardHeight ?? keyboardHeight) + 8)
+      .padding(.bottom, max(0, max(bottomInset + composerMetrics.tabBarLift, heldKeyboardHeight ?? keyboardHeight) - spaceBelowPage) + 8)
       .animation(.interactiveSpring, value: heldKeyboardHeight ?? keyboardHeight)
     }
+    .onGeometryChange(for: CGFloat.self) { proxy in
+      guard let height = composerMetrics.windowHeight else { return 0 }
+      return max(0, height - proxy.frame(in: .global).maxY)
+    } action: { spaceBelowPage = $0 }
     .onChange(of: isKeyboardHeld, initial: true) { _, held in
       heldKeyboardHeight = held ? keyboardHeight : nil
     }
