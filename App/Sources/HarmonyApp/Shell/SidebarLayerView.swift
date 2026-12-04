@@ -42,14 +42,7 @@ struct SidebarLayerView: View {
 
   private var sidebar: some View {
     ScrollView {
-      VStack(spacing: 10) {
-        SidebarHeaderView(onSwitch: { show(.newConversation) })
-          .padding(.leading, Platform.isTouchDevice ? 10 : 0)
-        VStack(spacing: 0) {
-          pages
-          conversations
-        }
-      }
+      history
       .padding(.horizontal, 18)
       .padding(.top, topInset)
       .modifier(TransitionLayer(playback: playback, part: .list))
@@ -115,39 +108,47 @@ struct SidebarLayerView: View {
 
   // MARK: Conversations
 
-  @ViewBuilder
-  private var conversations: some View {
+  private var history: some View {
     let sections = ConversationSections(model.list.conversations)
-    // Every conversation the account has, chats and work alike, on every
-    // device: the list model already pages them all in, newest first.
     let pinned = sections.pinned
-    let recent = sections.recent
-    LazyVStack(alignment: .leading, spacing: 4) {
-      if let temporary = model.temporaryConversation {
-        SidebarSectionTitle(title: "Temporary")
-        row(temporary)
-      }
-      if !pinned.isEmpty {
-        SidebarSectionTitle(title: "Pinned", isExpanded: $pinnedExpanded)
-        if pinnedExpanded {
-          ForEach(showsAllPinned ? pinned : Array(pinned.prefix(Self.pinnedShown))) { row($0, pinned: true) }
-          if pinned.count > Self.pinnedShown {
-            Text(showsAllPinned ? "Show less" : "Show more")
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
-              .padding(.horizontal, 8)
-              .frame(maxWidth: .infinity, minHeight: AlightMetrics.minimumTapTarget, alignment: .leading)
-              .contentShape(Rectangle())
-              .onTapGesture { withAnimation(.snappy(duration: 0.25)) { showsAllPinned.toggle() } }
-              .accessibilityAddTraits(.isButton)
+    let recent = SidebarHistory(sections.recent)
+    // The drawer can be laid out while hidden, before the replica publishes
+    // its first page. Measure the opening rows together with the header.
+    // Only the scroll view virtualizes content, with one child per older row.
+    return LazyVStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: 4) {
+        VStack(spacing: 10) {
+          SidebarHeaderView(onSwitch: { show(.newConversation) })
+            .padding(.leading, Platform.isTouchDevice ? 10 : 0)
+          pages
+        }
+        if let temporary = model.temporaryConversation {
+          SidebarSectionTitle(title: "Temporary")
+          row(temporary)
+        }
+        if !pinned.isEmpty {
+          SidebarSectionTitle(title: "Pinned", isExpanded: $pinnedExpanded)
+          if pinnedExpanded {
+            ForEach(showsAllPinned ? pinned : Array(pinned.prefix(Self.pinnedShown))) { row($0, pinned: true) }
+            if pinned.count > Self.pinnedShown {
+              Text(showsAllPinned ? "Show less" : "Show more")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: AlightMetrics.minimumTapTarget, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation(.snappy(duration: 0.25)) { showsAllPinned.toggle() } }
+                .accessibilityAddTraits(.isButton)
+            }
           }
         }
-      }
-      if !recent.isEmpty {
-        SidebarSectionTitle(title: Platform.isTouchDevice ? "Chats" : "Recents")
-        ForEach(recent) { conversation in
-          row(conversation)
+        if !recent.opening.isEmpty {
+          SidebarSectionTitle(title: Platform.isTouchDevice ? "Chats" : "Recents")
+          ForEach(recent.opening) { row($0) }
         }
+      }
+      ForEach(recent.older) { conversation in
+        HStack(spacing: 0) { row(conversation) }
       }
       if model.list.isLoadingMore {
         ProgressView()
@@ -160,7 +161,7 @@ struct SidebarLayerView: View {
           .padding(.top, 24)
       }
     }
-    .warmConversationOrder((pinned + recent).map(\.conversation))
+    .warmConversationOrder((pinned + sections.recent).map(\.conversation))
   }
 
   private func row(_ conversation: ConversationRecord, pinned: Bool = false) -> some View {
@@ -333,6 +334,19 @@ struct SidebarLayerView: View {
     #else
       return 55
     #endif
+  }
+}
+
+/// Shares the loaded array between the always-measured rows and the lazy tail.
+/// Both slices are constant-time, including when a page arrives during a drag.
+@MainActor
+struct SidebarHistory {
+  let opening: ArraySlice<ConversationRecord>
+  let older: ArraySlice<ConversationRecord>
+
+  init(_ rows: [ConversationRecord]) {
+    opening = rows.prefix(ConversationListModel.warmConversationCount)
+    older = rows.dropFirst(opening.count)
   }
 }
 

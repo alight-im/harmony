@@ -15,6 +15,22 @@ import Testing
       updated: 0)
   }
 
+  @MainActor
+  @Test func historyRetainsEveryRowWhenCachedPagesReplaceTheSelectedChat() {
+    let rows = (0..<100).map { conversation(String($0), "Same title") }
+    for count in [0, 1, 50, 100] {
+      let loaded = Array(rows.prefix(count))
+      let visible = SidebarHistory(loaded)
+      #expect(Array(visible.opening) + Array(visible.older) == loaded)
+      if count > 1 { #expect(visible.opening.count > 1) }
+      if count == rows.count { #expect(!visible.older.isEmpty) }
+    }
+    let reordered = [rows[70]] + rows.filter { $0.id != rows[70].id }
+    let updated = SidebarHistory(reordered)
+    #expect(updated.opening.first == rows[70])
+    #expect(Array(updated.opening) + Array(updated.older) == reordered)
+  }
+
   @Test func searchKeepsMatchingTitlesInTheirSections() {
     let sections = ConversationSections([
       conversation("1", "Trip to Lisbon", pinned: 5),
