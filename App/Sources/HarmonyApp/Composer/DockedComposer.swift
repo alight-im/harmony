@@ -189,6 +189,7 @@ struct DockedComposer: View {
       }
       composer(open: open)
     }
+    .composerEdgeBackdrop()
     // The Work list's controls come in and go as composing starts and ends.
     .animation(ComposerBar.morph, value: open)
     .animation(.snappy(duration: 0.2), value: mentionMatches.map(\.id))

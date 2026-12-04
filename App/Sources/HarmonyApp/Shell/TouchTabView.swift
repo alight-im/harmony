@@ -11,15 +11,23 @@ struct TouchTabView: View {
 
   var body: some View {
     GeometryReader { container in
+      let inset = max(0, metrics.resolvedBottomInset - 14 - container.safeAreaInsets.bottom)
+      let visible = !KeyboardVisibility.shared.isUp
       VStack(spacing: 0) {
-        tabPages
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-        if !KeyboardVisibility.shared.isUp {
-          lensStrip
-            .padding(.bottom, max(0, metrics.resolvedBottomInset - container.safeAreaInsets.bottom))
+        tabPages.frame(maxWidth: .infinity, maxHeight: .infinity)
+        if visible && !scrollsUnderDock {
+          Color.clear.frame(height: 52 + inset)
         }
       }
+      .overlay(alignment: .bottom) {
+        if visible { lensStrip.padding(.bottom, inset) }
+      }
     }
+  }
+
+  private var scrollsUnderDock: Bool {
+    if case .conversation = model.route { return true }
+    return false
   }
 
   private var tabPages: some View {

@@ -29,6 +29,7 @@ struct HomeOverviewView: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         askBar
           .padding(.horizontal, 24)
+          .composerEdgeBackdrop()
           .padding(.bottom, DockedComposerMetrics.tabBarSpacing)
       }
       .alightSurface(.page)
@@ -82,6 +83,7 @@ struct HomeOverviewView: View {
     .buttonStyle(.plain)
     .frame(minHeight: 46)
     .alightSurface(.glass(interactive: true), in: Capsule())
+    .reportComposerGlass(radius: .greatestFiniteMagnitude)
   }
 
   #if os(iOS)
