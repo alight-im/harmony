@@ -184,7 +184,6 @@ public final class ConversationModel {
     // conversation must keep showing changes meanwhile.
     let (unreadMarks, unreadMarkSink) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     do {
-      try await connection.trackConversation(id)
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask { try await self.watchMessages() }
         group.addTask { try await self.watchConversation(unreadMarks: unreadMarkSink) }
@@ -276,7 +275,15 @@ public final class ConversationModel {
   }
 
   private func watchConversation(unreadMarks: AsyncStream<Void>.Continuation) async throws {
+    var tracked = false
     for try await record in connection.conversation(id).values {
+      try Task.checkCancellation()
+      // A blank composer has an id but no row. Only a listed chat belongs
+      // in the sidebar's persistent window, once per visit.
+      if !tracked, record?.isListed == true {
+        try await connection.trackConversation(id)
+        tracked = true
+      }
       Self.logger.debug("conversation", metadata: [
         "conversation": "\(id)", "found": "\(record != nil)", "run": "\(record.map { "\($0.runState)" } ?? "-")",
       ])

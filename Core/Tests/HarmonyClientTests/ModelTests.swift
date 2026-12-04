@@ -166,8 +166,62 @@ struct ModelTests {
     let original = try ConversationTracking(directory: directory)
     try await original.track("old-chat")
     let reopened = try ConversationTracking(directory: directory)
-    var iterator = await reopened.additions().makeAsyncIterator()
-    #expect(await iterator.next() == "old-chat")
+    var iterator = await reopened.snapshots().makeAsyncIterator()
+    #expect(await iterator.next() == ["old-chat"])
+  }
+
+  @Test("a slow reader skips intermediate opens and a revisit protects the oldest chat", .timeLimit(.minutes(1)))
+  func trackedConversationsCoalesce() async throws {
+    let tracking = try ConversationTracking()
+    var iterator = await tracking.snapshots().makeAsyncIterator()
+    #expect(await iterator.next() == [])
+
+    // Leave the reader idle for the whole burst. Its next snapshot must
+    // already contain the last open, with no backlog to drain.
+    let ids = (0..<10_000).map { "chat-\($0)" }
+    let start = ContinuousClock.now
+    for id in ids { try await tracking.track(id) }
+    let recent = try #require(await iterator.next())
+    print("Tracked \(ids.count) rapid chat opens in \(start.duration(to: .now))")
+    #expect(recent == Array(ids.suffix(32)))
+
+    let revisited = try #require(recent.first)
+    try await tracking.track(revisited)
+    try await tracking.track("next")
+    let refreshed = try #require(await iterator.next())
+    #expect(refreshed == Array(recent.dropFirst(2)) + [revisited, "next"])
+  }
+
+  @Test("an older chat leaves the list on eviction and returns when reopened", .timeLimit(.minutes(1)))
+  func trackedConversationEviction() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let older = (0..<33).map { "older-\($0)" }
+    let page = (0..<50).map { "recent-\($0)" }
+    try await harness.server.change { run in
+      let rows = HarmonyRows(run)
+      for (index, id) in (older + page).enumerated() {
+        let time = ClientHarness.at + Int64(index)
+        try await rows.save(ConversationRecord(
+          owner: ClientHarness.account, conversation: id, title: id, created: time, updated: time))
+      }
+    }
+
+    let list = ConversationListModel(connection: harness.connection)
+    try await harness.running(alongside: [{ await list.run() }]) {
+      let firstPage = Array(page.reversed())
+      try await until { list.isSynced && list.conversations.map(\.conversation) == firstPage }
+      try await harness.connection.trackConversation(older[0])
+      try await until { list.conversations.last?.conversation == older[0] }
+
+      for id in older.dropFirst() { try await harness.connection.trackConversation(id) }
+      let afterEviction = firstPage + Array(older.dropFirst().reversed())
+      try await until { list.conversations.map(\.conversation) == afterEviction }
+
+      try await harness.connection.trackConversation(older[0])
+      let afterReopening = firstPage + Array(older.dropFirst(2).reversed()) + [older[0]]
+      try await until { list.conversations.map(\.conversation) == afterReopening }
+    }
   }
 
   @Test("recent conversations are bounded and a requested older chat stays live", .timeLimit(.minutes(1)))

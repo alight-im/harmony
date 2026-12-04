@@ -150,8 +150,8 @@ public actor HarmonyConnection {
     try await tracking.track(id)
   }
 
-  /// The ids this device follows, initially replaying persisted ids.
-  public func trackedConversations() async -> AsyncStream<String> { await tracking.additions() }
+  /// The bounded list of ids to follow, initially the persisted window.
+  public func trackedConversations() async -> AsyncStream<[String]> { await tracking.snapshots() }
 
   /// The connection's state now.
   public var currentState: ConnectionState { state }

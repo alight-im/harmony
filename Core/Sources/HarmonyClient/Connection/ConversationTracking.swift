@@ -12,7 +12,7 @@ public actor ConversationTracking {
 
   private var ids: [String]
   private let file: URL?
-  private var listeners: [UUID: AsyncStream<String>.Continuation] = [:]
+  private var listeners: [UUID: AsyncStream<[String]>.Continuation] = [:]
 
   public init(directory: URL? = nil) throws {
     file = directory?.appending(path: "tracked-conversations.plist")
@@ -38,28 +38,33 @@ public actor ConversationTracking {
     }
   }
 
+  /// Promotes a conversation to most recent, evicting the oldest when full.
   public func track(_ id: String) throws {
-    guard !id.isEmpty else { return }
-    let isNew = !ids.contains(id)
-    ids.removeAll { $0 == id }
-    ids.append(id)
-    if ids.count > Self.maximumTrackedConversations {
-      ids.removeFirst(ids.count - Self.maximumTrackedConversations)
-    }
-    if let file { try Self.persist(ids, to: file) }
-    guard isNew else { return }
+    guard !id.isEmpty, id != ids.last else { return }
+    var next = ids.filter { $0 != id }
+    next.append(id)
+    if next.count > Self.maximumTrackedConversations { next.removeFirst() }
+    if let file { try Self.persist(next, to: file) }
+    ids = next
     for (key, listener) in listeners {
-      if case .terminated = listener.yield(id) { listeners.removeValue(forKey: key) }
+      if case .terminated = listener.yield(ids) { listeners.removeValue(forKey: key) }
     }
   }
 
-  public func additions() -> AsyncStream<String> {
-    let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+  /// The current window, oldest first. A slow reader can skip intermediate
+  /// opens without losing an eviction because every update is complete.
+  public func snapshots() -> AsyncStream<[String]> {
+    let (stream, continuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
     let key = UUID()
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.removeListener(key) }
+    }
     listeners[key] = continuation
-    for id in ids { continuation.yield(id) }
+    continuation.yield(ids)
     return stream
   }
+
+  private func removeListener(_ key: UUID) { listeners[key] = nil }
 
   private static func persist(_ ids: [String], to file: URL) throws {
     let stored = Persisted(version: persistenceVersion, ids: ids)

@@ -109,7 +109,7 @@ public final class ConversationListModel {
     do {
       try await withThrowingTaskGroup(of: Void.self) { group in
         group.addTask { try await self.watchConversations() }
-        group.addTask { try await self.watchFollowedConversations() }
+        group.addTask { await self.watchFollowedConversations() }
         group.addTask { try await self.watchProjects() }
         group.addTask { await self.keepRecentMessagesWarm() }
         try await group.waitForAll()
@@ -178,20 +178,42 @@ public final class ConversationListModel {
     }
   }
 
-  private func watchFollowedConversations() async throws {
-    let additions = await connection.trackedConversations()
-    await withThrowingTaskGroup(of: Void.self) { group in
-      for await id in additions {
-        group.addTask { try await self.watchFollowedConversation(id) }
+  private func watchFollowedConversations() async {
+    var watches: [String: Task<Void, Never>] = [:]
+    for await ids in await connection.trackedConversations() {
+      guard !Task.isCancelled else { break }
+      let wanted = Set(ids)
+      // Join evictions before admitting replacements. An old subscription
+      // must never publish over a later visit to the same conversation.
+      let expired = watches.keys.filter { !wanted.contains($0) }
+      for id in expired { watches[id]?.cancel() }
+      for id in expired { await watches.removeValue(forKey: id)?.value }
+      guard !Task.isCancelled else { break }
+      let previousCount = followed.count
+      followed = followed.filter { wanted.contains($0.key) }
+      for id in ids where watches[id] == nil {
+        watches[id] = Task {
+          do {
+            try await watchFollowedConversation(id)
+          } catch is CancellationError {
+            Self.logger.debug("Stopped following conversation", metadata: ["conversation": "\(id)"])
+          } catch {
+            Self.logger.error("Could not follow conversation", metadata: ["conversation": "\(id)", "error": "\(error)"])
+            failure = error
+          }
+        }
       }
-      group.cancelAll()
+      if previousCount != followed.count { await rebuildConversations() }
     }
+    for watch in watches.values { watch.cancel() }
+    for watch in watches.values { await watch.value }
   }
 
   /// Keeps a tracked conversation's row current. Its messages are
   /// subscribed only while its screen is open (docs/DATA.md).
   private func watchFollowedConversation(_ id: String) async throws {
     for try await snapshot in connection.conversation(id) {
+      try Task.checkCancellation()
       // A sub-agent's or a temporary chat is followed while it is open, but
       // belongs to no list.
       if let record = snapshot.value, record.isListed {

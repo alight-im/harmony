@@ -36,16 +36,10 @@ extension Replica {
     // keys this client no longer reads. Drop only cached rows once; the
     // client identity and pending mutations survive and the rows sync again.
     try await replica.resetServerCacheOnce(named: "spec-number-keys-client-2026-11-27")
-    // Pages let go lately stay synced, so opening one again (a conversation
-    // gone back to) shows it at once, already up to date.
-    try await replica.keepLingering(
-      lingeringQueries, names: [HarmonyQueryName.messages.rawValue, HarmonyQueryName.conversation.rawValue])
+    // Released rows stay available offline. Let closed screens unsubscribe
+    // immediately so their full message histories stop processing updates.
     return replica
   }
-
-  /// How many queries stay subscribed after their page closes: a
-  /// conversation's messages and its row, so six conversations.
-  static let lingeringQueries = 12
 
   /// Deletes a closed replica's storage and leaves `directory` empty, ready
   /// to open again. Sends it had not delivered yet are lost with it.
