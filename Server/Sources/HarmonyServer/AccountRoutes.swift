@@ -18,8 +18,12 @@ struct AccountRoutes: Sendable {
       }
       let identity: Value
       do { identity = try await signIn.authenticate(.text(String(header.dropFirst(7)))) } catch {
-        // `authenticate` has logged why; the app shows the reason as is.
-        return Self.text(.unauthorized, Self.reason(error))
+        // A temporary key or account-store outage must not prompt a new login.
+        // Keep verifier and storage diagnostics in the server logs.
+        if (error as? FunctionFailure) == SignIn.unavailable {
+          return Self.text(.serviceUnavailable, "Sign-in is temporarily unavailable. Try again shortly.")
+        }
+        return Self.text(.unauthorized, "Harmony couldn’t verify your sign-in. Please sign in again.")
       }
       guard case .text(let owner) = identity else { return Self.text(.unauthorized, "sign in required") }
       return Self.text(.ok, owner)
@@ -32,12 +36,5 @@ struct AccountRoutes: Sendable {
     headers[.contentType] = "text/plain; charset=utf-8"
     headers[.cacheControl] = "no-store"
     return Response(status: status, headers: headers, body: ResponseBody(byteBuffer: ByteBuffer(string: body)))
-  }
-
-  /// The person-facing reason a sign-in was refused.
-  private static func reason(_ error: any Error) -> String {
-    guard case FunctionFailure.refused(let message) = error else { return "sign in required" }
-    let prefix = "sign in required: "
-    return message.hasPrefix(prefix) ? String(message.dropFirst(prefix.count)) : message
   }
 }

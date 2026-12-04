@@ -27,6 +27,14 @@ import Testing
     let other = try AlightToken.issue(claims, signingWith: key)
     await #expect(throws: AlightAccountTokenError.self) { _ = try await verifier.subject(for: other) }
     claims.client = "harmony"
+    claims.scopes = ["cairn"]
+    let missingScope = try AlightToken.issue(claims, signingWith: key)
+    await #expect(throws: AlightAccountTokenError.self) { _ = try await verifier.subject(for: missingScope) }
+    claims.scopes = ["harmony"]
+    claims.issuer = "https://another.example.com"
+    let wrongIssuer = try AlightToken.issue(claims, signingWith: key)
+    await #expect(throws: AlightAccountTokenError.self) { _ = try await verifier.subject(for: wrongIssuer) }
+    claims.issuer = issuer
     claims.account = claims.subject
     let invalid = try AlightToken.issue(claims, signingWith: key)
     await #expect(throws: AlightAccountTokenError.invalidSubject) { _ = try await verifier.subject(for: invalid) }
