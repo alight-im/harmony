@@ -31,15 +31,16 @@ extension HSRVideoRequest {
     }
     guard let output else { throw invalid }
     let ext = output.split(separator: ".").last?.lowercased()
-    if let start, !start.isFinite || start < 0 || start >= 7200 { throw invalid }
-    if let duration, !duration.isFinite || duration <= 0 || duration + (start ?? 0) > 7200 { throw invalid }
+    // The host seeks and cuts at microsecond precision, with an exclusive end.
+    if let start, !start.isFinite || start < 0 || (start * 1_000_000).rounded() >= 7_200_000_000 { throw invalid }
+    if let duration, !duration.isFinite || duration < 0.000001 || duration + (start ?? 0) > 7200 { throw invalid }
     switch operation {
     case "thumbnail":
       guard ext == "jpg" || ext == "jpeg", let start, let width, (64...1920).contains(width),
             self == Self(input: input, output: output, start: start, width: width) else { throw invalid }
       return .thumbnail(output, start, width)
     case "contactSheet":
-      guard ext == "jpg" || ext == "jpeg", let start, let columns, let rows, let width,
+      guard ext == "jpg" || ext == "jpeg", let start, start <= 7200 - 0.000001, let columns, let rows, let width,
             (1...8).contains(columns), (1...8).contains(rows), columns * rows <= 36, (64...640).contains(width),
             self == Self(input: input, output: output, start: start, duration: duration, columns: columns,
                          rows: rows, width: width) else { throw invalid }

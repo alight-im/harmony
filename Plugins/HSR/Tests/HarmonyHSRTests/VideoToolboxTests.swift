@@ -56,6 +56,11 @@ import Testing
     let invalid: [(String, HSRVideoRequest)] = [
       ("inspect", .init(input: "movie", output: "file.mp4")),
       ("thumbnail", .init(input: "movie", output: "pic.jpg", start: .nan, width: 64)),
+      ("thumbnail", .init(input: "movie", output: "pic.jpg", start: 7200.0.nextDown, width: 64)),
+      ("contactSheet", .init(input: "movie", output: "grid.jpg", start: 7199.9999994, columns: 1, rows: 1, width: 64)),
+      ("contactSheet", .init(input: "movie", output: "grid.jpg", start: 0, duration: 1e-7, columns: 1, rows: 1, width: 64)),
+      ("sample", .init(input: "movie", output: "pic.jpg", start: 1, duration: 1e-7, frames: 1, width: 64)),
+      ("trim", .init(input: "movie", output: "a.mp4", start: 0, duration: 1e-7)),
       ("contactSheet", .init(input: "movie", output: "grid.jpg", start: 0, columns: .max, rows: 7, width: 64)),
       ("sample", .init(input: "movie", output: "pic.jpg", start: 0, duration: 1, frames: 37, width: 64)),
       ("crop", .init(input: "movie", output: "a.mp4", x: 3, y: 0, width: 80, height: 80)),
