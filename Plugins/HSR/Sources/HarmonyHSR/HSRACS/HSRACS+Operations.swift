@@ -20,10 +20,12 @@ extension HSRACS {
     try call("rollouts", HSRACSRequest(region: region), on: machine)
   }
 
-  /// Assembles a verified boot release. Include a worker release for both roles.
-  /// Returns the new release ID without publishing a manifest or restarting machines.
+  /// Assembles a verified boot release. Pass the installed worker base and instance alone
+  /// to refresh a worker's loader. Add worker to select a new host agent and initializer.
+  /// Supply controlPlane and account for a controller.
+  /// Returns the new release ID without publishing a boot manifest or restarting machines.
   public static func composeBootRelease(
-    base: String, controlPlane: String, account: String, instance: String, worker: String? = nil,
+    base: String, controlPlane: String? = nil, account: String? = nil, instance: String, worker: String? = nil,
     region: String? = nil, on machine: String? = nil
   ) throws -> String {
     try call("fleet.releases.compose", HSRACSRequest(region: region, bootSources: HSRACSBootSources(

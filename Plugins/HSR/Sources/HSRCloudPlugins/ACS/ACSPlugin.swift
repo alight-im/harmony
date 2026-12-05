@@ -45,8 +45,14 @@ public enum ACSPlugin {
         throw CloudCommandError.invalidArgument(name: "bootSources", value: "",
           reason: "boot assembly accepts only release IDs and an optional region")
       }
-      var releases = [("base", sources.base), ("controlPlane", sources.controlPlane),
-                      ("account", sources.account), ("instance", sources.instance)]
+      guard (sources.controlPlane == nil) == (sources.account == nil) else {
+        throw CloudCommandError.invalidArgument(name: "bootSources", value: "",
+          reason: "use base and instance for a worker or add both controlPlane and account for a controller")
+      }
+      var releases = [("base", sources.base), ("instance", sources.instance)]
+      if let control = sources.controlPlane, let account = sources.account {
+        releases += [("controlPlane", control), ("account", account)]
+      }
       if let worker = sources.worker { releases.append(("worker", worker)) }
       for (field, release) in releases {
         guard release.utf8.count == 18, release.hasPrefix("r-"),

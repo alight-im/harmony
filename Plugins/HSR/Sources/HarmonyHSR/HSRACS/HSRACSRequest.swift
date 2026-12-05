@@ -6,16 +6,16 @@
 public struct HSRACSBootSources: Codable, Sendable, Equatable {
   /// Supplies the boot program and the other unchanged components.
   public let base: String
-  /// Supplies the control plane.
-  public let controlPlane: String
-  /// Supplies Alight Account.
-  public let account: String
+  /// Supplies the control plane. Omit together with the account service for a worker loader update.
+  public let controlPlane: String?
+  /// Supplies Alight Account alongside the control plane.
+  public let account: String?
   /// Supplies the instance service.
   public let instance: String
-  /// Supplies the host agent and guest initializer when preparing a full regional release.
+  /// Supplies the host agent and guest initializer for a worker or a full regional release.
   public let worker: String?
 
-  public init(base: String, controlPlane: String, account: String, instance: String, worker: String? = nil) {
+  public init(base: String, controlPlane: String? = nil, account: String? = nil, instance: String, worker: String? = nil) {
     self.base = base
     self.controlPlane = controlPlane
     self.account = account
