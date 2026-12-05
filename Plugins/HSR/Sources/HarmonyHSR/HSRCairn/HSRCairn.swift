@@ -28,6 +28,12 @@ public enum HSRCairn {
     try call("changesets", HSRPackageRequest(package: workspace, page: page), on: machine)
   }
 
+  /// One page of 25 open requests, most recently updated first. Pass the
+  /// last line's cursor as `after` to continue without relisting the backlog.
+  public static func recentChangesets(workspace: String, after: String? = nil, on machine: String? = nil) throws -> HSRCommandResult {
+    try call("recentChangesets", HSRPackageRequest(package: workspace, product: after), on: machine)
+  }
+
   /// Service owners can read this server's traffic since restart. The
   /// report ranks HTTP routes by response MB when available, otherwise by
   /// request count. Each page contains at most 40 report lines.

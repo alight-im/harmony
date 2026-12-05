@@ -21,7 +21,7 @@ HSRVersionControlPlugin.run(
   let arguments = try CairnArguments.arguments(for: request.operation, input)
   let result = try HSRProcess.run("cairn", arguments, readOnly: CairnArguments.reads.contains(request.operation))
   return try HSRWire.encode(
-    request.operation == "sync" ? result : CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
+    request.operation == "sync" || request.operation == "recentChangesets" ? result : CairnPages.page(result, operation: request.operation, page: input.page ?? 1))
 }
 
 /// Long answers (status, diff, changesets) come a page at a time, so a model
@@ -45,12 +45,16 @@ enum CairnPages {
 /// The `cairn` argument arrays of the operations.
 enum CairnArguments {
   /// The operations that only read.
-  static let reads: Set<String> = ["status", "diff", "changesets", "traffic"]
+  static let reads: Set<String> = ["status", "diff", "changesets", "recentChangesets", "traffic"]
 
   static func arguments(for operation: String, _ request: HSRPackageRequest) throws -> [String] {
     switch operation {
     case "status", "diff", "sync", "traffic":
       return [operation]
+    case "recentChangesets":
+      var arguments = ["changesets", try HSRToolName.checked(request.package ?? ""), "--recent"]
+      if let cursor = request.product { arguments += ["--after", try HSRToolName.checked(cursor)] }
+      return arguments
     case "changesets":
       return ["changesets", try HSRToolName.checked(request.package ?? "")]
     case "review", "approve", "land":
