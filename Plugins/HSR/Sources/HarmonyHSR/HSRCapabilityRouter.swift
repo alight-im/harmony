@@ -107,12 +107,43 @@ public struct HSRCapabilityRouter: Sendable {
       }
       // Only a local Work script can address the account's private Bot threads.
       // An App cannot inherit that privilege by omitting its appID or relaying.
+      // Likewise, only the local script can enter the board plugin, whose sole
+      // capability is the authenticated host's board operation set.
+      if request.plugin == "aven-boards" {
+        guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin, botData != nil else {
+          throw HSRCapabilityError.pluginUnavailable("aven-boards")
+        }
+      }
+      if app == "aven-boards" || (request.plugin == "HSR" && request.operation.hasPrefix("boards.")) {
+        guard app == "aven-boards", request.plugin == "HSR", request.operation.hasPrefix("boards."),
+              request.on == nil, request.component == .plugin, botData != nil, let appData else {
+          throw HSRCapabilityError.pluginUnavailable("aven-boards")
+        }
+        let value = try appData("aven-boards", request.operation, request.payload)
+        return try HSRWire.encode(HSRHostResponse(payload: value, error: nil))
+      }
       if request.plugin == "HSR", request.operation == "bots.perform" {
         guard app == nil, request.appID == nil, request.on == nil, let botData else {
           throw HSRCapabilityError.appDataUnavailable
         }
         let value = try botData(request.payload)
         return try HSRWire.encode(HSRHostResponse(payload: value, error: nil))
+      }
+      // Only a local script may enter the account plugin. Restrict its
+      // capabilities before forwarding and never trust a supplied app ID.
+      if request.plugin == "alight-account" {
+        guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin else {
+          throw HSRCapabilityError.pluginUnavailable("alight-account")
+        }
+      }
+      if app == "alight-account" || (request.plugin == "HSR" && request.operation.hasPrefix("alightAccount.")) {
+        guard app == "alight-account", request.plugin == "HSR", request.operation.hasPrefix("alightAccount."),
+              request.on == nil, request.component == .plugin, let appData else {
+          throw HSRCapabilityError.pluginUnavailable("alight-account")
+        }
+        let payload = try HSRWire.decode(Data.self, from: request.payload)
+        let value = try appData("alight-account", request.operation, payload)
+        return try HSRWire.encode(HSRHostResponse.success(value))
       }
       // Only a local Work script may open Mail. A third-party plugin cannot
       // invoke it indirectly or relay a request to another desktop.

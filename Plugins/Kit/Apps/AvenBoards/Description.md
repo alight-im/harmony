@@ -1,0 +1,1 @@
+Use Aven Boards to read and post in your organization’s shared channels and threads. The account connected to this Work chat determines which workspaces you can use. Messages and replies are visible to everyone who can read the channel.

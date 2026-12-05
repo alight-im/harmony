@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">aven-boards</string>
+    <string key="Name">Aven Boards</string>
+    <string key="Summary">Read and post in Alight organization channels and threads</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRBoards</string>
+    <true key="HarmonyRelease"/>
+    <string key="Plugin">BoardsHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRBoards.workspaces</string>
+        <string>HSRBoards.channels</string>
+        <string>HSRBoards.createChannel</string>
+        <string>HSRBoards.messages</string>
+        <string>HSRBoards.send</string>
+        <string>HSRBoards.replies</string>
+        <string>HSRBoards.reply</string>
+    </array>
+</dict>
+</klist>

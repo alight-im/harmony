@@ -41,6 +41,7 @@ let package = Package(
     .executable(name: "HarmonyServerHSR", targets: ["HarmonyServerHSR"]),
     .executable(name: "Aven", targets: ["Aven"]),
     .executable(name: "AvenHSR", targets: ["AvenHSR"]),
+    .executable(name: "BoardsHSR", targets: ["BoardsHSR"]),
     .executable(name: "MeshScaleHSR", targets: ["MeshScaleHSR"]),
     .executable(name: "AlightBuildHSR", targets: ["AlightBuildHSR"]),
     .executable(name: "AlightAccountHSR", targets: ["AlightAccountHSR"]),
@@ -154,6 +155,13 @@ let package = Package(
         .product(name: "HSRText", package: "HSR"),
         .product(name: "HarmonyPluginWire", package: "Wire"),
       ],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    // Alight organization channels and threads use an account-bound tunnel capability.
+    .executableTarget(
+      name: "BoardsHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
     ),
