@@ -1,4 +1,15 @@
+import AI
 import Foundation
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
+
+/// Carries Responses turns on one provider socket. The random channel is
+/// private to this relay and never becomes an HTTP header or a model input.
+public protocol ModelResponseTransport: HTTPTransport {
+  /// The second result is true only after a WebSocket has accepted the turn.
+  func openResponses(_ request: URLRequest, channel: UUID) async throws -> (response: HTTPResponse, connected: Bool)
+}
 
 /// A bounded frame on an ephemeral model relay stream. Metadata and failure
 /// payloads are interpreted by the protocol using the stream.
@@ -39,13 +50,16 @@ public struct ModelRelayRequestHead: Codable, Sendable, Equatable {
   public let headers: [String: String]
   /// How many seconds the provider may take to answer.
   public let timeout: Int
+  /// The provider connection for a Responses stream, if one was requested.
+  public let responseChannel: UUID?
 
   /// Describes a signed provider request.
-  public init(url: String, method: String, headers: [String: String], timeout: Int) {
+  public init(url: String, method: String, headers: [String: String], timeout: Int, responseChannel: UUID? = nil) {
     self.url = url
     self.method = method
     self.headers = headers
     self.timeout = timeout
+    self.responseChannel = responseChannel
   }
 }
 
@@ -55,11 +69,14 @@ public struct ModelRelayResponseHead: Codable, Sendable, Equatable {
   public let status: Int
   /// The response headers, without the provider's cookies.
   public let headers: [String: String]
+  /// The connection that actually carried this answer, absent for HTTP.
+  public let responseChannel: UUID?
 
   /// Creates response metadata, leaving cookies out.
-  public init(status: Int, headers: [String: String]) {
+  public init(status: Int, headers: [String: String], responseChannel: UUID? = nil) {
     self.status = status
     self.headers = headers.filter { $0.key.lowercased() != "set-cookie" }
+    self.responseChannel = responseChannel
   }
 }
 

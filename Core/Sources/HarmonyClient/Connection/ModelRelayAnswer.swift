@@ -109,12 +109,18 @@ public enum ModelRelayAnswer {
     do {
       let outgoing = try await request(read: read, endpoints: endpoints)
       let response: HTTPResponse
+      var acknowledged: UUID?
       if let endpoint = outgoing.endpoint, let endpoints {
         response = try await open(outgoing.request, at: endpoint, through: endpoints.transport)
+      } else if let channel = outgoing.channel, let sockets = transport as? any ModelResponseTransport {
+        let opened = try await sockets.openResponses(outgoing.request, channel: channel)
+        if opened.connected { acknowledged = channel }
+        response = opened.response
       } else {
         response = try await transport.open(outgoing.request)
       }
-      let head = ModelRelayResponseHead(status: response.head.status, headers: response.head.headers)
+      let head = ModelRelayResponseHead(
+        status: response.head.status, headers: response.head.headers, responseChannel: acknowledged)
       try await write(.metadata(KtenEncoder().encode(head)))
       for try await bytes in response.body { try await send(bytes, write: write) }
       try await write(.end)
@@ -148,9 +154,14 @@ public enum ModelRelayAnswer {
   /// of the custom endpoint it is for, nil for a model provider's.
   private static func request(
     read: @Sendable () async throws -> ModelRelayFrame?, endpoints: Endpoints?
-  ) async throws -> (request: URLRequest, endpoint: String?) {
+  ) async throws -> (request: URLRequest, endpoint: String?, channel: UUID?) {
     guard case .metadata(let encoded)? = try await read() else { throw Failure.invalidRequest }
     let head = try KtenDecoder().decode(ModelRelayRequestHead.self, from: encoded)
+    if head.responseChannel != nil {
+      guard head.url == "https://api.openai.com/v1/responses", head.method == "POST" else {
+        throw Failure.invalidRequest
+      }
+    }
     guard let url = URL(string: head.url), (1...3_600).contains(head.timeout) else { throw Failure.invalidRequest }
     // A provider's own address, else exactly one of the endpoints this
     // computer holds; nothing in the request says which it is.
@@ -176,7 +187,7 @@ public enum ModelRelayAnswer {
         body.append(bytes)
       case .end:
         if !body.isEmpty { request.httpBody = body }
-        return (request, endpoint)
+        return (request, endpoint, head.responseChannel)
       case .cancel: throw CancellationError()
       case .metadata, .failure: throw Failure.invalidRequest
       }
