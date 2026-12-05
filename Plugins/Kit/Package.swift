@@ -35,6 +35,7 @@ let package = Package(
     .executable(name: "SwiftToolsHSR", targets: ["SwiftToolsHSR"]),
     .executable(name: "CargoHSR", targets: ["CargoHSR"]),
     .executable(name: "KCodeHSR", targets: ["KCodeHSR"]),
+    .executable(name: "ClockHSR", targets: ["ClockHSR"]),
     .executable(name: "CairnHSR", targets: ["CairnHSR"]),
     .executable(name: "GitHubHSR", targets: ["GitHubHSR"]),
     .executable(name: "GitHSR", targets: ["GitHSR"]),
@@ -86,6 +87,12 @@ let package = Package(
     ),
     .executableTarget(
       name: "CargoHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "ClockHSR",
       dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling

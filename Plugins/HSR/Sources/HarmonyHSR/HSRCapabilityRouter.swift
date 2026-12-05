@@ -91,6 +91,20 @@ public struct HSRCapabilityRouter: Sendable {
       guard !cancellation.isCancelled else { throw HSRCapabilityError.cancelled }
       guard bytes.count <= 256 * 1024 else { throw HSRCapabilityError.requestTooLarge }
       let request = try HSRWire.decode(HSRHostRequest.self, from: bytes)
+      // Only a local script may ask the installed Clock App. A relayed call,
+      // helper or another App cannot borrow the user's alarm permissions.
+      if request.plugin == "clock" {
+        guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin, botData != nil else {
+          throw HSRCapabilityError.pluginUnavailable("clock")
+        }
+      }
+      if request.plugin == "HSR", request.operation.hasPrefix("clock.") {
+        guard app == "clock", request.on == nil, request.component == .plugin, botData != nil, let appData else {
+          throw HSRCapabilityError.pluginUnavailable("clock")
+        }
+        let response = try appData("clock", request.operation, request.payload)
+        return try HSRWire.encode(HSRHostResponse(payload: response, error: nil))
+      }
       // Only a local Work script can address the account's private Bot threads.
       // An App cannot inherit that privilege by omitting its appID or relaying.
       if request.plugin == "HSR", request.operation == "bots.perform" {
@@ -187,6 +201,7 @@ public struct HSRCapabilityRouter: Sendable {
       }
       if request.plugin == "HSR", request.operation == "process.run" {
         guard let app, app != "acs", app != "mail" else { throw HSRCapabilityError.processNotAllowed }
+        guard app != "clock" else { throw HSRCapabilityError.processNotAllowed }
         let process = try HSRWire.decode(HSRProcessRequest.self, from: request.payload)
         // A program runs as the person, outside every folder, so a Bot gets
         // only the runs the App marks as reading.

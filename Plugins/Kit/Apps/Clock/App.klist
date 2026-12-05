@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">clock</string>
+    <string key="Name">Alight Clock</string>
+    <string key="Summary">Manage alarms and check device scheduling</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRClock</string>
+    <true key="HarmonyRelease"/>
+    <string key="Plugin">ClockHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRClock.list</string>
+        <string>HSRClock.create</string>
+        <string>HSRClock.edit</string>
+        <string>HSRClock.enable</string>
+        <string>HSRClock.disable</string>
+        <string>HSRClock.delete</string>
+    </array>
+</dict>
+</klist>
