@@ -102,6 +102,17 @@ public struct HarmonyRows: Sendable {
     return try await run.tables().queryPage(query).map { try $0.decode(ConversationIndexRecord.self) }
   }
 
+  /// The newest `query.limit` of `owner`'s files that `query` includes,
+  /// walking the files' `by-created` index from its newest end. Only the
+  /// index and the files read are recorded, so a page holds its own rows,
+  /// not every file the account stored.
+  public func filesPage(owner: String, query: FilesQuery) async throws -> FilesPage {
+    let found = try await run.tables().indexRows(
+      try await table(.files), index: "by-created", equalTo: [.text(owner)], descending: true, limit: query.limit
+    ) { row in query.includes(try row.decode(FileRecord.self)) }
+    return FilesPage(files: try found.rows.map { try $0.decode(FileRecord.self) }, more: found.more)
+  }
+
   /// Only the earliest due times, using the scheduler’s state and time index.
   public func dueTimers(at time: Int64) async throws -> [TimerRecord] {
     let query = Query(table: try await table(.timers),

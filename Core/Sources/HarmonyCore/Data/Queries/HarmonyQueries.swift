@@ -219,13 +219,22 @@ enum HarmonyQueries {
     return try Check.answer(rows)
   }
 
-  static let files = QueryFunction(name: HarmonyQueryName.files.rawValue) { run, caller, _ in
+  /// Every file without arguments; with ``FilesQuery``, one page of them
+  /// (``HarmonyRows/filesPage(owner:query:)``).
+  static let files = QueryFunction(name: HarmonyQueryName.files.rawValue) { run, caller, arguments in
     let owner = try caller.owner
-    let rows = try await HarmonyRows(run).all(FileRecord.self,
-      where: [.equals("owner", owner)],
-      orderedBy: [Order(column: "created", direction: .descending)]
-    )
-    return try Check.answer(rows)
+    guard arguments != .null else {
+      let rows = try await HarmonyRows(run).all(FileRecord.self,
+        where: [.equals("owner", owner)],
+        orderedBy: [Order(column: "created", direction: .descending)]
+      )
+      return try Check.answer(rows)
+    }
+    let query = try Check.arguments(FilesQuery.self, from: arguments)
+    guard (1...FilesQuery.maximumLimit).contains(query.limit) else {
+      throw FunctionFailure.refused("a files page holds 1 to \(FilesQuery.maximumLimit) files")
+    }
+    return try Check.answer(try await HarmonyRows(run).filesPage(owner: owner, query: query))
   }
 
   static let workFolders = QueryFunction(name: HarmonyQueryName.workFolders.rawValue) { run, caller, _ in

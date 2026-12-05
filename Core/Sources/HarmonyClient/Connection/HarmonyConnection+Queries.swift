@@ -83,9 +83,10 @@ extension HarmonyConnection {
     LiveQuery(connection: self, name: .timers, arguments: PluginHookTarget(app: app))
   }
 
-  /// Every file the caller stored, newest first.
-  public nonisolated func files() -> LiveQuery<[FileRecord]> {
-    LiveQuery(connection: self, name: .files, arguments: NoArguments())
+  /// One page of the caller's files, newest first (``FilesQuery``): ask
+  /// again with a larger limit for more.
+  public nonisolated func files(_ query: FilesQuery) -> LiveQuery<FilesPage> {
+    LiveQuery(connection: self, name: .files, arguments: query)
   }
 
   /// The folders Work conversations can act in.
