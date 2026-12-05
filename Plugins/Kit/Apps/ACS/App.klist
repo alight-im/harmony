@@ -21,6 +21,11 @@
         <string>HSRACS.files</string>
         <string>HSRACS.secrets</string>
         <string>HSRACS.apply</string>
+        <string>HSRACS.stacks</string>
+        <string>HSRACS.stack</string>
+        <string>HSRACS.stackHistory</string>
+        <string>HSRACS.planStack</string>
+        <string>HSRACS.deployStack</string>
     </array>
 </dict>
 </klist>

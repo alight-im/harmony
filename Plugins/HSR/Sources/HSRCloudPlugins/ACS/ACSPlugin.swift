@@ -39,6 +39,9 @@ public enum ACSPlugin {
          "certificates.list", "certificates.get", "certificates.register", "certificates.verify",
          "certificates.issue", "certificates.wildcard", "certificates.renew", "certificates.enable", "certificates.pause":
       break
+    case "stacks.list", "stacks.show", "stacks.history", "stacks.plan", "stacks.deploy":
+      _ = try CloudArgument.name(request.project, "project")
+      if operation != "stacks.list" { _ = try CloudArgument.name(request.name, "name") }
     case "apply":
       _ = try CloudArgument.workPath(request.localPath, "spec path")
     case "files.upload", "files.download", "files.share":

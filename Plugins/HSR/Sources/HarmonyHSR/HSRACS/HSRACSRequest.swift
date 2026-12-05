@@ -4,6 +4,12 @@
 
 /// One request to the host's ACS SDK. Authentication stays on the host.
 public struct HSRACSRequest: Codable, Sendable, Equatable {
+  /// Typed stack arguments, separate from file and resource actions.
+  public var stackDefinition: HSRACSStackDefinition?
+  public var stackPaused: Bool?
+  public var stackPlan: HSRACSStackVersion?
+  public var confirmingRelease: Bool?
+  public var beforeRevision: Int?
   /// An advertised region name, or nil for the host's control plane.
   public var region: String?
   /// The resource the call acts on.

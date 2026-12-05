@@ -6,6 +6,19 @@ import Testing
 
 @Suite("ACS plugin")
 struct ACSPluginTests {
+  @Test func stackPlanKeepsTypedResourcesAndRejectsUnnamedProjects() throws {
+    let definition = HSRACSStackDefinition(queues: [HSRACSStackQueue("orders")], topics: ["receipts"])
+    var input = HSRACSRequest(project: "shop", name: "messaging")
+    input.stackDefinition = definition
+    let answer = try ACSPlugin.handle("stacks.plan", payload: HSRWire.encode(input)) { operation, request in
+      #expect(operation == "stacks.plan")
+      return try HSRWire.encode(request.stackDefinition)
+    }
+    #expect(try HSRWire.decode(HSRACSStackDefinition.self, from: answer) == definition)
+    input.project = nil
+    #expect(throws: (any Error).self) { try ACSPlugin.validate("stacks.plan", input) }
+  }
+
   private static func body(_ fixture: String) throws -> Data {
     Data(try CloudPluginFixtures.text("acs-call-\(fixture).txt").utf8)
   }
