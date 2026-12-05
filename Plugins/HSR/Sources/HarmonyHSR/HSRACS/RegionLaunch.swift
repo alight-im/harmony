@@ -16,8 +16,8 @@ public struct HSRACSRegionLaunch: Codable, Equatable, Sendable {
   public let dataGiB: Int
   public let fingerprint: String
   public let spotHourlyUSD: Double
-  /// The approved staging run for a transferred fleet’s first placement.
-  public let stagingEvidence: String?
+  /// SHA-256 of the verified release manifest bound to this quote.
+  public let releaseDigest: String
 }
 
 /// Track an accepted launch by ID without resubmitting it.
@@ -33,6 +33,13 @@ public struct HSRACSFleetOperation: Codable, Equatable, Sendable {
 }
 
 extension HSRACS {
+  /// Publish only the target controller's boot files through a healthy peer.
+  /// Returns the manifest key. Does not restart or replace any machine.
+  public static func publishPeerBoot(_ target: String, release: String, via peer: String,
+                                     on machine: String? = nil) throws -> String {
+    try call("fleet.publishPeerBoot", HSRACSRequest(region: peer, id: target, version: release), on: machine)
+  }
+
   /// Ask the home control plane to price one role in the target region.
   public static func planRegionLaunch(_ target: String, role: HSRACSLaunchRole, release: String,
                                       home: String? = nil, on machine: String? = nil) throws -> HSRACSRegionLaunch {

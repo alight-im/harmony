@@ -48,10 +48,13 @@ extension HSRACS {
   }
 
   /// Sets a component release for an explicit, nonempty machine list.
+  /// Pass `promote: true` to approve this exact production release and machine selection.
   public static func deploy(
-    release: String, component: String, machines: [String], region: String? = nil, on host: String? = nil
+    release: String, component: String, machines: [String], region: String? = nil,
+    promote: Bool = false, on host: String? = nil
   ) throws -> HSRACSRollout {
-    try call("rollouts.deploy", HSRACSRequest(region: region, name: component, version: release, machines: machines), on: host)
+    try call(promote ? "rollouts.promote" : "rollouts.deploy", HSRACSRequest(
+      region: region, name: component, version: release, machines: machines, promote: promote ? true : nil), on: host)
   }
 
   /// The options of `logPage`, set in any order:

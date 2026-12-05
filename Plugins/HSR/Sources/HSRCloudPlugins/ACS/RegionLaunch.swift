@@ -31,16 +31,36 @@ private func validLaunchTarget(_ target: String, release: String) -> Bool {
 
 private extension HSRACSRegionLaunch {
   var isComplete: Bool {
-    validLaunchTarget(region, release: release) && validHex(fingerprint, digits: 64)
+    validLaunchTarget(region, release: release) && validHex(releaseDigest, digits: 64)
+      && release == "r-" + String(releaseDigest.prefix(16)) && validHex(fingerprint, digits: 64)
       && machine.hasPrefix("acs.\(region).\(role.rawValue).") && zone.hasPrefix(region)
       && types.count == 1 && types.first?.isEmpty == false && rootGiB > 0 && dataGiB > 0
       && spotHourlyUSD.isFinite && spotHourlyUSD > 0
   }
 }
 
+private struct BootPublication: Decodable {
+  let release: String
+  let keys: [String]
+}
+
 extension ACSResourceAction {
   func validateRegionAction(_ request: HSRACSRequest) throws {
     switch self {
+    case .publishPeerBoot:
+      guard let peer = request.region, validRegion(peer), let target = request.id, target != peer,
+            let release = request.version, validLaunchTarget(target, release: release),
+            request == HSRACSRequest(region: peer, id: target, version: release) else {
+        throw CloudCommandError.missingArgument("distinct peer and target regions and a verified controller release")
+      }
+    case .promoteRollout:
+      guard let component = request.name, ["control-plane", "account", "agent", "mesh", "instance", "tunnel"].contains(component),
+            let release = request.version, validHex(release, prefix: "r-", digits: 16),
+            let machines = request.machines, !machines.isEmpty, Set(machines).count == machines.count,
+            machines.allSatisfy({ !$0.isEmpty }), request.promote == true,
+            request == HSRACSRequest(region: request.region, name: component, version: release, machines: machines, promote: true) else {
+        throw CloudCommandError.missingArgument("component, release, distinct machines and explicit promotion approval")
+      }
     case .prepareRegion:
       guard let target = request.id, validRegion(target),
             request.image.map({ validHex($0, prefix: "ami-", digits: 17) }) ?? true,
@@ -72,8 +92,25 @@ extension ACSResourceAction {
   func performRegionAction(_ request: HSRACSRequest, acs: ACSSession) async throws -> Data {
     try validateRegionAction(request)
     let mismatch = CloudCommandError.unexpectedOutput(
-      tool: "ACS", command: rawValue, reason: "The regional launch response does not match the request. Inspect fleet state before retrying.")
+      tool: "ACS", command: rawValue, reason: "The fleet response does not match the request. Inspect fleet state before retrying.")
     switch self {
+    case .publishPeerBoot:
+      guard let target = request.id, let release = request.version else { throw CloudCommandError.missingArgument("target and release") }
+      let reply = try await acs.decode(BootPublication.self, "POST", "v1/fleet/boot-scripts/\(target)",
+        body: ["roles": .list(["control-plane"]), "recovery": .boolean(false), "release": .string(release)])
+      guard reply.release == release, reply.keys.count == 1, let key = reply.keys.first,
+            ["staging", "production"].contains(where: { key == "environments/\($0)/boot/\(target)-control-plane.kten" }) else {
+        throw mismatch
+      }
+      return try HSRWire.encode(key)
+    case .promoteRollout:
+      guard let component = request.name, let release = request.version, let machines = request.machines else {
+        throw CloudCommandError.missingArgument("component, release and machines")
+      }
+      let rollout = try await acs.decode(HSRACSRollout.self, "PUT", "v1/fleet/rollouts/\(component)",
+        body: ["release": .string(release), "machines": .list(machines), "promote": .boolean(true)])
+      guard rollout.component == component, rollout.release == release, rollout.machines == machines else { throw mismatch }
+      return try HSRWire.encode(rollout)
     case .prepareRegion:
       guard let target = request.id else { throw CloudCommandError.missingArgument("target") }
       var fields: [String: ACSBodyValue] = [:]
