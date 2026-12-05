@@ -17,13 +17,16 @@ private func validOperationID(_ value: String) -> Bool {
     && validHex(String(parts[2]), digits: 3)
 }
 
-private func validLaunchTarget(_ target: String, release: String) -> Bool {
+private func validRegion(_ target: String) -> Bool {
   let parts = target.split(separator: "-", omittingEmptySubsequences: false)
-  return parts.count == 3 && parts.first?.count == 2
+  return target.utf8.count <= 32 && parts.count == 3 && parts.first?.count == 2
     && parts.dropLast().allSatisfy { !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isLowercase } }
     && parts.last?.isEmpty == false
     && parts.last?.allSatisfy { $0.isASCII && $0.isNumber } == true
-    && validHex(release, prefix: "r-", digits: 16)
+}
+
+private func validLaunchTarget(_ target: String, release: String) -> Bool {
+  validRegion(target) && validHex(release, prefix: "r-", digits: 16)
 }
 
 private extension HSRACSRegionLaunch {
@@ -38,6 +41,16 @@ private extension HSRACSRegionLaunch {
 extension ACSResourceAction {
   func validateRegionAction(_ request: HSRACSRequest) throws {
     switch self {
+    case .prepareRegion:
+      guard let target = request.id, validRegion(target),
+            request.image.map({ validHex($0, prefix: "ami-", digits: 17) }) ?? true,
+            (request.zone == nil) == (request.name == nil),
+            [request.zone, request.name].compactMap({ $0 }).allSatisfy({ validHex($0, digits: 32) }),
+            request == HSRACSRequest(region: request.region, id: target, name: request.name,
+                                     image: request.image, zone: request.zone) else {
+        throw CloudCommandError.invalidArgument(name: "region preparation", value: "",
+          reason: "choose a target, an optional image and either both provider IDs or neither")
+      }
     case .planRegionLaunch:
       guard request.launchRole != nil, let target = request.id, let release = request.version,
             validLaunchTarget(target, release: release) else {
@@ -61,6 +74,21 @@ extension ACSResourceAction {
     let mismatch = CloudCommandError.unexpectedOutput(
       tool: "ACS", command: rawValue, reason: "The regional launch response does not match the request. Inspect fleet state before retrying.")
     switch self {
+    case .prepareRegion:
+      guard let target = request.id else { throw CloudCommandError.missingArgument("target") }
+      var fields: [String: ACSBodyValue] = [:]
+      fields["image"] = request.image.map(ACSBodyValue.string)
+      fields["zone"] = request.zone.map(ACSBodyValue.string)
+      fields["account"] = request.name.map(ACSBodyValue.string)
+      let prepared = try await acs.decode(HSRACSRegionPreparation.self, "POST", "v1/fleet/regions/\(target)/prepare", body: fields)
+      guard prepared.region == target, prepared.zone.hasPrefix(target), prepared.zone.count == target.count + 1,
+            prepared.zone.last?.isASCII == true, prepared.zone.last?.isLowercase == true,
+            validHex(prepared.image, prefix: "ami-", digits: 17), request.image == nil || prepared.image == request.image,
+            prepared.control == "\(target).alight.im", prepared.account == "account-\(target).alight.im" else {
+        throw CloudCommandError.unexpectedOutput(tool: "ACS", command: rawValue,
+          reason: "Verify the production controller. The preparation response describes a different region or image.")
+      }
+      return try HSRWire.encode(prepared)
     case .planRegionLaunch:
       guard let target = request.id, let release = request.version, let role = request.launchRole else {
         throw CloudCommandError.missingArgument("target region, release and role")

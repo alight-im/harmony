@@ -11,6 +11,7 @@ import HarmonyHSR
 public enum ACSResourceAction: String, Sendable {
   case whoami
   case regions
+  case prepareRegion = "fleet.prepareRegion"
   case planRegionLaunch = "fleet.planRegionLaunch"
   case launchRegion = "fleet.launchRegion"
   case fleetOperation = "fleet.operation"
@@ -62,7 +63,7 @@ public enum ACSResourceAction: String, Sendable {
     func id(_ name: String = "id") throws -> String { try CloudArgument.name(request.id, name) }
 
     switch self {
-    case .planRegionLaunch, .launchRegion, .fleetOperation:
+    case .prepareRegion, .planRegionLaunch, .launchRegion, .fleetOperation:
       return try await performRegionAction(request, acs: acs)
     case .whoami: return try await answer(acs.decode(HSRACSIdentity.self, "GET", "v1/iam/whoami"))
     case .regions: return try await answer(acs.items(HSRACSRegion.self, "v1/system/regions"))

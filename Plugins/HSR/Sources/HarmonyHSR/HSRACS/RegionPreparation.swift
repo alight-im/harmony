@@ -1,0 +1,26 @@
+/// A production foundation verified by its home controller. The owner still
+/// needs to adopt the plan and approve each launch separately.
+public struct HSRACSRegionPreparation: Codable, Equatable, Sendable {
+  /// The destination region.
+  public let region: String
+  /// The shared placement zone for both roles.
+  public let zone: String
+  /// The verified regional image.
+  public let image: String
+  /// The regional ACS hostname.
+  public let control: String
+  /// The regional Alight Account hostname.
+  public let account: String
+  /// Whether this controller already uses the new fleet plan.
+  public let adopted: Bool
+}
+
+extension HSRACS {
+  /// Prepare the destination region without launching machines. Leave the
+  /// image and both Cloudflare identifiers empty for managed discovery.
+  public static func prepareRegion(_ target: String, home: String? = nil, image: String? = nil,
+                                   zone: String? = nil, providerAccount: String? = nil,
+                                   on machine: String? = nil) throws -> HSRACSRegionPreparation {
+    try call("fleet.prepareRegion", HSRACSRequest(region: home, id: target, name: providerAccount, image: image, zone: zone), on: machine)
+  }
+}
