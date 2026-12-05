@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">alight-account</string>
+    <string key="Name">Alight Account</string>
+    <string key="Summary">Manage this computer's Alight accounts, Teams and Business invitations</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRAlight</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">AlightAccountHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRAlight.current</string>
+        <string>HSRAlight.accounts</string>
+        <string>HSRAlight.organizations</string>
+        <string>HSRAlight.seats</string>
+        <string>HSRAlight.login</string>
+        <string>HSRAlight.switchAccount</string>
+        <string>HSRAlight.logout</string>
+        <string>HSRAlight.createTeam</string>
+        <string>HSRAlight.renameOrganization</string>
+        <string>HSRAlight.joinBusiness</string>
+        <string>HSRAlight.confirm</string>
+    </array>
+</dict>
+</klist>

@@ -43,6 +43,7 @@ let package = Package(
     .executable(name: "AvenHSR", targets: ["AvenHSR"]),
     .executable(name: "MeshScaleHSR", targets: ["MeshScaleHSR"]),
     .executable(name: "AlightBuildHSR", targets: ["AlightBuildHSR"]),
+    .executable(name: "AlightAccountHSR", targets: ["AlightAccountHSR"]),
     .executable(name: "ACSHSR", targets: ["ACSHSR"]),
     .executable(name: "AWSHSR", targets: ["AWSHSR"]),
   ],
@@ -171,6 +172,12 @@ let package = Package(
       dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
       linkerSettings: wasiEmulation,
       plugins: errorHandling
+    ),
+    .executableTarget(
+      name: "AlightAccountHSR",
+      dependencies: [.product(name: "HarmonyHSR", package: "HSR")],
+      linkerSettings: wasiEmulation,
+      plugins: errorHandling + [.plugin(name: "UnsafeCodeCheck", package: "swallowed-error-check")]
     ),
     // ACS uses the native SDK capability and AWS uses its CLI adapter.
     .executableTarget(

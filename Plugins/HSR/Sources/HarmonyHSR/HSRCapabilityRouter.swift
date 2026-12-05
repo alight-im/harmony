@@ -129,6 +129,22 @@ public struct HSRCapabilityRouter: Sendable {
         let value = try appData("mail", request.operation, payload)
         return try HSRWire.encode(HSRHostResponse.success(value))
       }
+      // Only a local script may enter the account plugin. Restrict its
+      // capabilities before forwarding and never trust a supplied app ID.
+      if request.plugin == "alight-account" {
+        guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin else {
+          throw HSRCapabilityError.pluginUnavailable("alight-account")
+        }
+      }
+      if app == "alight-account" || (request.plugin == "HSR" && request.operation.hasPrefix("alightAccount.")) {
+        guard app == "alight-account", request.plugin == "HSR", request.operation.hasPrefix("alightAccount."),
+              request.on == nil, request.component == .plugin, let appData else {
+          throw HSRCapabilityError.pluginUnavailable("alight-account")
+        }
+        let payload = try HSRWire.decode(Data.self, from: request.payload)
+        let value = try appData("alight-account", request.operation, payload)
+        return try HSRWire.encode(HSRHostResponse.success(value))
+      }
       if let machine = request.on, machine != localMachine {
         // Another machine's: its host runs it as a script's call, so it may
         // never run host processes (PLUGIN_ARCHITECTURE.md, Calls on another
