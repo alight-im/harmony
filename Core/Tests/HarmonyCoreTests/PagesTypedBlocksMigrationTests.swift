@@ -1,3 +1,4 @@
+import AlightPaperKit
 import Foundation
 @testable import HarmonyCore
 import KwiftDB
@@ -67,8 +68,8 @@ struct PagesTypedBlocksMigrationTests {
       }
       let byID = Dictionary(uniqueKeysWithValues: pages.map { ($0.page, $0) })
       #expect(byID["typed"]?.blocks == [
-        PageBlock(id: "a", kind: .todo, text: "Buy", checked: true),
-        PageBlock(id: "b", kind: .toggle, text: "More", open: false, children: [PageBlock(id: "c", kind: .text, text: "Inside")]),
+        PageBlock(id: "a", kind: .todo, text: "Buy", checked: .on),
+        PageBlock(id: "b", kind: .toggle, text: "More", open: .off, children: [PageBlock(id: "c", kind: .text, text: "Inside")]),
         PageBlock(id: "d", kind: .divider),
       ])
       #expect(byID["typed"]?.legacyBlocks == nil)

@@ -1,3 +1,5 @@
+import AlightPaperKit
+
 /// Arguments of `harmony-project-items`.
 public struct ProjectItemsQuery: Codable, Sendable, Equatable {
   public var project: String

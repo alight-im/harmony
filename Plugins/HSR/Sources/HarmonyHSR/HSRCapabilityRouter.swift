@@ -50,6 +50,10 @@ public struct HSRCapabilityRouter: Sendable {
   /// False for a Bot's call: no App may run a program for it.
   private let runsPrograms: Bool
 
+  private static let scriptOperations: Set<String> = [
+    "cloud.perform", "reviews.list", "reviews.read", "reviews.request", "serviceHooks.list", "serviceHooks.read",
+  ]
+
   public init(
     workFolder: URL, timeoutSeconds: Int64, pluginDirectory: URL? = nil,
     botData: (@Sendable (Data) throws -> Data)? = nil,
@@ -210,6 +214,14 @@ public struct HSRCapabilityRouter: Sendable {
         let value = try appData("alight-account", request.operation, payload)
         return try HSRWire.encode(HSRHostResponse.success(value))
       }
+      // Forwarding strips the destination before this host sees the request.
+      // Only a local Work script has the host's local-call capability.
+      if request.plugin == "HSR", Self.scriptOperations.contains(request.operation) {
+        guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin,
+              botData != nil, let appData else { throw HSRCapabilityError.appDataUnavailable }
+        let payload = try appData("", request.operation, request.payload)
+        return try HSRWire.encode(HSRHostResponse(payload: payload, error: nil))
+      }
       if let machine = request.on, machine != localMachine {
         // Another machine's: its host runs it as a script's call, so it may
         // never run host processes (PLUGIN_ARCHITECTURE.md, Calls on another
@@ -298,6 +310,9 @@ public struct HSRCapabilityRouter: Sendable {
         // only the runs the App marks as reading.
         guard runsPrograms || process.readOnly == true else { throw HSRCapabilityError.botProcess }
         return try HSRWire.encode(HSRHostResponse.success(run(process, for: app)))
+      }
+      if request.plugin == "HSR" {
+        throw HSRCapabilityError.unsupportedOperation(plugin: request.plugin, operation: request.operation)
       }
       var failure: Error?
       for directory in pluginDirectories {

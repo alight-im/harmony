@@ -1,3 +1,4 @@
+import AlightPaperKit
 import HarmonyCore
 import Testing
 @testable import HarmonyClient

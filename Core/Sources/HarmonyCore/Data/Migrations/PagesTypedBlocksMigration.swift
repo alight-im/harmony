@@ -1,3 +1,4 @@
+import AlightPaperKit
 import KwiftDB
 
 /// Migration 3: pages keep typed blocks instead of JSON text (docs/PAGES.md,

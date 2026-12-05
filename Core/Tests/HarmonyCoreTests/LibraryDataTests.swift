@@ -1,3 +1,4 @@
+import AlightPaperKit
 import Foundation
 @testable import HarmonyCore
 import KwiftDB

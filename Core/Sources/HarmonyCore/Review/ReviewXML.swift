@@ -1,3 +1,4 @@
+import AlightPaperKit
 import Foundation
 
 /// Reads and writes the review XML form (docs/REVIEW.md, The review XML
@@ -19,8 +20,8 @@ public enum ReviewXML {
       throw ReviewXMLError("The <review> element is not closed with </review>.")
     }
     let document = String(text[start.lowerBound..<end.upperBound])
-    let root: XMLElement
-    do { root = try XMLReader.root(of: document) } catch {
+    let root: PaperXMLElement
+    do { root = try PaperXMLReader.root(of: document) } catch {
       throw ReviewXMLError(error.reason, at: error.position)
     }
     return try answer(from: root)
@@ -41,7 +42,7 @@ public enum ReviewXML {
     return lines.joined(separator: "\n")
   }
 
-  private static func answer(from root: XMLElement) throws(ReviewXMLError) -> ReviewAnswer {
+  private static func answer(from root: PaperXMLElement) throws(ReviewXMLError) -> ReviewAnswer {
     guard root.name == "review" else { throw ReviewXMLError("The root element is <\(root.name)>, not <review>.") }
     try onlyAttributes(["verdict"], of: root)
     guard let verdictName = root.attribute("verdict") else {
@@ -75,7 +76,7 @@ public enum ReviewXML {
     return ReviewAnswer(verdict: verdict, summary: summary, findings: findings)
   }
 
-  private static func finding(from element: XMLElement) throws(ReviewXMLError) -> ReviewFinding {
+  private static func finding(from element: PaperXMLElement) throws(ReviewXMLError) -> ReviewFinding {
     try onlyAttributes(["path", "line", "severity"], of: element)
     guard let severityName = element.attribute("severity") else {
       throw ReviewXMLError("<finding> has no severity.", at: element.position)
@@ -98,7 +99,7 @@ public enum ReviewXML {
     return ReviewFinding(path: path, line: line, severity: severity, text: text)
   }
 
-  private static func plainText(of element: XMLElement) throws(ReviewXMLError) -> String {
+  private static func plainText(of element: PaperXMLElement) throws(ReviewXMLError) -> String {
     var text = ""
     for node in element.content {
       switch node {
@@ -112,7 +113,7 @@ public enum ReviewXML {
     return text.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  private static func onlyAttributes(_ allowed: Set<String>, of element: XMLElement) throws(ReviewXMLError) {
+  private static func onlyAttributes(_ allowed: Set<String>, of element: PaperXMLElement) throws(ReviewXMLError) {
     if let unknown = element.attributes.first(where: { !allowed.contains($0.name) }) {
       throw ReviewXMLError("Unknown attribute \(unknown.name) on <\(element.name)>.", at: element.position)
     }

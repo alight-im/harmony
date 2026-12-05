@@ -1,3 +1,5 @@
+import AlightPaperKit
+
 /// Arguments of `harmony-page-save`: the whole page as it should be
 /// (docs/PAGES.md, Operations).
 public struct PageSave: Codable, Sendable, Equatable {

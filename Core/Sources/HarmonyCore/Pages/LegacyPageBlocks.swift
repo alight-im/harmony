@@ -1,3 +1,4 @@
+import AlightPaperKit
 import Foundation
 
 /// Turns the JSON text pages kept before migration 3 into typed blocks
@@ -61,8 +62,8 @@ public enum LegacyPageBlocks {
             let type = object["type"] as? String, let kind = PageBlockKind(rawValue: type)
       else { return nil }
       var block = PageBlock(id: id, kind: kind, text: kind == .divider ? "" : object["text"] as? String ?? "")
-      if kind == .todo { block.checked = object["checked"] as? Bool }
-      if kind == .toggle { block.open = object["open"] as? Bool }
+      if kind == .todo { block.checked = (object["checked"] as? Bool).map(PageBlock.Flag.init) }
+      if kind == .toggle { block.open = (object["open"] as? Bool).map(PageBlock.Flag.init) }
       if let children = object["children"] {
         guard let list = children as? [Any], let nested = typedJSONBlocks(list) else { return nil }
         if kind.holdsChildren, !nested.isEmpty { block.children = nested }

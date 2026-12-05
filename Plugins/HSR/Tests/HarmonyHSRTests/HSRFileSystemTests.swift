@@ -62,9 +62,14 @@ struct HSRFileSystemTests {
     }
     let files = HSRFileSystem(root: folder)
 
-    #expect(throws: HSRFileError.outsideFolder("../outside.txt")) {
-      try files.write("no", to: "../outside.txt")
+    for name in ["../outside.txt", "../../missing/parent/file", String(repeating: "../", count: 100) + "missing"] {
+      #expect(throws: HSRFileError.outsideFolder(name)) { try files.write("no", to: name) }
     }
+    let link = folder.appending(path: "dangling")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder.appending(path: "missing"))
+    #expect(throws: HSRFileError.self) { try files.write("no", to: "dangling/file") }
+    try files.write("ok", to: "new/folder/file")
+    #expect(try files.read("new/folder/file") == "ok")
   }
 
   @Test("search and find compute exact matching totals")

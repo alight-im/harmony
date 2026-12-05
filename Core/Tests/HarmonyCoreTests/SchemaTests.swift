@@ -1,3 +1,4 @@
+import AlightPaperKit
 import Foundation
 import HarmonyCore
 import KwiftDB
@@ -220,7 +221,7 @@ struct SchemaTests {
         state: .sent, created: 1, updated: 2)
       let page = PageRecord(
         owner: "u", page: "p", title: "T",
-        blocks: [PageBlock(id: "t", kind: .toggle, text: "More", open: true, children: [PageBlock(id: "c", kind: .todo, text: "Do", checked: false)])],
+        blocks: [PageBlock(id: "t", kind: .toggle, text: "More", open: .on, children: [PageBlock(id: "c", kind: .todo, text: "Do", checked: .off)])],
         order: 0.1, project: "w", version: 3, changedBy: "notes", created: 1, updated: 2)
       let bot = BotRecord(owner: "u", bot: "b", kind: .agent, name: "Daily brief",
                           instructions: "Summarize my notes", enabled: false, created: 1, updated: 2)

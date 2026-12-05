@@ -36,6 +36,7 @@ let package = Package(
   ],
   dependencies: [
     .package(path: "../../../swift-packages/kwift-db"),
+    .package(path: "../../../swift-packages/paper-kit"),
     .package(path: "../../../swift-packages/kten"),
     .package(path: "../../../swift-packages/ai-sdk/ai-core"),
     .package(path: "../../../swift-packages/model-board"),
@@ -47,6 +48,7 @@ let package = Package(
     .target(
       name: "HarmonyCore",
       dependencies: [
+        .product(name: "PaperKit", package: "paper-kit"),
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "Kten", package: "kten"),
         .product(name: "AI", package: "ai-core"),
@@ -64,6 +66,7 @@ let package = Package(
     .target(
       name: "HarmonyClient",
       dependencies: [
+        .product(name: "PaperKit", package: "paper-kit"),
         "HarmonyCore",
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "KwiftDBQUIC", package: "kwift-db"),
@@ -78,6 +81,7 @@ let package = Package(
     .testTarget(
       name: "HarmonyClientTests",
       dependencies: [
+        .product(name: "PaperKit", package: "paper-kit"),
         "HarmonyClient", "HarmonyCore",
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "KwiftDBQUIC", package: "kwift-db"),
@@ -91,6 +95,7 @@ let package = Package(
     .testTarget(
       name: "HarmonyCoreTests",
       dependencies: [
+        .product(name: "PaperKit", package: "paper-kit"),
         "HarmonyCore",
         .product(name: "KwiftDB", package: "kwift-db"),
         .product(name: "AI", package: "ai-core"),

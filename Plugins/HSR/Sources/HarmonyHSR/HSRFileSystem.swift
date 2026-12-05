@@ -271,7 +271,7 @@ public struct HSRFileSystem: Sendable {
       guard FileManager.default.fileExists(atPath: searchRoot.path(percentEncoded: false)) else {
         throw HSRFileError.missing(request.path)
       }
-      let target = resolved(searchRoot)
+      let target = try resolved(searchRoot)
       guard try Self.isDirectory(target) else { throw HSRFileError.notDirectory(request.path) }
       var unsearched = HSRUnsearched()
       // No time limit: `find` returns names alone and could not say that some are missing.
@@ -302,7 +302,7 @@ public struct HSRFileSystem: Sendable {
     private func filesToSearch(
       at searchRoot: URL, globs: [String], until deadline: ContinuousClock.Instant?, unsearched: inout HSRUnsearched
     ) throws -> [HSRWalkedFile] {
-      let target = resolved(searchRoot)
+      let target = try resolved(searchRoot)
       guard isWithin(target) else { throw HSRFileError.outsideFolder(searchRoot.path(percentEncoded: false)) }
       if try Self.isDirectory(target) {
         var visited = Set<String>()
@@ -373,7 +373,8 @@ public struct HSRFileSystem: Sendable {
         let pathInSearch = folder.pathInSearch + name
         switch entry.kind {
         case .symbolicLink:
-          let childTarget = resolved(URL(filePath: path))
+          guard FileManager.default.fileExists(atPath: path) else { continue }
+          let childTarget = try resolved(URL(filePath: path))
           // A Work symlink may point outside its capability root.
           guard isWithin(childTarget) else { continue }
           if try Self.isDirectory(childTarget) {
@@ -435,32 +436,49 @@ public struct HSRFileSystem: Sendable {
       throw HSRFileError.invalidPath(path)
     }
     let file = root.appending(path: path).standardizedFileURL
-    guard isWithin(resolved(file)) else { throw HSRFileError.outsideFolder(path) }
+    guard isWithin(file), try isWithin(resolved(file)) else { throw HSRFileError.outsideFolder(path) }
     return file
   }
 
   func revalidate(_ file: URL) throws {
-    guard isWithin(resolved(file.standardizedFileURL)) else {
+    let candidate = file.standardizedFileURL
+    guard isWithin(candidate), try isWithin(resolved(candidate)) else {
       throw HSRFileError.outsideFolder(file.lastPathComponent)
     }
   }
 
-  private func resolved(_ file: URL) -> URL {
+  private func resolved(_ file: URL) throws -> URL {
     var current = file
     var suffix: [String] = []
-    while !FileManager.default.fileExists(atPath: current.path(percentEncoded: false)), normalizedPath(current) != normalizedPath(root) {
-      suffix.insert(current.lastPathComponent, at: 0)
-      current = current.deletingLastPathComponent()
+    while normalizedPath(current) != normalizedPath(root) {
+      try checkCancelled()
+      let parent = current.deletingLastPathComponent()
+      guard isWithin(parent), normalizedPath(parent) != normalizedPath(current) else {
+        throw HSRFileError.outsideFolder(file.lastPathComponent)
+      }
+      // A dangling symbolic link looks missing to fileExists. Never create its target.
+      do {
+        let path = normalizedPath(current)
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        if attributes[.type] as? FileAttributeType == .typeSymbolicLink,
+           !FileManager.default.fileExists(atPath: path) {
+          throw HSRFileError.outsideFolder(file.lastPathComponent)
+        }
+        break
+      } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+        suffix.append(current.lastPathComponent)
+        current = parent
+      }
     }
     var result = current.resolvingSymlinksInPath()
-    for component in suffix { result.append(path: component) }
+    for component in suffix.reversed() { result.append(path: component) }
     return result.standardizedFileURL
   }
 
   private func isWithin(_ candidate: URL) -> Bool {
     let rootPath = normalizedPath(root)
     let candidatePath = normalizedPath(candidate)
-    return candidatePath == rootPath || candidatePath.hasPrefix(rootPath + "/")
+    return candidatePath == rootPath || candidatePath.hasPrefix(rootPath == "/" ? "/" : rootPath + "/")
   }
 
   private func normalizedPath(_ url: URL) -> String {

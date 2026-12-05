@@ -1,3 +1,4 @@
+import AlightPaperKit
 import KwiftDB
 
 extension FileRecord: HarmonyRecord {
