@@ -724,17 +724,19 @@ public actor AgentHarness {
         continue
       }
       let tool = definition.tool
-      // `description` stays in the arguments; the tool's own decoding skips it.
       let arguments: KtenValue
       do {
-        arguments = try aiBoundary.typedArguments(sdkCall.input, schema: AgentAIBoundary.described(tool))
+        arguments = try aiBoundary.typedArguments(sdkCall.input, tool: tool)
       } catch is CancellationError {
         throw CancellationError()
       } catch {
-        let call = AgentToolCall(
-          id: sdkCall.id, name: sdkCall.name, arguments: .string(aiBoundary.display(sdkCall.input)))
+        logger.warning("Rejected a tool argument", metadata: [
+          "tool": "\(tool.name)", "round": "\(round)", "cause": "\(type(of: error))",
+        ])
+        // A rejected input has not been through the tool's hidden-field filter.
+        let call = AgentToolCall(id: sdkCall.id, name: sdkCall.name, arguments: .string(""))
         continuation.yield(.toolStarted(round: round, call: call))
-        let message = String(describing: error)
+        let message = error.localizedDescription
         continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
         results.append(AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message))))
         continue
@@ -758,7 +760,7 @@ public actor AgentHarness {
       } catch is CancellationError {
         throw CancellationError()
       } catch {
-        let message = String(describing: error)
+        let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         continuation.yield(.toolFailed(round: round, callID: call.id, message: message))
         results.append(
           AI.ToolResult(id: call.id, output: try aiBoundary.sdkValue(.string(message)))

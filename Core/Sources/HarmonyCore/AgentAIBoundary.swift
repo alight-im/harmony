@@ -74,9 +74,21 @@ struct AgentAIBoundary: Sendable {
     return !fields.contains { $0.name == descriptionField }
   }
 
-  /// Decodes one SDK tool-call argument value according to its Kten schema.
-  func typedArguments(_ value: AI.JSONValue, schema: KtenSchema) throws -> KtenValue {
-    try ktenValue(from: value, schema: schema)
+  /// A model can supply the call's display description alongside an explicit
+  /// purpose such as a search objective. Consume only that top-level metadata.
+  /// A tool's own description field, nested values and unknown keys still
+  /// follow the declared schema.
+  func typedArguments(_ value: AI.JSONValue, tool: any AnyAgentTool) throws -> KtenValue {
+    let schema = Self.described(tool)
+    guard tool.purposeField != nil, case .object(let fields, _) = schema,
+          !fields.contains(where: { $0.name == Self.descriptionField }),
+          case .object(var input) = value, let metadata = input.removeValue(forKey: Self.descriptionField) else {
+      return try ktenValue(from: value, schema: schema)
+    }
+    switch metadata {
+    case .string, .null: return try ktenValue(from: .object(input), schema: schema)
+    default: throw AgentAIBoundaryError.typeMismatch
+    }
   }
 
   /// Converts one Kten tool result into an SDK tool-result value.
