@@ -45,11 +45,11 @@ enum CairnPages {
 /// The `cairn` argument arrays of the operations.
 enum CairnArguments {
   /// The operations that only read.
-  static let reads: Set<String> = ["status", "diff", "changesets"]
+  static let reads: Set<String> = ["status", "diff", "changesets", "traffic"]
 
   static func arguments(for operation: String, _ request: HSRPackageRequest) throws -> [String] {
     switch operation {
-    case "status", "diff", "sync":
+    case "status", "diff", "sync", "traffic":
       return [operation]
     case "changesets":
       return ["changesets", try HSRToolName.checked(request.package ?? "")]

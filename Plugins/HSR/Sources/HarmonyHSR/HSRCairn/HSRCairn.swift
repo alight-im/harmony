@@ -28,6 +28,13 @@ public enum HSRCairn {
     try call("changesets", HSRPackageRequest(package: workspace, page: page), on: machine)
   }
 
+  /// Service owners can read this server's traffic since restart. The
+  /// report ranks HTTP routes by response MB when available, otherwise by
+  /// request count. Each page contains at most 40 report lines.
+  public static func traffic(page: Int = 1, on machine: String? = nil) throws -> HSRCommandResult {
+    try call("traffic", HSRPackageRequest(page: page), on: machine)
+  }
+
   /// Indexed language counts for a repository path, or a request's signed delta.
   /// Blank and comment lines can be excluded from the displayed totals. An
   /// indexing response means counts are not ready, rather than zero.
