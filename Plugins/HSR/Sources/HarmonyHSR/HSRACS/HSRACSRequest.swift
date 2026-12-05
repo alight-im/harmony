@@ -4,12 +4,6 @@
 
 /// One request to the host's ACS SDK. Authentication stays on the host.
 public struct HSRACSRequest: Codable, Sendable, Equatable {
-  /// Typed stack arguments, separate from file and resource actions.
-  public var stackDefinition: HSRACSStackDefinition?
-  public var stackPaused: Bool?
-  public var stackPlan: HSRACSStackVersion?
-  public var confirmingRelease: Bool?
-  public var beforeRevision: Int?
   /// An advertised region name, or nil for the host's control plane.
   public var region: String?
   /// The resource the call acts on.
@@ -100,6 +94,17 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   /// Expected IPv6 address on the controller.
   public var address: String?
 
+  /// Desired resources to preview in a stack plan.
+  public var stackDefinition: HSRACSStackDefinition?
+  /// Whether to suspend automatic repairs.
+  public var stackPaused: Bool?
+  /// The reviewed plan to apply.
+  public var stackPlan: HSRACSStackVersion?
+  /// Explicit confirmation for releasing existing bindings.
+  public var confirmingRelease: Bool?
+  /// Exclusive revision bound when paging through stack history.
+  public var beforeRevision: Int?
+
   /// A request with only the fields a call needs.
   public init(
     region: String? = nil, id: String? = nil, project: String? = nil, state: String? = nil, name: String? = nil,
@@ -112,7 +117,9 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     principal: String? = nil, action: String? = nil, dryRun: Bool? = nil, prune: Bool? = nil,
     after: Int? = nil, machines: [String]? = nil,
     previousMailAccount: String? = nil, subscriptionPlan: HSRACSSubscriptionPlan? = nil, subscriptionExpiry: String? = nil,
-    volume: String? = nil, address: String? = nil
+    volume: String? = nil, address: String? = nil,
+    stackDefinition: HSRACSStackDefinition? = nil, stackPaused: Bool? = nil, stackPlan: HSRACSStackVersion? = nil,
+    confirmingRelease: Bool? = nil, beforeRevision: Int? = nil
   ) {
     self.region = region
     self.volume = volume
@@ -158,5 +165,10 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     self.action = action
     self.dryRun = dryRun
     self.prune = prune
+    self.stackDefinition = stackDefinition
+    self.stackPaused = stackPaused
+    self.stackPlan = stackPlan
+    self.confirmingRelease = confirmingRelease
+    self.beforeRevision = beforeRevision
   }
 }

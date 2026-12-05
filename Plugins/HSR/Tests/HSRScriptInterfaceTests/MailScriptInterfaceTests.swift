@@ -7,8 +7,9 @@ import Testing
   private func extract(_ module: String, app: String) throws -> HSRScriptInterface {
     let directory = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent().appending(path: "Sources/HarmonyHSR/\(module)", directoryHint: .isDirectory)
-    let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-      .filter { $0.pathExtension == "swift" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false))
+      .filter { $0.hasSuffix(".swift") }.sorted().map { directory.appending(component: $0) }
+    try #require(!files.isEmpty, "Missing Swift sources for \(module) at \(directory.path)")
     let sources = try files.map { (path: $0.path(percentEncoded: false), text: try String(contentsOf: $0, encoding: .utf8)) }
     return try ScriptInterfaceExtractor(app: app, module: module).extract(sources: sources).interface
   }

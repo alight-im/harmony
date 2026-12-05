@@ -86,26 +86,22 @@ extension HSRACS {
   /// Page back using the oldest revision in the last response.
   public static func stackHistory(_ name: String, project: String, before: Int? = nil, region: String? = nil,
                                   on machine: String? = nil) throws -> [HSRACSStackVersion] {
-    var request = HSRACSRequest(region: region, project: project, name: name)
-    request.beforeRevision = before
-    return try call("stacks.history", request, on: machine)
+    try call("stacks.history", HSRACSRequest(region: region, project: project, name: name, beforeRevision: before), on: machine)
   }
 
   /// Use an earlier definition to roll back, or the current one to pause, resume or repair drift.
   public static func planStack(_ name: String, project: String, definition: HSRACSStackDefinition, paused: Bool = false,
                                region: String? = nil, on machine: String? = nil) throws -> HSRACSStackVersion {
-    var request = HSRACSRequest(region: region, project: project, name: name)
-    request.stackDefinition = definition
-    request.stackPaused = paused
-    return try call("stacks.plan", request, on: machine)
+    try call("stacks.plan", HSRACSRequest(
+      region: region, project: project, name: name, stackDefinition: definition, stackPaused: paused
+    ), on: machine)
   }
 
   /// Commits a reviewed preview. Releasing a binding retains its underlying resource.
   public static func deployStack(_ plan: HSRACSStackVersion, confirmingRelease: Bool = false,
                                  on machine: String? = nil) throws -> HSRACSStackVersion {
-    var request = HSRACSRequest(region: plan.region, project: plan.project, name: plan.name)
-    request.stackPlan = plan
-    request.confirmingRelease = confirmingRelease
-    return try call("stacks.deploy", request, on: machine)
+    try call("stacks.deploy", HSRACSRequest(
+      region: plan.region, project: plan.project, name: plan.name, stackPlan: plan, confirmingRelease: confirmingRelease
+    ), on: machine)
   }
 }
