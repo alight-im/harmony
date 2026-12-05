@@ -63,12 +63,10 @@ enum HarmonyColumns {
     }
   }
 
-  static var conversationIndex: TableSchema {
-    get throws {
-      try TableSchema(name: HarmonyTable.conversationIndex.name,
-        columns: [text("owner"), text("position"), document("conversation", optional: false)],
-        primaryKey: ["owner", "position"])
-    }
+  static func navigation(_ table: HarmonyTable) throws -> TableSchema {
+    try TableSchema(name: table.name,
+      columns: [text("owner"), text("position"), document("conversation", optional: false)],
+      primaryKey: ["owner", "position"])
   }
 
   static var projectConversationIndex: TableSchema {

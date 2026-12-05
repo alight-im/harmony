@@ -15,8 +15,12 @@ public struct ConversationIndexRecord: Codable, Sendable, Equatable, HarmonyReco
 
   /// Fixed-width reverse timestamp, then UUID, for stable keyset pagination.
   public static func position(for record: ConversationRecord) -> String {
-    let reversed = UInt64.max - UInt64(bitPattern: record.updated)
-    return String(reversed, radix: 16).leftPadding(to: 16) + ":" + record.conversation
+    position(at: record.updated, id: record.conversation)
+  }
+
+  static func position(at time: Int64, id: String) -> String {
+    let reversed = UInt64.max - UInt64(bitPattern: time)
+    return String(reversed, radix: 16).leftPadding(to: 16) + ":" + id
   }
 
   public struct Key: HarmonyKey {

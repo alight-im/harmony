@@ -32,6 +32,33 @@ struct SchemaTests {
     }
   }
 
+  @Test func existingPinsAreIndexedOnceAcrossOwnersAndPages() async throws {
+    try await withDatabase { database in
+      let catalog = await database.tables()
+      let conversations = try await catalog.create(HarmonyTable.conversations.schema)
+      for owner in ["home", "work"] {
+        for i in 0..<260 {
+          var row = ConversationRecord(owner: owner, conversation: String(i), title: "Test", created: 1, updated: 1)
+          if i.isMultiple(of: 100) || i < 4 { row.pinned = Int64(i + 1) }
+          if i == 1 { row.archived = 5 }
+          if i == 2 { row.temporary = .unpersonalized }
+          if i == 3 { row.parent = "0" }
+          try await catalog.insert(Document(encoding: row), into: conversations)
+        }
+      }
+      let start = ContinuousClock.now
+      try await HarmonySchema.install(into: catalog)
+      print("Installed navigation indexes for 520 chats in \(start.duration(to: .now))")
+      try await HarmonySchema.install(into: catalog)
+      let pins = try #require(try await catalog.table(named: HarmonyTable.pinnedConversations.name))
+      let entries = try await catalog.query(Query(table: pins))
+      #expect(entries.count == 6)
+      for owner in ["home", "work"] {
+        #expect(entries.filter { $0["owner"] == .text(owner) }.count == 3)
+      }
+    }
+  }
+
   @Test func installGivesExistingBotsPrivateThreadsWithoutStartingTurns() async throws {
     try await withDatabase { database in
       let catalog = await database.tables()

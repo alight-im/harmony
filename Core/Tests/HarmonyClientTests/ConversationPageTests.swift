@@ -41,6 +41,38 @@ struct ConversationPageTests {
     #expect(ConversationListModel.reconciled(previous: full, incoming: other, synced: false) == other)
   }
 
+  @Test func reconnectKeepsPinsBeyondTheDateWindow() {
+    var old = row("pinned")
+    old.pinned = 2
+    let dates = (3...52).reversed().map { row(String($0), updated: Int64($0)) }
+    let full = ConversationPage(conversations: dates + [old], next: "older")
+    let partial = ConversationPage(conversations: [row("new", updated: 53)], next: nil)
+    let merged = ConversationListModel.reconciled(previous: full, incoming: partial, synced: false)
+    #expect(merged.conversations.count == 51)
+    #expect(merged.conversations.last == old)
+    #expect(merged.next == "older")
+  }
+
+  @Test func overlappingSnapshotsCannotUndoANewerPin() async {
+    let stale = row("pinned")
+    var current = row("pinned", updated: 5)
+    current.pinned = 2
+    var another = row("another", updated: 5)
+    another.pinned = 2
+    let pages = [
+      ConversationPage(conversations: [current, another], next: "more"),
+      ConversationPage(conversations: [stale, row("chat")], next: nil)
+    ]
+    let (merged, _) = await ConversationListModel.merge(pages: pages, followed: ["pinned": stale])
+    let sections = ConversationSections(merged)
+    #expect(sections.pinned == [another, current])
+    #expect(sections.recent == [row("chat")])
+    let unpinned = row("pinned", updated: 6)
+    let (newer, _) = await ConversationListModel.merge(pages: pages, followed: ["pinned": unpinned])
+    #expect(ConversationSections(newer).pinned == [another])
+    #expect(ConversationSections(newer).recent.first == unpinned)
+  }
+
   @Test func reconnectAcrossLongHistory() {
     let clock = ContinuousClock()
     var total = 0

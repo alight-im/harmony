@@ -13,7 +13,10 @@ public struct ConversationSections: Sendable, Equatable {
   public init(_ conversations: [ConversationRecord]) {
     archived = conversations.filter { $0.archived != nil }
     let active = conversations.filter { $0.archived == nil }
-    pinned = active.filter { $0.pinned != nil }.sorted { ($0.pinned ?? 0) > ($1.pinned ?? 0) }
+    pinned = active.filter { $0.pinned != nil }.sorted {
+      if $0.pinned == $1.pinned { return $0.conversation < $1.conversation }
+      return ($0.pinned ?? 0) > ($1.pinned ?? 0)
+    }
     recent = active.filter { $0.pinned == nil }
   }
 

@@ -156,7 +156,13 @@ public final class ConversationListModel {
     let ordered = rows.values.sorted {
       $0.updated == $1.updated ? $0.conversation < $1.conversation : $0.updated > $1.updated
     }
-    return ConversationPage(conversations: Array(ordered.prefix(50)), next: previous.next ?? incoming.next)
+    var retained = Array(ordered.prefix(50))
+    if ordered.count > 50 {
+      let ids = Set(retained.map(\.conversation))
+      let pins = ConversationSections(ordered).pinned.prefix(50)
+      retained.append(contentsOf: pins.filter { !ids.contains($0.conversation) })
+    }
+    return ConversationPage(conversations: retained, next: previous.next ?? incoming.next)
   }
 
   private let liveConversations = LiveSnapshots()
@@ -384,8 +390,9 @@ public final class ConversationListModel {
     return hasher.finalize()
   }
 
-  /// Every page's rows, a followed row replacing its page copy, newest first.
-  @concurrent private static func merge(
+  /// On overlap the latest version wins. At equal dates the first page
+  /// beats an older page, and a direct subscription beats both.
+  @concurrent static func merge(
     pages: [ConversationPage], followed: [String: ConversationRecord]
   ) async -> ([ConversationRecord], [LiveRow]) {
     var byID: [String: ConversationRecord] = [:]
@@ -393,10 +400,18 @@ public final class ConversationListModel {
     // screen, never a chat in the list, even when this device followed it
     // before Bots were kept out of following.
     for page in pages {
-      for row in page.conversations where row.botID == nil { byID[row.conversation] = row }
+      for row in page.conversations where row.isListed {
+        if let current = byID[row.conversation], current.updated >= row.updated { continue }
+        byID[row.conversation] = row
+      }
     }
-    for (id, record) in followed where record.botID == nil { byID[id] = record }
-    let records = byID.values.sorted { $0.updated > $1.updated }
+    for (id, record) in followed where record.isListed {
+      if let current = byID[id], current.updated > record.updated { continue }
+      byID[id] = record
+    }
+    let records = byID.values.sorted {
+      $0.updated == $1.updated ? $0.conversation < $1.conversation : $0.updated > $1.updated
+    }
     return (records, records.map { LiveRow($0.conversation, shownVersion($0)) })
   }
 

@@ -112,11 +112,8 @@ enum HarmonyQueries {
   static let conversationPage = QueryFunction(name: HarmonyQueryName.conversationPage.rawValue) { run, caller, arguments in
     let owner = try caller.owner
     let query = try Check.arguments(ConversationPageQuery.self, from: arguments)
-    let rows = try await HarmonyRows(run).conversationPage(owner: owner, after: query.after, size: 51)
-    return try Check.answer(ConversationPage(
-      conversations: rows.prefix(50).map(\.conversation),
-      next: rows.count > 50 ? rows[49].position : nil
-    ))
+    let page = try await HarmonyRows(run).navigationPage(owner: owner, after: query.after)
+    return try Check.answer(page)
   }
 
   static let conversation = QueryFunction(name: HarmonyQueryName.conversation.rawValue) { run, caller, arguments in

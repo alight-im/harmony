@@ -51,7 +51,8 @@ public struct ConversationPageQuery: Codable, Sendable, Equatable {
   public init(after: String? = nil) { self.after = after }
 }
 
-/// One page of navigation metadata and the cursor for the next page.
+/// A page of 50 titles and a chronological cursor. Page one also includes
+/// up to 50 active pins, including those outside its chronological window.
 public struct ConversationPage: Codable, Sendable, Equatable {
   public var conversations: [ConversationRecord]
   public var next: String?

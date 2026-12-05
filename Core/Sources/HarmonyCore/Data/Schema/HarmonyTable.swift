@@ -8,6 +8,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
   case projects
   case conversations
   case conversationIndex = "conversation_index"
+  case pinnedConversations = "pinned_conversations"
   case projectConversationIndex = "project_conversation_index"
   case messages
   case commands
@@ -117,7 +118,7 @@ public enum HarmonyTable: String, CaseIterable, Sendable {
       switch self {
       case .projects: try HarmonyColumns.projects
       case .conversations: try HarmonyColumns.conversations
-      case .conversationIndex: try HarmonyColumns.conversationIndex
+      case .conversationIndex, .pinnedConversations: try HarmonyColumns.navigation(self)
       case .projectConversationIndex: try HarmonyColumns.projectConversationIndex
       case .messages: try HarmonyColumns.messages
       case .commands: try HarmonyColumns.commands
@@ -191,6 +192,7 @@ public enum HarmonySchema {
       if let table = try await catalog.table(named: obsolete) { try await catalog.drop(table) }
     }
     let needsBotThreads = try await catalog.table(named: HarmonyTable.botTasks.name) == nil
+    let needsPins = try await catalog.table(named: HarmonyTable.pinnedConversations.name) == nil
     let needsIndexBackfill = try await catalog.table(named: HarmonyTable.conversationIndex.name) == nil
     let needsProjectBackfill = try await catalog.table(named: HarmonyTable.projectConversationIndex.name) == nil
     for table in HarmonyTable.allCases {
@@ -216,6 +218,7 @@ public enum HarmonySchema {
       }
     }
     if needsBotThreads { try await installBotThreads(in: catalog) }
+    if needsPins { try await installPins(in: catalog) }
     // Once per upgrade: populate the ordered index using server-side rows.
     // Subsequent writes maintain entries transactionally through HarmonyRows.
     if needsIndexBackfill || needsProjectBackfill,
@@ -232,6 +235,35 @@ public enum HarmonySchema {
           try await catalog.replace(Document(encoding: entry), in: projectIndex)
         }
       }
+    }
+  }
+
+  /// Read one owner and a bounded primary key range at a time on first install.
+  /// This runs under the same schema-install transaction as table creation.
+  private static func installPins(in catalog: TableCatalog) async throws {
+    guard let source = try await catalog.table(named: HarmonyTable.conversations.name),
+          let pins = try await catalog.table(named: HarmonyTable.pinnedConversations.name) else {
+      throw KwiftDBError.invalidSchema("Missing tables for pinned conversations")
+    }
+    var owners: [Condition] = []
+    while let row = try await catalog.query(Query(table: source, conditions: owners,
+      orders: [Order(column: "owner")], limit: 1)).first {
+      let owner = try row.decode(ConversationRecord.self).owner
+      let matching = Condition.equals("owner", owner)
+      var conditions = [matching]
+      while true {
+        let page = try await catalog.queryPage(Query(table: source, conditions: conditions,
+          orders: [Order(column: "conversation")], limit: 128))
+        for item in page where item["pinned"] != nil {
+          if let entry = PinnedConversationRecord(try item.decode(ConversationRecord.self)) {
+            try await catalog.replace(Document(encoding: entry), in: pins)
+          }
+        }
+        guard page.count == 128, let last = page.last else { break }
+        let cursor = try last.decode(ConversationRecord.self).conversation
+        conditions = [matching, .compare(Comparison(column: "conversation", relation: .greater, value: .text(cursor)))]
+      }
+      owners = [.compare(Comparison(column: "owner", relation: .greater, value: .text(owner)))]
     }
   }
 

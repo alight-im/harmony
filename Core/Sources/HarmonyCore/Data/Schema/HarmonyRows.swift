@@ -50,7 +50,11 @@ public struct HarmonyRows: Sendable {
       let timer = try await find(TimerRecord.Key(owner: record.owner, timer: record.conversation))
       try await updateTimeline(for: record, bot: bot, previous: prior, timer: timer)
     }
+    let pin = PinnedConversationRecord(record)
     if let previous = prior, previous.isListed {
+      if let old = PinnedConversationRecord(previous), old.position != pin?.position {
+        try await remove(old.key)
+      }
       let unlisted = !record.isListed
       if unlisted || ConversationIndexRecord.position(for: previous) != ConversationIndexRecord.position(for: record) {
         try await remove(ConversationIndexRecord(previous).key)
@@ -63,6 +67,7 @@ public struct HarmonyRows: Sendable {
     }
     try await run.tables().replace(try Document(encoding: record), in: try await table(.conversations))
     guard record.isListed else { return }
+    if let pin { try await save(row: pin) }
     let index = ConversationIndexRecord(record)
     try await run.tables().replace(try Document(encoding: index), in: try await table(.conversationIndex))
     if let project = ProjectConversationIndexRecord(record) {
@@ -100,6 +105,23 @@ public struct HarmonyRows: Sendable {
     let query = Query(table: try await table(.conversationIndex), conditions: conditions,
       orders: [Order(column: "position")], limit: size)
     return try await run.tables().queryPage(query).map { try $0.decode(ConversationIndexRecord.self) }
+  }
+
+  /// Include older pins on the first read without moving the date cursor.
+  /// Subsequent pages can overlap these pins. The client merges them by ID.
+  public func navigationPage(owner: String, after cursor: String?) async throws -> ConversationPage {
+    let rows = try await conversationPage(owner: owner, after: cursor, size: 51)
+    var records = rows.prefix(50).map(\.conversation)
+    if cursor == nil {
+      let query = Query(table: try await table(.pinnedConversations), conditions: [.equals("owner", owner)],
+        orders: [Order(column: "position")], limit: 50)
+      var seen = Set(records.map(\.conversation))
+      for item in try await run.tables().queryPage(query) {
+        let pin = try item.decode(PinnedConversationRecord.self).conversation
+        if seen.insert(pin.conversation).inserted { records.append(pin) }
+      }
+    }
+    return ConversationPage(conversations: records, next: rows.count > 50 ? rows[49].position : nil)
   }
 
   /// The newest `query.limit` of `owner`'s files that `query` includes,
@@ -158,6 +180,7 @@ public struct HarmonyRows: Sendable {
     if let existing = prior, let bot = existing.botID, bot != BotRecord.chatID {
       for filter in BotTaskFilter.allCases { try await remove(TaskPosition(existing, bot: bot, filter: filter).key) }
     } else if let existing = prior, existing.isListed {
+      if let pin = PinnedConversationRecord(existing) { try await remove(pin.key) }
       try await remove(ConversationIndexRecord(existing).key)
       if let project = ProjectConversationIndexRecord(existing) { try await remove(project.key) }
     }
