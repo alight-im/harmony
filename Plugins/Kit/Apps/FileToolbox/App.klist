@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">file-toolbox</string>
+    <string key="Name">File Toolbox</string>
+    <string key="Summary">Find formats and convert local documents, media, archives and images</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRFileToolbox</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">FileToolboxHSR.wasm</string>
+    <array key="HostTools">
+        <string>ffmpeg</string>
+        <string>cjxl</string>
+        <string>djxl</string>
+        <string>gzip</string>
+    </array>
+    <array key="CoreTools">
+        <string>HSRFileToolbox.formats</string>
+        <string>HSRFileToolbox.convert</string>
+        <string>HSRFileToolbox.inspect</string>
+        <string>HSRFileToolbox.image</string>
+        <string>HSRFileToolbox.pdf</string>
+        <string>HSRFileToolbox.encode</string>
+        <string>HSRFileToolbox.decode</string>
+    </array>
+</dict>
+</klist>

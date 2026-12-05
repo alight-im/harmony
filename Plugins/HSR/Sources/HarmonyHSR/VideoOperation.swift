@@ -21,7 +21,7 @@ extension HSRVideoRequest {
 
   /// Materialize only the arguments appropriate to this particular operation.
   public func checked(operation: String) throws -> HSRVideoOperation {
-    guard Self.relative(input), output.map(Self.relative) != false, output != input else {
+    guard WorkToolboxPath.relative(input), output.map(WorkToolboxPath.relative) != false, output != input else {
       throw HSRToolError.missingArgument("distinct local file names relative to the selected Work folder")
     }
     let invalid = HSRToolError.missingArgument("the documented fields and limits for HSRVideoToolbox." + operation)
@@ -74,7 +74,10 @@ extension HSRVideoRequest {
     }
   }
 
-  private static func relative(_ name: String) -> Bool {
+}
+
+enum WorkToolboxPath {
+  static func relative(_ name: String) -> Bool {
     let path = name.utf8
     guard !path.isEmpty, path.count <= 1024, path.allSatisfy({ $0 >= 32 && $0 != 127 && $0 != 58 && $0 != 92 }) else {
       return false

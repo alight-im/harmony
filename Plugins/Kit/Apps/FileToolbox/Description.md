@@ -1,0 +1,1 @@
+Explore supported formats, convert documents, media, archives and images, combine images into a PDF or change a file’s encoding. Everything runs in the selected Work folder on your Mac or Linux computer.

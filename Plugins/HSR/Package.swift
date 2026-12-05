@@ -27,6 +27,7 @@ let package = Package(
     .library(name: "HSRVersionControlAdapters", targets: ["HSRVersionControlAdapters"]),
     .executable(name: "MailHSR", targets: ["MailHSR"]),
     .executable(name: "VideoToolboxHSR", targets: ["VideoToolboxHSR"]),
+    .executable(name: "FileToolboxHSR", targets: ["FileToolboxHSR"]),
     // The AWS generator (AWSModels/ → Swift modules and tools).
     .executable(name: "hsr-aws-codegen", targets: ["hsr-aws-codegen"]),
     .library(name: "HSRAWSCodegen", targets: ["HSRAWSCodegen"]),
@@ -143,6 +144,14 @@ let package = Package(
     ),
     .executableTarget(
       name: "VideoToolboxHSR", dependencies: ["HarmonyHSR"],
+      linkerSettings: [
+        .linkedLibrary("wasi-emulated-signal", .when(platforms: [.wasi])),
+        .linkedLibrary("wasi-emulated-mman", .when(platforms: [.wasi])),
+      ],
+      plugins: errorHandling + [.plugin(name: "UnsafeCodeCheck", package: "swallowed-error-check")]
+    ),
+    .executableTarget(
+      name: "FileToolboxHSR", dependencies: ["HarmonyHSR"],
       linkerSettings: [
         .linkedLibrary("wasi-emulated-signal", .when(platforms: [.wasi])),
         .linkedLibrary("wasi-emulated-mman", .when(platforms: [.wasi])),

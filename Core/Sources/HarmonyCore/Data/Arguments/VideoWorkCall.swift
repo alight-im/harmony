@@ -43,6 +43,16 @@ public struct VideoWorkCall: Codable, Sendable {
   public static func permits(
     _ chat: ConversationRecord?, owner: String, conversation: String, device: String, folder: String
   ) -> Bool {
+    WorkToolboxAccess.permits(chat, owner: owner, conversation: conversation, device: device, folder: folder)
+  }
+}
+
+/// Shared account and folder boundary for direct picker actions and script plugins.
+public enum WorkToolboxAccess {
+  /// Never let a delegate, private app, child session or stale folder inherit file access.
+  public static func permits(
+    _ chat: ConversationRecord?, owner: String, conversation: String, device: String, folder: String
+  ) -> Bool {
     guard !owner.isEmpty, !conversation.isEmpty, !device.isEmpty, folder.hasPrefix("/"), folder != "/",
           let chat, chat.owner == owner, chat.conversation == conversation, chat.device == device,
           chat.kind == .work, chat.parent == nil, chat.review == nil, chat.isListed, chat.archived == nil,

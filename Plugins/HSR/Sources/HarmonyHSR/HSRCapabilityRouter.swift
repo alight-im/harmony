@@ -35,6 +35,17 @@ public struct HSRCapabilityRouter: Sendable {
   private let launchesSkill: (@Sendable (String) throws -> Void)?
   public let cancellation: HSRCancellationToken
 
+  private static func validateToolbox(_ name: String, action: String, payload: Data) throws {
+    let files = name == "file-toolbox"
+    let limit = files && action == "pdf" ? 18 * 1024 : 4096
+    guard action.utf8.count <= 24, payload.count <= limit else { throw HSRCapabilityError.requestTooLarge }
+    if files {
+      try HSRWire.decode(HSRFileToolboxRequest.self, from: payload).validate(operation: action)
+    } else {
+      try HSRWire.decode(HSRVideoRequest.self, from: payload).validate(operation: action)
+    }
+  }
+
   /// Creates a host. Forwarded calls and App-only hosts must omit `botData`.
   /// False for a Bot's call: no App may run a program for it.
   private let runsPrograms: Bool
@@ -93,22 +104,25 @@ public struct HSRCapabilityRouter: Sendable {
       let request = try HSRWire.decode(HSRHostRequest.self, from: bytes)
       // Only local scripts and the authenticated Work UI enter the plugin.
       // A loaded plugin can only return to its own named host operations.
-      if request.plugin == "video-toolbox" {
+      if request.plugin == "video-toolbox" || request.plugin == "file-toolbox" {
         guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin,
-              runsPrograms, appData != nil, request.payload.count <= 4096 else {
-          throw HSRCapabilityError.pluginUnavailable("video-toolbox")
+              runsPrograms, appData != nil else {
+          throw HSRCapabilityError.pluginUnavailable(request.plugin)
         }
-        try HSRWire.decode(HSRVideoRequest.self, from: request.payload).validate(operation: request.operation)
+        try Self.validateToolbox(request.plugin, action: request.operation, payload: request.payload)
       }
-      if app == "video-toolbox" || (request.plugin == "HSR" && request.operation.hasPrefix("video.")) {
-        guard app == "video-toolbox", request.plugin == "HSR", request.operation.hasPrefix("video."),
-              request.appID == app, request.component == .plugin, request.on == nil, runsPrograms,
-              let appData, request.payload.count <= 4096 else {
-          throw HSRCapabilityError.pluginUnavailable("video-toolbox")
+      if app == "video-toolbox" || app == "file-toolbox"
+        || (request.plugin == "HSR" && (request.operation.hasPrefix("video.") || request.operation.hasPrefix("fileToolbox."))) {
+        let files = request.operation.hasPrefix("fileToolbox.")
+        let prefix = files ? "fileToolbox." : "video."
+        let name = files ? "file-toolbox" : "video-toolbox"
+        guard app == name, request.plugin == "HSR", request.operation.hasPrefix(prefix),
+              request.appID == app, request.component == .plugin, request.on == nil, runsPrograms, let appData else {
+          throw HSRCapabilityError.pluginUnavailable(name)
         }
-        let action = String(request.operation.dropFirst("video.".count))
-        try HSRWire.decode(HSRVideoRequest.self, from: request.payload).validate(operation: action)
-        let payload = try appData("video-toolbox", request.operation, request.payload)
+        let action = String(request.operation.dropFirst(prefix.count))
+        try Self.validateToolbox(name, action: action, payload: request.payload)
+        let payload = try appData(name, request.operation, request.payload)
         return try HSRWire.encode(HSRHostResponse(payload: payload, error: nil))
       }
       // Only a local script may ask the installed Clock App. A relayed call,
