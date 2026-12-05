@@ -12,7 +12,10 @@ struct HSRToolCatalog: Sendable {
   /// The installed files that could not be read.
   let unreadable: [HSRInstalledAppsError]
 
-  init(_ apps: HSRInstalledApps.Reading) {
+  private let projectTools: [HSRToolInfo]
+
+  init(_ apps: HSRInstalledApps.Reading, project: HSRProjectExtensions = .init()) {
+    projectTools = project.tools
     installed = apps.interfaces
     unreadable = apps.unreadable
   }
@@ -52,6 +55,9 @@ struct HSRToolCatalog: Sendable {
         if matches(function.qualifiedName) { named.append(found) } else { functions.append(found) }
       }
     }
+    for tool in projectTools where matches(tool.name + " " + tool.description) {
+      if matches(tool.name) { named.append(tool) } else { functions.append(tool) }
+    }
     named.sort { ($0.name.count, $0.name) < ($1.name.count, $1.name) }
     let all = groups + named + functions
     return HSRToolSearchAnswer(tools: Array(all.prefix(HSRToolSearchAnswer.limit)), total: all.count)
@@ -66,7 +72,7 @@ struct HSRToolCatalog: Sendable {
         return info(function, in: app.interface)
       }
     }
-    return nil
+    return projectTools.first { $0.name == name }
   }
 
   /// What loading `name` brings in: the function, or every function of the
@@ -95,6 +101,7 @@ struct HSRToolCatalog: Sendable {
     }
     return app.interface.functions(in: nil).map { info($0, in: app.interface) }
       + app.interface.groups.map { info($0, in: app.interface) }
+      + projectTools.filter { $0.plugin == app.interface.module }
   }
 
   private static func info(_ tool: HSRTool) -> HSRToolInfo {

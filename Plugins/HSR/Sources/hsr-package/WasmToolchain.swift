@@ -14,9 +14,15 @@ struct WasmProduct {
       throw AppBuildError.invalidName(file)
     }
     let plugin = name.hasSuffix("HSR")
-    let output = plugin ? scratch.appending(path: "plugins") : scratch
+    // Headless products in the runtime package have no UI dependencies.
+    // SwiftPM workspace state is per root, even when both use the same toolset.
+    let runtime = kit.deletingLastPathComponent().appending(path: "HSR", directoryHint: .isDirectory)
+    let headless = plugin && FileManager.default.fileExists(
+      atPath: runtime.appending(path: "Sources/\(name)/main.swift").path)
+    let package = headless ? runtime : kit
+    let output = plugin ? scratch.appending(path: headless ? "runtime-plugins" : "plugins") : scratch
     var flags = [
-      "build", "--package-path", kit.path, "--swift-sdk", "swift-6.4.2-RELEASE_wasm",
+      "build", "--package-path", package.path, "--swift-sdk", "swift-6.4.2-RELEASE_wasm",
       "-Xcc", "-D_WASI_EMULATED_SIGNAL", "-Xcc", "-D_WASI_EMULATED_MMAN",
     ]
     if plugin { flags += ["--toolset", kit.appending(path: "scripts/plugin-toolset.json").path] }

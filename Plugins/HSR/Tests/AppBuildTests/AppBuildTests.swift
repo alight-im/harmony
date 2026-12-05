@@ -6,6 +6,20 @@ import Testing
 
 @Suite("Build Harmony Apps")
 struct AppBuildTests {
+  @Test("Headless plugins use the runtime package and preserve the Kit's Wasm toolset")
+  func headlessPlugin() throws {
+    let runtime = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let kit = runtime.deletingLastPathComponent().appending(path: "Kit", directoryHint: .isDirectory)
+    let scratch = URL.temporaryDirectory.appending(path: "output")
+    let headless = try WasmProduct(file: "KCodeHSR.wasm", kit: kit, scratch: scratch)
+    let plugin = try WasmProduct(file: "DemoHSR.wasm", kit: kit, scratch: scratch)
+    #expect(headless.arguments.contains(runtime.path))
+    #expect(headless.arguments.contains(kit.appending(path: "scripts/plugin-toolset.json").path))
+    #expect(plugin.arguments.contains(kit.path))
+    #expect(headless.scratch != plugin.scratch)
+  }
+
   @Test("Only plugins use the reduced toolset and they have a separate dependency build")
   func toolsets() throws {
     let kit = URL.temporaryDirectory.appending(path: "Kit")

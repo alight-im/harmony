@@ -169,7 +169,9 @@ public struct HSRCapabilityRouter: Sendable {
         // Tool discovery finds what this computer's Apps provide
         // (PLUGIN_ARCHITECTURE.md, Tool discovery).
         let arguments = try HSRWire.decode([String].self, from: request.payload)
-        let catalog = HSRToolCatalog(try installedApps ?? HSRInstalledApps.read(in: pluginDirectories))
+        let installed = try installedApps ?? HSRInstalledApps.read(in: pluginDirectories)
+        let project = try HSRProjectExtensions(workFolder: workFolder, installed: installed)
+        let catalog = HSRToolCatalog(installed, project: project)
         return try HSRWire.encode(HSRHostResponse(payload: try catalog.answer(request.operation, arguments), error: nil))
       }
       if request.plugin == "HSR",
@@ -198,6 +200,14 @@ public struct HSRCapabilityRouter: Sendable {
         guard app == "acs", let appData else { throw HSRCapabilityError.pluginUnavailable("acs") }
         let value = try appData("acs", request.operation, request.payload)
         return try HSRWire.encode(HSRHostResponse.success(value))
+      }
+      if request.plugin == "HSR", request.operation == "kcode.downloadRuntime" {
+        // The script's embedded appID cannot authorize an archive export.
+        guard app == "kcode" else { throw HSRCapabilityError.processNotAllowed }
+        guard runsPrograms else { throw HSRCapabilityError.botProcess }
+        let export = try HSRWire.decode(HSRKCode.DownloadRuntime.self, from: request.payload)
+        let process = try runtimeExport(export)
+        return try HSRWire.encode(HSRHostResponse.success(run(process, for: "kcode")))
       }
       if request.plugin == "HSR", request.operation == "process.run" {
         guard let app, app != "acs", app != "mail" else { throw HSRCapabilityError.processNotAllowed }

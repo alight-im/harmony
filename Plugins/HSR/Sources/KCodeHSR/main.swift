@@ -9,6 +9,42 @@ import HarmonyHSR
 // operations for the `HSRKCode` script module, run as `kcode` host processes
 // in the package's folder.
 HarmonyHSRPlugin.run { request in
+  if request.operation == "downloadRuntime" {
+    let export = try HSRWire.decode(HSRKCode.DownloadRuntime.self, from: request.payload)
+    return try HSRWire.encode(HSRRemoteCall.call(
+      plugin: "HSR", operation: "kcode.downloadRuntime", request: export, as: HSRCommandResult.self))
+  }
+  if let operation = HSRKCodeAdministration.Operation(rawValue: request.operation) {
+    let process = try HSRKCodeAdministration(operation: operation, payload: request.payload).process
+    let result = try HSRProcess.run(process.executable, process.arguments, in: process.directory,
+                                    showsOutput: process.showsOutput == true, readOnly: process.readOnly == true)
+    if operation == .workflows { return try HSRWire.encode(HSRKCodeAdministration.workflowNames(result)) }
+    return try HSRWire.encode(result)
+  }
+  if request.operation == "workflow" || request.operation == "absWorkflow" {
+    let arguments: [String]
+    if request.operation == "absWorkflow" {
+      arguments = try HSRKCodeWorkflow.arguments(for: HSRWire.decode(HSRKCode.ABSWorkflow.self, from: request.payload))
+    } else {
+      arguments = try HSRKCodeWorkflow.arguments(for: HSRWire.decode([String].self, from: request.payload))
+    }
+    return try HSRWire.encode(
+      HSRProcess.run("kcode", arguments, in: ".", showsOutput: false, readOnly: false))
+  }
+  if let operation = HSRKCodeJobCommand.Operation(rawValue: request.operation) {
+    let command = try HSRKCodeJobCommand(operation: operation, payload: request.payload)
+    // Job summaries and logs may contain private build details. Keep them out
+    // of live output and reserve every daemon control for the person's session.
+    let result = try HSRProcess.run(
+      "kcode", command.arguments, in: command.directory, showsOutput: false, readOnly: false)
+    return try command.response(to: result)
+  }
+  if request.operation == "absBuild" || request.operation == "absTest" {
+    let command = try HSRKCodeOutpost(operation: request.operation, payload: request.payload)
+    // Both calls can inspect local source edits. Never authorize them as read-only Bot calls.
+    return try HSRWire.encode(
+      try HSRProcess.run(command.executable, command.arguments, in: command.directory, readOnly: false))
+  }
   let input = try HSRWire.decode(KcodeRequest.self, from: request.payload)
   let arguments = try KcodeArguments.arguments(for: request.operation, input)
   let folder = request.operation == "build" || request.operation == "test" || request.operation == "run"

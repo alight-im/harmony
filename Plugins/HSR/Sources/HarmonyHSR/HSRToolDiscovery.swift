@@ -27,6 +27,9 @@ public struct HSRToolInfo: Codable, Sendable, Equatable, CustomStringConvertible
   /// group, and for a function loaded with its whole group (describe it to
   /// see them).
   public var types: [String]?
+  /// Declared by the current Work folder. A script may inspect the function
+  /// locally, but its metadata never becomes an installed App instruction.
+  public var projectExtension: Bool?
 
   public init(
     name: String, plugin: String, header: String, description: String, functions: Int? = nil, group: String? = nil,
@@ -109,6 +112,7 @@ extension HSR {
   /// rest of the conversation and answers each one's header (and a
   /// function's description); call them in a later script, importing their
   /// module. A name that is neither is reported and the others still load.
+  /// Project functions are shown here only, scoped to this Work folder.
   public static func loadTools(_ names: [String]) {
     do {
       let found = try HSRRemoteCall.call(plugin: "HSR", operation: "tools.load", request: names, as: [HSRToolInfo].self)
@@ -118,7 +122,10 @@ extension HSR {
         print("There is no HSR function or group named \(unknown.joined(separator: ", ")); search with HSR.searchTools.")
       }
       guard !found.isEmpty else { return }
-      print(HSRLoadedToolsMarker.prefix + names.filter(known.contains).joined(separator: ","))
+      let persistent = Set(found.filter { $0.projectExtension != true }.map { $0.group ?? $0.name })
+      if !persistent.isEmpty {
+        print(HSRLoadedToolsMarker.prefix + names.filter(persistent.contains).joined(separator: ","))
+      }
       var group: String?
       for tool in found {
         if let name = tool.group {
@@ -144,6 +151,7 @@ extension HSR {
   /// its groups, which load by name: from the next reply on, the loaded
   /// headers and descriptions are in the prompt. For an App whose work
   /// needs more than its core tools (PLUGIN_ARCHITECTURE.md, Tool discovery).
+  /// This also prints project functions without adding them to the prompt.
   public static func loadApp(_ app: String) {
     do {
       let found = try HSRRemoteCall.call(plugin: "HSR", operation: "tools.app", request: [app], as: [HSRToolInfo].self)
@@ -151,12 +159,13 @@ extension HSR {
         print("The App \(app) has no HSR functions, or is not enabled on this computer.")
         return
       }
-      let functions = found.filter { !$0.isGroup }
+      let functions = found.filter { !$0.isGroup && $0.projectExtension != true }
       let groups = found.filter(\.isGroup)
       if !functions.isEmpty {
         print(HSRLoadedToolsMarker.prefix + functions.map(\.name).joined(separator: ","))
         print("Loaded \(functions.count) functions of \(app): \(functions.map(\.name).joined(separator: ", "))")
       }
+      for tool in found where tool.projectExtension == true { print(Self.line(tool)) }
       if !groups.isEmpty {
         print("Its groups, loaded with HSR.loadTools([\"<group>\"]):")
         for group in groups { print(Self.line(group)) }

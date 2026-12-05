@@ -11,6 +11,7 @@
     <string key="Plugin">KCodeHSR.wasm</string>
     <array key="HostTools">
         <string>kcode</string>
+        <string>abs</string>
     </array>
 </dict>
 </klist>

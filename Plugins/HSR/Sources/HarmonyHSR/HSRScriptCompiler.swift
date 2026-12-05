@@ -60,11 +60,16 @@ public actor HSRScriptCompiler {
   }
 
   /// The compiled module of a script, ready to run: built with
-  /// ``compile(_:timeoutSeconds:)`` and compiled for the engine once, then
+  /// ``compile(_:timeoutSeconds:workFolder:)`` and compiled for the engine once, then
   /// kept, so running the same script again neither reads nor compiles it
   /// (PLUGIN_ARCHITECTURE.md, Loading modules). Every run still instantiates
   /// it afresh.
-  public func module(for source: String, timeoutSeconds: Int64 = 600) async throws -> HSRWasmModule {
+  /// If a Work folder is supplied, resolve its typed extensions before
+  /// looking up either cache. Removing a function invalidates that script.
+  public func module(
+    for script: String, timeoutSeconds: Int64 = 600, workFolder: URL? = nil
+  ) async throws -> HSRWasmModule {
+    let source = try scriptSource(script, workFolder: workFolder)
     let key = Self.hash(source)
     if let parsed = parsedModules[key], parsed.source == source {
       parsedOrder.removeAll { $0 == key }
@@ -76,7 +81,7 @@ public actor HSRScriptCompiler {
       }
       return parsed.module
     }
-    let bytes = try await compile(source, timeoutSeconds: timeoutSeconds)
+    let bytes = try await compileSource(source, timeoutSeconds: timeoutSeconds)
     let module = try await Self.parse(bytes)
     parsedModules[key] = (source, module)
     parsedOrder.removeAll { $0 == key }
@@ -85,6 +90,19 @@ public actor HSRScriptCompiler {
       parsedModules.removeValue(forKey: parsedOrder.removeFirst())
     }
     return module
+  }
+
+  func scriptSource(_ source: String, workFolder: URL?) throws -> String {
+    guard source.utf8.count <= Self.maximumSourceBytes else {
+      throw HSRScriptCompilerError.sourceTooLarge(source.utf8.count)
+    }
+    guard let workFolder else { return source }
+    let imports = Self.importedModules(source)
+    guard !imports.subtracting(["HarmonyHSR", "Foundation", "FoundationEssentials", "Kten"]).isEmpty else {
+      return source
+    }
+    let project = try HSRProjectExtensions(workFolder: workFolder, installed: installedApps())
+    return project.applying(to: source, imports: imports)
   }
 
   /// Compiles a module for the engine off the compiler's actor, so other
@@ -103,7 +121,12 @@ public actor HSRScriptCompiler {
   /// several of those run side by side: the build slot is only for the
   /// SwiftPM build that prepares the prebuilt modules, which rewrites
   /// everything they consist of.
-  public func compile(_ source: String, timeoutSeconds: Int64 = 600) async throws -> Data {
+  /// The optional Work folder supplies project extensions for imported Apps.
+  public func compile(_ source: String, timeoutSeconds: Int64 = 600, workFolder: URL? = nil) async throws -> Data {
+    try await compileSource(scriptSource(source, workFolder: workFolder), timeoutSeconds: timeoutSeconds)
+  }
+
+  private func compileSource(_ source: String, timeoutSeconds: Int64) async throws -> Data {
     if let setupError { throw setupError }
     guard source.utf8.count <= Self.maximumSourceBytes else {
       throw HSRScriptCompilerError.sourceTooLarge(source.utf8.count)

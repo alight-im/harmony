@@ -14,6 +14,7 @@ let package = Package(
     // runtime, for the server's Work prompt.
     .library(name: "HSRToolList", targets: ["HSRToolList"]),
     .executable(name: "hsr-package", targets: ["hsr-package"]),
+    .executable(name: "KCodeHSR", targets: ["KCodeHSR"]),
     .library(name: "HSRAppPackage", targets: ["HSRAppPackage"]),
     .library(name: "HarmonyLocations", targets: ["HarmonyLocations"]),
     // Text handling for Apps' modules, which link no full Foundation.
@@ -57,6 +58,7 @@ let package = Package(
       "HSRAppPackage",
       "HarmonyLocations",
       .target(name: "HSRScriptPackage", condition: .when(platforms: [.macOS, .linux])),
+      .target(name: "HSRScriptInterfaceExtraction", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Kten", package: "kten"),
       .product(name: "CWasmtime", package: "wasmtime", condition: .when(platforms: [.macOS, .linux])),
       .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.macOS, .linux])),
@@ -93,6 +95,15 @@ let package = Package(
       ],
       plugins: errorHandling
     ),
+    // KCode uses the HSR host process capability without the UI kit.
+    .executableTarget(
+      name: "KCodeHSR",
+      dependencies: ["HarmonyHSR"],
+      linkerSettings: [
+        .linkedLibrary("wasi-emulated-signal", .when(platforms: [.wasi])),
+        .linkedLibrary("wasi-emulated-mman", .when(platforms: [.wasi])),
+      ],
+      plugins: errorHandling + [.plugin(name: "UnsafeCodeCheck", package: "swallowed-error-check")]),
     // An App folder's `App.klist` (PLUGIN_ARCHITECTURE.md, Writing App.klist),
     // read with the shared klist reader, swift-packages/klist.
     .target(name: "HSRAppManifest", dependencies: [.product(name: "Klist", package: "klist")], plugins: errorHandling),
