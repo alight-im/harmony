@@ -23,6 +23,20 @@ public enum ACSPlugin {
   public static func validate(_ operation: String, _ request: HSRACSRequest) throws -> ACSResourceAction? {
     if let region = request.region { _ = try CloudArgument.name(region, "region") }
     switch operation {
+    case "quota.outbound", "quota.setOutbound":
+      let project = try CloudArgument.name(request.project, "project")
+      let id = try CloudArgument.name(request.id, "instance")
+      guard (operation == "quota.setOutbound") == (request.outboundChange != nil),
+            request == HSRACSRequest(region: request.region, id: id, project: project, outboundChange: request.outboundChange) else {
+        throw CloudCommandError.invalidArgument(name: "quota", value: "", reason: "select one project, instance and quota operation")
+      }
+      if let change = request.outboundChange {
+        guard change.inherit == (change.bytesPerDay == nil),
+              change.bytesPerDay.map({ (0...1_099_511_627_776).contains($0) }) ?? true,
+              change.fromUTC.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil else {
+          throw CloudCommandError.invalidArgument(name: "quota", value: "", reason: "choose whole bytes or inheritance and a UTC date")
+        }
+      }
     case "fleet.entry":
       guard let operation = request.state, HSRACSEntryAction(rawValue: operation) != nil,
             (request.name == nil) == (request.id == nil),
@@ -96,3 +110,38 @@ public enum ACSPlugin {
     return nil
   }
 }
+
+#if !os(WASI)
+extension ACSPlugin {
+  /// Only the two typed quota operations may access this instance's policy.
+  public static func outboundQuota(_ operation: String, request: HSRACSRequest,
+                                   using send: @escaping @Sendable (String, String, [String: String], Data?) async throws -> Data) async throws -> Data {
+    guard operation == "quota.outbound" || operation == "quota.setOutbound",
+          let project = request.project, let id = request.id else {
+      throw CloudCommandError.missingArgument("quota operation, project and instance")
+    }
+    _ = try validate(operation, request)
+    let path = "v1/iam/quotas/\(project)/outbound/\(id)"
+    let acs = ACSSession(operation: operation, send: send)
+    let answer: HSRACSOutboundQuota
+    if let change = request.outboundChange {
+      var body: [String: ACSBodyValue] = ["fromUTC": .string(change.fromUTC)]
+      if let bytes = change.bytesPerDay {
+        guard let value = Int(exactly: bytes) else { throw CloudCommandError.missingArgument("supported byte count") }
+        body["bytesPerDay"] = .integer(value)
+      } else {
+        body["inherit"] = .boolean(true)
+      }
+      answer = try await acs.decode(HSRACSOutboundQuota.self, "PUT", path, body: body)
+    } else {
+      answer = try await acs.decode(HSRACSOutboundQuota.self, "GET", path)
+    }
+    guard answer.instance == id, answer.project == project, request.outboundChange.map({
+      $0.bytesPerDay == answer.bytesPerDay && $0.fromUTC == answer.fromUTC
+    }) ?? true else {
+      throw CloudCommandError.unexpectedOutput(tool: "ACS", command: operation, reason: "Verify the instance quota before retrying.")
+    }
+    return try HSRWire.encode(answer)
+  }
+}
+#endif

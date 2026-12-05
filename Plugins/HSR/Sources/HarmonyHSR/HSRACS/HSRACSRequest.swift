@@ -134,6 +134,8 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var launchPlan: HSRACSRegionLaunch?
   /// Explicit approval of the preview and promotion.
   public var promote: Bool?
+  /// Explicit ceiling or restoration for an instance's UTC-day outbound traffic.
+  public var outboundChange: HSRACSOutboundChange?
 
   /// A request with only the fields a call needs.
   public init(
@@ -150,7 +152,8 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     volume: String? = nil, address: String? = nil,
     stackDefinition: HSRACSStackDefinition? = nil, stackPaused: Bool? = nil, stackPlan: HSRACSStackVersion? = nil,
     confirmingRelease: Bool? = nil, beforeRevision: Int? = nil, bootSources: HSRACSBootSources? = nil,
-    launchRole: HSRACSLaunchRole? = nil, launchPlan: HSRACSRegionLaunch? = nil, promote: Bool? = nil
+    launchRole: HSRACSLaunchRole? = nil, launchPlan: HSRACSRegionLaunch? = nil, promote: Bool? = nil,
+    outboundChange: HSRACSOutboundChange? = nil
   ) {
     self.region = region
     self.volume = volume
@@ -205,5 +208,6 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     self.launchRole = launchRole
     self.launchPlan = launchPlan
     self.promote = promote
+    self.outboundChange = outboundChange
   }
 }

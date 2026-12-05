@@ -6,6 +6,27 @@ import Testing
 
 @Suite("ACS plugin")
 struct ACSPluginTests {
+  @Test func instanceOutboundQuotaPreservesExactBytesAndRequiresAnExplicitChange() async throws {
+    let read = HSRACSRequest(region: "us-west-2", id: "i-abc", project: "proj-a")
+    let write = HSRACSRequest(region: read.region, id: read.id, project: read.project,
+                              outboundChange: .init(bytesPerDay: 500_000_000, fromUTC: "2026-12-30"))
+    #expect(throws: (any Error).self) { try ACSPlugin.validate("quota.setOutbound", read) }
+    #expect(throws: (any Error).self) { try ACSPlugin.validate("quota.outbound", write) }
+    let body = Data(#"{"project":"proj-a","instance":"i-abc","bytesPerDay":500000000,"fromUTC":"2026-12-30"}"#.utf8)
+    let response = try await ACSPlugin.outboundQuota("quota.setOutbound", request: write) { method, path, query, data in
+      #expect(method == "PUT" && path == "v1/iam/quotas/proj-a/outbound/i-abc" && query.isEmpty)
+      let payload = try #require(data)
+      #expect(String(decoding: payload, as: UTF8.self) == #"{"bytesPerDay":500000000,"fromUTC":"2026-12-30"}"#)
+      return body
+    }
+    #expect(try HSRWire.decode(HSRACSOutboundQuota.self, from: response).bytesPerDay == 500_000_000)
+    let current = try await ACSPlugin.outboundQuota("quota.outbound", request: read) { method, path, query, data in
+      #expect(method == "GET" && path == "v1/iam/quotas/proj-a/outbound/i-abc" && query.isEmpty && data == nil)
+      return body
+    }
+    #expect(try HSRWire.decode(HSRACSOutboundQuota.self, from: current).instance == "i-abc")
+  }
+
   @Test func aCheckpointTakesOnlyTheTransferAndRegion() throws {
     let transfer = UUID().uuidString
     let query = HSRACSRequest(region: "eu-west-3")

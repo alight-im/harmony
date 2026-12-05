@@ -70,3 +70,45 @@ public struct HSRACSInstance: Codable, Sendable, Equatable {
     self.tags = tags
   }
 }
+
+/// A per-instance ceiling in exact bytes. Nil means the ordinary allowance applies.
+public struct HSRACSOutboundQuota: Codable, Equatable, Sendable {
+  public let project: String
+  public let instance: String
+  public let bytesPerDay: Int64?
+  public let fromUTC: String
+  public let previousBytesPerDay: Int64?
+}
+
+/// A scheduled change to the instance ceiling. Removing it requires an explicit instruction.
+public struct HSRACSOutboundChange: Codable, Equatable, Sendable {
+  public let bytesPerDay: Int64?
+  public let fromUTC: String
+  public let inherit: Bool
+
+  public init(bytesPerDay: Int64, fromUTC: String) {
+    self.bytesPerDay = bytesPerDay
+    self.fromUTC = fromUTC
+    inherit = false
+  }
+
+  public init(inheritFromUTC date: String) {
+    bytesPerDay = nil
+    fromUTC = date
+    inherit = true
+  }
+}
+
+extension HSRACS {
+  /// Read the current and scheduled UTC-day ceiling for a guest.
+  public static func outboundQuota(instance: String, project: String, region: String? = nil,
+                                   on host: String? = nil) throws -> HSRACSOutboundQuota {
+    try call("quota.outbound", HSRACSRequest(region: region, id: instance, project: project), on: host)
+  }
+
+  /// Apply a daily ceiling or restore the inherited allowance today or tomorrow UTC.
+  public static func setOutboundQuota(instance: String, project: String, change: HSRACSOutboundChange,
+                                      region: String? = nil, on host: String? = nil) throws -> HSRACSOutboundQuota {
+    try call("quota.setOutbound", HSRACSRequest(region: region, id: instance, project: project, outboundChange: change), on: host)
+  }
+}
