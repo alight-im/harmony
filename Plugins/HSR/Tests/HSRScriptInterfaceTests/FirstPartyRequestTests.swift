@@ -61,6 +61,10 @@ struct FirstPartyRequestTests {
       let sources = try files.map { (path: $0.path(percentEncoded: false), text: try String(contentsOf: $0, encoding: .utf8)) }
       let interface = try ScriptInterfaceExtractor(app: app, module: module).extract(sources: sources).interface
       if module == "HSRACS" {
+        let creation = try #require(interface.functions.first { $0.name == "createCairnRepository" })
+        #expect(creation.operation == "repositories.create")
+        #expect(creation.returns == "HSRACSCairnCreation")
+        #expect(creation.machine == "machine")
         let compose = try #require(interface.functions.first { $0.name == "composeBootRelease" })
         #expect(compose.operation == "fleet.releases.compose")
         #expect(compose.returns == "String")

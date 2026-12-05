@@ -50,6 +50,7 @@ public enum ACSResourceAction: String, Sendable {
   case iamUsers = "iam.users"
   case iamKeys = "iam.keys"
   case iamCreateKey = "iam.createKey"
+  case createCairnRepository = "repositories.create"
   case iamPolicies = "iam.policies"
   case audit
 
@@ -165,6 +166,23 @@ public enum ACSResourceAction: String, Sendable {
       return try answer(HSRACSDeleted(id: record))
     case .alarmsList: return try await answer(acs.items(HSRACSAlarm.self, "v1/metrics/alarms"))
 
+    case .createCairnRepository:
+      let organization = try id("organization")
+      guard let name = request.name, !name.isEmpty, name.utf8.count <= 100, !name.hasPrefix("."),
+            name.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0)
+              || (97...122).contains($0) || "-_.".utf8.contains($0) }),
+            request == HSRACSRequest(region: request.region, id: organization, name: name) else {
+        throw CloudCommandError.invalidArgument(name: "repository", value: "",
+          reason: "select one organization and a repository name using letters, digits, -, _ or .")
+      }
+      let creation = try await acs.decode(HSRACSCairnCreation.self, "POST", "v1/cairn/repositories",
+        body: ["organization": .string(organization), "name": .string(name)])
+      guard creation.repository.name == name, !creation.repository.organization.isEmpty,
+            creation.owned || creation.warning?.isEmpty == false else {
+        throw CloudCommandError.unexpectedOutput(tool: "ACS", command: rawValue,
+          reason: "Check the repository and its owner before retrying.")
+      }
+      return try answer(creation)
     case .iamUsers: return try await answer(acs.items(HSRACSUser.self, "v1/iam/users"))
     case .iamKeys: return try await answer(acs.items(HSRACSAPIKey.self, "v1/iam/api-keys"))
     case .iamCreateKey:

@@ -2,8 +2,32 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
 // interface from it, and the App's plugin shares its types.
 
+/// The outcome of creating a Cairn repository through ACS.
+public struct HSRACSCairnCreation: Codable, Sendable, Equatable {
+  /// The repository and organization requested, even when recording ownership failed.
+  public struct Repository: Codable, Sendable, Equatable {
+    public let name: String
+    public let organization: String
+    public let arn: String
+  }
+
+  public let repository: Repository
+  /// Only true after ACS records the owner.
+  public let owned: Bool
+  /// Recovery advice when the owner could not be recorded.
+  public let warning: String?
+}
+
 /// IAM and the audit trail. Identity is global: every region answers the same.
 extension HSRACS {
+  /// Creates a repository. If ownership was not recorded, retry the same
+  /// call as the original creator after checking the returned warning.
+  public static func createCairnRepository(
+    organization: String, name: String, region: String? = nil, on machine: String? = nil
+  ) throws -> HSRACSCairnCreation {
+    try call("repositories.create", HSRACSRequest(region: region, id: organization, name: name), on: machine)
+  }
+
   /// Every IAM user.
   public static func users(region: String? = nil, on machine: String? = nil) throws -> [HSRACSUser] {
     try call("iam.users", HSRACSRequest(region: region), on: machine)

@@ -6,6 +6,33 @@ import Testing
 
 @Suite("ACS plugin")
 struct ACSPluginTests {
+  @Test func cairnCreationKeepsTheOwnershipWarningAndRefusesExtraFields() async throws {
+    let request = HSRACSRequest(id: "o-acme", name: "maps")
+    let action = try #require(try ACSPlugin.validate("repositories.create", request))
+    for owned in [false, true] {
+      let response = try await action.perform(request) { method, path, query, data in
+        #expect(method == "POST" && path == "v1/cairn/repositories" && query.isEmpty)
+        let body = try JSONDecoder().decode([String: String].self, from: #require(data))
+        #expect(body == ["organization": "o-acme", "name": "maps"])
+        let warning = owned ? "null" : #""Retry ownership""#
+        return Data("""
+          {"repository":{"name":"maps","organization":"o-acme","arn":"arn:acs:cairn::o-acme:repo/maps"},
+          "owned":\(owned),"warning":\(warning)}
+          """.utf8)
+      }
+      let result = try HSRWire.decode(HSRACSCairnCreation.self, from: response)
+      #expect(result.owned == owned)
+      #expect(result.warning == (owned ? nil : "Retry ownership"))
+    }
+    let extra = HSRACSRequest(id: "o-acme", project: "other", name: "maps")
+    await #expect(throws: CloudCommandError.self) {
+      try await action.perform(extra) { _, _, _, _ in
+        Issue.record("unexpected request")
+        return Data()
+      }
+    }
+  }
+
   @Test func instanceOutboundQuotaPreservesExactBytesAndRequiresAnExplicitChange() async throws {
     let read = HSRACSRequest(region: "us-west-2", id: "i-abc", project: "proj-a")
     let write = HSRACSRequest(region: read.region, id: read.id, project: read.project,
