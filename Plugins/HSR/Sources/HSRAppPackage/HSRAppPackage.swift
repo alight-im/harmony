@@ -39,6 +39,10 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   public var abiVersion: Int
   /// One line saying what the App does, shown under its name.
   public var summary: String
+  /// A short, human-readable topic for browsing related Apps.
+  public var category: String?
+  /// An internal package cannot be listed in the shared catalog.
+  public var isInternal: Bool?
   /// What the App does, a paragraph or more (Markdown).
   public var description: String
   /// When it was packaged, `202611291547` (UTC, to the minute): written by
@@ -91,14 +95,14 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   public static let maximumCoreTools = 10
 
   enum CodingKeys: String, CodingKey {
-    case id, name, version, abiVersion, summary, description, icon, ui, plugin, helper, skill, module, coreTools
+    case id, name, version, abiVersion, summary, category, isInternal, description, icon, ui, plugin, helper, skill, module, coreTools
     case hostTools
     case versionControl, scriptInterface, build
   }
 
   public init(
     id: String, name: String, version: String, abiVersion: Int = Self.currentABIVersion,
-    summary: String, description: String, build: String? = nil, icon: Data? = nil,
+    summary: String, description: String, category: String? = nil, isInternal: Bool? = nil, build: String? = nil, icon: Data? = nil,
     ui: UserInterface? = nil, plugin: Data? = nil, helper: Data? = nil, skill: String? = nil,
     module: String? = nil, coreTools: [String]? = nil, hostTools: [String]? = nil,
     versionControl: VersionControl? = nil, scriptInterface: HSRScriptInterface? = nil
@@ -113,6 +117,8 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
     self.version = version
     self.abiVersion = abiVersion
     self.summary = summary
+    self.category = category
+    self.isInternal = isInternal
     self.description = description
     self.build = build
     self.icon = icon
@@ -135,6 +141,13 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
   /// - Throws: ``HSRAppPackageError`` naming what is wrong.
   public func validate() throws {
     guard Self.isValidID(id) else { throw HSRAppPackageError.invalidID(id) }
+    if let category {
+      guard (1...40).contains(category.count), category.utf8.count <= 160,
+        category.first?.isLetter == true, category.last?.isWhitespace == false,
+        !category.contains("  "), category.allSatisfy({ $0.isLetter || $0.isNumber || " &-".contains($0) }),
+        !["installed", "all apps"].contains(category.lowercased())
+      else { throw HSRAppPackageError.invalidCategory(id) }
+    }
     guard abiVersion == Self.currentABIVersion else { throw HSRAppPackageError.unsupportedABI(abiVersion) }
     if let icon, icon.count > Self.maximumIconBytes { throw HSRAppPackageError.moduleTooLarge(id, icon.count) }
     for tool in hostTools ?? [] where !Self.isValidHostTool(tool) {
@@ -184,6 +197,7 @@ public struct HSRAppPackage: Codable, Sendable, Equatable {
 /// Why a `.hsr` file was refused.
 public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
   case invalidID(String)
+  case invalidCategory(String)
   case unsupportedABI(Int)
   case empty(String)
   case moduleTooLarge(String, Int)
@@ -196,6 +210,7 @@ public enum HSRAppPackageError: Error, Equatable, Sendable, LocalizedError {
 
   public var errorDescription: String? {
     switch self {
+    case .invalidCategory(let id): "Give \(id) a short category starting with a letter, or omit Category to use automatic grouping."
     case .invalidID(let id): "\(id) is not a valid App id."
     case .unsupportedABI(let version): "The App speaks ABI version \(version); Harmony speaks \(HSRAppPackage.currentABIVersion)."
     case .empty(let id): "\(id).hsr holds no UI, plugin, Helper or skill."

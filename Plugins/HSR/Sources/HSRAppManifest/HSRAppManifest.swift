@@ -11,6 +11,8 @@ public struct HSRAppManifest: Decodable, Sendable, Equatable {
   public var name: String
   /// One line saying what it does.
   public var summary: String
+  /// Optional topic for the Apps directory. Harmony can infer a topic from capabilities.
+  public var category: String?
   /// The file, next to `App.klist`, holding its description (Markdown).
   public var description: String
   /// The file of its square PNG icon, 256 px or more.
@@ -68,6 +70,7 @@ public struct HSRAppManifest: Decodable, Sendable, Equatable {
     case identifier = "Identifier"
     case name = "Name"
     case summary = "Summary"
+    case category = "Category"
     case description = "Description"
     case icon = "Icon"
     case module = "Module"

@@ -49,6 +49,8 @@ public struct AppDetails: Codable, Sendable, Equatable {
 
   public var name: String
   public var summary: String
+  /// Optional topic supplied by the package. Devices group unclassified Apps by capability.
+  public var category: String?
   public var description: String
   /// Its publisher's id (``PublisherRecord``), such as `harmony`; the name
   /// people read is the publisher's, never stored with the App. Kept under
@@ -95,8 +97,9 @@ public struct AppDetails: Codable, Sendable, Equatable {
     hasUI: Bool, hasPlugin: Bool, hasHelper: Bool, functions: [Function], module: String? = nil,
     coreTools: [String]? = nil, hostTools: [String]? = nil,
     versionControl: VersionControlDeclaration? = nil, groups: [Group]? = nil,
-    skill: String? = nil, build: String? = nil, functionCount: Int? = nil
+    skill: String? = nil, build: String? = nil, functionCount: Int? = nil, category: String? = nil
   ) {
+    self.category = category
     self.hostTools = hostTools
     self.functionCount = functionCount
     self.build = build
@@ -118,7 +121,7 @@ public struct AppDetails: Codable, Sendable, Equatable {
 
   enum CodingKeys: String, CodingKey {
     case name, summary, description, icon, hasUI, hasPlugin, hasHelper, functions, module, coreTools, versionControl
-    case groups, skill, build, functionCount, hostTools
+    case groups, skill, build, functionCount, hostTools, category
     case publisher = "developer"
   }
 

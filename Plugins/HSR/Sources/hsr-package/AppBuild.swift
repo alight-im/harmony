@@ -42,6 +42,18 @@ enum AppBuild {
 
   static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async throws {
     guard let path = arguments.first else { throw PackageCommandError.usage }
+    var selected = arguments.dropFirst()
+    let jobs: Int?
+    if selected.first == "--jobs" {
+      guard let text = selected.dropFirst().first, let count = Int(text), count > 0 else {
+        throw AppBuildError.jobs
+      }
+      jobs = count
+      selected = selected.dropFirst(2)
+    } else {
+      jobs = nil
+    }
+    guard !selected.contains(where: { $0.hasPrefix("--") }) else { throw PackageCommandError.usage }
     let kit = URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL.resolvingSymlinksInPath()
     let apps = kit.appending(path: "Apps", directoryHint: .isDirectory)
     let settings = environment.filter { !$0.value.isEmpty }
@@ -57,8 +69,8 @@ enum AppBuild {
     print("Writing Apps to \(scratch.path)")
     let from = settings["HARMONY_APPS_FROM"].map { URL(filePath: $0, directoryHint: .isDirectory) }
     let rebuild = Set((settings["HARMONY_APPS_REBUILD"] ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
-    let named = arguments.count > 1
-    let names = named ? Array(arguments.dropFirst()) : try files.contentsOfDirectory(
+    let named = !selected.isEmpty
+    let names = named ? Array(selected) : try files.contentsOfDirectory(
       at: apps, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles
     ).filter { try $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true }.map(\.lastPathComponent).sorted()
 
@@ -79,7 +91,7 @@ enum AppBuild {
         reuse = Set(manifest.moduleFiles).subtracting(rebuild)
       }
       for file in manifest.moduleFiles where !reuse.contains(file) {
-        let product = try WasmProduct(file: file, kit: kit, scratch: scratch)
+        let product = try WasmProduct(file: file, kit: kit, scratch: scratch, jobs: jobs)
         let toolchain = try compiler ?? WasmToolchain(environment: settings)
         compiler = toolchain
         try toolchain.build(product, to: built.appending(path: file))
@@ -97,6 +109,7 @@ enum AppBuild {
 }
 
 enum AppBuildError: Error, CustomStringConvertible {
+  case jobs
   case scratch
   case binaryDirectory
   case invalidName(String)
@@ -106,6 +119,7 @@ enum AppBuildError: Error, CustomStringConvertible {
 
   var description: String {
     switch self {
+    case .jobs: "Give --jobs a positive number of parallel compiler jobs."
     case .scratch: "Set HARMONY_WASM_SCRATCH to a folder outside the checkout."
     case .binaryDirectory: "SwiftPM did not report a single absolute output folder. Check swift build --show-bin-path."
     case .invalidName(let name): "Expected an App ID, folder name or .wasm file name, received \(name)."

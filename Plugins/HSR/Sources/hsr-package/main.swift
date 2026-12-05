@@ -11,7 +11,7 @@ import KwiftLog
 ///     hsr-package <App folder> [--output <file.hsr>] [--built <folder>] [--from <old.hsr>]
 ///                 [--patch <number>]
 ///     hsr-package <App folder> --plan
-///     hsr-package build-apps <Kit folder> [App folder names ...]
+///     hsr-package build-apps <Kit folder> [--jobs N] [App folder names ...]
 ///     hsr-package render-icons <Kit folder> [App ids ...]
 ///
 /// The folder's `App.klist` says everything about the App. Its script
@@ -118,7 +118,8 @@ enum PackageCommand {
     let desktop = try module(manifest.desktopUI, base?.ui?.desktop)
     let package = HSRAppPackage(
       id: manifest.identifier, name: manifest.name, version: version, summary: manifest.summary,
-      description: try text(manifest.description) ?? "", build: Self.buildNumber(),
+      description: try text(manifest.description) ?? "", category: manifest.category,
+      isInternal: manifest.internal == true, build: Self.buildNumber(),
       icon: try manifest.icon.map { name in
         guard let url = file(name) else { throw PackageCommandError.missingFile(name) }
         return try Data(contentsOf: url)
@@ -175,7 +176,7 @@ enum PackageCommandError: Error, CustomStringConvertible {
     case .usage:
       """
       usage: hsr-package <App folder> [--output <file.hsr>] [--built <folder>] [--from <old.hsr>] [--patch <number>] | --plan
-             hsr-package build-apps <Kit folder> [App folder names ...]
+             hsr-package build-apps <Kit folder> [--jobs N] [App folder names ...]
              hsr-package render-icons <Kit folder> [App ids ...]
       """
     case .missingFile(let name): "\(name) is not in the App folder or the build's folder."

@@ -34,6 +34,17 @@ struct AppBuildTests {
     }
   }
 
+  @Test("Limit the compiler for both plugin and UI products", arguments: ["DemoHSR.wasm", "Demo.wasm"])
+  func compilerJobs(file: String) async throws {
+    let root = URL.temporaryDirectory
+    let product = try WasmProduct(file: file, kit: root, scratch: root, jobs: 2)
+    let option = try #require(product.arguments.firstIndex(of: "--jobs"))
+    #expect(product.arguments.dropFirst(option + 1).first == "2")
+    await #expect(throws: AppBuildError.self) {
+      try await AppBuild.run([root.path, "--jobs", "0"], environment: [:])
+    }
+  }
+
   @Test("The Wasm file is taken from the output directory reported for the same SDK and product")
   func binaryDirectory() throws {
     let root = URL.temporaryDirectory
@@ -73,6 +84,7 @@ struct AppBuildTests {
           <string key="Identifier">\(name.lowercased())</string>
           <string key="Name">\(name)</string>
           <string key="Summary">Updated</string>
+          <string key="Category">Design Tools</string>
           <string key="Description">Description.md</string>
           <true key="HarmonyRelease"/>
           <string key="Plugin">\(name)HSR.wasm</string>
@@ -91,11 +103,18 @@ struct AppBuildTests {
       "HARMONY_APPS_FROM": root.path, "HARMONY_WASM_SCRATCH": scratch.path,
       "HARMONY_APPS_REBUILD": "PrivateHSR.wasm", "HARMONY_RELEASE_PATCH": "2",
     ]
-    try await AppBuild.run([kit.path], environment: settings)
+    try await AppBuild.run([kit.path, "--jobs", "2"], environment: settings)
     let data = try Data(contentsOf: scratch.appending(path: "Demo.hsr"))
     let demo = try KtenDecoder().decode(HSRAppPackage.self, from: data)
     #expect(demo.plugin == plugin)
     #expect(demo.summary == "Updated")
+    #expect(demo.category == "Design Tools")
+    #expect(demo.isInternal == false)
+    for invalid in ["", "Installed", " Service", "News\nToday", String(repeating: "x", count: 41)] {
+      var malformed = demo
+      malformed.category = invalid
+      #expect(throws: HSRAppPackageError.self) { try malformed.validate() }
+    }
     #expect(demo.version.hasSuffix(".2"))
     let privateApp = scratch.appending(path: "Private.hsr")
     #expect(!files.fileExists(atPath: privateApp.path))
@@ -106,6 +125,7 @@ struct AppBuildTests {
     }
     settings.removeValue(forKey: "HARMONY_APPS_REBUILD")
     try await AppBuild.run([kit.path, "Private"], environment: settings)
-    #expect(files.fileExists(atPath: privateApp.path))
+    let restricted = try KtenDecoder().decode(HSRAppPackage.self, from: Data(contentsOf: privateApp))
+    #expect(restricted.isInternal == true)
   }
 }

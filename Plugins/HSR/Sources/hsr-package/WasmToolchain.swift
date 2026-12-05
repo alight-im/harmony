@@ -8,7 +8,7 @@ struct WasmProduct {
   let scratch: URL
   private let file: String
 
-  init(file: String, kit: URL, scratch: URL) throws {
+  init(file: String, kit: URL, scratch: URL, jobs: Int? = nil) throws {
     let name = String(file.dropLast(".wasm".count))
     guard file.hasSuffix(".wasm"), HSRAppPackage.isValidID(name), !name.hasPrefix("-") else {
       throw AppBuildError.invalidName(file)
@@ -25,6 +25,7 @@ struct WasmProduct {
       "build", "--package-path", package.path, "--swift-sdk", "swift-6.4.2-RELEASE_wasm",
       "-Xcc", "-D_WASI_EMULATED_SIGNAL", "-Xcc", "-D_WASI_EMULATED_MMAN",
     ]
+    if let jobs { flags += ["--jobs", String(jobs)] }
     if plugin { flags += ["--toolset", kit.appending(path: "scripts/plugin-toolset.json").path] }
     arguments = flags + ["--product", name, "-c", "release", "--scratch-path", output.path]
     self.scratch = output
