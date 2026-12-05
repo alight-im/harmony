@@ -51,6 +51,7 @@ public enum ACSResourceAction: String, Sendable {
   case iamKeys = "iam.keys"
   case iamCreateKey = "iam.createKey"
   case createCairnRepository = "repositories.create"
+  case deleteCairnRepository = "repositories.delete"
   case iamPolicies = "iam.policies"
   case audit
 
@@ -166,18 +167,24 @@ public enum ACSResourceAction: String, Sendable {
       return try answer(HSRACSDeleted(id: record))
     case .alarmsList: return try await answer(acs.items(HSRACSAlarm.self, "v1/metrics/alarms"))
 
-    case .createCairnRepository:
+    case .createCairnRepository, .deleteCairnRepository:
       let organization = try id("organization")
-      guard let name = request.name, !name.isEmpty, name.utf8.count <= 100, !name.hasPrefix("."),
+      guard organization != ".", organization != "..", organization.utf8.count <= 80,
+            let name = request.name, !name.isEmpty, name.utf8.count <= 100, !name.hasPrefix("."),
             name.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0)
               || (97...122).contains($0) || "-_.".utf8.contains($0) }),
             request == HSRACSRequest(region: request.region, id: organization, name: name) else {
         throw CloudCommandError.invalidArgument(name: "repository", value: "",
           reason: "select one organization and a repository name using letters, digits, -, _ or .")
       }
+      if self == .deleteCairnRepository {
+        _ = try await acs.text("DELETE", "v1/cairn/repositories/\(organization)/\(name)")
+        return try answer(HSRACSDeleted(id: name))
+      }
       let creation = try await acs.decode(HSRACSCairnCreation.self, "POST", "v1/cairn/repositories",
         body: ["organization": .string(organization), "name": .string(name)])
       guard creation.repository.name == name, !creation.repository.organization.isEmpty,
+            creation.repository.arn == "arn:acs:cairn::\(creation.repository.organization):repo/\(name)",
             creation.owned || creation.warning?.isEmpty == false else {
         throw CloudCommandError.unexpectedOutput(tool: "ACS", command: rawValue,
           reason: "Check the repository and its owner before retrying.")

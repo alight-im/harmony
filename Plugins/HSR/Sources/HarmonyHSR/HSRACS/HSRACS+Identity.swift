@@ -28,6 +28,14 @@ extension HSRACS {
     try call("repositories.create", HSRACSRequest(region: region, id: organization, name: name), on: machine)
   }
 
+  /// Deletes an organization-owned repository and returns its name.
+  /// Cairn refuses deletion while changesets are active.
+  public static func deleteCairnRepository(
+    organization: String, name: String, region: String? = nil, on machine: String? = nil
+  ) throws -> HSRACSDeleted {
+    try call("repositories.delete", HSRACSRequest(region: region, id: organization, name: name), on: machine)
+  }
+
   /// Every IAM user.
   public static func users(region: String? = nil, on machine: String? = nil) throws -> [HSRACSUser] {
     try call("iam.users", HSRACSRequest(region: region), on: machine)

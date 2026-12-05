@@ -24,11 +24,40 @@ struct ACSPluginTests {
       #expect(result.owned == owned)
       #expect(result.warning == (owned ? nil : "Retry ownership"))
     }
+    await #expect(throws: CloudCommandError.self) {
+      try await action.perform(request) { _, _, _, _ in
+        Data(#"{"repository":{"name":"maps","organization":"o-acme","arn":"arn:acs:cairn::o-other:repo/maps"},"owned":true}"#.utf8)
+      }
+    }
     let extra = HSRACSRequest(id: "o-acme", project: "other", name: "maps")
     await #expect(throws: CloudCommandError.self) {
       try await action.perform(extra) { _, _, _, _ in
         Issue.record("unexpected request")
         return Data()
+      }
+    }
+  }
+
+  @Test func cairnDeletionSelectsOneRepositoryAndPropagatesRefusals() async throws {
+    let request = HSRACSRequest(id: "o-acme", name: "maps")
+    let action = try #require(try ACSPlugin.validate("repositories.delete", request))
+    let response = try await action.perform(request) { method, path, query, data in
+      #expect(method == "DELETE" && path == "v1/cairn/repositories/o-acme/maps")
+      #expect(query.isEmpty && data == nil)
+      return Data()
+    }
+    #expect(try HSRWire.decode(HSRACSDeleted.self, from: response).id == "maps")
+    struct ActiveChangesets: Error {}
+    await #expect(throws: ActiveChangesets.self) {
+      try await action.perform(request) { _, _, _, _ in throw ActiveChangesets() }
+    }
+    for invalid in [HSRACSRequest(id: "..", name: "maps"), HSRACSRequest(id: "o-acme", name: "maps/private"),
+                    HSRACSRequest(id: "o-acme", project: "other", name: "maps")] {
+      await #expect(throws: CloudCommandError.self) {
+        try await action.perform(invalid) { _, _, _, _ in
+          Issue.record("unexpected deletion")
+          return Data()
+        }
       }
     }
   }
