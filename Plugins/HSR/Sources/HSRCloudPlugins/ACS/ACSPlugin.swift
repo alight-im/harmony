@@ -23,6 +23,20 @@ public enum ACSPlugin {
   public static func validate(_ operation: String, _ request: HSRACSRequest) throws -> ACSResourceAction? {
     if let region = request.region { _ = try CloudArgument.name(region, "region") }
     switch operation {
+    case "fleet.releases.compose":
+      guard let sources = request.bootSources else { throw CloudCommandError.missingArgument("bootSources") }
+      guard request == HSRACSRequest(region: request.region, bootSources: sources) else {
+        throw CloudCommandError.invalidArgument(name: "bootSources", value: "",
+          reason: "boot assembly accepts only the four release IDs and an optional region")
+      }
+      for (field, release) in [("base", sources.base), ("controlPlane", sources.controlPlane),
+                               ("account", sources.account), ("instance", sources.instance)] {
+        guard release.utf8.count == 18, release.hasPrefix("r-"),
+              release.utf8.dropFirst(2).allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+          throw CloudCommandError.invalidArgument(name: field, value: "",
+            reason: "a release ID starts with r- followed by 16 lowercase hexadecimal digits")
+        }
+      }
     case "mail.status": break
     case "mail.bindService":
       _ = try CloudArgument.name(request.id, "service account")

@@ -127,6 +127,43 @@ struct ACSPluginTests {
     #expect(try !HSRWire.decode(Bool.self, from: result))
   }
 
+  @Test func bootAssemblyKeepsEverySourceAndTheSelectedRegion() throws {
+    let sources = HSRACSBootSources(
+      base: "r-0123456789abcdef", controlPlane: "r-1111111111111111",
+      account: "r-2222222222222222", instance: "r-3333333333333333")
+    let request = HSRACSRequest(region: "eu-west-3", bootSources: sources)
+    let response = try ACSPlugin.handle("fleet.releases.compose", payload: HSRWire.encode(request)) { operation, input in
+      #expect(input == request)
+      #expect(try ACSPlugin.validate(operation, input) == nil)
+      return try HSRWire.encode("r-4444444444444444")
+    }
+    #expect(try HSRWire.decode(String.self, from: response) == "r-4444444444444444")
+  }
+
+  @Test func bootAssemblyRejectsMalformedSourcesAndUnrelatedFieldsBeforeTheHost() throws {
+    let valid = "r-0123456789abcdef"
+    let sources = HSRACSBootSources(base: valid, controlPlane: valid, account: valid, instance: valid)
+    let requests: [HSRACSRequest] = [
+      .init(),
+      .init(bootSources: .init(base: "", controlPlane: valid, account: valid, instance: valid)),
+      .init(bootSources: .init(base: valid, controlPlane: "r-0123456789abcdeF", account: valid, instance: valid)),
+      .init(bootSources: .init(base: valid, controlPlane: valid, account: "../account", instance: valid)),
+      .init(bootSources: .init(base: valid, controlPlane: valid, account: valid, instance: valid + "0")),
+      .init(region: "https://example.invalid", bootSources: sources),
+      .init(path: "v1/fleet/rollouts", bootSources: sources),
+      .init(machines: ["controller"], bootSources: sources),
+    ]
+    for request in requests {
+      let payload = try HSRWire.encode(request)
+      #expect(throws: CloudCommandError.self) {
+        try ACSPlugin.handle("fleet.releases.compose", payload: payload) { _, _ in
+          Issue.record("Invalid assembly reached the host")
+          return Data()
+        }
+      }
+    }
+  }
+
   @Test func passesCursorAndPropagatesHostRefusals() throws {
     let request = HSRACSRequest(limit: 4, stream: "instances/app", after: 26)
     let payload = try HSRWire.encode(request)

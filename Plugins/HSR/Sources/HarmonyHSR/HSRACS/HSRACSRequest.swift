@@ -2,6 +2,25 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
 // interface from it, and the App's plugin shares its types.
 
+/// The four release IDs used by the boot assembly operation.
+public struct HSRACSBootSources: Codable, Sendable, Equatable {
+  /// Supplies the boot program and the other unchanged components.
+  public let base: String
+  /// Supplies the control plane.
+  public let controlPlane: String
+  /// Supplies Alight Account.
+  public let account: String
+  /// Supplies the instance service.
+  public let instance: String
+
+  public init(base: String, controlPlane: String, account: String, instance: String) {
+    self.base = base
+    self.controlPlane = controlPlane
+    self.account = account
+    self.instance = instance
+  }
+}
+
 /// One request to the host's ACS SDK. Authentication stays on the host.
 public struct HSRACSRequest: Codable, Sendable, Equatable {
   /// An advertised region name, or nil for the host's control plane.
@@ -104,6 +123,8 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var confirmingRelease: Bool?
   /// Exclusive revision bound when paging through stack history.
   public var beforeRevision: Int?
+  /// Sources for a boot assembly, independent of deployment or publication.
+  public var bootSources: HSRACSBootSources?
 
   /// A request with only the fields a call needs.
   public init(
@@ -119,7 +140,7 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     previousMailAccount: String? = nil, subscriptionPlan: HSRACSSubscriptionPlan? = nil, subscriptionExpiry: String? = nil,
     volume: String? = nil, address: String? = nil,
     stackDefinition: HSRACSStackDefinition? = nil, stackPaused: Bool? = nil, stackPlan: HSRACSStackVersion? = nil,
-    confirmingRelease: Bool? = nil, beforeRevision: Int? = nil
+    confirmingRelease: Bool? = nil, beforeRevision: Int? = nil, bootSources: HSRACSBootSources? = nil
   ) {
     self.region = region
     self.volume = volume
@@ -170,5 +191,6 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     self.stackPlan = stackPlan
     self.confirmingRelease = confirmingRelease
     self.beforeRevision = beforeRevision
+    self.bootSources = bootSources
   }
 }

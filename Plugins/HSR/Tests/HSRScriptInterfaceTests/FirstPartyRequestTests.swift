@@ -60,6 +60,13 @@ struct FirstPartyRequestTests {
       try #require(!files.isEmpty, "Missing Swift sources for \(module) at \(directory.path)")
       let sources = try files.map { (path: $0.path(percentEncoded: false), text: try String(contentsOf: $0, encoding: .utf8)) }
       let interface = try ScriptInterfaceExtractor(app: app, module: module).extract(sources: sources).interface
+      if module == "HSRACS" {
+        let compose = try #require(interface.functions.first { $0.name == "composeBootRelease" })
+        #expect(compose.operation == "fleet.releases.compose")
+        #expect(compose.returns == "String")
+        #expect(compose.machine == "machine")
+        #expect(interface.types.contains { $0.name == "HSRACSBootSources" })
+      }
       #expect(!interface.functions.isEmpty, "\(module) has no extracted functions")
       #expect(interface.types.contains { if case .request = $0.kind { true } else { false } }, "\(module) has no request")
     }

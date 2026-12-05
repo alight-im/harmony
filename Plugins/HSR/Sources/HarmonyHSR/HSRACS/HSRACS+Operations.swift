@@ -9,6 +9,16 @@ extension HSRACS {
     try call("rollouts", HSRACSRequest(region: region), on: machine)
   }
 
+  /// Assembles a verified boot release from four existing release IDs.
+  /// Returns the new release ID without publishing a manifest or restarting machines.
+  public static func composeBootRelease(
+    base: String, controlPlane: String, account: String, instance: String,
+    region: String? = nil, on machine: String? = nil
+  ) throws -> String {
+    try call("fleet.releases.compose", HSRACSRequest(region: region, bootSources: HSRACSBootSources(
+      base: base, controlPlane: controlPlane, account: account, instance: instance)), on: machine)
+  }
+
   /// The latest progress of a single machine for a component.
   public static func rolloutReport(
     component: String, machine: String, region: String? = nil, on host: String? = nil
