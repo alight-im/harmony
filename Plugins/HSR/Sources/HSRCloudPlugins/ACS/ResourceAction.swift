@@ -46,6 +46,7 @@ public enum ACSResourceAction: String, Sendable {
   case dnsRecords = "dns.records"
   case dnsCreate = "dns.create"
   case dnsDelete = "dns.delete"
+  case metricsLatest = "metrics.latest"
   case alarmsList = "alarms.list"
   case iamUsers = "iam.users"
   case iamKeys = "iam.keys"
@@ -54,6 +55,19 @@ public enum ACSResourceAction: String, Sendable {
   case deleteCairnRepository = "repositories.delete"
   case iamPolicies = "iam.policies"
   case audit
+
+  func metricSelection(_ request: HSRACSRequest) throws -> (resource: String, series: String) {
+    guard let id = request.id, let name = request.name,
+          request == HSRACSRequest(region: request.region, id: id, name: name),
+          (3...128).contains(id.utf8.count), id.hasPrefix("h-") || id.hasPrefix("i-"),
+          id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }),
+          (1...128).contains(name.utf8.count),
+          name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }) else {
+      throw CloudCommandError.missingArgument("one host or instance ID and one exact metric series name")
+    }
+    return (id.hasPrefix("h-") ? "host/\(id)" : "instance/\(id)", name)
+  }
+
 
   #if !os(WASI)
   /// Executes the selected operation on the host's authenticated SDK.
@@ -69,6 +83,19 @@ public enum ACSResourceAction: String, Sendable {
     switch self {
     case .publishPeerBoot, .promoteRollout, .prepareRegion, .planRegionLaunch, .launchRegion, .fleetOperation:
       return try await performRegionAction(request, acs: acs)
+    case .metricsLatest:
+      struct Record: Decodable {
+        let id: String
+        let series: [String: [HSRACSMetricSample]]
+      }
+      let selection = try metricSelection(request)
+      let record = try await acs.decode(Record.self, "GET", "v1/metrics/\(selection.resource)")
+      guard record.id == selection.resource,
+            let sample = record.series[selection.series]?.max(by: { $0.at < $1.at }) else {
+        throw CloudCommandError.unexpectedOutput(tool: "ACS", command: rawValue,
+          reason: "No matching sample. Check the region, machine and metric series.")
+      }
+      return try answer(sample)
     case .whoami: return try await answer(acs.decode(HSRACSIdentity.self, "GET", "v1/iam/whoami"))
     case .regions: return try await answer(acs.items(HSRACSRegion.self, "v1/system/regions"))
     case .instancesList:

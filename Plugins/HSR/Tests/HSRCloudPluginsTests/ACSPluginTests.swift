@@ -6,6 +6,26 @@ import Testing
 
 @Suite("ACS plugin")
 struct ACSPluginTests {
+  @Test func metricsLatest() async throws {
+    let request = HSRACSRequest(region: "us-west-2", id: "i-abc", name: "resident_bytes")
+    let action = try #require(try ACSPlugin.validate("metrics.latest", request))
+    let response = try await action.perform(request) { method, path, query, body in
+      #expect(method == "GET" && path == "v1/metrics/instance/i-abc")
+      #expect(query.isEmpty && body == nil)
+      return Data("""
+        {"id":"instance/i-abc","series":{"resident_bytes":[{"at":"2026-01-02T00:00:00Z","value":12},
+          {"at":"2026-01-01T00:00:00Z","value":8}]}}
+        """.utf8)
+    }
+    #expect(try HSRWire.decode(HSRACSMetricSample.self, from: response).value == 12)
+    for invalid in [HSRACSRequest(id: "h-../x", name: "disk"), HSRACSRequest(id: "h-a", project: "other", name: "disk")] {
+      #expect(throws: CloudCommandError.self) { try ACSPlugin.validate("metrics.latest", invalid) }
+    }
+    await #expect(throws: CloudCommandError.self) {
+      try await action.perform(request) { _, _, _, _ in Data(#"{"id":"instance/i-abc","series":{}}"#.utf8) }
+    }
+  }
+
   @Test func cairnCreationKeepsTheOwnershipWarningAndRefusesExtraFields() async throws {
     let request = HSRACSRequest(id: "o-acme", name: "maps")
     let action = try #require(try ACSPlugin.validate("repositories.create", request))

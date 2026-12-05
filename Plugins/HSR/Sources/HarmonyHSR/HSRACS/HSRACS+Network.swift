@@ -2,8 +2,23 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
 // interface from it, and the App's plugin shares its types.
 
-/// DNS zones and records, and metric alarms.
+/// The latest recorded sample for a machine metric.
+public struct HSRACSMetricSample: Codable, Sendable, Equatable {
+  /// Sample time in ISO 8601 UTC.
+  public let at: String
+  /// Measured value in the requested series' units.
+  public let value: Double
+}
+
+/// DNS zones and records, machine metrics and alarms.
 extension HSRACS {
+  /// Reads one exact series from a host (h-…) or instance (i-…).
+  public static func metric(
+    _ id: String, series: String, region: String? = nil, on machine: String? = nil
+  ) throws -> HSRACSMetricSample {
+    try call("metrics.latest", HSRACSRequest(region: region, id: id, name: series), on: machine)
+  }
+
   /// The DNS zones the ACS DNS server serves.
   public static func zones(region: String? = nil, on machine: String? = nil) throws -> [HSRACSZone] {
     try call("dns.zones", HSRACSRequest(region: region), on: machine)
