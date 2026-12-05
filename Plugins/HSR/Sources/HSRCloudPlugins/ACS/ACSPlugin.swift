@@ -43,10 +43,12 @@ public enum ACSPlugin {
       guard let sources = request.bootSources else { throw CloudCommandError.missingArgument("bootSources") }
       guard request == HSRACSRequest(region: request.region, bootSources: sources) else {
         throw CloudCommandError.invalidArgument(name: "bootSources", value: "",
-          reason: "boot assembly accepts only the four release IDs and an optional region")
+          reason: "boot assembly accepts only release IDs and an optional region")
       }
-      for (field, release) in [("base", sources.base), ("controlPlane", sources.controlPlane),
-                               ("account", sources.account), ("instance", sources.instance)] {
+      var releases = [("base", sources.base), ("controlPlane", sources.controlPlane),
+                      ("account", sources.account), ("instance", sources.instance)]
+      if let worker = sources.worker { releases.append(("worker", worker)) }
+      for (field, release) in releases {
         guard release.utf8.count == 18, release.hasPrefix("r-"),
               release.utf8.dropFirst(2).allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
           throw CloudCommandError.invalidArgument(name: field, value: "",

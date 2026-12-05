@@ -139,10 +139,11 @@ struct ACSPluginTests {
     #expect(try !HSRWire.decode(Bool.self, from: result))
   }
 
-  @Test func bootAssemblyKeepsEverySourceAndTheSelectedRegion() throws {
+  @Test(arguments: [false, true]) func bootAssemblyKeepsEverySourceAndTheSelectedRegion(includeWorker: Bool) throws {
     let sources = HSRACSBootSources(
       base: "r-0123456789abcdef", controlPlane: "r-1111111111111111",
-      account: "r-2222222222222222", instance: "r-3333333333333333")
+      account: "r-2222222222222222", instance: "r-3333333333333333",
+      worker: includeWorker ? "r-5555555555555555" : nil)
     let request = HSRACSRequest(region: "eu-west-3", bootSources: sources)
     let response = try ACSPlugin.handle("fleet.releases.compose", payload: HSRWire.encode(request)) { operation, input in
       #expect(input == request)
@@ -161,6 +162,7 @@ struct ACSPluginTests {
       .init(bootSources: .init(base: valid, controlPlane: "r-0123456789abcdeF", account: valid, instance: valid)),
       .init(bootSources: .init(base: valid, controlPlane: valid, account: "../account", instance: valid)),
       .init(bootSources: .init(base: valid, controlPlane: valid, account: valid, instance: valid + "0")),
+      .init(bootSources: .init(base: valid, controlPlane: valid, account: valid, instance: valid, worker: "../worker")),
       .init(region: "https://example.invalid", bootSources: sources),
       .init(path: "v1/fleet/rollouts", bootSources: sources),
       .init(machines: ["controller"], bootSources: sources),

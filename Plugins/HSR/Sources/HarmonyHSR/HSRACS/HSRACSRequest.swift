@@ -2,7 +2,7 @@
 // interfaces): `hsr-package --script-api` extracts the `HSRACS` module's
 // interface from it, and the App's plugin shares its types.
 
-/// The four release IDs used by the boot assembly operation.
+/// The release IDs used by the boot assembly operation.
 public struct HSRACSBootSources: Codable, Sendable, Equatable {
   /// Supplies the boot program and the other unchanged components.
   public let base: String
@@ -12,12 +12,15 @@ public struct HSRACSBootSources: Codable, Sendable, Equatable {
   public let account: String
   /// Supplies the instance service.
   public let instance: String
+  /// Supplies the host agent and guest initializer when preparing a full regional release.
+  public let worker: String?
 
-  public init(base: String, controlPlane: String, account: String, instance: String) {
+  public init(base: String, controlPlane: String, account: String, instance: String, worker: String? = nil) {
     self.base = base
     self.controlPlane = controlPlane
     self.account = account
     self.instance = instance
+    self.worker = worker
   }
 }
 
