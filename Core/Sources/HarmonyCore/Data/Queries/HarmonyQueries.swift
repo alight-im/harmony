@@ -228,7 +228,7 @@ enum HarmonyQueries {
         where: [.equals("owner", owner)],
         orderedBy: [Order(column: "created", direction: .descending)]
       )
-      return try Check.answer(rows)
+      return try Check.answer(rows.filter { $0.previewState == nil })
     }
     let query = try Check.arguments(FilesQuery.self, from: arguments)
     guard (1...FilesQuery.maximumLimit).contains(query.limit) else {

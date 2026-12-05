@@ -20,6 +20,21 @@ public struct FileRecord: Codable, Sendable, Equatable, Identifiable {
 
   public var id: String { file }
 
+  /// Temporary ownership of unreferenced uploads in the isolated Space preview.
+  /// A sent file has its ordinary source and no reservation.
+  public enum PreviewState: String, Sendable {
+    case uploading = "harmony-preview.uploading"
+    case pending = "harmony-preview.pending"
+    case interrupted = "harmony-preview.interrupted"
+    case discarded = "harmony-preview.discarded"
+  }
+
+  /// Only internal reservations use a source marker without a stored location.
+  public var previewState: PreviewState? {
+    guard location == nil, message == nil, conversation == nil, let source else { return nil }
+    return PreviewState(rawValue: source)
+  }
+
   public init(
     owner: String,
     file: String,

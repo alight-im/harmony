@@ -32,6 +32,30 @@ struct FilesPagingTests {
 
   static func arguments(_ query: FilesQuery) throws -> Value { try ValueEncoder().encode(query) }
 
+  @Test("private draft receipts never consume a page or appear in file results")
+  func hiddenPreviewDrafts() async throws {
+    let harness = try await SyncHarness()
+    try await harness.server.change { run in
+      let rows = HarmonyRows(run)
+      try await rows.save(FileRecord(
+        owner: "ada", file: "sent", filename: "image.jpg", mimeType: "image/jpeg", size: 1, created: Self.at))
+      for state: FileRecord.PreviewState in [.uploading, .pending, .interrupted, .discarded] {
+        try await rows.save(FileRecord(
+          owner: "ada", file: state.rawValue, filename: "receipt", mimeType: "application/octet-stream",
+          size: 0, created: Self.at + 1, source: state.rawValue))
+      }
+    }
+    let replica = try await harness.replica("ada")
+    let (pageID, _) = try await harness.subscribe(replica, .files, try Self.arguments(FilesQuery(limit: 1)))
+    let page = try Self.page(await replica.value(of: pageID))
+    #expect(page.files.map(\.file) == ["sent"])
+    #expect(!page.more)
+    let (allID, _) = try await harness.subscribe(replica, .files, .null)
+    let all = try ValueDecoder().decode([FileRecord].self, from: try #require(await replica.value(of: allID)))
+    #expect(all.map(\.file) == ["sent"])
+    await harness.close()
+  }
+
   @Test("pages grow newest first until every file shows", .timeLimit(.minutes(1)))
   func pagesGrow() async throws {
     let harness = try await SyncHarness()

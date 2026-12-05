@@ -20,6 +20,7 @@ public actor FileTransfer {
   private let directory: URL
   private var memory: [String: Data] = [:]
   private var memoryBytes = 0
+  private var previewReceipts: [String: String] = [:]
 
   /// The most bytes kept in memory; older entries go first past it.
   private static let memoryLimit = 12 * 1024 * 1024
@@ -62,9 +63,30 @@ public actor FileTransfer {
     request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
     let (body, response) = try await session.upload(for: request, from: data)
     try Self.check(response, expecting: 201)
+    if let tag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag"),
+       tag.wholeMatch(of: /"harmony-preview-[0-9A-F-]{36}"/) != nil {
+      previewReceipts[file] = tag
+      return String(decoding: body, as: UTF8.self)
+    }
     remember(data, for: file)
     keepOnDisk(data, for: file)
     return String(decoding: body, as: UTF8.self)
+  }
+
+  /// Discards an upload removed from a draft. Only a preview server can
+  /// issue the matching receipt. A send or avatar assignment takes precedence.
+  public func discardDraftUpload(_ file: String) async throws {
+    guard let receipt = previewReceipts[file] else { return }
+    var request = try await request(for: file)
+    request.httpMethod = "DELETE"
+    request.setValue(receipt, forHTTPHeaderField: "If-Match")
+    let (_, response) = try await session.data(for: request)
+    if (response as? HTTPURLResponse)?.statusCode != 409 {
+      try Self.check(response, expecting: 204)
+    }
+    guard previewReceipts[file] == receipt else { return }
+    previewReceipts[file] = nil
+    memoryBytes -= memory.removeValue(forKey: file)?.count ?? 0
   }
 
   /// The bytes of `file`, from memory, the disk cache or the server.
@@ -78,6 +100,9 @@ public actor FileTransfer {
     }
     let (data, response) = try await session.data(for: try await request(for: file))
     try Self.check(response, expecting: 200)
+    if (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control")?.contains("no-store") == true {
+      return data
+    }
     remember(data, for: file)
     keepOnDisk(data, for: file)
     return data

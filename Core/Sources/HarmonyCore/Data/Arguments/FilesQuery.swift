@@ -33,6 +33,7 @@ public struct FilesQuery: Codable, Sendable, Equatable {
 
   /// Whether `file` belongs in the page.
   public func includes(_ file: FileRecord) -> Bool {
+    guard file.previewState == nil else { return false }
     switch kind {
     case .images?: guard file.mimeType.hasPrefix("image/") else { return false }
     case .documents?: guard !file.mimeType.hasPrefix("image/") else { return false }

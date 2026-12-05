@@ -182,7 +182,12 @@ public enum SendMutations {
       guard key.text == location else {
         throw FunctionFailure.refused("attachment location is not the caller's")
       }
-      guard try await rows.find(FileRecord.Key(owner: owner, file: attachment.attachment)) == nil else { continue }
+      if let existing = try await rows.find(FileRecord.Key(owner: owner, file: attachment.attachment)) {
+        guard let state = existing.previewState else { continue }
+        guard state == .pending else {
+          throw FunctionFailure.refused("Upload this attachment again before sending.")
+        }
+      }
       try await rows.save(
         FileRecord(
           owner: owner, file: attachment.attachment, filename: attachment.filename, mimeType: attachment.mimeType,

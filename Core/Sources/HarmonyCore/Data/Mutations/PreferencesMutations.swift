@@ -22,6 +22,11 @@ enum PreferencesMutations {
       }
     }
     let rows = HarmonyRows(run)
+    if let avatar = save.avatar, !avatar.isEmpty,
+       let state = try await rows.find(FileRecord.Key(owner: owner, file: avatar))?.previewState,
+       state != .pending {
+      throw FunctionFailure.refused("Upload the profile picture again before saving.")
+    }
     // A save from an app built before personalities does not carry the
     // field; it must not silently reset a choice made on a newer app.
     let existing = try await rows.find(PreferencesRecord.Key(owner: owner))
