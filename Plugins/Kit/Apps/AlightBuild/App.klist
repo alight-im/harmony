@@ -3,7 +3,7 @@
 <dict>
     <string key="Identifier">alight-build</string>
     <string key="Name">Alight Build</string>
-    <string key="Summary">Build, package and install Alight's apps and services</string>
+    <string key="Summary">Build, test, package and install Alight's apps and services</string>
     <string key="Description">Description.md</string>
     <string key="Module">HSRAlightBuild</string>
     <true key="HarmonyRelease"/>
@@ -12,6 +12,7 @@
     <array key="CoreTools">
         <string>HSRAlightBuild.apps</string>
         <string>HSRAlightBuild.build</string>
+        <string>HSRAlightBuild.test</string>
         <string>HSRAlightBuild.install</string>
     </array>
     <array key="HostTools">
