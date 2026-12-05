@@ -21,11 +21,12 @@ HarmonyHSRPlugin.run { request in
     if operation == .workflows { return try HSRWire.encode(HSRKCodeAdministration.workflowNames(result)) }
     return try HSRWire.encode(result)
   }
-  if request.operation == "workflow" || request.operation == "absWorkflow" {
+  if let operation = HSRKCodeWorkflow.Operation(rawValue: request.operation) {
     let arguments: [String]
-    if request.operation == "absWorkflow" {
+    switch operation {
+    case .absWorkflow:
       arguments = try HSRKCodeWorkflow.arguments(for: HSRWire.decode(HSRKCode.ABSWorkflow.self, from: request.payload))
-    } else {
+    case .workflow:
       arguments = try HSRKCodeWorkflow.arguments(for: HSRWire.decode([String].self, from: request.payload))
     }
     return try HSRWire.encode(

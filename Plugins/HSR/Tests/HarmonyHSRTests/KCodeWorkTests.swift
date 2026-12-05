@@ -3,6 +3,22 @@ import Foundation
 import Testing
 
 extension KCodeOutpostTests {
+  @Test func forwardedProjectMethodsRequireTheReceivingWorkFolder() throws {
+    let listing = try HSRWire.encode(["alight-list"])
+    var test = HSRKCode.ABSWorkflow()
+    test.name = "alight-test"
+    test.arguments = ["--filter=ClockTests", "--", "alight-clock"]
+    let testing = try HSRWire.encode(test)
+    for (operation, payload) in [("workflow", listing), ("absWorkflow", testing)] {
+      let request = try HSRRemoteCall.request(plugin: "kcode", operation: operation, payload: payload,
+                                              appID: nil, on: "builder.mesh")
+      #expect(try KCodeWork.needsFolder(request))
+      let unrelated = try HSRRemoteCall.request(plugin: "other", operation: operation, payload: payload,
+                                                appID: nil, on: "builder.mesh")
+      #expect(try !KCodeWork.needsFolder(unrelated))
+    }
+  }
+
   @Test func deviceDataUsesTheSelectedWorkRootAndReturnsOnlyTheDigest() async throws {
     let digest = String(repeating: "c", count: 64)
     let work = KCodeWork { bytes in

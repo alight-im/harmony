@@ -1,6 +1,11 @@
 /// Validates the script selection separately from arguments passed to that script.
 /// The caller cannot select a different project, a KCode subcommand or a toolchain.
 public enum HSRKCodeWorkflow {
+  /// Foreground operations resolve their named script in the receiving Work folder.
+  public enum Operation: String, Sendable {
+    case workflow, absWorkflow
+  }
+
   /// Only a workflow name is interpreted by KCode. The rest follows the terminator.
   public static func arguments(for payload: [String]) throws -> [String] {
     guard let name = payload.first else { throw HSRToolError.invalidName("workflow") }

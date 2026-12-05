@@ -15,11 +15,12 @@ public struct KCodeWork: Sendable {
     self.relay = relay
   }
 
-  /// A forwarded job action must never use a temporary folder if Work lost
+  /// Forwarded workflows and job actions must never use a temporary folder if Work lost
   /// its mount or the owner removed the selected folder.
   public static func needsFolder(_ bytes: Data) throws -> Bool {
     let request = try HSRWire.decode(HSRHostRequest.self, from: bytes)
     guard request.plugin == "kcode" else { return false }
+    if HSRKCodeWorkflow.Operation(rawValue: request.operation) != nil { return true }
     if HSRKCodeJobCommand.Operation(rawValue: request.operation) != nil { return true }
     switch HSRKCodeAdministration.Operation(rawValue: request.operation) {
     case .workflows, .createWorkflow, .registerOutpost, .syncOutpost, .uploadRuntime, .importRuntime, .prepareDeviceData: return true
