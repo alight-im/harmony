@@ -74,6 +74,7 @@ public enum ACSPlugin {
       guard let action = ACSResourceAction(rawValue: operation) else {
         throw CloudCommandError.unsupported(app: "ACS", operation: operation)
       }
+      try action.validateRegionAction(request)
       return action
     }
     return nil

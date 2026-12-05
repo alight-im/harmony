@@ -10,6 +10,7 @@
 enum ACSBodyValue: Encodable {
   case string(String)
   case integer(Int)
+  case boolean(Bool)
   case strings([String: String])
 
   func encode(to encoder: any Encoder) throws {
@@ -17,6 +18,7 @@ enum ACSBodyValue: Encodable {
     switch self {
     case .string(let text): try container.encode(text)
     case .integer(let number): try container.encode(number)
+    case .boolean(let value): try container.encode(value)
     case .strings(let members): try container.encode(members)
     }
   }

@@ -125,6 +125,12 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var beforeRevision: Int?
   /// Sources for a boot assembly, independent of deployment or publication.
   public var bootSources: HSRACSBootSources?
+  /// Regional role to quote through the home control plane.
+  public var launchRole: HSRACSLaunchRole?
+  /// The exact priced preview that the operator reviewed.
+  public var launchPlan: HSRACSRegionLaunch?
+  /// Explicit approval of the preview and promotion.
+  public var promote: Bool?
 
   /// A request with only the fields a call needs.
   public init(
@@ -140,7 +146,8 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     previousMailAccount: String? = nil, subscriptionPlan: HSRACSSubscriptionPlan? = nil, subscriptionExpiry: String? = nil,
     volume: String? = nil, address: String? = nil,
     stackDefinition: HSRACSStackDefinition? = nil, stackPaused: Bool? = nil, stackPlan: HSRACSStackVersion? = nil,
-    confirmingRelease: Bool? = nil, beforeRevision: Int? = nil, bootSources: HSRACSBootSources? = nil
+    confirmingRelease: Bool? = nil, beforeRevision: Int? = nil, bootSources: HSRACSBootSources? = nil,
+    launchRole: HSRACSLaunchRole? = nil, launchPlan: HSRACSRegionLaunch? = nil, promote: Bool? = nil
   ) {
     self.region = region
     self.volume = volume
@@ -192,5 +199,8 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     self.confirmingRelease = confirmingRelease
     self.beforeRevision = beforeRevision
     self.bootSources = bootSources
+    self.launchRole = launchRole
+    self.launchPlan = launchPlan
+    self.promote = promote
   }
 }
