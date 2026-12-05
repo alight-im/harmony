@@ -23,6 +23,14 @@ public enum ACSPlugin {
   public static func validate(_ operation: String, _ request: HSRACSRequest) throws -> ACSResourceAction? {
     if let region = request.region { _ = try CloudArgument.name(region, "region") }
     switch operation {
+    case "fleet.entry":
+      guard let operation = request.state, HSRACSEntryAction(rawValue: operation) != nil,
+            (request.name == nil) == (request.id == nil),
+            [request.name, request.id].compactMap({ $0 }).allSatisfy({ value in
+              value.utf8.count == 32 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+            }), request == HSRACSRequest(region: request.region, id: request.id, state: operation, name: request.name) else {
+        throw CloudCommandError.invalidArgument(name: "entry", value: "", reason: "choose a shared entry action and both provider IDs or neither")
+      }
     case "fleet.transfer":
       guard request == HSRACSRequest(region: request.region) else { throw CloudCommandError.invalidArgument(
         name: "transfer", value: "", reason: "transfer inspection accepts only the region") }
