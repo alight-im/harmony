@@ -1,5 +1,39 @@
 /// Manage Alight accounts in the owner's Work chat. Every change needs a separate user reply.
 public enum HSRAlight {
+  /// One selected profile picture. Nil JPEG data means initials.
+  public struct Picture: Codable, Equatable, Sendable {
+    /// JPEG bytes, never an address or a credential.
+    public let jpeg: [UInt8]?
+
+    public init(jpeg: [UInt8]?) { self.jpeg = jpeg }
+  }
+
+  /// Replace the selected profile picture with a bounded JPEG.
+  public struct SetPicture: HSRRequest, Equatable {
+    /// The exact profile ID from accounts().
+    public var account: String = ""
+    /// JPEG data up to 256 KiB. Strip metadata before uploading.
+    public var jpeg: [UInt8] = []
+
+    /// Start empty and supply both fields before requesting a review.
+    public init() {}
+  }
+
+  /// Read a picture for one of this chat's authorized profiles.
+  public static func picture(_ account: String) throws -> Picture {
+    try HSRRemoteCall.call(plugin: "alight-account", operation: "picture", request: account, as: Picture.self)
+  }
+
+  /// Request approval for the supplied bytes. No change until confirm().
+  public static func setPicture(_ picture: SetPicture) throws -> HSRAlightReview {
+    try HSRRemoteCall.call(plugin: "alight-account", operation: "setPicture", request: picture, as: HSRAlightReview.self)
+  }
+
+  /// Request approval to remove the selected profile's picture.
+  public static func removePicture(_ account: String) throws -> HSRAlightReview {
+    try HSRRemoteCall.call(plugin: "alight-account", operation: "removePicture", request: account, as: HSRAlightReview.self)
+  }
+
   /// One page of the selected account's organization memberships.
   public struct Organizations: HSRRequest, Equatable {
     /// A signed-in profile ID. Defaults to the tunnel account.

@@ -13,6 +13,12 @@ struct AlightInterfaceTests {
     let sources = try files.map { try ScriptInterfaceExtractionTests.source("HSRAlight/" + $0) }
     let api = try ScriptInterfaceExtractor(app: "alight-account", module: "HSRAlight")
       .extract(sources: sources).interface
+    for operation in ["picture", "setPicture", "removePicture"] {
+      let function = try #require(api.functions.first { $0.name == operation })
+      #expect(function.plugin == "alight-account")
+      #expect(function.operation == operation)
+      if operation != "picture" { #expect(function.returns == "HSRAlightReview") }
+    }
     let invitation = try #require(api.functions.first { $0.name == "joinBusiness" })
     #expect(invitation.plugin == "alight-account")
     #expect(invitation.operation == "joinBusiness")

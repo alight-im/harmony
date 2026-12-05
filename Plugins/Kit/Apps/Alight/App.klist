@@ -12,6 +12,9 @@
     <array key="CoreTools">
         <string>HSRAlight.current</string>
         <string>HSRAlight.accounts</string>
+        <string>HSRAlight.picture</string>
+        <string>HSRAlight.setPicture</string>
+        <string>HSRAlight.removePicture</string>
         <string>HSRAlight.organizations</string>
         <string>HSRAlight.seats</string>
         <string>HSRAlight.login</string>
