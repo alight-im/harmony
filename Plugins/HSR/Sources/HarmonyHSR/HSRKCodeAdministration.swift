@@ -11,7 +11,7 @@ public struct HSRKCodeAdministration: Sendable {
   public enum Operation: String, Sendable, CaseIterable {
     case absIdentity, trustPeer, registerOutpost, installOutpost, connectOutposts, outpostStatus, syncOutpost
     case runtimes, cloudRuntimes, cloudRuntime, latestRuntime, uploadRuntime, importRuntime, restoreRuntime
-    case workflows, createWorkflow
+    case workflows, createWorkflow, prepareDeviceData
   }
 
   /// Process to submit to the host. Even metadata can expose private account
@@ -119,6 +119,13 @@ public struct HSRKCodeAdministration: Sendable {
         directory = parts.isEmpty ? "." : parts.joined(separator: "/")
         arguments = ["runtime", "import", file]
       }
+    case .prepareDeviceData:
+      let request = try HSRWire.decode(HSRKCode.PrepareDeviceData.self, from: payload)
+      try requireApproval(request.confirmed)
+      executable = "kcode"
+      arguments = try ["sdk", "device-data", "--outpost", Outpost.peer(request.outpost),
+                       "--runtime", Outpost.runtimeDigest(request.digest), "--quiet"]
+        + Outpost.options(jobs: request.jobs, edits: request.includeGraphEdits ? .graph : .none)
     case .restoreRuntime:
       let request = try HSRWire.decode(HSRKCode.RestoreRuntime.self, from: payload)
       try requireApproval(request.confirmed)

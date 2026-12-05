@@ -22,7 +22,7 @@ public struct KCodeWork: Sendable {
     guard request.plugin == "kcode" else { return false }
     if HSRKCodeJobCommand.Operation(rawValue: request.operation) != nil { return true }
     switch HSRKCodeAdministration.Operation(rawValue: request.operation) {
-    case .workflows, .createWorkflow, .registerOutpost, .syncOutpost, .uploadRuntime, .importRuntime: return true
+    case .workflows, .createWorkflow, .registerOutpost, .syncOutpost, .uploadRuntime, .importRuntime, .prepareDeviceData: return true
     default: return false
     }
   }
@@ -104,6 +104,17 @@ public struct KCodeWork: Sendable {
   /// Restore a verified SDK from the submitting computer's active account.
   public func restore(_ selection: HSRKCode.RestoreRuntime) async throws -> String {
     try await text(manage(.restoreRuntime, selection))
+  }
+
+  /// Return the verified digest of a new iPhoneOS data SDK built from Work.
+  public func prepareDeviceData(_ selection: HSRKCode.PrepareDeviceData) async throws -> String {
+    let receipt = try await text(manage(.prepareDeviceData, selection))
+    let fields = receipt.split(whereSeparator: \.isWhitespace)
+    guard fields.count == 2, fields[0] != selection.digest else {
+      throw HSRToolError.missingArgument("a distinct iOS data SDK receipt")
+    }
+    _ = try HSRKCodeOutpost.sdkID(String(fields[1]))
+    return try HSRKCodeOutpost.runtimeDigest(String(fields[0]))
   }
 
   /// Run one approved workflow in the background.

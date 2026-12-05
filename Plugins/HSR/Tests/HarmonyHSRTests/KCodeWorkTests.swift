@@ -3,6 +3,23 @@ import Foundation
 import Testing
 
 extension KCodeOutpostTests {
+  @Test func deviceDataUsesTheSelectedWorkRootAndReturnsOnlyTheDigest() async throws {
+    let digest = String(repeating: "c", count: 64)
+    let work = KCodeWork { bytes in
+      let request = try HSRWire.decode(HSRHostRequest.self, from: bytes)
+      #expect(request.operation == "prepareDeviceData")
+      #expect(try KCodeWork.needsFolder(bytes))
+      return try HSRWire.encode(HSRHostResponse.success(HSRCommandResult(exitCode: 0, output: "\(digest)\tdevice-ios\n")))
+    }
+    var selection = HSRKCode.PrepareDeviceData()
+    selection.outpost = "builder.mesh"
+    selection.digest = String(repeating: "b", count: 64)
+    selection.confirmed = true
+    #expect(try await work.prepareDeviceData(selection) == digest)
+    selection.digest = digest
+    await #expect(throws: HSRToolError.self) { try await work.prepareDeviceData(selection) }
+  }
+
   @Test func mobileBuildsUseTheSamePluginAndWorkFolderAsScripts() async throws {
     let accepted = UUID().uuidString.lowercased()
     let work = KCodeWork { bytes in

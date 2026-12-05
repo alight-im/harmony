@@ -8,11 +8,28 @@ extension KCodeOutpostTests {
   ) throws -> HSRProcessRequest {
     let command = try HSRKCodeAdministration(operation: operation, payload: HSRWire.encode(value))
     let process = command.process
-    let usesKCode = operation == .workflows || operation == .createWorkflow
+    let usesKCode = operation == .workflows || operation == .createWorkflow || operation == .prepareDeviceData
     #expect(process.executable == (usesKCode ? "kcode" : "abs"))
     #expect(process.readOnly == false && process.showsOutput == false)
     #expect(process.environment == nil && process.input == nil && process.inputAsFile == nil)
     return process
+  }
+
+  @Test func preparingDeviceDataRequiresConfirmationAndAPinnedOutpost() throws {
+    var request = HSRKCode.PrepareDeviceData()
+    request.digest = String(repeating: "d", count: 64)
+    request.outpost = "builder.mesh"
+    #expect(throws: HSRToolError.self) { try management(.prepareDeviceData, request) }
+    request.confirmed = true
+    let base = ["sdk", "device-data", "--outpost", "builder.mesh", "--runtime", request.digest, "--quiet", "--jobs", "2"]
+    #expect(try management(.prepareDeviceData, request).arguments == base)
+    request.includeGraphEdits = true
+    #expect(try management(.prepareDeviceData, request).arguments == base + ["--include-graph-edits"])
+    request.jobs = 9
+    #expect(throws: HSRToolError.self) { try management(.prepareDeviceData, request) }
+    request.jobs = 1
+    request.digest = "latest"
+    #expect(throws: HSRToolError.self) { try management(.prepareDeviceData, request) }
   }
 
   @Test func peerSetupRequiresApprovalAndVerifiedInputs() throws {

@@ -145,6 +145,22 @@ public enum HSRKCode {
     public init() {}
   }
 
+  /// Build a separate KwiftData and KloudKit runtime from the Work repository.
+  public struct PrepareDeviceData: HSRRequest {
+    /// The paired computer holding the base arm64 iPhoneOS SDK.
+    public var outpost: String = ""
+    /// Exact digest of the installed base SDK.
+    public var digest: String = ""
+    /// SwiftPM compiler jobs on the outpost, from one to four.
+    public var jobs: Int = 2
+    /// Include local edits to the data frameworks and their dependencies.
+    public var includeGraphEdits: Bool = false
+    /// Set only after the person approves the build and its edit scope.
+    public var confirmed: Bool = false
+
+    public init() {}
+  }
+
   /// Run a trusted project workflow on ABS in the foreground.
   public struct ABSWorkflow: HSRRequest {
     /// A workflow declared in this Work folder.
@@ -374,6 +390,11 @@ public enum HSRKCode {
     try call("restoreRuntime", request, on: machine)
   }
 
+  /// Build a separate device SDK on the selected outpost. Returns its digest and SDK identifier.
+  public static func prepareDeviceData(_ request: PrepareDeviceData, on machine: String? = nil) throws -> HSRCommandResult {
+    try call("prepareDeviceData", request, on: machine)
+  }
+
   /// Discover workflow names without compiling them or sharing their paths.
   public static func workflows(on machine: String? = nil) throws -> [String] {
     try call("workflows", "", on: machine)
@@ -394,7 +415,7 @@ public enum HSRKCode {
     try call("startWorkflow", request, on: machine)
   }
 
-  /// Build on ABS without KiOS aliases. Use `.dryRun(true)` to check the plan first.
+  /// Build on ABS with aliases supplied only by the chosen SDK. Use `.dryRun(true)` to check the plan first.
   /// Edits require explicit `.edits(.package)` or `.edits(.graph)`. Graph scope
   /// includes local dependencies elsewhere in the same Cairn workspace.
   public static func absBuild(_ request: ABSBuild, on machine: String? = nil) throws -> HSRCommandResult {
