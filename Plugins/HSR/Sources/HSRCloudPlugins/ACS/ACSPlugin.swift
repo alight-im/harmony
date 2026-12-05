@@ -23,6 +23,18 @@ public enum ACSPlugin {
   public static func validate(_ operation: String, _ request: HSRACSRequest) throws -> ACSResourceAction? {
     if let region = request.region { _ = try CloudArgument.name(region, "region") }
     switch operation {
+    case "mail.status": break
+    case "mail.bindService":
+      _ = try CloudArgument.name(request.id, "service account")
+      if let previous = request.previousMailAccount { _ = try CloudArgument.name(previous, "previous service account") }
+    case "subscriptions.grant", "subscriptions.revoke":
+      _ = try CloudArgument.name(request.id, "personal subject")
+      guard request.subscriptionPlan != nil else { throw CloudCommandError.missingArgument("plan") }
+      if operation == "subscriptions.grant" {
+        _ = try CloudArgument.plain(request.subscriptionExpiry, "expiry")
+      } else if request.subscriptionExpiry != nil {
+        throw CloudCommandError.invalidArgument(name: "expiry", value: "", reason: "a revocation has no expiry")
+      }
     case "status", "health", "rollouts", "logs.page", "rollouts.report", "rollouts.deploy", "fleet.reconcile",
          "certificates.list", "certificates.get", "certificates.register", "certificates.verify",
          "certificates.issue", "certificates.wildcard", "certificates.renew", "certificates.enable", "certificates.pause":

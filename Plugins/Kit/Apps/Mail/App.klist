@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">mail</string>
+    <string key="Name">Alight Mail</string>
+    <string key="Summary">Read conversations, organize your mailbox and send email</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRMail</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">MailHSR.wasm</string>
+    <array key="CoreTools">
+        <string>HSRMail.mailbox</string>
+        <string>HSRMail.claim</string>
+        <string>HSRMail.threads</string>
+        <string>HSRMail.messages</string>
+        <string>HSRMail.markRead</string>
+        <string>HSRMail.markUnread</string>
+        <string>HSRMail.move</string>
+        <string>HSRMail.send</string>
+        <string>HSRMail.reply</string>
+        <string>HSRMail.confirm</string>
+    </array>
+</dict>
+</klist>

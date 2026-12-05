@@ -24,6 +24,7 @@ let package = Package(
     .library(name: "HSRCloudPlugins", targets: ["HSRCloudPlugins"]),
     // The code review adapters' logic (docs/REVIEW.md, Adapters).
     .library(name: "HSRVersionControlAdapters", targets: ["HSRVersionControlAdapters"]),
+    .executable(name: "MailHSR", targets: ["MailHSR"]),
     // The AWS generator (AWSModels/ → Swift modules and tools).
     .executable(name: "hsr-aws-codegen", targets: ["hsr-aws-codegen"]),
     .library(name: "HSRAWSCodegen", targets: ["HSRAWSCodegen"]),
@@ -120,6 +121,14 @@ let package = Package(
     // answers into Harmony's model. Here rather than in the Kit, like the
     // cloud plugins, so their tests need no Kios.
     .target(name: "HSRVersionControlAdapters", dependencies: ["HarmonyHSR", "HSRText"], plugins: errorHandling),
+    .executableTarget(
+      name: "MailHSR", dependencies: ["HarmonyHSR"],
+      linkerSettings: [
+        .linkedLibrary("wasi-emulated-signal", .when(platforms: [.wasi])),
+        .linkedLibrary("wasi-emulated-mman", .when(platforms: [.wasi])),
+      ],
+      plugins: errorHandling + [.plugin(name: "UnsafeCodeCheck", package: "swallowed-error-check")]
+    ),
     // What the AWS generator and the AWS App's plugin share: the call
     // settings' keys and which operations are destructive.
     // No error-check plugin: hsr-aws-codegen builds this target for the host

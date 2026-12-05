@@ -1,0 +1,1 @@
+Find conversations in your personal Alight Mail inbox, read replies and prepare messages in Harmony. You review each change before it happens. Mail uses your own Alight Account on the computer running Work. It requires a standalone Alight Account tunnel and an eligible subscription.

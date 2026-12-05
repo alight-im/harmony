@@ -100,6 +100,21 @@ public struct HSRCapabilityRouter: Sendable {
         let value = try botData(request.payload)
         return try HSRWire.encode(HSRHostResponse(payload: value, error: nil))
       }
+      // Only a local Work script may open Mail. A third-party plugin cannot
+      // invoke it indirectly or relay a request to another desktop.
+      if request.plugin == "mail" {
+        guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin else {
+          throw HSRCapabilityError.pluginUnavailable("mail")
+        }
+      }
+      if request.plugin == "HSR", request.operation.hasPrefix("mail.") {
+        guard app == "mail", request.on == nil, request.component == .plugin, let appData else {
+          throw HSRCapabilityError.pluginUnavailable("mail")
+        }
+        let payload = try HSRWire.decode(Data.self, from: request.payload)
+        let value = try appData("mail", request.operation, payload)
+        return try HSRWire.encode(HSRHostResponse.success(value))
+      }
       if let machine = request.on, machine != localMachine {
         // Another machine's: its host runs it as a script's call, so it may
         // never run host processes (PLUGIN_ARCHITECTURE.md, Calls on another
@@ -171,7 +186,7 @@ public struct HSRCapabilityRouter: Sendable {
         return try HSRWire.encode(HSRHostResponse.success(value))
       }
       if request.plugin == "HSR", request.operation == "process.run" {
-        guard let app, app != "acs" else { throw HSRCapabilityError.processNotAllowed }
+        guard let app, app != "acs", app != "mail" else { throw HSRCapabilityError.processNotAllowed }
         let process = try HSRWire.decode(HSRProcessRequest.self, from: request.payload)
         // A program runs as the person, outside every folder, so a Bot gets
         // only the runs the App marks as reading.

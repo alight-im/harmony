@@ -82,6 +82,12 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
   public var after: Int?
   /// Fleet machines explicitly selected for a release.
   public var machines: [String]?
+  /// The current reader expected when replacing a Mail binding.
+  public var previousMailAccount: String?
+  /// The confirmed personal subscription selected by the service owner.
+  public var subscriptionPlan: HSRACSSubscriptionPlan?
+  /// A future UTC expiration for a grant. Omitted on revocation.
+  public var subscriptionExpiry: String?
 
   /// Expected retained disk of the running controller.
   public var volume: String?
@@ -99,6 +105,7 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     ttlSeconds: Int? = nil, value: String? = nil, zone: String? = nil, recordType: String? = nil, ttl: Int? = nil,
     principal: String? = nil, action: String? = nil, dryRun: Bool? = nil, prune: Bool? = nil,
     after: Int? = nil, machines: [String]? = nil,
+    previousMailAccount: String? = nil, subscriptionPlan: HSRACSSubscriptionPlan? = nil, subscriptionExpiry: String? = nil,
     volume: String? = nil, address: String? = nil
   ) {
     self.region = region
@@ -126,6 +133,9 @@ public struct HSRACSRequest: Codable, Sendable, Equatable {
     self.offset = offset
     self.after = after
     self.machines = machines
+    self.previousMailAccount = previousMailAccount
+    self.subscriptionPlan = subscriptionPlan
+    self.subscriptionExpiry = subscriptionExpiry
     self.group = group
     self.stream = stream
     self.tail = tail
