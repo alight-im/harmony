@@ -1,5 +1,36 @@
 import HarmonyCore
 
+/// Private, account-scoped history of completed replies. Live streams
+/// and speculative sends must never enter this store.
+@MainActor
+public protocol ConfirmedReplyStore: AnyObject {
+  /// The verified personal account bound to this store.
+  var owner: String { get }
+  /// Complete, visible text records in this application's personal store.
+  func replies(in conversation: String) throws -> [MessageRecord]
+  /// Reflect a confirmed live window, never a speculative replica snapshot.
+  func record(_ messages: [MessageRecord], in conversation: ConversationRecord) throws
+  /// Observe when a chat first becomes eligible and when a private read changes.
+  func observe(_ id: String, onChange: @escaping @MainActor (ReplyWindowChange) -> Void) -> Int
+  /// End a single window subscription.
+  func stopObserving(_ key: Int)
+}
+
+/// Remote imports cannot authorize local saves. An account with two
+/// devices must never replay one device's old history over the other.
+public enum ReplyWindowChange: Sendable {
+  case enteredRecentChats
+  case privateRecordsChanged
+}
+
+extension HarmonyConnection {
+  /// Bind only after verifying the server, account and active selection.
+  @MainActor
+  public func bindReplies(to store: any ConfirmedReplyStore) {
+    warmConversations.replyStore = store
+  }
+}
+
 /// The last built messages and row of the conversations the app keeps warm
 /// (the recent ones, and those opened lately), in memory, so opening one
 /// shows it in the first frame instead of waiting for the replica's first
@@ -9,6 +40,7 @@ import HarmonyCore
 /// replaces what it shows as soon as its first snapshot arrives.
 @MainActor
 final class WarmConversations {
+  weak var replyStore: (any ConfirmedReplyStore)?
   private let byteLimit: Int
   private var used = 0
   nonisolated init(byteLimit: Int = 12 * 1024 * 1024) { self.byteLimit = byteLimit }

@@ -71,7 +71,7 @@ public enum HarmonyError: Error, LocalizedError, Sendable, Equatable {
   }
 
   /// Maps the server's refusal text to a case.
-  init(refusal reason: String) {
+  public init(refusal reason: String) {
     switch reason {
     case "a reply is already running": self = .replyAlreadyRunning
     case "mount_changed": self = .mountChanged

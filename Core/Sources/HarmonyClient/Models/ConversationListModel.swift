@@ -29,6 +29,35 @@ public final class ConversationListModel {
   public private(set) var isLoadingMore = false
 
   private var pages: [String: ConversationPage] = [:]
+  private var recordFirstPage: (@MainActor (ConversationPage) throws -> Void)?
+
+  /// Publish only confirmed first pages. A device's pending mutations
+  /// and partial offline snapshots never replace the shared index.
+  public func recordConfirmedPage(_ save: @escaping @MainActor (ConversationPage) throws -> Void) {
+    recordFirstPage = save
+  }
+
+  // Keep the private window separate. A missing row on the next import
+  // retracts only that seed, never a row or cursor held by the replica.
+  private var privatePage: ConversationPage?
+  private var privateOwner: String?
+
+  /// Replace the selected account's unconfirmed titles, including deletions.
+  public func seedSidebar(_ rows: [ConversationRecord], owner: String) async {
+    guard !isSynced, rows.count <= 100, privateOwner == nil || privateOwner == owner,
+          pages[""]?.conversations.allSatisfy({ $0.owner == owner }) != false,
+          rows.allSatisfy({ $0.owner == owner && $0.isListed }),
+          Set(rows.map(\.conversation)).count == rows.count else { return }
+    privateOwner = owner
+    let previous = Dictionary(uniqueKeysWithValues: (privatePage?.conversations ?? []).map { ($0.conversation, $0) })
+    let latest = rows.map { row in
+      if let known = previous[row.conversation], known.updated >= row.updated { return known }
+      return row
+    }
+    guard privatePage?.conversations != latest else { return }
+    privatePage = ConversationPage(conversations: latest, next: nil)
+    await rebuildConversations()
+  }
   private var pageOrder: [String] = []
   private var requested = Set<String>()
   private let pageRequests: AsyncStream<String>
@@ -175,7 +204,18 @@ public final class ConversationListModel {
         "after": "\(cursor ?? "-")", "rows": "\(snapshot.value.conversations.count)", "synced": "\(snapshot.isSynced)",
       ])
       if !pageOrder.contains(key) { pageOrder.append(key) }
-      if cursor == nil { isSynced = snapshot.isSynced }
+      if cursor == nil {
+        isSynced = snapshot.isSynced
+        if isSynced { privatePage = nil }
+      }
+      if cursor == nil, snapshot.isSynced, let recordFirstPage {
+        do {
+          try recordFirstPage(snapshot.value)
+        } catch {
+          Self.logger.error("Could not save the confirmed sidebar", metadata: ["cause": "\(type(of: error))"])
+          failure = error
+        }
+      }
       // Rows the replica already holds show at once; a page it has none of
       // waits for the server.
       if cursor != nil, snapshot.isSynced || !snapshot.value.conversations.isEmpty { isLoadingMore = false }
@@ -240,13 +280,25 @@ public final class ConversationListModel {
   private func rebuildConversations() async {
     generation += 1
     let started = generation
-    let (merged, rows) = await Self.merge(pages: pageOrder.compactMap { pages[$0] }, followed: followed)
+    var visible = pageOrder.compactMap { pages[$0] }
+    if let privatePage, !isSynced {
+      if let index = pageOrder.firstIndex(of: ""), let local = pages[""] {
+        visible[index] = Self.reconciled(previous: local, incoming: privatePage, synced: false)
+      } else {
+        visible.append(privatePage)
+      }
+    }
+    let (merged, rows) = await Self.merge(pages: visible, followed: followed)
     guard started == generation else { return }
     liveConversations.apply(rows, isSynced: isSynced) {
       self.conversations = merged
     }
     let warm = merged.prefix(Self.warmConversationCount)
-    for record in warm { connection.warmConversations.store(record) }
+    // Imported rows are replaceable. Keep them out of the replica's warm
+    // record cache so reopening a deleted chat cannot recover an old seed.
+    for record in warm where privatePage == nil || privatePage?.conversations.contains(record) != true {
+      connection.warmConversations.store(record)
+    }
     let recent = warm.map(\.conversation)
     if recent != lastRecentIDs {
       lastRecentIDs = recent

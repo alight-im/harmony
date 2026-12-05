@@ -84,6 +84,7 @@ extension HarmonyConnection {
   ///   already has a reply queued or running.
   @discardableResult
   public func send(_ message: SendMessage) async throws -> SentMessage {
+    if let sendRoute { return try await sendRoute(message) }
     let answer = try await perform(.send, message)
     guard let answered = message.retry ?? message.message else {
       throw HarmonyError.unexpectedAnswer

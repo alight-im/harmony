@@ -180,6 +180,14 @@ public final class ConversationModel {
   /// Subscribes to the conversation and its messages until the calling task
   /// is cancelled. Opening a conversation clears its unread mark.
   public func run() async {
+    let history = connection.warmConversations.replyStore
+    let observer = history?.observe(id) { [weak self] change in
+      guard let self else { return }
+      if !isSynced { loadPrivateReplies() }
+      else if case .enteredRecentChats = change { savePrivateReplies() }
+    }
+    defer { if let observer { history?.stopObserving(observer) } }
+    if history != nil { loadPrivateReplies() }
     // The server's answer to clearing the mark can take long, and the
     // conversation must keep showing changes meanwhile.
     let (unreadMarks, unreadMarkSink) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -246,8 +254,54 @@ public final class ConversationModel {
   }
 
   private let liveMessages = LiveSnapshots()
+  @ObservationIgnored private var confirmedConversation: ConversationRecord?
+  @ObservationIgnored private var confirmedMessages: [MessageRecord]?
+  @ObservationIgnored private var seededReplies = false
+  @ObservationIgnored private var confirmedAbsent = false
+
+  private func loadPrivateReplies() {
+    guard let history = connection.warmConversations.replyStore, !isSynced,
+          confirmedMessages == nil, !confirmedAbsent, conversation?.isCold != true,
+          conversation.map({ $0.isListed && $0.owner == history.owner }) ?? true,
+          outgoing == nil, newTemporary == nil,
+          messages.isEmpty || seededReplies else { return }
+    do {
+      let records = try history.replies(in: id)
+      guard records.count <= ConversationListModel.warmPageSize,
+            records.allSatisfy({ $0.owner == history.owner && $0.conversation == id && $0.state == .sent }),
+            seededReplies || !records.isEmpty else { return }
+      tree = MessageTree(records)
+      seededReplies = true
+      rebuild()
+    } catch {
+      Self.logger.error("Could not read the private reply window", metadata: ["cause": "\(type(of: error))"])
+      failure = error
+    }
+  }
+
+  private func savePrivateReplies() {
+    guard let history = connection.warmConversations.replyStore,
+          let record = confirmedConversation, record.owner == history.owner,
+          record.isListed, !record.isCold, record.runState == .idle,
+          let confirmedMessages, confirmedMessages.allSatisfy({
+            $0.owner == record.owner && $0.conversation == record.conversation && $0.state != .streaming
+          }) else { return }
+    do {
+      try history.record(confirmedMessages, in: record)
+    } catch {
+      Self.logger.error("Could not store the private reply window", metadata: ["cause": "\(type(of: error))"])
+      failure = error
+    }
+  }
+
   private func watchMessages() async throws {
     for try await snapshot in connection.messages(in: id) {
+      if connection.warmConversations.replyStore != nil {
+        if seededReplies && !snapshot.isSynced && snapshot.value.isEmpty { continue }
+        seededReplies = false
+        confirmedMessages = snapshot.isSynced ? Array(snapshot.value.suffix(ConversationListModel.warmPageSize)) : nil
+        savePrivateReplies()
+      }
       if conversation?.isCold == true, snapshot.value.isEmpty {
         // An archived conversation has no rows; its messages are in the
         // snapshot, which may still be on its way.
@@ -276,8 +330,21 @@ public final class ConversationModel {
 
   private func watchConversation(unreadMarks: AsyncStream<Void>.Continuation) async throws {
     var tracked = false
-    for try await record in connection.conversation(id).values {
+    for try await snapshot in connection.conversation(id) {
       try Task.checkCancellation()
+      let record = snapshot.value
+      if let history = connection.warmConversations.replyStore {
+        confirmedConversation = snapshot.isSynced ? record : nil
+        if snapshot.isSynced {
+          confirmedAbsent = record == nil
+        }
+        if seededReplies, confirmedAbsent || record.map({ !$0.isListed || $0.isCold || $0.owner != history.owner }) == true {
+          seededReplies = false
+          tree = MessageTree([])
+          rebuild()
+        }
+        savePrivateReplies()
+      }
       // A blank composer has an id but no row. Only a listed chat belongs
       // in the sidebar's persistent window, once per visit.
       if !tracked, record?.isListed == true {

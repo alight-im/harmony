@@ -7,6 +7,120 @@ import Testing
 @MainActor
 @Suite("Models")
 struct ModelTests {
+  @MainActor private final class Replies: ConfirmedReplyStore {
+    let owner = ClientHarness.account
+    var records: [MessageRecord] = []
+    var changed: (@MainActor (ReplyWindowChange) -> Void)?
+    var observed: Bool { changed != nil }
+    func replies(in conversation: String) throws -> [MessageRecord] {
+      records.filter { $0.conversation == conversation }
+    }
+    func record(_ messages: [MessageRecord], in conversation: ConversationRecord) throws {
+      #expect(conversation.isListed)
+      #expect(messages.count <= ConversationListModel.warmPageSize)
+      #expect(messages.allSatisfy { $0.state != .streaming && $0.owner == conversation.owner })
+      records = messages
+    }
+    func observe(_ id: String, onChange: @escaping @MainActor (ReplyWindowChange) -> Void) -> Int {
+      changed = onChange
+      return 1
+    }
+    func stopObserving(_ key: Int) { changed = nil }
+  }
+
+  @Test("remote replies change and disappear before the replica connects", .timeLimit(.minutes(1)))
+  func previewRemoteReplies() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let history = Replies()
+    harness.connection.bindReplies(to: history)
+    let model = ConversationModel(id: "c1", project: "p1", connection: harness.connection)
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      group.addTask { await model.run() }
+      defer { group.cancelAll() }
+      try await until { history.observed }
+      let update = try #require(history.changed)
+      for owner in ["other", history.owner] {
+        history.records = [MessageRecord(
+          owner: owner, conversation: "c1", message: "one", parent: nil,
+          role: .user, text: "First", state: .sent, created: 1, updated: 1)]
+        update(.privateRecordsChanged)
+        #expect(model.messages.isEmpty == (owner != history.owner))
+      }
+      history.records.append(MessageRecord(
+        owner: history.owner, conversation: "c1", message: "two", parent: "one",
+        role: .assistant, text: "Second", state: .sent, created: 2, updated: 2))
+      update(.privateRecordsChanged)
+      #expect(model.messages.map(\.id) == ["one", "two"])
+      history.records.removeAll()
+      update(.privateRecordsChanged)
+      #expect(model.messages.isEmpty)
+      #expect(!model.isSynced)
+    }
+    #expect(!history.observed)
+  }
+
+  @Test("only the completed reply is committed and cancellation ends observation", .timeLimit(.minutes(1)))
+  func previewSeedReplies() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let history = Replies()
+    harness.connection.bindReplies(to: history)
+    let model = ConversationModel(id: "c1", project: "p1", connection: harness.connection)
+    try await harness.running(alongside: [{ await model.run() }]) {
+      try await harness.createProject()
+      #expect(await model.send("Hello"))
+      try await until { model.isReplying && !model.messages.isEmpty }
+      let first = try #require(model.messages.first)
+      #expect(history.observed)
+      try await harness.finishReply(message: "a1", parent: first.id, text: "Welcome", at: ClientHarness.at + 2)
+      try await until { history.records.contains(where: { $0.message == "a1" && $0.text == "Welcome" }) }
+      try await until { model.isSynced && model.messages.last?.id == "a1" }
+      history.records.removeAll()
+      history.changed?(.privateRecordsChanged)
+      #expect(model.messages.last?.id == "a1")
+      #expect(history.records.isEmpty)
+    }
+    #expect(!history.observed)
+  }
+
+  @Test("a private sidebar seed stays unconfirmed until the live page replaces it", .timeLimit(.minutes(1)))
+  func previewSeed() async throws {
+    let harness = try await ClientHarness()
+    defer { harness.cleanUp() }
+    let model = ConversationListModel(connection: harness.connection)
+    let owner = ClientHarness.account
+    let title = ConversationRecord(owner: owner, conversation: "one", title: "First", created: 1, updated: 1)
+    await model.seedSidebar([title], owner: "another")
+    await model.seedSidebar([title, title], owner: owner)
+    #expect(model.conversations.isEmpty)
+    var local = title
+    local.runState = .queued
+    await model.seedSidebar([local], owner: owner)
+    await model.seedSidebar([title], owner: owner)
+    #expect(model.conversations == [local])
+    #expect(model.conversations.first?.runState == .queued)
+    var renamed = title
+    renamed.title = "Renamed"
+    renamed.updated = 2
+    await model.seedSidebar([renamed], owner: owner)
+    #expect(model.conversations == [renamed])
+    await model.seedSidebar([], owner: "another")
+    #expect(model.conversations == [renamed])
+    await model.seedSidebar([], owner: owner)
+    #expect(model.conversations.isEmpty)
+    await model.seedSidebar([title], owner: owner)
+    #expect(!model.isSynced)
+    var confirmed = [ConversationPage]()
+    model.recordConfirmedPage { confirmed.append($0) }
+    try await harness.running(alongside: [{ await model.run() }]) {
+      try await until { model.isSynced && model.conversations.isEmpty }
+      #expect(confirmed.last?.conversations.isEmpty == true)
+      await model.seedSidebar([title], owner: owner)
+      #expect(model.conversations.isEmpty)
+    }
+  }
+
   @Test("a conversation streams a reply, branches on edit and switches versions", .timeLimit(.minutes(1)))
   func conversationBranches() async throws {
     let harness = try await ClientHarness()

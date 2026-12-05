@@ -24,6 +24,10 @@ import Logging
 public actor HarmonyConnection {
   /// Gives the sign-in token for one session; throws when there is none.
   public typealias Credentials = @Sendable () async throws -> String
+  /// An exclusive route for sends, including edits and retries. A refusal or
+  /// uncertain reply must never submit a second mutation through the replica.
+  public typealias SendRoute = @Sendable (SendMessage) async throws -> SentMessage
+  let sendRoute: SendRoute?
 
   /// Conversation IDs can repeat across owners and servers. Never share a warm tree across connections.
   nonisolated let warmConversations = WarmConversations()
@@ -90,13 +94,16 @@ public actor HarmonyConnection {
   ///   - credentials: Called before every session for a fresh token; the app
   ///     passes its Alight Account access token getter.
   ///   - clock: Sleeps between sessions; tests pass a fast or manual clock.
+  ///   - sendRoute: Replaces the replica send mutation for this account.
   public init(
     replica: Replica,
     tracking: ConversationTracking,
     transport: any SyncTransport,
     credentials: @escaping Credentials,
-    clock: any Clock<Duration> = ContinuousClock()
+    clock: any Clock<Duration> = ContinuousClock(),
+    sendRoute: SendRoute? = nil
   ) {
+    self.sendRoute = sendRoute
     self.replica = replica
     self.tracking = tracking
     self.transport = transport
