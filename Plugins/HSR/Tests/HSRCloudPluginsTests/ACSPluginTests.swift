@@ -6,6 +6,18 @@ import Testing
 
 @Suite("ACS plugin")
 struct ACSPluginTests {
+  @Test func aCheckpointTakesOnlyTheTransferAndRegion() throws {
+    let transfer = UUID().uuidString
+    let query = HSRACSRequest(region: "eu-west-3")
+    let input = HSRACSRequest(region: "eu-west-3", id: transfer)
+    #expect(try ACSPlugin.validate("fleet.transfer", query) == nil)
+    #expect(try ACSPlugin.validate("fleet.checkpoint", input) == nil)
+    #expect(throws: (any Error).self) { try ACSPlugin.validate("fleet.transfer", input) }
+    for bad in [query, HSRACSRequest(id: "../bad"), HSRACSRequest(id: transfer, project: "other")] {
+      #expect(throws: (any Error).self) { try ACSPlugin.validate("fleet.checkpoint", bad) }
+    }
+  }
+
   @Test func stackPlanKeepsTypedResourcesAndRejectsUnnamedProjects() throws {
     let definition = HSRACSStackDefinition(queues: [HSRACSStackQueue("orders")], topics: ["receipts"])
     var input = HSRACSRequest(project: "shop", name: "messaging")

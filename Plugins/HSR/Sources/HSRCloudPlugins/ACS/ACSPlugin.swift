@@ -23,6 +23,14 @@ public enum ACSPlugin {
   public static func validate(_ operation: String, _ request: HSRACSRequest) throws -> ACSResourceAction? {
     if let region = request.region { _ = try CloudArgument.name(region, "region") }
     switch operation {
+    case "fleet.transfer":
+      guard request == HSRACSRequest(region: request.region) else { throw CloudCommandError.invalidArgument(
+        name: "transfer", value: "", reason: "transfer inspection accepts only the region") }
+    case "fleet.checkpoint":
+      guard let id = request.id, UUID(uuidString: id) != nil,
+            request == HSRACSRequest(region: request.region, id: id) else {
+        throw CloudCommandError.invalidArgument(name: "transfer", value: "", reason: "use the active transfer ID and region")
+      }
     case "fleet.releases.compose":
       guard let sources = request.bootSources else { throw CloudCommandError.missingArgument("bootSources") }
       guard request == HSRACSRequest(region: request.region, bootSources: sources) else {

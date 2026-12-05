@@ -4,6 +4,17 @@ extension HSRACS {
     try call("health", HSRACSRequest(region: region), on: machine)
   }
 
+  /// The ID of a transfer currently held in a region, absent during ordinary maintenance.
+  public static func currentTransfer(region: String? = nil, on machine: String? = nil) throws -> String? {
+    try call("fleet.transfer", HSRACSRequest(region: region), on: machine)
+  }
+
+  /// Create and verify a regional records checkpoint. Requires a direct ACS owner's
+  /// work session and the exact transfer ID. The verified checkpoint name is returned.
+  public static func transferCheckpoint(for transfer: String, region: String? = nil, on machine: String? = nil) throws -> String {
+    try call("fleet.checkpoint", HSRACSRequest(region: region, id: transfer), on: machine)
+  }
+
   /// Desired component releases, including any explicit machine selection.
   public static func rollouts(region: String? = nil, on machine: String? = nil) throws -> [HSRACSRollout] {
     try call("rollouts", HSRACSRequest(region: region), on: machine)
