@@ -6,8 +6,7 @@
 /// as that id, so none of their rows move; the operator links an Alight
 /// Account to one of them (docs/DATA.md, Sign-in).
 public struct AccountIdentityRecord: Codable, Sendable, Equatable {
-  /// The account system's token issuer, such as the Alight Account user
-  /// pool's `https://cognito-idp.<region>.amazonaws.com/<pool>`.
+  /// The account directory's permanent link namespace, independent of its signing origin.
   public var issuer: String
   /// The person's immutable subject (`sub`) at that issuer.
   public var subject: String
