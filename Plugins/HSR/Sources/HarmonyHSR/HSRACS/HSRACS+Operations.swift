@@ -20,16 +20,30 @@ extension HSRACS {
     try call("rollouts", HSRACSRequest(region: region), on: machine)
   }
 
+  /// Optional components and the region for a boot release.
+  public struct BootOptions: HSRRequest, Equatable {
+    /// Controller release, paired with the account service.
+    public var controlPlane: String?
+    /// Account service release, paired with the controller.
+    public var account: String?
+    /// Host agent and initializer release.
+    public var worker: String?
+    /// The region whose release store supplies the components.
+    public var region: String?
+
+    public init() {}
+  }
+
   /// Assembles a verified boot release. Pass the installed worker base and instance alone
   /// to refresh a worker's loader. Add worker to select a new host agent and initializer.
   /// Supply controlPlane and account for a controller.
   /// Returns the new release ID without publishing a boot manifest or restarting machines.
   public static func composeBootRelease(
-    base: String, controlPlane: String? = nil, account: String? = nil, instance: String, worker: String? = nil,
-    region: String? = nil, on machine: String? = nil
+    base: String, instance: String, options: BootOptions = BootOptions(), on machine: String? = nil
   ) throws -> String {
-    try call("fleet.releases.compose", HSRACSRequest(region: region, bootSources: HSRACSBootSources(
-      base: base, controlPlane: controlPlane, account: account, instance: instance, worker: worker)), on: machine)
+    try call("fleet.releases.compose", HSRACSRequest(region: options.region, bootSources: HSRACSBootSources(
+      base: base, controlPlane: options.controlPlane, account: options.account, instance: instance,
+      worker: options.worker)), on: machine)
   }
 
   /// The latest progress of a single machine for a component.
@@ -48,13 +62,20 @@ extension HSRACS {
   }
 
   /// Sets a component release for an explicit, nonempty machine list.
-  /// Pass `promote: true` to approve this exact production release and machine selection.
+  /// Use `promote` for an explicitly approved production deployment.
   public static func deploy(
-    release: String, component: String, machines: [String], region: String? = nil,
-    promote: Bool = false, on host: String? = nil
+    release: String, component: String, machines: [String], region: String? = nil, on host: String? = nil
   ) throws -> HSRACSRollout {
-    try call(promote ? "rollouts.promote" : "rollouts.deploy", HSRACSRequest(
-      region: region, name: component, version: release, machines: machines, promote: promote ? true : nil), on: host)
+    try call("rollouts.deploy", HSRACSRequest(
+      region: region, name: component, version: release, machines: machines), on: host)
+  }
+
+  /// Approves this exact release, component and machine selection for production.
+  public static func promote(
+    release: String, component: String, machines: [String], region: String? = nil, on host: String? = nil
+  ) throws -> HSRACSRollout {
+    try call("rollouts.promote", HSRACSRequest(
+      region: region, name: component, version: release, machines: machines, promote: true), on: host)
   }
 
   /// The options of `logPage`, set in any order:

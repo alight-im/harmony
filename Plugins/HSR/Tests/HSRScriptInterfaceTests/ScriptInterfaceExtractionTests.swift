@@ -17,6 +17,33 @@ struct ScriptInterfaceExtractionTests {
     return (url.path(percentEncoded: false), try String(contentsOf: url, encoding: .utf8))
   }
 
+  @Test("ACS keeps deployments, production approvals and shared entry actions distinct")
+  func acsRolloutOperations() throws {
+    let sources = try ["HSRACS.swift", "HSRACS+Operations.swift", "SharedEntry.swift", "RegionPreparation.swift"].map {
+      try Self.source("HSRACS/" + $0)
+    }
+    let interface = try ScriptInterfaceExtractor(app: "acs", module: "HSRACS").extract(sources: sources).interface
+    let deploy = try #require(interface.functions.first { $0.name == "deploy" })
+    let promote = try #require(interface.functions.first { $0.name == "promote" })
+    let entry = try #require(interface.functions.first { $0.name == "sharedEntry" })
+    #expect(deploy.operation == "rollouts.deploy")
+    #expect(!deploy.request.contains("promote:"))
+    #expect(promote.operation == "rollouts.promote")
+    #expect(promote.request.contains("promote: true"))
+    #expect(entry.operation == "fleet.entry")
+    #expect(entry.request.contains("state: action.rawValue"))
+    for (name, type) in [("composeBootRelease", "BootOptions"), ("sharedEntry", "EntryOptions"),
+                         ("prepareRegion", "PreparationOptions")] {
+      let function = try #require(interface.functions.first { $0.name == name })
+      #expect(function.header.contains(type))
+      let options = try #require(interface.types.first { $0.name == "HSRACS." + type })
+      guard case .request = options.kind else {
+        Issue.record("Missing request fields for \(name)")
+        continue
+      }
+    }
+  }
+
   @Test("Cairn's helper-forwarded functions become operations with their requests")
   func cairnThroughItsHelper() throws {
     let result = try ScriptInterfaceExtractor(app: "cairn", module: "HSRCairn").extract(sources: [try Self.source("HSRCairn/HSRCairn.swift")])

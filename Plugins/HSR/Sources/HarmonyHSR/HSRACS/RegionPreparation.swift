@@ -16,11 +16,25 @@ public struct HSRACSRegionPreparation: Codable, Equatable, Sendable {
 }
 
 extension HSRACS {
+  /// Overrides for preparing one destination region.
+  public struct PreparationOptions: HSRRequest, Equatable {
+    /// The region handling preparation.
+    public var home: String?
+    /// The destination machine image.
+    public var image: String?
+    /// The DNS zone, paired with the provider account.
+    public var zone: String?
+    /// The account managing the DNS zone.
+    public var providerAccount: String?
+
+    public init() {}
+  }
+
   /// Prepare the destination region without launching machines. Leave the
   /// image and both Cloudflare identifiers empty for managed discovery.
-  public static func prepareRegion(_ target: String, home: String? = nil, image: String? = nil,
-                                   zone: String? = nil, providerAccount: String? = nil,
+  public static func prepareRegion(_ target: String, options: PreparationOptions = PreparationOptions(),
                                    on machine: String? = nil) throws -> HSRACSRegionPreparation {
-    try call("fleet.prepareRegion", HSRACSRequest(region: home, id: target, name: providerAccount, image: image, zone: zone), on: machine)
+    try call("fleet.prepareRegion", HSRACSRequest(region: options.home, id: target, name: options.providerAccount,
+      image: options.image, zone: options.zone), on: machine)
   }
 }

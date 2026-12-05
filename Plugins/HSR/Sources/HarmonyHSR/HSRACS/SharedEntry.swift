@@ -15,12 +15,23 @@ public struct HSRACSEntryReport: Codable, Equatable, Sendable {
 }
 
 extension HSRACS {
+  /// The region managing shared addresses and optional provider identifiers.
+  public struct EntryOptions: HSRRequest, Equatable {
+    /// The region handling this request.
+    public var home: String?
+    /// The DNS zone, paired with the provider account.
+    public var zone: String?
+    /// The account managing the DNS zone.
+    public var providerAccount: String?
+
+    public init() {}
+  }
+
   /// Inspects the two entry names by default. Preparation keeps DNS intact.
   /// Publication requires a connector in each configured region.
-  public static func sharedEntry(_ action: HSRACSEntryAction = .status, home: String? = nil,
-                                 zone: String? = nil, providerAccount: String? = nil,
+  public static func sharedEntry(_ action: HSRACSEntryAction = .status, options: EntryOptions = EntryOptions(),
                                  on machine: String? = nil) throws -> HSRACSEntryReport {
-    let request = HSRACSRequest(region: home, id: providerAccount, state: action.rawValue, name: zone)
-    return try call("fleet.entry", request, on: machine)
+    try call("fleet.entry", HSRACSRequest(
+      region: options.home, id: options.providerAccount, state: action.rawValue, name: options.zone), on: machine)
   }
 }
