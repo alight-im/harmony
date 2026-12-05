@@ -1,0 +1,1 @@
+Review local videos using timestamped contact sheets, detail samples and thumbnails. Make a preview, trim or crop a clip, convert it to MP4 or extract M4A audio. Files stay in the selected Work folder on your Mac or Linux computer.

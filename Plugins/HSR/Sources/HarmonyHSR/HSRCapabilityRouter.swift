@@ -91,6 +91,26 @@ public struct HSRCapabilityRouter: Sendable {
       guard !cancellation.isCancelled else { throw HSRCapabilityError.cancelled }
       guard bytes.count <= 256 * 1024 else { throw HSRCapabilityError.requestTooLarge }
       let request = try HSRWire.decode(HSRHostRequest.self, from: bytes)
+      // Only local scripts and the authenticated Work UI enter the plugin.
+      // A loaded plugin can only return to its own named host operations.
+      if request.plugin == "video-toolbox" {
+        guard app == nil, request.appID == nil, request.on == nil, request.component == .plugin,
+              runsPrograms, appData != nil, request.payload.count <= 4096 else {
+          throw HSRCapabilityError.pluginUnavailable("video-toolbox")
+        }
+        try HSRWire.decode(HSRVideoRequest.self, from: request.payload).validate(operation: request.operation)
+      }
+      if app == "video-toolbox" || (request.plugin == "HSR" && request.operation.hasPrefix("video.")) {
+        guard app == "video-toolbox", request.plugin == "HSR", request.operation.hasPrefix("video."),
+              request.appID == app, request.component == .plugin, request.on == nil, runsPrograms,
+              let appData, request.payload.count <= 4096 else {
+          throw HSRCapabilityError.pluginUnavailable("video-toolbox")
+        }
+        let action = String(request.operation.dropFirst("video.".count))
+        try HSRWire.decode(HSRVideoRequest.self, from: request.payload).validate(operation: action)
+        let payload = try appData("video-toolbox", request.operation, request.payload)
+        return try HSRWire.encode(HSRHostResponse(payload: payload, error: nil))
+      }
       // Only a local script may ask the installed Clock App. A relayed call,
       // helper or another App cannot borrow the user's alarm permissions.
       if request.plugin == "clock" {

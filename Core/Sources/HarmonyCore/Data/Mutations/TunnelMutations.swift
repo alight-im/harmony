@@ -224,7 +224,16 @@ enum TunnelMutations {
     // A forwarded call is made for whoever the call that forwards it was
     // made for: sending it on to another machine changes nothing about that.
     var input = TunnelCallInput(tool: .hostCall, timeout: relay.timeout, request: relay.request)
-    if let source = relay.source {
+    if VideoWorkCall.matches(relay.request) {
+      // Only a signed-in account can open the picker. A script relay
+      // never receives a new requester, even if it supplies this marker.
+      guard relay.source == nil, !device.isCloud, let id = relay.conversation,
+            let chat = try await rows.find(ConversationRecord.Key(owner: owner, conversation: id)),
+            VideoWorkCall.permits(chat, owner: owner, conversation: id, device: device.device, folder: folder)
+      else { throw FunctionFailure.refused("Choose a personal Work conversation on its paired computer.") }
+      _ = try VideoWorkCall.decode(relay.request)
+      input.requester = TunnelCallRequester.account.rawValue
+    } else if let source = relay.source {
       input.requester = try await rows.find(TunnelCallRecord.Key(owner: owner, call: source))?.requester?.rawValue
     }
     try await rows.save(TunnelCallRecord(

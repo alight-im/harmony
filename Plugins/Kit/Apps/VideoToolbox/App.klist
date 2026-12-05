@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<klist version="1">
+<dict>
+    <string key="Identifier">video-toolbox</string>
+    <string key="Name">Video Toolbox</string>
+    <string key="Summary">Inspect a clip, review frames and export edits in your Work folder</string>
+    <string key="Description">Description.md</string>
+    <string key="Module">HSRVideoToolbox</string>
+    <true key="HarmonyRelease"/>
+    <string key="Skill">Skill.md</string>
+    <string key="Plugin">VideoToolboxHSR.wasm</string>
+    <array key="HostTools">
+        <string>ffmpeg</string>
+    </array>
+    <array key="CoreTools">
+        <string>HSRVideoToolbox.inspect</string>
+        <string>HSRVideoToolbox.thumbnail</string>
+        <string>HSRVideoToolbox.contactSheet</string>
+        <string>HSRVideoToolbox.sample</string>
+        <string>HSRVideoToolbox.trim</string>
+        <string>HSRVideoToolbox.crop</string>
+        <string>HSRVideoToolbox.proxy</string>
+        <string>HSRVideoToolbox.transcode</string>
+        <string>HSRVideoToolbox.extractAudio</string>
+    </array>
+</dict>
+</klist>
