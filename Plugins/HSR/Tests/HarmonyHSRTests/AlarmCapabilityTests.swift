@@ -19,7 +19,21 @@ import Testing
       Issue.record("Clock needs typed, order-independent alarm fields")
       return
     }
-    #expect(Set(fields.map(\.name)) == ["label", "at", "weekly", "enabled"])
+    #expect(Set(fields.map(\.name)) == ["label", "at", "weekly", "enabled", "mission", "qrDigest"])
+  }
+
+  @Test func rejectsUnhashedQRMissionsBeforeTransmission() throws {
+    var alarm = HSRClock.Alarm()
+    alarm.mission = .qrCode
+    alarm.qrDigest = "invalid"
+    #expect(throws: (any Error).self) { try HSRWire.encode(HSRClockRequest(alarm: alarm)) }
+    let digest = String(repeating: "ab", count: 32)
+    alarm.qrDigest = digest
+    let request = try HSRWire.decode(HSRClockRequest.self, from: HSRWire.encode(HSRClockRequest(alarm: alarm)))
+    #expect(request.alarm?.mission == .qrCode)
+    #expect(request.alarm?.qrDigest == digest)
+    alarm.mission = .remove
+    #expect(throws: (any Error).self) { try HSRWire.encode(HSRClockRequest(alarm: alarm)) }
   }
 
   @Test func authenticatedLocalClockPluginAloneCanRequestAlarms() throws {

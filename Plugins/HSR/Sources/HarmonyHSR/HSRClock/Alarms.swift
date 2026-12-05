@@ -1,6 +1,13 @@
 /// Alarms for the active personal Alight Account on this computer.
 /// A saved alarm needs a device installation report before it is confirmed.
 public enum HSRClock {
+  /// Choose an on-device task or remove the current task during an edit.
+  public enum Mission: String, Codable, Sendable {
+    case arithmetic
+    case qrCode
+    case remove
+  }
+
   /// One recurring local time. Sunday is 1 and Saturday is 7.
   public struct Weekly: Codable, Sendable {
     public var hour: Int
@@ -25,7 +32,34 @@ public enum HSRClock {
     public var weekly: Weekly?
     /// Defaults to enabled on creation and unchanged on edit.
     public var enabled: Bool?
+    /// Omit this on edit to preserve the saved mission.
+    public var mission: Mission?
+    /// Only for qrCode. Supply the lowercase SHA-256 digest, never the scanned text.
+    public var qrDigest: String?
     public init() {}
+
+    /// Reject malformed mission values before anything is sent to the host.
+    public func encode(to encoder: any Encoder) throws {
+      if mission == .qrCode {
+        guard let qrDigest, qrDigest.utf8.count == 64,
+              qrDigest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+          throw HSRPluginCallError.answeredWithError("Supply the QR code's 64-character lowercase SHA-256 digest.")
+        }
+      } else if qrDigest != nil {
+        throw HSRPluginCallError.answeredWithError("Supply qrDigest only for a QR code mission.")
+      }
+      var fields = encoder.container(keyedBy: CodingKeys.self)
+      try fields.encodeIfPresent(label, forKey: .label)
+      try fields.encodeIfPresent(at, forKey: .at)
+      try fields.encodeIfPresent(weekly, forKey: .weekly)
+      try fields.encodeIfPresent(enabled, forKey: .enabled)
+      try fields.encodeIfPresent(mission, forKey: .mission)
+      try fields.encodeIfPresent(qrDigest, forKey: .qrDigest)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case label, at, weekly, enabled, mission, qrDigest
+    }
   }
 
   /// Saved alarms and their most recent installation reports. Refresh before editing.
@@ -38,7 +72,7 @@ public enum HSRClock {
     try call("create", HSRClockRequest(alarm: alarm))
   }
 
-  /// Update the label, schedule, or enabled state of one or more alarms.
+  /// Update the label, schedule, enabled state or wake mission of one or more alarms.
   public static func edit(_ ids: [String], _ alarm: Alarm) throws -> HSRCommandResult {
     try call("edit", HSRClockRequest(ids: ids, alarm: alarm))
   }
