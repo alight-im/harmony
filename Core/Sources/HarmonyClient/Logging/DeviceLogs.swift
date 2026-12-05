@@ -53,6 +53,9 @@ public struct DeviceLogs: Sendable {
             logger.error("device log forwarding stopped", metadata: ["error": "\(error)"])
             return
           }
+          // Offline, a batch would sit in the replica as one more pending
+          // mutation and take its turn from the work trying to reconnect.
+          guard await connection.currentState == .connected else { continue }
           let batch = await buffer.take(DeviceLogBatch.maximumEntries)
           guard !batch.isEmpty else { continue }
           do {
