@@ -23,6 +23,12 @@ public enum ACSPlugin {
   public static func validate(_ operation: String, _ request: HSRACSRequest) throws -> ACSResourceAction? {
     if let region = request.region { _ = try CloudArgument.name(region, "region") }
     switch operation {
+    case "instances.status":
+      let id = try CloudArgument.name(request.id, "instance")
+      guard request == HSRACSRequest(region: request.region, id: id) else {
+        throw CloudCommandError.invalidArgument(name: "instance", value: "", reason: "Select one instance and an optional region.")
+      }
+      return .instancesStatus
     case "quota.outbound", "quota.setOutbound":
       let project = try CloudArgument.name(request.project, "project")
       let id = try CloudArgument.name(request.id, "instance")

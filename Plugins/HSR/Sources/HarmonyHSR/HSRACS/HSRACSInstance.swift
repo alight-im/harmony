@@ -99,7 +99,40 @@ public struct HSRACSOutboundChange: Codable, Equatable, Sendable {
   }
 }
 
+/// Instance health and effective outbound allowance. Times are Unix seconds.
+public struct HSRACSInstanceStatus: Codable, Sendable {
+  public struct Plane: Codable, Sendable {
+    public let status: String
+  }
+
+  public struct Outbound: Codable, Sendable {
+    public enum Status: String, Codable, Sendable {
+      case unknown, disabled, exhausted, available
+    }
+    public let status: Status
+    /// Exact decimal bytes, including values beyond JSON's lossless integer range.
+    public let remainingBytes: String?
+    public let measuredAt: Double?
+    public let resetsAt: Double?
+  }
+
+  public let instanceId: String
+  public let instanceState: String
+  public let reportedState: String?
+  public let systemStatus: Plane
+  public let instanceStatus: Plane
+  public let reachability: String
+  public let observedAt: Double?
+  public let observedState: String?
+  public let outbound: Outbound
+}
+
 extension HSRACS {
+  /// Read one guest's measured status without fetching its configuration.
+  public static func instanceStatus(_ id: String, region: String? = nil, on host: String? = nil) throws -> HSRACSInstanceStatus {
+    try call("instances.status", HSRACSRequest(region: region, id: id), on: host)
+  }
+
   /// Read the current and scheduled UTC-day ceiling for a guest.
   public static func outboundQuota(instance: String, project: String, region: String? = nil,
                                    on host: String? = nil) throws -> HSRACSOutboundQuota {

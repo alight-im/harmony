@@ -82,6 +82,27 @@ struct ACSPluginTests {
     }
   }
 
+  @Test func instanceStatusIsReadOnlyAndScoped() async throws {
+    let request = HSRACSRequest(region: "ap-northeast-2", id: "i-abc")
+    let action = try #require(try ACSPlugin.validate("instances.status", request))
+    for invalid in [HSRACSRequest(id: "../bad"), HSRACSRequest(id: "i-abc", project: "other")] {
+      #expect(throws: (any Error).self) { try ACSPlugin.validate("instances.status", invalid) }
+    }
+    let response = try await action.perform(request) { method, path, query, body in
+      #expect(method == "GET" && path == "v1/compute/instances/i-abc/status")
+      #expect(query.isEmpty && body == nil)
+      return Data("""
+        {"instanceId":"i-abc","instanceState":"running","observedState":"running","observedAt":100,
+         "systemStatus":{"status":"ok"},"instanceStatus":{"status":"ok"},"reachability":"passed",
+         "outbound":{"status":"exhausted","remainingBytes":"0","measuredAt":99,"resetsAt":86400}}
+        """.utf8)
+    }
+    let result = try HSRWire.decode(HSRACSInstanceStatus.self, from: response)
+    #expect(result.reachability == "passed")
+    #expect(result.outbound.status == .exhausted)
+    #expect(result.outbound.resetsAt == 86_400)
+  }
+
   @Test func instanceOutboundQuotaPreservesExactBytesAndRequiresAnExplicitChange() async throws {
     let read = HSRACSRequest(region: "us-west-2", id: "i-abc", project: "proj-a")
     let write = HSRACSRequest(region: read.region, id: read.id, project: read.project,

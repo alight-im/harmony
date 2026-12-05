@@ -19,6 +19,7 @@ public enum ACSResourceAction: String, Sendable {
   case fleetOperation = "fleet.operation"
   case instancesList = "instances.list"
   case instancesGet = "instances.get"
+  case instancesStatus = "instances.status"
   case instancesLaunch = "instances.launch"
   case instancesStart = "instances.start"
   case instancesStop = "instances.stop"
@@ -104,6 +105,14 @@ public enum ACSResourceAction: String, Sendable {
         (request.project == nil || $0.project == request.project) && (request.state == nil || $0.state == request.state)
       })
     case .instancesGet: return try await answer(acs.decode(HSRACSInstance.self, "GET", "v1/compute/instances/\(id())"))
+    case .instancesStatus:
+      _ = try ACSPlugin.validate(rawValue, request)
+      let instance = try id()
+      let result = try await acs.decode(HSRACSInstanceStatus.self, "GET", "v1/compute/instances/\(instance)/status")
+      guard result.instanceId == instance else {
+        throw CloudCommandError.unexpectedOutput(tool: "ACS", command: rawValue, reason: "Check the selected instance and region.")
+      }
+      return try answer(result)
     case .instancesLaunch: return try await answer(acs.decode(HSRACSInstance.self, "POST", "v1/compute/instances", body: launchBody(request)))
     case .instancesStart: return try await answer(acs.decode(HSRACSInstance.self, "POST", "v1/compute/instances/\(id())/start"))
     case .instancesStop: return try await answer(acs.decode(HSRACSInstance.self, "POST", "v1/compute/instances/\(id())/stop"))
